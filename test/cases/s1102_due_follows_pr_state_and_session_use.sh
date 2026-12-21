@@ -14,6 +14,17 @@
 # unavailable session list or PR list is unverifiable and the run is incomplete (no due line). Issue closure and a deleted WIP ref are no PR state. The
 # reporter reads no issue state (a failing issue read changes no verdict), no owner, no disposition and no lock. Not asserted: the order of reasons, the
 # reason words of a missing or ambiguous PR beyond their being distinct from each other and from not-due, and what an unrecorded evidence line says.
+# Review round 17 (#1065) adds three arms, each red now for the finding's reason (premises asserted before every one):
+#   `cleanup-session-descendant-alias-misses-active-use` (code): a session that enters through an OUTSIDE link to a DESCENDANT of the folder (a link to a directory two levels
+#     down, a path that goes through a link to a child, a link to a child of a scope=release folder) works in the folder: keep active:session and nothing else. None of those paths is
+#     spelled below the folder and no lexical parent of any is the folder, so only a resolution of the whole path finds it. Controls: a link below a lookalike sibling (a name that only
+#     begins like the folder's) and a link to the folders' parent directory keep nothing. A session working directory that cannot be resolved (a link outside the folder whose target
+#     lies inside it and is gone) is no proof that no session works there: unverifiable:sessions for the folder it was aimed at, the run incomplete, no due line; with the entry
+#     gone the same world is due again.
+#   `cleanup-pr-match-loses-head-repository` (code): the owning PR is the one whose HEAD lies in the verified repository. An item whose only PR is a fork's, merged or closed
+#     unmerged, with the branch name that the item's PR would have, has no PR: the same keep as an item with none, and the cleanup moves nothing for it (zero Trash calls, no receipt).
+#     Controls: a closed PR of the verified repository qualifies (into main, and into a release branch): due, and moved once. The service's answer is read for each premise
+#     (the head's repository against the verified repository's), not taken from the fixture's variables.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -138,6 +149,51 @@ report "sessions in a lookalike sibling folder and in its ancestors"
 all_due "a session that does not work in the folder keeps nothing"
 rr_session_clear
 
+# --- a session that enters through an outside link to a DESCENDANT of the folder works in the folder (review round 17: cleanup-session-descendant-alias-misses-active-use) ---------------
+# Each session path below is not spelled below its folder, is not the folder or a link to it, and has no lexical parent that is the folder (rr_enters_below_by_link, asserted for each): a walk
+# of the path's own parents never meets the folder, so only a resolution of the whole path, every link followed, finds the folder above it. A link below a lookalike sibling (a name that only begins
+# like the folder's: the physical path starts with the folder's text but not with its text and a slash) and a link to the folders' parent directory are the controls: neither works in the folder.
+mkdir -p "$r_main/sub/deeper" "$r_rel/sub/deeper" "$g_m/sub" "${r_other}-2/sub"
+ln -s "$r_main/sub/deeper" "$W/alias-deep"        # the session's path IS a link to a descendant, two levels down
+ln -s "$r_rel/sub" "$W/alias-sub"                  # the session's path goes THROUGH a link to a child of the folder: <link>/deeper
+ln -s "$g_m/sub" "$W/alias-child"                  # a link to a child of a scope=release folder
+ln -s "${r_other}-2/sub" "$W/alias-lookalike"      # control: a link below a sibling whose name only begins like the folder's
+ln -s "$SCRATCH" "$W/alias-up"                      # control: a link to the folders' parent directory
+rr_enters_below_by_link "$W/alias-deep" "$r_main" || fail "S1102 premise (a link to a descendant) — $W/alias-deep does not reach $r_main only through a link to a directory below it"
+rr_enters_below_by_link "$W/alias-sub/deeper" "$r_rel" || fail "S1102 premise (a path through a link to a child) — $W/alias-sub/deeper does not reach $r_rel only through a link to a directory below it"
+rr_enters_below_by_link "$W/alias-child" "$g_m" || fail "S1102 premise (a link to a child of a scope=release folder) — $W/alias-child does not reach $g_m only through a link to a directory below it"
+lk="$(rr_phys "$W/alias-lookalike")"; fo="$(rr_phys "$r_other")"
+case "$lk" in
+  "$fo"/*) fail "S1102 premise (a lookalike sibling) — the link lies below the folder: $lk" ;;
+  "$fo"*) ;;
+  *) fail "S1102 premise (a lookalike sibling) — the physical path of the link does not begin with the folder's text: $lk / $fo" ;;
+esac
+[ "$(rr_phys "$W/alias-up")" = "$(rr_phys "$SCRATCH")" ] || fail "S1102 premise (the parent directory) — the link does not lead to the folders' parent directory"
+rr_session_add "$W/alias-deep" "$W/alias-sub/deeper" "$W/alias-child" "$W/alias-lookalike" "$W/alias-up"
+report "sessions that enter through links to descendants, below a lookalike sibling and to the parent directory"
+expect_keep_only "$r_main" active:session "S1102 (red now: a walk of the path's own parents never meets the folder) a session whose path is a link to a descendant two levels down works in the folder"
+expect_keep_only "$r_rel" active:session "S1102 (red now) a session whose path goes through a link to a child of the folder works in the folder"
+expect_keep_only "$g_m" active:session "S1102 (red now) the same for a scope=release folder: a link to a child of it"
+for q in "$r_closed" "$r_other" "$own"; do expect_due "$q" "S1102 control: a link below a lookalike sibling and a link to the parent directory keep this folder nothing ($(basename "$q"))"; done
+rr_session_clear
+
+# --- a session working directory that cannot be resolved is no proof that no session works in the folder (review round 17, the same finding) -----------------------------------------------
+# The entry is a link outside the folder whose target lies INSIDE the folder and is gone (a directory deleted under a session): its path cannot be resolved, and the folder that it was aimed at cannot be
+# shown free of a session. The folder reads unverifiable:sessions, the run is incomplete and prints no due line; with the entry gone, the same world is due again (the control).
+ln -s "$r_main/sub/gone-since" "$W/alias-dangling"
+{ [ -L "$W/alias-dangling" ] && [ ! -e "$W/alias-dangling" ] && [ ! -e "$r_main/sub/gone-since" ]; } || fail "S1102 premise (a working directory that cannot be resolved) — $W/alias-dangling is not a link whose target is gone"
+[ -z "$(rr_phys "$W/alias-dangling")" ] || fail "S1102 premise (a working directory that cannot be resolved) — the link resolves to $(rr_phys "$W/alias-dangling")"
+case "$(readlink "$W/alias-dangling")" in "$r_main"/*) ;; *) fail "S1102 premise (a working directory that cannot be resolved) — the link is not aimed at a path inside $r_main" ;; esac
+rr_session_add "$W/alias-dangling"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" $ISSUES
+expect_rc 0 "S1102 a working directory that cannot be resolved"
+expect_result incomplete "S1102 (red now: the entry falls through as no session) a working directory that cannot be resolved leaves session use unknown: the run is incomplete and prints no due line"
+expect_keep "$r_main" unverifiable:sessions "S1102 (red now) a working directory that cannot be resolved: the folder that its link was aimed at is kept unverifiable:sessions"
+expect_no_due "S1102 a working directory that cannot be resolved"
+rr_session_clear
+report "the same world with the unresolvable entry gone"
+all_due "control: without the unresolvable entry every folder is due again"
+
 # --- an omitted, missing, unreadable or malformed session list: unverifiable, and no due line ------------------------------------
 for mode in omit missing unreadable malformed-relative malformed-control malformed-nul; do
   if [ "$mode" = unreadable ] && [ "$(id -u)" = 0 ]; then continue; fi   # root reads a file with no permission bits: the arm proves nothing there
@@ -170,6 +226,58 @@ rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1231
 expect_rc 0 "S1102 scope=pipeline"
 expect_rejected_not_due "$pipe" "S1102 scope=pipeline is not a scope (an unrecorded line for the scanned directory may name it)"
 grep -q 'invalid scope' <<<"$err" || fail "S1102 — the note for scope=pipeline does not say invalid scope (stderr: $(printf '%s' "$err" | head -n 2))"
+
+# --- the owning PR is the one whose HEAD lies in the verified repository (review round 17: cleanup-pr-match-loses-head-repository) ------------------------------------------------------
+# The reporter asks the hosting service for the PRs of the verified repository (every state) and matches an item's PR by the branch name of its head. A fork's PR with that branch name is a PR of
+# the verified repository (its base is there) whose head lies elsewhere: it is no PR of the item. Items: only a fork's merged PR (1301), only a fork's PR closed unmerged (1302), the verified
+# repository's own PR merged into a release branch (1303) and closed unmerged into main (1304), and no PR at all (1305, the reference keep for "no PR"). Each premise reads the fake service's answer.
+FK="$W/scan-fork"; FORK=fork-owner/repo-726
+rr_issue 1301 open; rr_pr 71 closed yes feature/1301-x main "$FORK"
+rr_issue 1302 open; rr_pr 72 closed no  fix/1302-x main "$FORK"
+rr_issue 1303 open; rr_pr 73 closed yes feature/1303-x "$REL"
+rr_issue 1304 open; rr_pr 74 closed no  fix/1304-x main "$RR_REPO"
+rr_issue 1305 open
+fk_m="$(rr_clone_in "$FK" fork-merged)"; rr_record 1301 clone "$fk_m" item
+fk_u="$(rr_clone_in "$FK" fork-closed)"; rr_record 1302 clone "$fk_u" item
+ow_r="$(rr_clone_in "$FK" own-release)"; rr_record 1303 clone "$ow_r" item
+ow_m="$(rr_clone_in "$FK" own-main)"; rr_record 1304 clone "$ow_m" item
+fk_n="$(rr_clone_in "$FK" no-pr)"; rr_record 1305 clone "$fk_n" item
+vr="$(rr_gh_repo_field .full_name)"
+[ -n "$vr" ] && [ "$vr" = "$RR_REPO" ] || fail "S1102 premise (the verified repository) — the service names '$vr', expected '$RR_REPO'"
+for pr in 71:feature/1301-x 72:fix/1302-x; do
+  h="$(rr_gh_pr_field "${pr%%:*}" .head.repo.full_name)"; r="$(rr_gh_pr_field "${pr%%:*}" .head.ref)"
+  { [ -n "$h" ] && [ "$h" != "$vr" ] && [ "$r" = "${pr#*:}" ]; } || fail "S1102 premise (a fork's PR #${pr%%:*}) — the service answers head repository '$h' and head branch '$r'; expected another repository than '$vr' and the branch ${pr#*:}"
+done
+for pr in 73 74; do
+  h="$(rr_gh_pr_field "$pr" .head.repo.full_name)"
+  [ -n "$h" ] && [ "$h" = "$vr" ] || fail "S1102 premise (the verified repository's own PR #$pr) — the service answers head repository '$h', expected '$vr'"
+done
+[ "$(rr_gh_pr_field 73 .base.ref)" = "$REL" ] || fail "S1102 premise — PR #73 is not into the release branch: '$(rr_gh_pr_field 73 .base.ref)'"
+rr_run --session "$RR_SESSION" --scan "$FK" 1301 1302 1303 1304 1305
+expect_rc 0 "S1102 a fork's PR"
+expect_result complete "S1102 a fork's PR: every read could be made"
+expect_no_unsupported "S1102 a fork's PR"; expect_no_witness "S1102 a fork's PR"
+expect_kept "$fk_m" "S1102 (red now: due) an item whose only PR is a fork's merged PR has no owning PR: kept"
+expect_kept "$fk_u" "S1102 (red now: due) an item whose only PR is a fork's PR closed unmerged has no owning PR: kept"
+rf0="$(reasons_of "$fk_n")"
+{ [ -n "$rf0" ] && [ "$(reasons_of "$fk_m")" = "$rf0" ] && [ "$(reasons_of "$fk_u")" = "$rf0" ]; } || fail "S1102 (red now) — a fork's PR must give the keep of an item with no PR at all ('$rf0'), got '$(reasons_of "$fk_m")' for the merged one and '$(reasons_of "$fk_u")' for the unmerged one"
+expect_due "$ow_r" "S1102 control: a closed PR of the verified repository into a release branch qualifies: due"
+expect_due "$ow_m" "S1102 control: a PR of the verified repository closed unmerged into main qualifies: due"
+# the cleanup moves nothing for an item that has no owning PR, and moves each folder whose PR is the verified repository's once
+SCRATCH_KEEP="$SCRATCH"; SCRATCH="$FK"
+rr_cap fkm "$fk_m" clone; rr_cap fku "$fk_u" clone; rr_cap fkn "$fk_n" clone; rr_cap owr "$ow_r" clone; rr_cap owm "$ow_m" clone
+RR_CASE=S1102; n0="$(rr_trash_n)"
+rr_cleaner "$RR_SESSION" 1301 1302 1303 1304 1305
+SCRATCH="$SCRATCH_KEEP"
+[ "$(( $(rr_trash_n) - n0 ))" = 2 ] || fail "S1102 (red now: a fork's PR makes its folder due) — $(( $(rr_trash_n) - n0 )) Trash calls for the five folders, expected two (the verified repository's own): $(rr_calls_since "$n0" | tr '\n' '|')"
+for nm in fkm fku fkn; do
+  eval "q=\$src_$nm; i0=\$id_$nm"
+  rr_called "$q" && fail "S1102 (red now) — the Trash was called on the folder of an item with no owning PR: $q"
+  { [ -d "$q" ] && [ "$(rr_ident "$q")" = "$i0" ]; } || fail "S1102 (red now) — the folder of an item with no owning PR is not in place with its identity: $q"
+done
+for q in "$fk_m" "$fk_u" "$fk_n"; do [ -z "$(rr_receipt "$q")" ] || fail "S1102 (red now) — a receipt names the folder of an item with no owning PR: $q"; done
+rr_move_ok "$ow_r" "$id_owr" "$hd_owr" "$hs_owr" "S1102 control: the verified repository's PR into a release branch: the folder moves once"
+rr_move_ok "$ow_m" "$id_owm" "$hd_owm" "$hs_owm" "S1102 control: the verified repository's PR closed unmerged into main: the folder moves once"
 
 # --- a clone reused for a next item must qualify for every registration it has --------------------------------------------------
 SCR="$W/scan-reuse"

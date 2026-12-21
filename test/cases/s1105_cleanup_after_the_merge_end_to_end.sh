@@ -25,6 +25,8 @@
 # items, one stash recorded for a merged and an open item, directories compared by identity on a volume that folds letter case (the case says whether those arms ran), a covered scratch that its own record holds, a source that
 # cannot be looked up after a valid move, launcher storage outside the holder, a session under either spelling of a directory that two merged items record, and the real command. Not asserted: the wording of the cleanup
 # comment beyond its lines.
+# Review round 17 (#1065, `cleanup-reused-path-receipt-borrows-head`): next-b, the clone that two items register, holds two DIFFERENT heads (the follow-on item registers it after a commit), and the receipt under each
+# item must state the head of that item's own registration (head-source registry). S1134's arm `reuse` holds the same world in a quick run and proves, with an adapter that looks the head up by the path alone, that it can fail.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -83,6 +85,7 @@ rr_issue 1503 open; rr_pr 153 closed yes feature/1503-x main               # mer
 mkc 1503 next-a "$PIPE"; next_a="$p"
 mkc 1503 next-b "$PIPE"; next_b="$p"
 rr_issue 1513 open; rr_pr 163 open no feature/1513-x main                  # the follow-on item of next-b, open
+rr_commit "$next_b" follow-on-registration                                  # next-b moved on by a commit before the follow-on item registered it: the two registrations hold two heads (review round 17, cleanup-reused-path-receipt-borrows-head)
 rr_record 1513 clone "$next_b" item "$PIPE"
 rr_issue 1504 open; rr_pr 154 closed yes feature/1504-x main               # squash merged, branches deleted
 mkc 1504 squash "$PIPE"; squash="$p"; reg_sq="$(rr_field "$(rr_record_of "$squash")" head)"; rr_commit "$squash" c1; rr_commit "$squash" c2; rr_pr_head "$squash" 154
@@ -202,7 +205,7 @@ sect "the second pass"
 rr_session_clear
 rr_pr_state 163 closed yes
 rr_pr_state 200 closed yes
-cap held "$held" clone; cap na "$next_a" clone; cap nb "$next_b" clone; cap pr "$pipe_rel" clone
+cap held "$held" clone; cap na "$next_a" clone; cap nb "$next_b" clone 1503; cap nc "$next_b" clone 1513; cap pr "$pipe_rel" clone   # next-b: the head of each of its two registrations
 n0="$(rr_trash_n)"
 rr_cleaner "$MGR" $ALL
 out="$CLN_BEFORE"
@@ -217,7 +220,11 @@ move_ok "$held" "$src_held" "$id_held" "$hd_held" "$hs_held" "the clone whose se
 move_ok "$next_a" "$src_na" "$id_na" "$hd_na" "$hs_na" "the clone that is no longer the next item's working directory"
 move_ok "$pipe_rel" "$src_pr" "$id_pr" "$hd_pr" "$hs_pr" "the pipeline clone after the release merge"
 [ "$(rr_receipt "$next_b" | grep -c .)" = 2 ] || fail "S1105 (81) — next-b is a record of two items: expected one receipt for each record of the moved folder, got $(rr_receipt "$next_b" | grep -c .)"
-for i in 1503 1513; do grep -qF -- "resource-removed: path=$next_b head=$hd_nb head-source=$hs_nb " "$FIX"/comment.$i.* 2>/dev/null || fail "S1105 (81) — the cleanup comment of #$i has no receipt for next-b, which its record names, with the head and head-source that its registration recorded ($hd_nb, $hs_nb)"; done
+# review round 17 (cleanup-reused-path-receipt-borrows-head): the two registrations of next-b hold two DIFFERENT heads (the follow-on item registered it after a commit), so each receipt can only be right
+# when it states the head of ITS OWN registration: one that borrowed the first registration's head for both would fail the second line below
+{ [ "${#hd_nb}" = 40 ] && [ "${#hd_nc}" = 40 ] && [ "$hd_nb" != "$hd_nc" ] && [ "$hs_nb" = registry ] && [ "$hs_nc" = registry ]; } || fail "S1105 premise — the two registrations of next-b must hold two different full heads from the registry: #1503 '$hd_nb' ($hs_nb), #1513 '$hd_nc' ($hs_nc)"
+grep -qF -- "resource-removed: path=$next_b head=$hd_nb head-source=$hs_nb " "$FIX"/comment.1503.* 2>/dev/null || fail "S1105 (81) — the cleanup comment of #1503 has no receipt for next-b with the head and head-source that ITS registration recorded ($hd_nb, $hs_nb)"
+grep -qF -- "resource-removed: path=$next_b head=$hd_nc head-source=$hs_nc " "$FIX"/comment.1513.* 2>/dev/null || fail "S1105 (81) — the cleanup comment of #1513 has no receipt for next-b with the head and head-source that ITS registration recorded ($hd_nc, $hs_nc), not the first registration's ($hd_nb)"
 out="$CLN_AFTER"
 expect_result complete "S1105 the report after the second pass"
 expect_no_due "S1105 the report after the second pass (the worktree's own verdict is a keep, asserted above)"

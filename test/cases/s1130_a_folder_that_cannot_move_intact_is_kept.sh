@@ -20,6 +20,10 @@
 #      index.lock in its git directory, a holder whose launcher-made role clone holds the role handoff artifacts and an unlisted directory, and a plain clone: all are due (red now: unread:submodule,
 #      unread:git-dir, active:lock, role-clone:unread); the unrecorded clone with a stopped rebase lists reasons=none (red now: unread:git-dir).
 # Not asserted: the order of the reasons, any word printed on standard error, an unrecorded linked worktree's evidence, the verdict of a `.git` that is a file with no `gitdir:` line, a link inside `.git`.
+# Review round 17 (#1065, `cleanup-unreadable-gitfile-counts-as-intact`), world 2b: the clone of world 2 whose gitfile names an external git directory, with that file made UNREADABLE (mode 000; premises: it is a regular
+#   file, the external directory exists, the file read back while readable names it, and a read of it fails). With the file readable the verdict is world 2's (the control, green now). Unreadable, the reporter cannot show
+#   that the Git data lies inside the folder and a move could leave it behind: the folder is a keep that names a reason (not pinned: trash:not-movable-intact or an unverifiable reason, so the run may end incomplete),
+#   no due line, zero Trash calls from the cleaner, the folder in place with its identity and no success receipt (red now: it reads due and the move succeeds by every test the cleaner has). Not run by a user that reads a file with no permission bits.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -142,6 +146,49 @@ only_keep "$g1" "S1130 world 2 (red now: unverifiable:git beside it): a gitfile 
 only_keep "$g2" "S1130 world 2 (red now: unverifiable:git beside it): a link at .git to a git directory outside the folder: the move would carry the link only"
 for q in "$g1" "$g2" "$W/sepgit-g1" "$W/gitreal-g2"; do [ -e "$q" ] || fail "S1130 world 2 — the reporter removed $q"; done
 [ -z "$(rr_git_into "$g1" "$g2" "$W/sepgit-g1" "$W/gitreal-g2")" ] || fail "S1130 world 2 — git calls are aimed at the clones or at their external git directories: the first $(rr_git_into "$g1" "$g2" "$W/sepgit-g1" "$W/gitreal-g2" | head -n 1 | cut -f4 | cut -c1-100)"
+
+# --- 2b. a clone whose gitfile cannot be READ: no proof that its Git data lies inside the folder (review round 17: cleanup-unreadable-gitfile-counts-as-intact) ---------------------------------------
+# World 2 keeps a clone whose `.git` is a readable gitfile that names a directory outside the folder. The same clone with the same file made unreadable (mode 000) cannot show where its Git data lies: the move
+# would carry the folder and the pointer and could leave the Git data behind, while the exit status, the absence of the source and the folder's inode all hold. It must be kept, by a named reason (which
+# word is not pinned: trash:not-movable-intact or an unverifiable reason), never due, never moved, never given a success receipt. The run has a world of its own: the answer may end it incomplete. Order: the
+# readable control first (the verdict that world 2 pins, for THIS folder), then the unreadable report, then the cleaner (which, red now, moves the folder). A user that reads a file with no permission
+# bits (root) cannot make the arm: it says so.
+named_keep() { # path desc -> the verdict of the path is a keep that names at least one reason (which word is not pinned)
+  rr_one "$1" "$2" || return 0
+  case "$line" in keep\ *) ;; *) fail "$2 — expected a keep, got: ${line//"$W"/…}"; return 0 ;; esac
+  [ -n "$(rr_reasons "$line")" ] || fail "$2 — the keep names no reason: ${line//"$W"/…}"
+}
+if [ "$(id -u)" = 0 ]; then
+  echo "S1130 world 2b: not run (this user reads a file with no permission bits)"
+else
+  SC2B="$W/scan2b"; mkdir -p "$SC2B"
+  mkrec 3113 s-unread "$SC2B"; g3="$p"; mv "$g3/.git" "$W/sepgit-g3"; printf 'gitdir: %s\n' "$W/sepgit-g3" > "$g3/.git"
+  { [ -f "$g3/.git" ] && [ ! -L "$g3/.git" ] && [ -f "$W/sepgit-g3/HEAD" ] && [ ! -e "$g3/.git/HEAD" ]; } || fail "S1130 world 2b premise — the git directory of s-unread is not outside its folder behind a gitfile"
+  IFS= read -r gl < "$g3/.git"
+  [ "$gl" = "gitdir: $W/sepgit-g3" ] || fail "S1130 world 2b premise — the gitfile does not name the external git directory: '$gl'"
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SC2B" 3113
+  expect_rc 0 "S1130 world 2b control"
+  expect_result complete "S1130 world 2b control"
+  only_keep "$g3" "S1130 world 2b control, green now: with the gitfile readable the clone is kept trash:not-movable-intact (the verdict of world 2), and for that reason alone"
+  chmod 000 "$g3/.git"
+  if ( : < "$g3/.git" ) 2>/dev/null; then fail "S1130 world 2b premise — the gitfile can still be read after chmod 000: the arm shows nothing about an unreadable pointer"; fi
+  { [ -f "$g3/.git" ] && [ ! -L "$g3/.git" ] && [ -f "$W/sepgit-g3/HEAD" ]; } || fail "S1130 world 2b premise — the gitfile or the external git directory is gone"
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SC2B" 3113
+  expect_rc 0 "S1130 world 2b"
+  quiet "world 2b"
+  expect_no_due "S1130 world 2b (red now: a gitfile that cannot be read falls through as no outside storage)"
+  named_keep "$g3" "S1130 world 2b (red now: due): a gitfile that cannot be read is no proof that the Git data lies inside the folder: the folder is kept, for a named reason"
+  [ -z "$(rr_git_into "$g3" "$W/sepgit-g3")" ] || fail "S1130 world 2b — git calls are aimed at the clone or at its external git directory: the first $(rr_git_into "$g3" "$W/sepgit-g3" | head -n 1 | cut -f4 | cut -c1-100)"
+  gid="$(rr_ident "$g3")"; n0="$(rr_trash_n)"
+  SCRATCH="$SC2B" rr_cleaner "$RR_SESSION" 3113
+  rr_zero_since "$n0" "S1130 world 2b (red now: the folder is due, so the move is made, and every check of its success holds): a clone whose pointer cannot be read has zero move attempts"
+  { [ -d "$g3" ] && [ "$(rr_ident "$g3")" = "$gid" ]; } || fail "S1130 world 2b — the folder with the unreadable pointer is not in place with its identity"
+  [ -z "$(rr_receipt "$g3")" ] || fail "S1130 world 2b (red now) — a success receipt names the folder whose pointer cannot be read: $(rr_receipt "$g3" | head -n 1)"
+  [ -d "$W/sepgit-g3" ] || fail "S1130 world 2b — the external git directory is gone"
+  [ ! -e "$g3/.git" ] || chmod 600 "$g3/.git"
+fi
 
 # --- 3. the intact passing controls: whatever a folder's own git directory holds, it moves whole --------------------------------------------------------
 SUBSRC="$W/sub-src"; "$G" init -q "$SUBSRC"; echo s > "$SUBSRC/file"; "$G" -C "$SUBSRC" add file; "$G" -C "$SUBSRC" commit -qm sub

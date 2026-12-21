@@ -38,6 +38,7 @@ rr_init() { # builds $W: origin.git, main-checkout, scratch (scan dir), fix, bin
   : > "$FIX/git-env.txt"; : > "$FIX/trash-calls.txt"   # #1065, A108 addenda 4 and 9: the shim's per-call configuration variables; every call of the Trash fake
   RR_PRS=""; RR_ISSUES=""; RR_FAILURE=""
   RR_LOGIN="orch-maintainer"; RR_USER_FAIL=""; RR_FOREIGN_LOGIN="mallory"  # gh api user: login, failure (A68 Addendum 1)
+  RR_REPO="Fixture/repo-726"   # the repository that the fake service names and the reporter verifies (#1065, review round 17: a pull request's head repository is compared with it)
   rr_clone_dirs=""
 }
 
@@ -71,8 +72,10 @@ rr_forge() { # issue line -> the line in a second "Pipeline log" comment by a fo
   printf '%s\n' "$2" >> "$FIX/foreign.$1"; RR_ISSUES="$RR_ISSUES $1"
 }
 
-rr_pr() { # number state(open|closed) merged(yes|no) head base
-  RR_PRS="$RR_PRS$1|$2|$3|$4|$5
+rr_pr() { # number state(open|closed) merged(yes|no) head base [head-repository]
+  # #1065, review round 17 (`cleanup-pr-match-loses-head-repository`): the head lies in the verified repository (RR_REPO) unless owner/name names another one, a fork's.
+  # The service then answers that repository as the head's (head.repo, head.user, head.label), the branch name unchanged.
+  RR_PRS="$RR_PRS$1|$2|$3|$4|$5|${6:-}
 "
 }
 rr_issue() { RR_ISSUES="$RR_ISSUES $1"; printf '%s %s\n' "$1" "$2" >> "$FIX/issue-states"; } # issue open|closed
@@ -80,7 +83,7 @@ rr_issue() { RR_ISSUES="$RR_ISSUES $1"; printf '%s %s\n' "$1" "$2" >> "$FIX/issu
 rr_world() { # (re)writes world.json from the collected lines, PRs and issue states
   # #1065, A108 addendum 3: the clone URL that `gh api repos/{owner}/{repo}` answers is the fixture origin unless RR_CLONE_URL says
   # otherwise (set and empty: an empty answer); RR_REPO_FAIL makes that one read fail. Both come from the caller's environment.
-  RR_PRS_DATA="$RR_PRS" RR_FAILURE_DATA="$RR_FAILURE" RR_LOGIN_DATA="$RR_LOGIN" RR_USER_FAIL_DATA="$RR_USER_FAIL" \
+  RR_PRS_DATA="$RR_PRS" RR_FAILURE_DATA="$RR_FAILURE" RR_LOGIN_DATA="$RR_LOGIN" RR_USER_FAIL_DATA="$RR_USER_FAIL" RR_REPO_DATA="${RR_REPO:-Fixture/repo-726}" \
     RR_FOREIGN_DATA="$RR_FOREIGN_LOGIN" RR_CLONE_URL_DATA="${RR_CLONE_URL-$ORIGIN}" RR_REPO_FAIL_DATA="${RR_REPO_FAIL:-}" python3 -I - "$FIX" <<'PY'
 import json, os, sys
 from pathlib import Path
@@ -113,14 +116,25 @@ if state.exists():
 prs = []
 for line in os.environ['RR_PRS_DATA'].split('\n'):
     if line.strip():
-        num, st, merged, head, base = line.split('|')
-        prs.append({'number': int(num), 'state': st, 'merged': merged == 'yes', 'head': head, 'base': base})
+        parts = line.split('|')   # number|state|merged|head|base and, since review round 17 of #1065, the head's repository (empty: the verified one)
+        num, st, merged, head, base = parts[:5]
+        prs.append({'number': int(num), 'state': st, 'merged': merged == 'yes', 'head': head, 'base': base,
+                    'head_repo': parts[5] if len(parts) > 5 else ''})
 (fix / 'world.json').write_text(json.dumps({
-    'repo': 'Fixture/repo-726', 'pages': pages, 'issues': issues, 'prs': prs,
+    'repo': os.environ.get('RR_REPO_DATA') or 'Fixture/repo-726', 'pages': pages, 'issues': issues, 'prs': prs,
     'failure': os.environ.get('RR_FAILURE_DATA', ''),
     'clone_url': os.environ.get('RR_CLONE_URL_DATA', ''), 'repo_failure': bool(os.environ.get('RR_REPO_FAIL_DATA')),
     'login': os.environ.get('RR_LOGIN_DATA', ''), 'user_failure': bool(os.environ.get('RR_USER_FAIL_DATA'))}))
 PY
+}
+
+rr_gh_repo_field() { # jq-expression -> what the fake service answers for the repository that the reporter verifies (`gh api repos/{owner}/{repo}`): a premise reads the service, never the fixture's own variables
+  rr_world
+  "$W/bin/gh" api 'repos/{owner}/{repo}' --jq "$1" 2>/dev/null
+}
+rr_gh_pr_field() { # number jq-expression -> what the fake service answers for one pull request in the list the reporter reads (REST, every state, every page)
+  rr_world
+  "$W/bin/gh" api 'repos/{owner}/{repo}/pulls?state=all&per_page=100' --paginate --jq ".[] | select(.number == $1) | $2" 2>/dev/null
 }
 
 rr_path_without() { # tool-to-omit -> PATH dir with the usual tools, fakes, and without that tool
@@ -154,6 +168,23 @@ rr_sessions_supported() { # -> 0 when the reporter under test names --sessions i
 }
 rr_session_add() { local d nl=$'\n'; for d in "$@"; do RR_SESSIONS="${RR_SESSIONS:+$RR_SESSIONS$nl}$d"; done; }   # dir... -> a live session works in each
 rr_session_clear() { RR_SESSIONS=""; }                                                                   # -> no session works anywhere
+rr_enters_below_by_link() { # session-path folder -> 0 when the session's path names a directory STRICTLY BELOW the folder and reaches it only through a link (#1065, review round 17,
+  # `cleanup-session-descendant-alias-misses-active-use`): the path is not spelled below the folder (its own spelling or its physical one), and neither it nor any of its lexical parents is the folder
+  # (device and inode), so a walk of the path's own parents never meets the folder. Only a resolution of the WHOLE path, every link in it followed, shows that it works in the folder.
+  local s="$1" f="$2" fp sp d
+  fp="$(rr_phys "$f")"; sp="$(rr_phys "$s")"
+  [ -n "$fp" ] && [ -n "$sp" ] || return 1
+  case "$sp" in "$fp"/*) ;; *) return 1 ;; esac                       # it resolves to a directory strictly below the folder
+  case "$s" in "$f"|"$f"/*|"$fp"|"$fp"/*) return 1 ;; esac             # and is not spelled below the folder
+  d="$s"
+  while :; do
+    [ -n "$d" ] || d=/
+    [ ! "$d" -ef "$f" ] || return 1                                    # a parent that is the folder would be found by the walk of the parents
+    [ "$d" != / ] || break
+    d="${d%/*}"
+  done
+  return 0
+}
 rr_sessions_args() { # -> RR_SESS_ARGS: what hands the session list over for this run (nothing for a build without --sessions, or for mode omit)
   local f="$FIX/sessions.txt"
   RR_SESS_ARGS=()
@@ -324,12 +355,16 @@ rr_pr_state() { # n state(open|closed) merged(yes|no) -> a later event: the PR w
   RR_PRS="$(printf '%s' "$RR_PRS" | sed "s#^$1|[a-z]*|[a-z]*|#$1|$2|$3|#")"$'\n'
 }
 
-rr_record_of() { # path -> the resource: line of the fixture store that names path= (the record of that resource)
+rr_record_of() { # path [item] -> the resource: line of the fixture store that names path= (the record of that resource); with an item, the one of THAT item
+  # #1065, review round 17 (`cleanup-reused-path-receipt-borrows-head`): one folder can be registered under several items, each with the head of ITS registration. A lookup by the
+  # path alone returns the first of them, so every later registration of the folder borrowed its head. Whoever states a registration's head (a receipt, rr_cap) names the item.
   local f l
   for f in "$FIX"/lines.* "$FIX"/comment.*; do   # a record may sit in the first Pipeline log comment or in a further one
     [ -e "$f" ] || continue
     while IFS= read -r l; do
-      case "$l" in "resource: "*" path=$1 "*) printf '%s\n' "$l"; return 0 ;; esac
+      case "$l" in "resource: "*" path=$1 "*) ;; *) continue ;; esac
+      if [ -n "${2:-}" ]; then case "$l" in *" item=#$2 "*|*" item=#$2") ;; *) continue ;; esac; fi
+      printf '%s\n' "$l"; return 0
     done < "$f"
   done
   return 1
@@ -442,19 +477,22 @@ rr_receipt_line() { # path head head-source trash-destination device:inode [move
   [ "$3" != - ] || hsf=""
   printf 'resource-removed: path=%s head=%s%s moved=%s trash=%s identity=%s%s' "$1" "$2" "$hsf" "${6:-2026-12-20T22:00:00Z}" "$4" "$5" "${7:+ source=$7}"
 }
-rr_reg_head() { # recorded-path -> "<head> <head-source>": what a receipt for this registration states (A108 addendum 10): the commit that the registration recorded (a full 40-hex id,
+rr_reg_head() { # recorded-path [item] -> "<head> <head-source>": what a receipt for this registration states (A108 addendum 10): the commit that the registration recorded (a full 40-hex id,
   # head-source registry), "unknown unknown" when the record holds none that is valid, "none none" for a scratch directory (not Git). The folder's own state when it moves is never read.
+  # With an item it is the registration of THAT item (review round 17 of #1065: a folder that two items register at different heads has a head for each).
   local rec kind h
-  rec="$(rr_record_of "$1")" || { echo "unknown unknown"; return 0; }
+  rec="$(rr_record_of "$1" "${2:-}")" || { echo "unknown unknown"; return 0; }
   kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
   if [ "$kind" = scratch ]; then echo "none none"; return 0; fi
   h="$(rr_field "$rec" head)"
   case "$h" in *[!0-9a-f]*|'') echo "unknown unknown" ;; *) if [ "${#h}" = 40 ]; then echo "$h registry"; else echo "unknown unknown"; fi ;; esac
 }
 rr_pr_note() { # issue -> one line a PR of the world whose head names the item (feature/<n>-, fix/<n>-, release/<n>-): the state read from the hosting service, the merge commit when merged
-  local num st mg hd bs any=""
-  while IFS='|' read -r num st mg hd bs; do
+  # (a PR whose head lies in another repository, a fork's, is no PR of the item: review round 17 of #1065)
+  local num st mg hd bs hr any=""
+  while IFS='|' read -r num st mg hd bs hr; do
     [ -n "$num" ] || continue
+    [ -z "$hr" ] || [ "$hr" = "${RR_REPO:-Fixture/repo-726}" ] || continue
     case "$hd" in "feature/$1-"*|"fix/$1-"*|"release/$1-"*) ;; *) continue ;; esac
     any=1
     if [ "$mg" = yes ]; then printf 'PR #%s merged into %s, merge commit %040x\n' "$num" "$bs" $((0xfeed0000 + num))
@@ -493,11 +531,12 @@ rr_one_since() { # mark src desc -> exactly one Trash call after the mark, its a
   [ "$n" = 1 ] || { fail "$RR_CASE — $3: $n Trash calls, expected one: $(rr_calls_since "$1" | tr '\n' '|')"; return 0; }
   [ "$(rr_calls_since "$1")" = "-s -v $2" ] || fail "$RR_CASE — $3: the call was not exactly -s -v <physical source>: $(rr_calls_since "$1") (source $2)"
 }
-rr_cap() { # name path [kind] -> src_<name>, id_<name>, hd_<name>, hs_<name>: the physical source and device:inode before the cleaner moves it, and the head and head-source that its receipt must
+rr_cap() { # name path [kind] [item] -> src_<name>, id_<name>, hd_<name>, hs_<name>: the physical source and device:inode before the cleaner moves it, and the head and head-source that its receipt must
   # state: what the registry recorded (rr_reg_head), never what the folder holds when it moves (A108 addendum 10). kind is no longer needed (the record says it) and is accepted for the callers.
+  # A folder that several items register has a head for each of them: name the item to capture that registration's (without one the first record found answers).
   local rh
   printf -v "src_$1" '%s' "$(rr_phys "$2")"; printf -v "id_$1" '%s' "$(rr_ident "$2")"
-  rh="$(rr_reg_head "$2")"; printf -v "hd_$1" '%s' "${rh%% *}"; printf -v "hs_$1" '%s' "${rh##* }"
+  rh="$(rr_reg_head "$2" "${4:-}")"; printf -v "hd_$1" '%s' "${rh%% *}"; printf -v "hs_$1" '%s' "${rh##* }"
 }
 rr_move_ok() { # path id head head-source desc -> a verified move: the original is gone, one receipt names the exact path, the registered head and its source, a UTC time, and a destination that is the original (device:inode), a real directory in the Trash
   local q="$1" id0="$2" h0="$3" hs0="$4" d="$5" rcp dest idf t
@@ -556,7 +595,7 @@ rr_covered_of() { # physical-source -> one line per clone or scratch record of a
   local ci cp cphys cid crel ckind rh
   while IFS=$'\t' read -r ci cp cphys cid crel ckind; do
     [ -n "$ci" ] || continue
-    rh="$(rr_reg_head "$cp")"
+    if [ -n "${CLN_HEAD_BY_PATH:-}" ]; then rh="$(rr_reg_head "$cp")"; else rh="$(rr_reg_head "$cp" "$ci")"; fi   # the registration of THAT item (CLN_HEAD_BY_PATH: the old lookup, a mutation control)
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$ci" "$cp" "$cphys" "$cid" "$crel" "${rh%% *}" "${rh##* }"
   done <<<"$(rr_records_under "$1")"
   return 0
@@ -587,8 +626,12 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
   # directory with that identity); success needs the source's absence from lstat (rr_state), never from [ -e ] and [ -L ] (both are false when the lookup
   # FAILS), and a source whose state is unknown is trash:uncertain with source=unknown. A recheck that no longer shows the candidate due (a PR reopened, a
   # session that works there now, an unavailable answer, a source that changed) is a durable resource-kept: line whose reason says which fact failed.
+  # Two MUTATION CONTROLS (#1065, review round 17; both off unless a case sets them, and only the arms that prove their own sensitivity do): CLN_STALE_SESSIONS=1 makes
+  # the adapter take the session list ONCE, at its first recheck, and hand that one list to every later recheck of the pass (the defect that S1134's arm `two2` must tell
+  # from a list read again for each candidate); CLN_HEAD_BY_PATH=1 makes it look up a receipt's head by the path alone, as the adapter did before, so a folder that two items
+  # register at different heads gives both receipts the first registration's head (the defect that S1134's arm `reuse` and S1105's next-b arm must tell from the right lookup).
   local sess="$1" issues line p i rec kind src id0 id1 hd hs rh src1 tmo tout trc dest rsrc rest ok now e hit hid recv aff ai ap receipt kept why
-  local cov ci cp cphys cid crel ch chs st
+  local cov ci cp cphys cid crel ch chs st stale_set="" stale_list="" live_sessions=""
   local mv_pre='# Moved "' mv_mid='" to "'
   shift; issues="$*"
   CLN_BEFORE=""; CLN_AFTER=""; CLN_REMOVED=""; CLN_KEPT=""; CLN_HELD=""; CLN_FAILED=""; CLN_UNCERTAIN=""; CLN_UNAVAIL=""; CLN_LOGFAIL=""
@@ -604,7 +647,7 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     [ -e "$p" ] || continue   # a second record of a path that this pass moved already
     if grep -qF -- "keep $p " <<<"$CLN_BEFORE"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a keep line also names it
     if [ "$p" = "$MAIN" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi                      # the cleaner's own checkout
-    rec="$(rr_record_of "$p")"
+    rec="$(rr_record_of "$p" "$i")"
     kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
     case "$kind" in clone|scratch) ;; *) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac            # a worktree or a stash is never moved
     src="$(rr_phys "$p")"; id0="$(rr_ident "$p")"
@@ -614,7 +657,13 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
       CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=covered-path-held"; continue
     fi
     [ -z "${CLN_BETWEEN:-}" ] || eval "$CLN_BETWEEN"
+    live_sessions="$RR_SESSIONS"
+    if [ -n "${CLN_STALE_SESSIONS:-}" ]; then   # the mutation control: one list for the whole pass, the first one taken (after the first candidate's change), handed to every recheck
+      [ -n "$stale_set" ] || { stale_list="$RR_SESSIONS"; stale_set=1; }
+      RR_SESSIONS="$stale_list"
+    fi
     rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before the move: fresh GitHub and session data
+    RR_SESSIONS="$live_sessions"
     src1="$(rr_phys "$p")"; id1="$(rr_ident "$p")"
     why=""
     if grep -qF -- "keep $p " <<<"$out"; then   # a keep under any spelling blocks the move, whatever else the run says; the reporter's own reason words are the logged reason
@@ -658,7 +707,8 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
       while IFS= read -r ai; do   # one receipt for each record of the moved directory: the exact record spelling, the same confirmed move
         [ -n "$ai" ] || continue
         ap="${ai#* }"
-        rh="$(rr_reg_head "$ap")"; hd="${rh%% *}"; hs="${rh##* }"   # the head that THIS registration recorded, and where it came from
+        if [ -n "${CLN_HEAD_BY_PATH:-}" ]; then rh="$(rr_reg_head "$ap")"; else rh="$(rr_reg_head "$ap" "${ai%% *}")"; fi   # the mutation control looks up by the path alone
+        hd="${rh%% *}"; hs="${rh##* }"   # the head that THIS registration (this item's) recorded, and where it came from
         receipt="resource-removed: path=$(rr_enc "$ap") head=$hd head-source=$hs moved=$now trash=$(rr_enc "$dest") identity=$id0"
         [ "$(rr_enc "$ap")" = "$(rr_enc "$src")" ] || receipt="$receipt source=$(rr_enc "$src")"
         if [ -n "${CLN_POST_FAIL:-}" ]; then CLN_PENDING="$CLN_PENDING"$'\n'"${ai%% *} $sess $receipt"; CLN_LOGFAIL="$CLN_LOGFAIL $ap"
