@@ -329,8 +329,8 @@ release-head clone, the clone of a pipeline whose item's PR targets a release br
 names the epic. The line has no `model=`, so the
 `pipeline-log-fields.sh` field check (in the guardrails clone, `$SPEC_DRIVEN_GUARDRAILS_DIR`) does
 not read it as a dispatch line. Follow-up lines in the same comment:
-`resource-kept: path=<…> reason=<reporter reasons>`,
-`resource-removed: path=<…> head=<SHA> report=<reporter line>` and
+`resource-kept: path=<…> reason=<reason-words>`,
+`resource-removed: path=<…> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<…> identity=<device>:<inode>` and
 `resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`.
 `discard` requires the URL of the maintainer's explicit words. A resource found but not named by a
 `resource:` line of the read issues is `unrecorded`: reported with evidence, grouped, never removed by this rule.
@@ -358,6 +358,16 @@ line exists. The report then also prints an `at-stake` line and a `suggest resou
 line; one decision URL may cover every line of a group. A disposition never waives the checks below,
 except the owner clause of check 6 for its own path. Anything else is `not-due`.
 
+Git evidence for a folder comes from Git run in that folder under its own settings.
+A Git folder is due only when a valid registry record names it, the applicable item
+has merged or closed on the hosting service, every local branch, detached HEAD and
+stash entry is preserved by a current remote ref, Git status succeeds and reports no
+changes, and no running process has the folder or any descendant as its working
+directory. The disposition, owner, release timing, open PR, identity, registry,
+containment, reassignment, lock and autonomous-merge safeguards still apply. An
+incomplete report has no due paths. For non-Git scratch the Git checks are inapplicable.
+The reporter reads evidence without fetching, updating refs or refreshing an index.
+
 **Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
 from the main checkout (the script lives in the guardrails clone). It is read-only: no fetch, no ref update, no removal, no log write. It
 prints one line per resource, `due <path> item=#n`, `keep <path> item=#n reason=<r1,r2,…>` or
@@ -371,8 +381,7 @@ runs in). It exits 0 (advisory), 2 on a usage error,
 3. `local-commits`: a local commit is on no `git ls-remote origin` tip (heads and `archive/` refs)
    or merged PR head (`refs/pull/<n>/head`) that exists locally. The reporter does not fetch, so a tip absent locally excludes nothing.
 4. `open-pr`: an open PR whose head is a local branch of the resource or `feature|fix/<issue>-*`.
-5. `stash`: a stash entry whose SHA has no `resource-disposition:` line (a stash may be dropped by
-   its verified SHA after a patch or archive disposition).
+5. `stash`: a stash entry that no current remote ref preserves.
 6. `active`: active-session evidence. A process whose working directory is at or under the path
    (`lsof -a -d cwd`); an `index.lock`, `HEAD.lock` or other `*.lock` under the git directory, except under `sdg-runs/` and
    `codex-role-tmp/`; or a
@@ -387,14 +396,22 @@ runs in). It exits 0 (advisory), 2 on a usage error,
 
 Scratch directories get checks 1, 6 and 7 and the due event; stashes get 1, 5 and 7.
 
-**Removal.** Only for a `due` line, and only after re-running the reporter for that issue
-immediately before removing:
+**Removal.** Before each move, run the reporter again for all issues that name the resource. Move
+only a due folder with no keep or assignment using `/usr/bin/trash -s -v "$source"`
+on its physical absolute path. A successful move requires exit zero, verified absence
+at the source, and the same directory identity at the reported location in Trash.
+Keep an unavailable, failed, uncertain or non-intact move with its reason and preserve
+every surviving copy. A linked worktree whose Git data lies outside its folder, and
+a standalone stash SHA, stay kept. Cleanup never deletes a registered resource.
 
-- worktree: `git worktree remove <path>`, never `--force`; git refuses a dirty tree;
-- clone or scratch directory: `rm -r <path>`, no `-f`;
-- stash: `git stash drop stash@{k}` only after confirming its SHA equals the recorded one.
-
-Then write `resource-removed:`. For each `keep`, write `resource-kept:` with the reasons.
+In the separate `Pipeline log (cleanup, session <id>)` comment name the PR and merge
+commit. For each confirmed move write
+`resource-removed: path=<original-absolute-record-path> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<encoded-absolute-destination> identity=<device>:<inode>`
+and give the physical source if the record uses an alias. For every keep write
+`resource-kept: path=<original-absolute-record-path> reason=<reason-words>` and any
+observed recovery locations. Include the before and after reports. A missing path
+alone is a keep. The maintainer retains the contents for at least seven days or
+uses Finder's 30-day auto-empty. Cleanup never empties Trash.
 
 **Order at a child's merge.** (1) The reporter and the removals for that item's `scope=item`
 resources; (2) the unchanged WIP ref deletion of Wrapping up step 6. Running first lets check 3 see
@@ -416,12 +433,12 @@ command. After a merge made under the `merge-risk-panel` delegation it starts on
 completion record exists, and it keeps the pipeline's resources while an open stop, incident or
 global-off record names that merge. It (1) runs the reporter from a working directory outside every
 clone, with `--scan` for the directory of the pipeline clones and for `/tmp`, for each issue the
-pipeline's clone served; (2) removes `due` paths with the commands under "Removal", running the
-reporter again for the issues that name a path before each removal, and never removes a path that a
-`keep` line also names; (3) creates a new comment, headed `Pipeline log (cleanup, session <id>)`,
+pipeline's clone served; (2) moves `due` paths to the Trash as "Removal" says, running the
+reporter again for all issues that name the resource before each move, and never
+moves a path that a `keep` line also names; (3) creates a new comment, headed `Pipeline log (cleanup, session <id>)`,
 with the merged PR and its merge commit, the `resource-removed:` and `resource-kept:` lines and the
-reports from before and after, and writes `resource-removed: path=<p> head=unknown report=missing`
-for a path removed by hand; (4) reports every removal and every keep to the maintainer. A clone
+reports from before and after, and writes `resource-kept:` for a missing path alone, never a
+`resource-removed:` line for it; (4) reports every removal and every keep to the maintainer. A clone
 whose session is still open stays `keep`; it is reported as waiting for that session to close, and
 the next run removes it. The cleanup session never removes an `unrecorded` resource, a clone it
 assigned a next item to or the clone it runs in, never edits a comment it did not create, never uses
