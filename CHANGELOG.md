@@ -13,112 +13,73 @@ point.
 
 ## Unreleased
 
-- #1065: Temporary role resources, iteration 2. The cleanup of a finished
-  pipeline's resources no longer waits for the maintainer to say that a
-  foreign session ended: `role-resources.sh` lifts the owner clause of check 6
-  for a resource whose item's PR is merged into `main` (`scope=release`: whose
-  release PR is) or whose path has a valid `resource-disposition:` line, and
-  no other check (a disposition needs an https decision URL, never a
-  placeholder: a decision is `https://`, a dotted host, an optional port and a
-  path, and nothing else). It keeps the clone it runs in as `reason=self`
-  instead of rejecting its record, counts the head of a merged PR as a kept
-  commit, skips `sdg-runs/` and `codex-role-tmp/` in the lock check except
-  that a role clone the launcher made under `sdg-runs/` is read as part of the
-  clone that holds it (an edit, a commit on no preserved ref, a stash, a lock,
-  or a linked worktree or populated submodule that no read covers keeps the
-  clone, as `role-clone:<check>`), keeps the record of a removed worktree
-  valid when a `resource-removed:` line names it, and prints `evidence`,
-  `at-stake` and `suggest` lines for what is not recorded or was closed
-  without a merge. Twelve rules hold it together. Git runs with a repository's own
-  configuration only in the checkout the report runs in and its linked
-  worktrees: every other repository (a recorded clone, a clone under `--scan`,
-  a role clone) is read through a view the report builds in its own box, and a
-  populated submodule or a linked worktree that no read covers is named
-  (`unread:submodule`, `unread:worktree`), never guessed; every git call runs
-  with optional locks off. A resource reads `due` only when every entry of
-  the git directory that its removal deletes is on a list for its kind (a
-  deinitialised submodule under `modules`, an unfinished rebase or merge, a
-  per-worktree ref or any other name that is not listed keeps it, as
-  `unread:submodule`, `unread:git-dir` or `role-clone:unread`, and the names
-  go to standard error). The view's git reads one configuration file: the
-  account's global and system files and `GIT_CONFIG_*` are closed, a probe
-  shows it once per run (otherwise no view is read), the account's
-  `core.excludesFile`, `core.attributesFile` (each with git's default when
-  unset), `core.autocrlf` and `core.eol` cross as data, only where the
-  account's own git reads them in that clone (the checkout's own local scope
-  never counts; a clone whose own config names a key or holds an include gets
-  none; the two conversion values cross only beside an attributes file that
-  is known exactly), every view names both files, and the view honours
-  `info/exclude` and `info/attributes`. What a view cannot read the way the
-  account's own git does is placed by one test (rule Z): a clone whose index
-  holds an entry with the skip-worktree bit is kept
-  (`unread:skip-worktree`; a role clone gives its holder `role-clone:unread`),
-  a clone whose own config holds an include (or cannot be read as data) is kept
-  (`unread:config`; the view is still read, a role clone gives its holder
-  `role-clone:unread`), an account that sets `attr.tree` in any scope closes every view
-  (`unverifiable:git`, a role clone `unverifiable:role-clone`, the run
-  `incomplete`, one line of advice on standard error), and the four
-  file-system booleans (`core.filemode`, `core.ignorecase`,
-  `core.precomposeunicode`, `core.symlinks`) are read in git's order: the
-  account's command scope, then the clone's own value and, for
-  `core.ignorecase` and `core.precomposeunicode`, the account's system or global
-  value. A stand-in (the empty file, no line) is used only for a monotone source, one whose lack makes
-  a view show at least what the account's own git shows: the ignore file keeps
-  its stand-in as the bottom layer. A stand-in is judged with what the view holds
-  below it, so an `info/exclude` that the view does not carry takes the global
-  ignore file with it, and `core.precomposeunicode` crosses as `core.ignorecase`
-  does. Before repository discovery, a startup preflight establishes git's
-  read context: unsupported environment selectors close the whole run even
-  when empty or naming a default, with only `result=incomplete` and one
-  diagnostic naming each blocker without its value. The preflight reuses
-  `lib/git-env.sh`'s fixed floor and reads git's repository-local name list
-  once; an unavailable floor, failed or unusable list, or a present unplaced
-  name also closes the run before any repository read (rule Z point 7).
-  Carried inputs retain their existing paths and the first-view rule X probe.
-  An account whose `core.attributesFile` the reporter cannot
-  name exactly (relative, empty, a path with a control character, a double
-  quote or a backslash, or an unset key whose default path it cannot name)
-  closes every view, as `attr.tree` does, with a line of advice that names the
-  key, because an attributes file can switch a conversion off as well as on.
-  The account's values are read without the legacy `GIT_CONFIG`, which its
-  own git ignores, and once, in one form (rule J): one `git config -z --show-scope` call per key
-  in the checkout the report runs in, split only at NUL, whose last record
-  labeled `system`, `global` or `command` is the account's value and its label
-  the scope, so that the checkout's own local and worktree configuration, a
-  value that spans lines included, is invisible to every verdict. The answer
-  of each such call is proved, never defaulted: git must have started, ended
-  with status 0 or 1 and, for 0, the read-back must reach an end record that
-  the report writes after git's output. Any other outcome (a capture file that
-  cannot be opened or read back whole, a status above 1, a value that does not
-  fit its type) fails the read, and a failed read of any of the nine keys
-  closes every view, as a found `attr.tree` does, with a line of advice that
-  names the key. The checkout's place is invisible (rule J, point 6): a
-  `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` or `XDG_CONFIG_HOME` that is set,
-  not empty and not an absolute path is a place that git resolves against the
-  directory it runs in, so it names one file in the checkout and another in a
-  clone, and it closes every view by its form alone (no file is read, no git
-  is run) with a line of advice that names each such variable; a read in place
-  and a run with no clone are unchanged.
-  A commit that any ref of a clone
-  holds counts as work, a tag, a note or a ref of a tool's own invention
-  included, except a
-  copy of what origin has; a linked worktree counts `HEAD` and `refs/heads/*`
-  only. Two paths are one directory when their device and
-  inode agree, never by their spelling, and a directory that any record keeps
-  gets no `due` line. A run reads one repository: the hosting service, the
-  checkout's origin and each clone's origin must agree, `git ls-remote` runs
-  once, and a run that cannot show the agreement reads nothing from the
-  service. A Pipeline log is any comment whose heading
-  `pipeline-log-fields.sh` accepts, and a registry line in no such comment is
-  an unread registry, not an empty one, and no `due` line names a directory
-  or stash that a `resource:` line of the login in a comment that is no log
-  names, unless an accepted record accounts for it (`unverifiable:registry`).
-  `role-process.sh` gives a Claude role a private `TMPDIR` inside its run
-  directory, which a dropped settings source cannot remove,
-  `test/behavior/orchestrator_diff.py` removes its work directory on every exit
-  path it can handle, and the "Temporary role resources" text of
-  `skills/role-contracts/SKILL.md` gains the cleanup session's duty
-  (S1100-S1114, S1130-S1135).
+- #1065: Temporary role resources, iteration 2. A finished pipeline's resources
+  are cleaned up by a session that works outside the pipeline's clone and moves
+  a folder to the macOS Trash, and the evidence report it relies on
+  (`role-resources.sh`, still read-only and advisory, exit 0) reads a folder
+  the way its owner's git does. The owner clause of check 6 no longer waits for
+  the maintainer to say that a foreign session ended: it is lifted for a
+  resource whose item's PR is merged into `main` (`scope=release`: whose
+  release PR is) or whose path has a valid `resource-disposition:` line, and no
+  other check is (a disposition needs an https decision URL, never a
+  placeholder: `https://`, a dotted host, an optional port and a path, and
+  nothing else). The report keeps the clone it runs in as `reason=self`, counts
+  the head of a merged PR as a kept commit, skips `sdg-runs/` and
+  `codex-role-tmp/` in the lock check except that a role clone the launcher
+  made under `sdg-runs/` is read as part of the clone that holds it, and prints
+  `evidence`, `at-stake` and `suggest` lines for what is not recorded or was
+  closed without a merge. Git runs inside each candidate's physical folder,
+  under the clone's own configuration and the cleanup account's own settings
+  (rule E; Decision 131): exactly `git status --porcelain=v1 -z`, no `-c`, no
+  `--git-dir` or `--work-tree`, no untracked-files or submodule override, and
+  only exit 0 with an empty, captured standard output is clean; any other end
+  is `unverifiable:git`. A folder is read only when its layout is what
+  `git clone` makes and git itself finds its work tree and git directory
+  exactly there. The simulated "view" (a configuration copy and links in the
+  reporter's box, the account's keys carried over as data, and the reasons
+  `unread:config` and `unread:skip-worktree`) is gone, and with it the
+  failures it had to guess (a configuration an account's own git reads
+  differently, an absolute `core.excludesFile`, a conversion setting). Nothing
+  is a `due` unless it is preserved entry by entry (rule P): the history of
+  `HEAD` (a detached `HEAD` included), of every counted ref and of every stash
+  entry must be reachable from a tip that the remote advertises, proved by git
+  in the folder; a disposition, a tracking ref or an equivalent squash tree is
+  no proof. A linked worktree, a standalone stash SHA and any other layout
+  whose Git data lies outside the folder is kept as
+  `trash:not-movable-intact`, beside every reason that also applies, because a
+  move cannot carry that data. A resource reads `due` only when every entry of
+  the git directory that the move carries is on a list for its kind (an
+  unfinished rebase or merge, a deinitialised submodule, a per-worktree ref or
+  any other name keeps it, as `unread:submodule`, `unread:worktree`,
+  `unread:git-dir` or `role-clone:unread`). The move itself belongs to the
+  cleanup session (`skills/role-contracts/SKILL.md`, "Temporary role
+  resources"): `/usr/bin/trash -s -v` on the folder, success proved by exit 0,
+  the source gone and the same device and inode at the destination, a keep
+  otherwise, and a receipt `resource-removed: path= head= moved= trash=
+  identity=` that explains a missing path of its own item and exact path only
+  (a folder that stands again is judged again). The report's other rules stay:
+  a commit that any ref of a clone holds counts as work, except a copy of what
+  origin has (a linked worktree counts `HEAD` and `refs/heads/*`); two paths
+  are one directory when their device and inode agree, and a directory that any
+  record keeps gets no `due` line; a run reads one repository (the hosting
+  service, the checkout's origin and each clone's origin must agree, and
+  `git ls-remote` runs once, in the checkout); a Pipeline log is any comment
+  whose heading `pipeline-log-fields.sh` accepts, and a registry line in no
+  such comment is an unread registry (`unverifiable:registry`), as is a
+  `resource:` line of the login that is no log. Before any repository is read,
+  a startup preflight establishes git's read context: a present repository,
+  index, object, ref or graph selector (or `GIT_NO_LAZY_FETCH`, or any
+  `GIT_TEST_*`), a floor that cannot be loaded, and git's own inventory of its
+  repository-local variables (read once, as bytes, and accepted only when every
+  byte is a letter, a digit, an underscore or a line feed, so that a NUL, a CR
+  or a high byte can neither be dropped nor join two records into one valid
+  name) close the whole run: `result=incomplete` alone and one diagnostic that
+  names each blocker without its value. `role-process.sh` gives a Claude role
+  a private `TMPDIR` inside its run directory, which a dropped settings source
+  cannot remove, `test/behavior/orchestrator_diff.py` removes its work
+  directory on every exit path it can handle, and the "Temporary role
+  resources" text of `skills/role-contracts/SKILL.md` gains the cleanup
+  session's duty (S1100-S1114, S1130-S1135).
 - #1069: Claude role processes that `role-process.sh` launches or resumes now
   start with `--setting-sources project`, so user-level settings and
   `.claude/settings.local.json` no longer reach them; the project's settings
