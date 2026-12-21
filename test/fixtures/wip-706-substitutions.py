@@ -51,8 +51,8 @@ AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
 # #1047 (A96 addendum 1, Decisions 6-7): the OR28 and OR39 literals; sits directly before #981, which stays last.
 AMENDMENTS_1047 = json.loads(Path(__file__).with_name('backlog-1047-substitutions.json').read_text())['changes']
-# #1065 (A108 addendum 1, M7, Decision 83): the eight edits of the "Temporary role resources" text of SKILL.md,
-# twelve literal pairs, accepted as worded; sits directly before #981, which stays last.
+# #1065 (A108 addendum 10, Decision 149): the whole "Temporary role resources" subsection of SKILL.md replaced by the
+# accepted text, one literal pair, accepted as worded; sits directly before #981, which stays last.
 AMENDMENTS_1065 = json.loads(Path(__file__).with_name('backlog-1065-substitutions.json').read_text())['changes']
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
