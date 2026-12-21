@@ -10,7 +10,9 @@
 # A108 addendum 2 (N9): a role clone the Codex launcher made (<git dir>/sdg-runs/<issue>/<run>/clone) is part of the clone that
 # holds it. A lock in that role clone's own .git keeps the clone, spelled role-clone:lock and never active:lock; the scratch next
 # to it (<run>/tmp, <run>/inputs, the role's codex-role-tmp, a tool's repository in <run>/tmp, a lock-named file in the role's
-# working tree, a link at <run> or at clone) still does not. The last section is the one that reads the role clone.
+# working tree) still does not. The last section is the one that reads the role clone.
+# Review round 16 (A108 addendum 9 amendment 2, "Launcher storage"): a link at <run> or at clone is no longer "scratch beside the clone, due". It leaves the launcher's role clone in storage outside the
+# holder, so the holder is kept trash:not-movable-intact (never due, and never active:lock for a lock that lies outside it). The two rows moved from the due list to that verdict (red now).
 # A108 addendum 9 (the disposition table keeps S1112's lock prunes): the failing read of a role clone is now the fake git failing the calls that
 # read that role clone (RR_GIT_MODE=pathfail), because the view that the retired mode failed no longer exists; every prune and keep stands.
 # Not asserted: the exact find expression.
@@ -104,7 +106,7 @@ rrow() { # name -> a recorded clone (item 1802, merged, own session) with one ro
   [ -d "$rcl/.git" ] || fail "S1112 — the fixture could not make a role clone for $1"
   rr_record 1802 clone "$p" item
 }
-role_locked=(); scratch_ok=()
+role_locked=(); scratch_ok=(); external_ok=()
 # kept: a lock in the role clone's own git directory, spelled role-clone:lock and not active:lock
 for rel in index.lock HEAD.lock refs/heads/x.lock packed-refs.lock; do
   rrow "rl-${rel//[!A-Za-z0-9]/-}"; rr_role_lock "$rcl" "$rel"; role_locked+=("$p")
@@ -122,14 +124,17 @@ p="$(rr_clone rs-ignored)"; echo '*.lock' > "$p/.gitignore"; "$RR_REAL_GIT" -C "
 rcl="$(rr_role_clone "$p" 716 Review)"; echo c > "$rcl/Cargo.lock"; rr_record 1802 clone "$p" item; scratch_ok+=("$p")
 # kept as dirty, never as a lock: an untracked lock-named file that nothing ignores is unsaved work (N3 point 3: untracked files count)
 rrow rs-untracked;   echo c > "$rcl/Cargo.lock";                                                              untracked_row="$p"
-# due: a link at <run> or at clone is not followed (nothing behind it is inside the clone, and rm -r removes the link only)
+# kept trash:not-movable-intact, never due (Review round 16, A108 addendum 9 amendment 2 "Launcher storage"): a link at <run> or at clone leaves the launcher's role clone outside the holder. This
+# was `due` until round 16 ("nothing behind it is inside the clone, and rm -r removes the link only"); amendment 2 retires that premise, since a Trash move of the holder then carries only the link and the role
+# clone, with its lock and its unsaved work, stays behind in storage that the move does not cover. S1114 section 5 pins the four positions with the work and the Decision 135 witness; the two rows here keep the
+# lock-check angle: the lock and the dirty file are outside the holder, so the lock search of the holder cannot see them, and the verdict must not be due.
 out_run="$W/outside-run"; mkdir -p "$out_run"; "$RR_REAL_GIT" clone -q "$ORIGIN" "$out_run/clone" 2>/dev/null
 : > "$out_run/clone/.git/index.lock"; echo dirty >> "$out_run/clone/f"
 p="$(rr_clone rs-link-run)"; mkdir -p "$p/.git/sdg-runs/716"; ln -s "$out_run" "$p/.git/sdg-runs/716/1-Review-0000a1b2c3d4e5f7"
-rr_record 1802 clone "$p" item; scratch_ok+=("$p")
+rr_record 1802 clone "$p" item; external_ok+=("$p")
 out_clone="$W/outside-clone"; "$RR_REAL_GIT" clone -q "$ORIGIN" "$out_clone" 2>/dev/null; : > "$out_clone/.git/index.lock"; echo dirty >> "$out_clone/f"
 p="$(rr_clone rs-link-clone)"; mkdir -p "$p/.git/sdg-runs/716/1-Review-0000a1b2c3d4e5f7"; ln -s "$out_clone" "$p/.git/sdg-runs/716/1-Review-0000a1b2c3d4e5f7/clone"
-rr_record 1802 clone "$p" item; scratch_ok+=("$p")
+rr_record 1802 clone "$p" item; external_ok+=("$p")
 
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1802
 expect_rc 0 "S1112 role clones"
@@ -141,6 +146,10 @@ for q in "${role_locked[@]}"; do
 done
 for q in "${scratch_ok[@]}"; do
   expect_due "$q" "S1112 the scratch next to a role clone does not keep the clone: $(basename "$q")"
+done
+for q in "${external_ok[@]}"; do
+  expect_keep "$q" trash:not-movable-intact "S1112 (Review round 16, red now: the link is skipped and the holder reads due) — a link at <run> or at clone leaves the launcher's role clone outside the holder, so the move would carry the link only: $(basename "$q")"
+  expect_keep_not "$q" active:lock "S1112 a lock in storage outside the holder is no lock of the holder's own: $(basename "$q")"
 done
 expect_keep "$untracked_row" role-clone:dirty "S1112 an untracked lock-named file in a role clone's working tree is unsaved work: kept as dirty"
 expect_keep_not "$untracked_row" role-clone:lock "S1112 an untracked Cargo.lock is no git lock"
@@ -154,7 +163,8 @@ expect_keep "$clean_row" unverifiable:role-clone "S1112 a failing search is not 
 RR_GIT_MODE=pathfail RR_FAIL_PATH="$clean_rcl" rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1802
 expect_result incomplete "S1112 role clones, a failing read of the role clone"
 expect_keep "$clean_row" unverifiable:role-clone "S1112 a role clone that cannot be read is not read as clean"
-for q in "${role_locked[@]}" "${scratch_ok[@]}" "$clean_row" "$untracked_row"; do [ -d "$q" ] || fail "S1112 — the reporter removed $q"; done
+for q in "${role_locked[@]}" "${scratch_ok[@]}" "${external_ok[@]}" "$clean_row" "$untracked_row"; do [ -d "$q" ] || fail "S1112 — the reporter removed $q"; done
+for q in "$out_run" "$out_clone"; do [ -d "$q/.git" ] || [ -d "$q/clone/.git" ] || fail "S1112 — the reporter removed the storage outside the holder: $q"; done
 
 leak_dir_empty "$LEAK" "S1112"
 test_done

@@ -18,6 +18,11 @@
 #   Proc (falsifier 78; Linux only: it needs /proc/self/cwd, so it is reported unrun elsewhere): GIT_CONFIG_GLOBAL=/proc/self/cwd/.git/ignore.cfg, a file in the reporter's working directory that
 #        ignores scratch.md and one that the candidate lacks. The two reference reads: git with the candidate's index and the reporter's work tree holding the same scratch.md prints nothing
 #        (exit 0), git in the candidate prints `?? scratch.md` (exit 0). The candidate is kept `dirty`. Paired: an ordinary clean clone is due, and a clone whose own configuration ignores the file is due.
+#   Late+Place, Late+Proc (Review round 16, `cleanup-proc-discrepancy-missing-from-recheck`, falsifier 78; green now, they close a gap of the test): the process-relative difference carried through the
+#        action's recheck. A candidate that is due in the first report gains scratch.md between the reports (the adapter's hook), under GIT_CONFIG_GLOBAL=place.cfg (Place, portable) or
+#        /proc/self/cwd/.git/ignore.cfg (Proc, Linux only, reported unrun elsewhere), a setting that ignores the file in the reporter's working directory and not in the candidate. Premises taken at that
+#        moment: the reference read in the reporter's place exits 0 with nothing, git in the candidate exits 0 with `?? scratch.md`. The fresh report keeps the candidate `dirty`, the Trash is called for
+#        the control (an ordinary clean clone) only, and the candidate stays with its file.
 # Not asserted: the exact words of the keep beyond the reason token; which git call decides.
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -238,6 +243,65 @@ if [ "$(uname -s)" = Linux ] && [ -d /proc/self/cwd ]; then
   rm -f "$MAIN/.git/ignore.cfg"
 else
   echo "S1134 Proc arm: unrun ($(uname -s) has no /proc/self/cwd; the arm needs a process-dependent absolute path). The in-folder controls above ran."
+fi
+
+# --- Late + Place/Proc (Review round 16, cleanup-proc-discrepancy-missing-from-recheck, W1.1; falsifier 78): the process-relative difference carries through the action recheck ----------
+# The Late arm adds an ordinary untracked file between the two reports, and the Proc arm carries the process-relative setting through ONE report. Falsifier 78 needs both together: a candidate that is due
+# in the first report and whose untracked file appears while the setting names a file by a place that means one file in the reporter's working directory and another in the candidate, must be kept
+# dirty by the fresh report that the action rechecks with, and the Trash is not called for it. The adapter (rr_cleaner) evaluates the hook between its two reports, so the file appears exactly there.
+# Premises, taken at that moment and asserted: the reference read in the reporter's place (the candidate's index, the reporter's work tree, the reporter's working directory) exits 0 and prints nothing,
+# and the account's own git in the candidate exits 0 and prints `?? scratch.md`; the candidate is due in the first report. The control beside it, an ordinary clean clone, is moved once.
+# Two forms: Place (portable: GIT_CONFIG_GLOBAL=place.cfg, a file of the reporter's checkout) runs wherever the case runs; Proc (GIT_CONFIG_GLOBAL=/proc/self/cwd/.git/ignore.cfg) needs /proc/self/cwd and
+# is reported unrun elsewhere. Both are green against the present reporter (it reads in the candidate's own folder): they close the gap in the test, which the Late arm alone left open.
+RR_CASE=S1134
+lt_cfg=''; lt_cand=''; lt_ref_rep=''; lt_x_rep=''; lt_ref_can=''; lt_x_can=''
+lt_read() { # the two reference reads at the moment the candidate has scratch.md: the reporter's place (the candidate's index against the reporter's work tree), and the account's own git in the candidate
+  cp "$lt_cand/scratch.md" "$MAIN/scratch.md"
+  lt_ref_rep="$(cd "$MAIN" && env HOME="$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0 "$lt_cfg" "$G" "--git-dir=$lt_cand/.git" "--work-tree=$MAIN" status --porcelain=v1 2>&1)"; lt_x_rep=$?
+  rm -f "$MAIN/scratch.md"
+  own "$lt_cand" "$lt_cfg"; lt_x_can=$own_rc; lt_ref_can="$own_out"
+}
+lt_hook() { [ "$p" != "$lt_cand" ] || { echo x > "$p/scratch.md"; lt_read; }; }   # $p is the candidate of the adapter's loop
+late_arm() { # name NAME=value cfgfile -> a cleanup run over a candidate that gains scratch.md between the reports and a control, with the setting that names cfgfile by a place that differs between the reporter and the candidate
+  local name="$1" cfg="$2" cfgfile="$3" ign="$W/late-ignore-$1" ok=1 n0 ni_c ni_k save_scratch="$SCRATCH" lt_ctl
+  arm_begin "late-$name"; SCRATCH="$SCN"
+  # the ignore file lists place.cfg as well: in the reporter's place the setting file itself (Place: a file of the checkout's work tree) must not read as an untracked file of the reference read
+  printf 'scratch.md\nplace.cfg\n' > "$ign"; printf '[core]\n\texcludesFile = %s\n' "$ign" > "$cfgfile"
+  mk "late-$name-cand"; lt_cand="$p"; ni_c="$NI"
+  mk "late-$name-ctl"; lt_ctl="$p"; ni_k="$NI"
+  lt_cfg="$cfg"; lt_ref_rep=''; lt_x_rep=''; lt_ref_can=''; lt_x_can=''
+  premise "Late $name: the candidate is clean before the file appears" "$lt_cand" '' "$cfg" || ok=0
+  premise "Late $name: the control is clean" "$lt_ctl" '' "$cfg" || ok=0
+  if [ "$ok" = 1 ]; then
+    rr_cap lc "$lt_ctl" clone
+    RR_HOME="$A_HOME"; n0="$(rr_trash_n)"
+    export "$cfg"
+    CLN_BETWEEN=lt_hook rr_cleaner "$RR_SESSION" "$ni_c" "$ni_k"
+    unset "${cfg%%=*}"
+    RR_HOME=''
+    echo "S1134 information (Late $name): removed '${CLN_REMOVED# }', kept '${CLN_KEPT# }', Trash calls since the mark $(( $(rr_trash_n) - n0 ))"
+    echo "S1134 premise (Late $name): git $GITV; $cfg; the reference read in the reporter's working directory exits $lt_x_rep and prints '$(flat "$lt_ref_rep")'; in the candidate it exits $lt_x_can and prints '$(flat "$lt_ref_can")'"
+    if [ "$lt_x_rep" = 0 ] && [ -z "$lt_ref_rep" ] && [ "$lt_x_can" = 0 ] && [ "$lt_ref_can" = '?? scratch.md' ]; then
+      out="$CLN_BEFORE"
+      verdict "Late $name: the candidate is due in the first report (the premise of the arm)" "$lt_cand" due
+      case " $CLN_REMOVED " in *" $lt_cand "*) fail "S1134 Late $name: a candidate that gained an untracked file, under a setting that hides it from the reporter's place, was moved after its first due verdict" ;; esac
+      case " $CLN_KEPT " in *" $lt_cand "*) ;; *) fail "S1134 Late $name: the candidate is not in the cleaner's kept set: '$CLN_KEPT'" ;; esac
+      [ -e "$lt_cand/scratch.md" ] || fail "S1134 Late $name: the late file is gone with the candidate"
+      out="$CLN_AFTER"
+      verdict "Late $name: the fresh report keeps the candidate dirty" "$lt_cand" dirty
+      rr_one_since "$n0" "$src_lc" "Late $name: the Trash was called once, for the control, and never for the candidate"
+      case " $CLN_REMOVED " in *" $lt_ctl "*) ;; *) fail "S1134 Late $name control, green now: the clean clone beside the candidate is not moved" ;; esac
+    else
+      fail "S1134 — premise broken (Late $name): the reference read in the reporter's place must exit 0 with nothing and the account's own git in the candidate 0 with '?? scratch.md' (got $lt_x_rep '$(flat "$lt_ref_rep")' and $lt_x_can '$(flat "$lt_ref_can")'): the arm proves nothing about the action's recheck"
+    fi
+  fi
+  rm -f "$cfgfile"; SCRATCH="$save_scratch"
+}
+late_arm place GIT_CONFIG_GLOBAL=place.cfg "$MAIN/place.cfg"
+if [ "$(uname -s)" = Linux ] && [ -d /proc/self/cwd ]; then
+  late_arm proc GIT_CONFIG_GLOBAL=/proc/self/cwd/.git/ignore.cfg "$MAIN/.git/ignore.cfg"
+else
+  echo "S1134 Late+Proc arm: unrun ($(uname -s) has no /proc/self/cwd; the arm needs a process-dependent absolute path). The Late+Place arm above ran."
 fi
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1134 — the reporter ran a git write or fetch somewhere in the case"

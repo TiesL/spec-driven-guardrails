@@ -20,6 +20,11 @@
 #               failout       git runs, and its own list is printed, then the call ends with status 1 (a list that is not whole)
 #               empty         git is not run: it prints nothing and ends with status 0
 #             A call that names no action runs the real git unchanged, as does every other call in this mode.
+#   swapafter (#1065, A108 addendum 9 amendment 2, S1113 arm L) the first call that reads the repository at RR_SWAP_DIR (as pathfail judges it) runs the real git and ends with
+#             its status; just after it, the directory at RR_SWAP_DIR is moved to RR_SWAP_ASIDE and a link to RR_SWAP_TO takes its place, and the file RR_SWAP_MARK says `swapped`
+#             (or `failed` when the move or the link could not be made). Every later call, whether it enters the old place or the new one, runs the real git unchanged. The mode
+#             replaces a directory whose evidence is being read: the reporter has verified it once, and an in-folder call that enters it again by path meets the replacement.
+#             Only absolute paths of mv and ln are used here, never the reporter's PATH.
 # RR_GIT_VERSION (#1065, A108 addendum 9 "Reporter and eligibility" point 4, Review round 15), independent of RR_GIT_MODE: when set, the call `git version` (that one word, nothing
 # else) prints `git version $RR_GIT_VERSION` and ends with status 0 instead of asking the real git. Nothing else changes: the reporter decides whether the installed git honours
 # GIT_NO_LAZY_FETCH (2.44 and later) from that one answer, so a case can show what it does with an older git (2.43.0) or a newer one (2.44.0) on any machine.
@@ -53,6 +58,12 @@ case "${RR_GIT_MODE:-}" in
   wtpartial) case " $* " in *" worktree list "*) "$RR_REAL_GIT" "$@" | tr '\0' '\n' | head -n 1; exit 1 ;; esac ;;
   reffail) case " $* " in *" for-each-ref "*) echo "git: fixture failure" >&2; exit 1 ;; esac ;;
   pathfail) if shim_hit "${RR_FAIL_PATH:-}"; then echo "git: fixture failure" >&2; exit 1; fi ;;
+  swapafter)
+    if [ ! -e "${RR_SWAP_MARK:-/nonexistent}" ] && shim_hit "${RR_SWAP_DIR:-}"; then
+      "$RR_REAL_GIT" "$@"; shim_rc=$?
+      if /bin/mv "$RR_SWAP_DIR" "$RR_SWAP_ASIDE" && /bin/ln -s "$RR_SWAP_TO" "$RR_SWAP_DIR"; then echo swapped > "$RR_SWAP_MARK"; else echo failed > "$RR_SWAP_MARK"; fi
+      exit "$shim_rc"
+    fi ;;
   statusfail)
     case " $* " in
       *" status "*) if shim_hit "${RR_FAIL_PATH:-}"; then echo "fatal: fixture failure (status)" >&2; exit "${RR_STATUS_RC:-128}"; fi ;;

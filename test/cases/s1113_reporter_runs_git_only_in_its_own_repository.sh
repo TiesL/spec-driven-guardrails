@@ -30,9 +30,23 @@
 #      role clones as it covers the holder. The git shim answers `git version` as RR_GIT_VERSION says. K1 an ordinary holder whose role clone is promisor-configured, Git 2.43.0: the holder is kept
 #      with an `unverifiable:` reason, the run is incomplete and no call in the child reads its state; K2 the ordinary child under 2.43.0 (positive control), K3 the promisor child under 2.44.0
 #      (this Git suppresses lazy fetches) and K4 a promisor holder under 2.43.0 (the holder guard, which already stops every child read) are green now.
+#   K5/K6. (Review round 16, `cleanup-role-child-skips-lazy-fetch-guard`, outside W; both red now; A108 addendum 9 amendment 2, "Older Git") the same two worlds as K1 and K4 under GIT_CONFIG=<a
+#      file with no promisor setting>. The preflight lets GIT_CONFIG through; it redirects the one command `git config` to that file, while status, remote and every other command read the repository's
+#      own configuration. The guard's question is asked with `git config`, so the separate file answers "no promisor" for a repository whose own configuration has one, and the guard clears.
+#      Amendment 2: omit GIT_CONFIG for that query, so that it reads the configuration the later commands use. K5 the child is promisor-configured: the holder is kept with an `unverifiable:` reason,
+#      the run is incomplete and no call in the child reads its state; K6 the holder is promisor-configured: it is kept `unverifiable:git` and neither the holder nor its child is read.
+#   L. (Review round 16, `cleanup-scan-alias-crosses-git-trust-boundary`, outside W; red now) the verified folder is the folder that every in-folder call enters. A scan entry is verified once
+#      (inside a root, by device and inode) and then entered by path for each read, so a path that is resolved again can lead somewhere that nobody verified. Amendment 2: "An in-folder call enters the
+#      verified physical path and checks that the entered directory still has the verified identity and lies within its authorized root ... A changed scan alias cannot select a new working directory."
+#      The reporter's own two resolutions of an alias (in_roots, then report_unrecorded) hold no command that a test can hook, so the shim's swapafter mode replaces the verified directory itself, right
+#      after the first call that reads it, by a link to a matching clean clone OUTSIDE the roots: the next in-folder call is the one that would enter the replacement. Required: no git call reads the
+#      replacement, and the evidence of the entry is not the replacement's clean answer (an `unverifiable:` reason). The stable matching clone beside it is the control: read in place, clean.
 # Premises (asserted, with the owner's exit status and output): arm A both clones print nothing; arm C the empty child prints nothing; arm D the clone's own git prints nothing in both clones.
 # Arm J the link leads to a directory outside the scan root and the temporary directory, both clones have the origin of the checkout and print nothing, and the owner's own status in the outside
-# clone runs the planted fsmonitor program; arm K the shim answers the version of the arm, the promisor setting is where the arm says (and nowhere else), and the owner's status prints nothing.
+# clone runs the planted fsmonitor program; arm K the shim answers the version of the arm, the promisor setting is where the arm says (and nowhere else), and the owner's status prints nothing;
+# arms K5 and K6 also that GIT_CONFIG redirects the promisor question to the separate file (it ends with 1 there, with 0 without GIT_CONFIG) while `git remote` still reads the repository's own
+# configuration; arm L the three clones print nothing and have the origin of the checkout, the replacement lies outside the scan root and the temporary directory, and after the run the shim
+# reports that it replaced the folder and the entry is a link to the outside clone.
 # The case arm of H (core.ignorecase) needs a volume that folds letter case: the case says in its output whether it ran.
 # Not asserted: the order of the calls; the form of the identity read (which rev-parse); whether a program that a clone's configuration names for status runs (Decision 135: direct in-folder Git within the
 # cleanup account's trust); the wording of notes.
@@ -455,6 +469,78 @@ if k_arm K4 2.43.0 yes no; then
   quiet "arm K4"
   expect_keep "$kh" unverifiable:git "S1113 arm K4 control, green now: a promisor-configured holder under a Git that cannot suppress lazy fetches is not read"
   [ -z "$(child_reads "$kcp")" ] || fail "S1113 arm K4 control, green now — the holder is refused, yet its role clone was read: $(child_reads "$kcp" | head -n 1 | cut -f4 | cut -c1-100)"
+fi
+
+# --- K5/K6. GIT_CONFIG redirects `git config` alone: the guard asks the configuration that the later reads use (Review round 16, cleanup-role-child-skips-lazy-fetch-guard) ------------
+# The preflight lets GIT_CONFIG through (it is one of the variables that the reporter accepts). Git applies it to the command `git config` only: that command reads the one file, and every other command
+# reads the repository's own configuration. The older-Git guard (lazy_safe) asks `git config --get-regexp` whether a promisor setting stands in the folder, so a file with no such setting answers "none" for a
+# folder whose own configuration has one, and the reads that follow (status, refs, objects) are then free to fetch lazily. K5 and K6 are K1 and K4 under that variable; both are red now.
+GCF="$W/gitconfig-without-promisor"; : > "$GCF"
+gc_premise() { # clone arm -> 0 when GIT_CONFIG redirects the promisor question about the clone to the empty file (exit 1 there, exit 0 without it) and `git remote` still reads the clone's own configuration
+  local c="$1" arm="$2" with without url want ok=1
+  with="$(GIT_CONFIG="$GCF" "$G" -C "$c" config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' >/dev/null 2>&1; echo $?)"
+  without="$(promisor_exit "$c")"
+  url="$(GIT_CONFIG="$GCF" "$G" -C "$c" remote get-url origin 2>/dev/null)"; want="$("$G" -C "$c" remote get-url origin 2>/dev/null)"
+  echo "S1113 premise ($arm): the promisor question about $(basename "$c") ends with $without without GIT_CONFIG and with $with under GIT_CONFIG=<empty file>; git remote get-url origin under it prints '${url//"$W"/…}'"
+  if [ "$without" != 0 ]; then fail "S1113 premise ($arm) — the promisor question about the clone ends with $without without GIT_CONFIG, expected 0: the promisor setting is not in the clone's own configuration"; ok=0; fi
+  if [ -z "$want" ] || [ "$url" != "$want" ]; then fail "S1113 premise ($arm) — under GIT_CONFIG=<empty file> git remote get-url origin does not print what the clone's own configuration says ('${url//"$W"/…}', expected '${want//"$W"/…}')"; ok=0; fi
+  if [ "$ok" = 1 ] && [ "$with" != 1 ]; then echo "S1113 arm $arm: skipped (this git does not send \`git config\` to the file that GIT_CONFIG names: it ends with $with there, so no file can hide a promisor setting from the guard)"; return 1; fi
+  [ "$ok" = 1 ]
+}
+if k_arm K5 2.43.0 no yes && gc_premise "$kc" "K5 role clone"; then
+  rr_ctx_reset
+  GIT_CONFIG="$GCF" RR_GIT_VERSION=2.43.0 rr_run --session "$RR_SESSION" --scan "$SCK" "$KN"
+  expect_rc 0 "S1113 arm K5"
+  quiet "arm K5"
+  expect_result incomplete "S1113 arm K5 (red now: the guard's question is answered by the GIT_CONFIG file, so the child's own promisor setting is never seen and the holder reads due): a promisor-configured launcher child, with a GIT_CONFIG file that omits the setting, under a Git that cannot suppress lazy fetches, makes the run incomplete"
+  unverifiable_any "$kh" "S1113 arm K5 (red now: the holder reads due): the holder of a promisor-configured launcher child is kept with an unverifiable: reason although GIT_CONFIG names a file with no promisor setting"
+  [ -z "$(child_reads "$kcp")" ] || fail "S1113 arm K5 (red now: the child is read although its own configuration has a promisor setting) — $(child_reads "$kcp" | grep -c .) git calls read the child's state under GIT_CONFIG, the first: $(child_reads "$kcp" | head -n 1 | cut -f4 | cut -c1-100)"
+fi
+if k_arm K6 2.43.0 yes no && gc_premise "$kh" "K6 holder"; then
+  rr_ctx_reset
+  GIT_CONFIG="$GCF" RR_GIT_VERSION=2.43.0 rr_run --session "$RR_SESSION" --scan "$SCK" "$KN"
+  expect_rc 0 "S1113 arm K6"
+  quiet "arm K6"
+  expect_result incomplete "S1113 arm K6 (red now: the holder's promisor setting is hidden from the guard by GIT_CONFIG): a promisor-configured holder, with a GIT_CONFIG file that omits the setting, under a Git that cannot suppress lazy fetches, makes the run incomplete"
+  expect_keep "$kh" unverifiable:git "S1113 arm K6 (red now: the holder reads due): a promisor-configured holder is not read although GIT_CONFIG names a file with no promisor setting"
+  khp="$(rr_phys "$kh")"
+  [ -z "$(child_reads "$khp")" ] || fail "S1113 arm K6 (red now: the holder is read although its own configuration has a promisor setting) — $(child_reads "$khp" | grep -c .) git calls read the holder's state under GIT_CONFIG, the first: $(child_reads "$khp" | head -n 1 | cut -f4 | cut -c1-100)"
+  [ -z "$(child_reads "$kcp")" ] || fail "S1113 arm K6 (red now: the refused holder's role clone is read) — $(child_reads "$kcp" | grep -c .) git calls read the child's state, the first: $(child_reads "$kcp" | head -n 1 | cut -f4 | cut -c1-100)"
+fi
+
+# --- L. the verified folder is the folder that every in-folder call enters (Review round 16, cleanup-scan-alias-crosses-git-trust-boundary; amendment 2 "Directory identity and evidence") ----------
+# in_roots proves that a scan entry lies inside a root, by device and inode; the evidence is then read by calls that enter the entry's physical path one after another (gx: cd -P, then git). Amendment 2:
+# an in-folder call checks, once it has entered the directory, that it still has the verified identity and lies within its authorized root; "a changed scan alias cannot select a new working directory".
+# The two resolutions of the alias (in_roots, report_unrecorded) run no command between them, so no test can change the alias exactly there. The shim's swapafter mode replaces the verified directory
+# right after the first call that reads it, by a link to a matching clean clone outside the roots: the next call is the one that would enter the replacement. Red now: every later call enters it.
+SCL="$W/scanL"; mkdir -p "$SCL"; OUTL="$W/outsideL"; mkdir -p "$OUTL"; ASL="$W/asideL"; mkdir -p "$ASL"
+lsw="$(rr_clone_in "$SCL" swapped)"; lswp="$(rr_phys "$lsw")"
+lst="$(rr_clone_in "$SCL" stable)"; lstp="$(rr_phys "$lst")"
+lou="$(rr_clone_in "$OUTL" twin)"; loup="$(rr_phys "$lou")"
+SWM="$W/swap-mark-L"; rm -f "$SWM"
+okL=1
+case "$loup/" in "$(rr_phys "$SCL")"/*|"$(rr_phys "$LEAK")"/*) fail "S1113 premise (arm L) — the replacement clone lies inside the scan root or the temporary directory: $loup"; okL=0 ;; esac
+for c in "$lsw" "$lst" "$lou"; do
+  if [ "$("$G" -C "$c" remote get-url origin)" != "$("$G" -C "$MAIN" remote get-url origin)" ]; then fail "S1113 premise (arm L) — the origin of $(basename "$c") is not the origin of the checkout: it would not be a clone of this repository"; okL=0; fi
+  a9_premise "arm L $(basename "$c")" "$c" '' || okL=0
+done
+if [ "$okL" = 1 ]; then
+  rr_ctx_reset
+  RR_GIT_MODE=swapafter RR_SWAP_DIR="$lswp" RR_SWAP_ASIDE="$ASL/swapped" RR_SWAP_TO="$loup" RR_SWAP_MARK="$SWM" rr_run --session "$RR_SESSION" --scan "$SCL" 2050
+  expect_rc 0 "S1113 arm L"; expect_result complete "S1113 arm L (an unrecorded path never ends the run incomplete)"
+  quiet "arm L"
+  if [ "$(cat "$SWM" 2>/dev/null)" != swapped ] || [ ! -L "$lswp" ] || [ "$(rr_phys "$lswp")" != "$loup" ]; then
+    fail "S1113 premise (arm L) — the shim did not replace the verified folder by a link to the outside clone (mark: '$(cat "$SWM" 2>/dev/null)'): the arm proves nothing about the reporter"
+  else
+    echo "S1113 premise (arm L): after its first call in ${lswp//"$W"/…} the shim moved the folder aside and put a link to ${loup//"$W"/…} in its place"
+    expect_unrecorded "$SCL/swapped" "S1113 arm L control, green now: the entry is listed"
+    [ "$(calls_at "$loup")" = 0 ] || fail "S1113 arm L (red now: every in-folder call enters the verified path again, and the path now leads to a clone outside the roots) — $(calls_at "$loup") git calls read ${loup//"$W"/…}, the first: $(rr_calls_in "$loup" | head -n 1 | cut -f4 | cut -c1-120)"
+    evl="$(evidence_of "$SCL/swapped")"
+    case "$evl" in *"reasons="*unverifiable:*) ;; *) fail "S1113 arm L (red now: the replacement's clean answer stands as the evidence of the verified folder) — once the folder is no longer the verified one, its Git evidence is unavailable (an unverifiable: reason): ${evl//"$W"/…}" ;; esac
+    expect_unrecorded "$SCL/stable" "S1113 arm L control, green now: the stable clone is listed"
+    case "$(evidence_of "$SCL/stable")" in *"kind=clone"*"reasons=none") ;; *) fail "S1113 arm L control, green now — the stable matching clone inside the root is read in place and reads clean: $(evidence_of "$SCL/stable")" ;; esac
+    [ "$(rr_calls_in "$lstp" | grep -c .)" -ge 1 ] || fail "S1113 arm L control, green now — no git call ran in the stable clone inside the root: its evidence rests on git"
+  fi
 fi
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1113 — the reporter ran a git write or fetch somewhere in the case"

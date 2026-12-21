@@ -14,7 +14,10 @@
 # addendum 9 retains, green now and to stay green): a newer commit of the holder is pushed, so the advertised tip descends from the role's commit and is known only in the holder, not in the role clone;
 # the same object ID is proved against that tip by Git in the holder, so the holder is `due`; a further commit that only the role clone holds, and a local branch that nothing advertises, still keep it
 # with `role-clone:local-commits`. Last, role clones that the fixture makes in the launcher's shape and then breaks (.git a gitfile; refs, objects or HEAD a link) read
-# unverifiable:role-clone and end the run incomplete, while a link at clone or at sdg-runs/<issue> to a directory outside the clone, and a clean role clone, give no reason (green now).
+# unverifiable:role-clone and end the run incomplete, while a clean role clone gives no reason (green now). Section 5 (Review round 16, `cleanup-external-role-storage-counts-as-intact`, red now): a holder
+# whose launcher storage lies OUTSIDE it, by a link at the sdg-runs root, at <issue>, at <run> or at clone (the launcher's `mkdir -p` follows a link at each), is kept `trash:not-movable-intact`, never due (a
+# Trash move would carry the link only, and the role clone's unsaved work stays behind); the external storage and its work stay in place and no git call is made in it (Decision 135). Amendment 2 retires
+# the premise of the two earlier controls (a link at clone and a link at <issue> read `due`: "nothing behind the link is at stake"); they are now two of the four positions of that section.
 # (A108 addendum 3, rules T and R) The reporter runs from a second checkout of the project's origin, with the fake hosting service
 # answering that origin's URL (the clone it reads must share the repository of the checkout and of the service).
 # Not asserted: the order of reasons beyond the tokens, the number of git calls the reader makes, the wording of notes, whether a program that a clone's configuration names runs (Decision 135).
@@ -161,18 +164,62 @@ for q in "$v1" "$v2" "$v3" "$v4"; do
   expect_keep "$q" unverifiable:role-clone "S1114 control, green now: a role clone that is not what git clone makes is unverifiable, not clean"
   [ -e "$q" ] || fail "S1114 — the reporter removed $q"
 done
-# a clean role clone gives no reason, and a link at clone or at sdg-runs/<issue> to a directory outside the clone is not a role clone
+# a clean role clone gives no reason
 mkv 1405 145 v-clean;      v5="$p"
-mkv 1406 146 v-link-clone; v6="$p"; mv "$r" "$W/outside-1406"; rr_role_edit "$W/outside-1406"; ln -s "$W/outside-1406" "$r"
-mkv 1407 147 v-link-issue; v7="$p"; run7="$(dirname "$r")"; iss7="$(dirname "$run7")"
-mv "$iss7" "$W/outside-1407"; ln -s "$W/outside-1407" "$iss7"; rr_role_edit "$W/outside-1407/$(basename "$run7")/clone"
-rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1405 1406 1407
-expect_rc 0 "S1114 ignored links"
-expect_result complete "S1114 ignored links"
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1405
+expect_rc 0 "S1114 clean role clone"
+expect_result complete "S1114 clean role clone"
 expect_due "$v5" "S1114 control, green now: a clean role clone gives no reason"
-expect_due "$v6" "S1114 control, green now: a link at clone to a directory outside the clone is no role clone: nothing inside the pipeline clone is at stake"
-expect_due "$v7" "S1114 control, green now: a link at sdg-runs/<issue> to a directory outside the clone is not followed"
-for q in "$W/outside-1406" "$W/outside-1407"; do [ -e "$q/." ] || fail "S1114 — the reporter removed $q"; done
+
+# --- 5. launcher storage that lies outside the holder (Review round 16, cleanup-external-role-storage-counts-as-intact, W1.1) --------------------------------------------------------------
+# The launcher puts a role clone at <git dir>/sdg-runs/<issue>/<run>/clone and creates the directories with `mkdir -p`, which follows a link at any of the four positions (the sdg-runs root, the
+# <issue>, the <run> and the clone): the role clone then lies in storage OUTSIDE the holder. The reporter's walk (`find -type d`) never follows a link, and Rule L accepts the name `sdg-runs`, so it
+# finds no role clone, and a Trash move of the holder carries only the link: the role's work stays behind in a place the move does not cover. A108 addendum 9 amendment 2, "Launcher storage": account
+# for the root, issue, run and clone positions; "skipping a link gives no evidence that there were no role clones"; "a layout proved to leave launcher Git data outside the holder gives
+# `trash:not-movable-intact` alongside other reasons"; "apply Decision 135 before any in-folder read and leave external role storage in place". This replaces the two controls of the earlier
+# rounds (a link at clone, a link at sdg-runs/<issue>, both read `due`), which held a premise that amendment 2 retires: nothing behind the link is at stake. Each holder is a merged, clean,
+# recorded clone, and each external role clone carries unsaved work (an edit), so the old verdict is the data-loss one. Per position, red now: keep ... trash:not-movable-intact and no due line. Green
+# now: the external storage and its edit stay in place, and no git call runs in or names the external role clone (Decision 135: no in-folder read outside the managed layout).
+ext_calls() { # physical-dir -> how many logged git calls name that directory or anything under it (the working directory, GIT_DIR, GIT_WORK_TREE or an argument)
+  awk -F'\t' -v d="$1" 'index($1, d) == 1 || index($2, d) == 1 || index($3, d) == 1 || index($4, d) > 0 { c++ } END { print c + 0 }' "$FIX/git-ctx.txt"
+}
+ext_hold() { # position issue pr name -> $p (the holder), $ext (the physical external storage directory) and $extcl (the physical external role clone, with an edit in it): the launcher's role clone, the directory at <position> moved outside the holder and a link in its place; $r still spells the role clone's launcher path
+  local pos="$1" run iss gd
+  mkv "$2" "$3" "$4"
+  gd="$(rr_phys "$p/.git")"; run="$(dirname "$r")"; iss="$(dirname "$run")"
+  ext="$W/outside-$2"
+  case "$pos" in
+    root)  mv "$gd/sdg-runs" "$ext"; ln -s "$ext" "$gd/sdg-runs"; extcl="$ext/$(basename "$iss")/$(basename "$run")/clone" ;;
+    issue) mv "$iss" "$ext"; ln -s "$ext" "$iss"; extcl="$ext/$(basename "$run")/clone" ;;
+    run)   mv "$run" "$ext"; ln -s "$ext" "$run"; extcl="$ext/clone" ;;
+    clone) mv "$r" "$ext"; ln -s "$ext" "$r"; extcl="$ext" ;;
+  esac
+  rr_role_edit "$extcl"
+  ext="$(rr_phys "$ext")"; extcl="$(rr_phys "$extcl")"
+}
+ext_ok=1; ext_holders=(); ext_dirs=(); ext_cls=(); ext_names=(); ext_n=0
+for pos in clone run issue root; do
+  ext_n=$((ext_n + 1))
+  ext_hold "$pos" "$((1405 + ext_n))" "$((145 + ext_n))" "v-ext-$pos"
+  ext_holders+=("$p"); ext_dirs+=("$ext"); ext_cls+=("$extcl"); ext_names+=("$pos")
+  hp="$(rr_phys "$p")"
+  case "$ext/" in "$hp"/*) fail "S1114 premise (external $pos) — the external storage lies inside the holder: $ext"; ext_ok=0 ;; esac
+  [ "$(rr_phys "$r")" = "$extcl" ] || { fail "S1114 premise (external $pos) — the launcher's path of the role clone does not lead to the external role clone: '$(rr_phys "$r")' (expected $extcl)"; ext_ok=0; }
+  [ -d "$extcl/.git" ] && [ -n "$("$G" -C "$extcl" status --porcelain 2>/dev/null)" ] || { fail "S1114 premise (external $pos) — the external role clone is missing or has no unsaved work"; ext_ok=0; }
+  a9_premise "external $pos holder" "$p" '' || ext_ok=0
+done
+if [ "$ext_ok" = 1 ]; then
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1406 1407 1408 1409
+  expect_rc 0 "S1114 external launcher storage"
+  expect_no_due "S1114 external launcher storage (red now: a holder whose launcher clones lie outside it reads due)"
+  for k in "${!ext_holders[@]}"; do
+    pn="${ext_names[$k]}"
+    expect_keep "${ext_holders[$k]}" trash:not-movable-intact "S1114 (red now: the walk skips the link and Rule L accepts the name, so the holder reads due) — a link at the $pn position leaves the launcher's role clone outside the holder: the move would carry the link only"
+    [ -d "${ext_dirs[$k]}" ] && [ -n "$("$G" -C "${ext_cls[$k]}" status --porcelain 2>/dev/null)" ] || fail "S1114 — the external storage or the unsaved work in it is gone ($pn): ${ext_dirs[$k]}"
+    [ "$(ext_calls "${ext_dirs[$k]}")" = 0 ] || fail "S1114 control, green now — $(ext_calls "${ext_dirs[$k]}") git calls name the external storage at the $pn position (Decision 135: no in-folder Git outside the managed layout), the first: $(awk -F'\t' -v d="${ext_dirs[$k]}" 'index($1, d) == 1 || index($4, d) > 0 { print $4; exit }' "$FIX/git-ctx.txt" | cut -c1-120)"
+  done
+fi
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1114 — the reporter ran a git write or fetch: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 2 | tr '\n' '|')"
 expect_no_witness "S1114"

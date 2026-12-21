@@ -16,13 +16,23 @@
 # follow-on item names a path that stands there again, and a merged item records the same clone: the follow-on item's keep is the one verdict, no due line (red now).
 # Arm 2: the same old line for the one item that records the clone: the folder is judged again and reads due (red now). Arm 3: a receipt whose trash= is a relative path or a bare
 # name explains nothing, the report is incomplete and the record is kept unverifiable (red now); its control, the same line with an absolute destination, is green now.
+# Review round 16 (lookup arms, last section; `cleanup-receipt-suppresses-required-verdict`): a receipt explains a folder whose ABSENCE IS CONFIRMED, not one that cannot be looked up. A108
+# addendum 9 amendment 2 ("Receipt lookup"): distinguish a present directory, confirmed absence and an unknown lookup, for the registered path and for the receipt's named physical source=,
+# and in the removed-worktree validation too. The shell tests `[ ! -e ]` and `[ ! -L ]` are both TRUE when the lookup itself fails (a link loop, a parent that cannot be searched), so the
+# arms break the lookup that way: 4a the registered clone's parent is a link loop, 4b its parent cannot be searched (not run as root, said in the output), 5 the receipt's source= lies
+# inside a link loop while the registered path is plainly gone, 6 a removed linked worktree's parent is a link loop. Required (red now, each beside a clean eligible clone): a named
+# unverifiable: keep for the record (arm 6: or a note that names its path, for a record that cannot validate), result=incomplete, zero due lines. Each arm has its control, green now: the same
+# receipt with the lookup answering "no such file" explains the record (no verdict line) and the clone is due; arm 5 adds the source that is still there (kept unverifiable).
+# Premises asserted per arm: a clean eligible clone, the record's folder is gone, and the broken lookup fails (python's lstat: not ENOENT or ENOTDIR) while `-e` and `-L` both say no.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 # shellcheck source=../fixtures/role-resources-726.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-resources-726.sh"
 sandbox_create
-trap sandbox_destroy EXIT
+LK_PARENTS=""   # directories of the lookup arms whose search permission an arm takes away (arm 4b): restored by the arm and by this trap if the case ends early (rm -rf cannot enter a mode 000 directory)
+lk_restore() { local d; for d in $LK_PARENTS; do chmod 755 "$d" 2>/dev/null; done; }
+trap 'lk_restore; sandbox_destroy' EXIT
 rr_init
 G="$RR_REAL_GIT"
 R="$TEST_REPO_ROOT"
@@ -247,6 +257,91 @@ if [ -n "$rs_abs_h" ] && [ -n "$rs_rel_h" ] && [ -n "$rs_bare_h" ] && [ -n "$rs_
   expect_unresolved "$rs_bare" "S1104 receipts arm 3 (red now: a bare trash= name explains the folder that is gone): trash=rs-bare is no absolute destination"
   expect_no_due "S1104 receipts arm 3"
 else fail "S1104 — premise broken (receipts arm 3): the fixture could not read the commit and identity of a clone"; fi
+
+# --- Review round 16, cleanup-receipt-suppresses-required-verdict (W1.1, W1.4): a failed lookup is no confirmed absence ---------------------------------------------------------
+# check_resource, receipt_for (the source=) and path_ok (a removed worktree) all ask `[ ! -e path ]`, and receipt_for adds `[ ! -L source ]`: both are true when the lookup fails, so a valid receipt
+# makes a record vanish from a COMPLETE report whose clean clones read due. Amendment 2: only a confirmed absence lets a receipt explain a record; an unknown lookup is a named unverifiable: keep.
+lk_n=1485   # the items of this section: 1486 and up, each pair (the record under test, a clean eligible clone) with the merged PR number 486 and up
+lk_loop() { rm -rf "$1" && ln -s "$1-b" "$1" && ln -s "$1" "$1-b"; }   # dir -> the name is a link loop: the lookup of anything inside it fails with ELOOP, on every platform and for every user
+lk_premise() { # path arm -> 0 when the lookup of the path FAILS (the state is neither present nor confirmed absent) although both shell tests say that nothing is there; a failure of the case otherwise
+  local st; st="$(rr_state "$1")"
+  if [ "$st" != unknown ] || [ -e "$1" ] || [ -L "$1" ]; then
+    fail "S1104 — premise broken ($2): the state of ${1//"$W"/…} is '$st' (expected unknown) and the shell tests say -e:$([ -e "$1" ] && echo yes || echo no) -L:$([ -L "$1" ] && echo yes || echo no) (expected no, no): the arm proves nothing about the reporter"
+    return 1
+  fi
+  echo "S1104 lookup premise ($2): the lookup of ${1//"$W"/…} fails (state unknown) while -e and -L both answer no"
+}
+lk_prepare() { # tag kind(clone|worktree) where(holder|scan) source(yes|no) -> $LKS (scan root), $LKA (an empty directory that the arm breaks), $LKO (a clean eligible clone of the merged item $LKN), $LKR (the merged item whose record is under test), $LKP (its path), $LKSRC (the receipt's source=, when asked); the record's folder is gone and one valid receipt of $LKR explains it
+  local tag="$1" kind="$2" where="$3" want_src="$4" dir h=none i=1:1
+  lk_n=$((lk_n + 1)); LKR=$lk_n; lk_n=$((lk_n + 1)); LKN=$lk_n
+  LKS="$W/scan-lk-$tag"; LKA="$LKS/holder"; mkdir -p "$LKA"
+  rr_issue "$LKR" open; rr_pr "$((LKR - 1000))" closed yes "feature/$LKR-x" main
+  rr_issue "$LKN" open; rr_pr "$((LKN - 1000))" closed yes "feature/$LKN-x" main
+  LKO="$(rr_clone_in "$LKS" ok)"; rr_log "$LKN" "$(recline "$LKN" "$LKO")"; rs_clean "lookup $tag" "$LKO" || return 1
+  dir="$LKS"; [ "$where" != holder ] || dir="$LKA"
+  LKP="$dir/rec"; LKSRC=''
+  if [ "$kind" = clone ]; then
+    LKP="$(rr_clone_in "$dir" rec)"; rr_log "$LKR" "$(recline "$LKR" "$LKP")"
+    h="$(rr_head_of "$LKP")"; i="$(rr_ident "$LKP")"
+    [ -n "$h" ] && [ -n "$i" ] || { fail "S1104 — premise broken (lookup $tag): the fixture could not read the commit and identity of the clone"; return 1; }
+    rm -rf "$LKP"
+  else
+    rr_rawrec "$LKR" "kind=worktree path=$LKP session=$MGR item=#$LKR scope=item base=main head=$(rr_head "$MAIN") created=2026-11-28T10:00:00Z"
+  fi
+  [ ! -e "$LKP" ] && [ ! -L "$LKP" ] || { fail "S1104 — premise broken (lookup $tag): the folder that the receipt names is still there"; return 1; }
+  [ "$want_src" != yes ] || LKSRC="$LKA/moved"
+  rr_cleanup_comment "$LKR" "$MGR" "$(rr_receipt_line "$(rr_enc "$LKP")" "$h" "$(rr_enc "$RR_TRASH_DIR/lk-$tag")" "$i" '' "${LKSRC:+$(rr_enc "$LKSRC")}")"
+}
+lk_control() { # arm -> the report in which the lookup works and answers "no such file": the receipt explains the record (no verdict line for it), the report is complete and the clean clone is due
+  rr_run --session "$MGR" --scan "$LKS" "$LKR" "$LKN"
+  expect_rc 0 "S1104 lookup $1 control"; expect_result complete "S1104 lookup $1 control"
+  expect_no_line "$LKP" "S1104 lookup $1 control, green now: a well-formed receipt explains a folder whose absence is confirmed (the lookup answers no such file)"
+  expect_due "$LKO" "S1104 lookup $1 control, green now: the clean clone of a merged item is due"
+}
+lk_expect() { # desc strict(yes|no) -> the report in which the lookup fails: incomplete, no due line, and the record named (a keep with an unverifiable: reason; when strict is no, a note that names path=<path> is enough: a record that cannot validate)
+  local n
+  rr_run --session "$MGR" --scan "$LKS" "$LKR" "$LKN"
+  expect_rc 0 "$1"
+  expect_result incomplete "$1 (red now: a failed lookup counts as absence, so the receipt explains the record and the report is complete)"
+  n="$(rr_verdict "$LKP" | grep -c .)"
+  if [ "$2" = no ] && [ "$n" = 0 ]; then
+    grep -qF -- "path=$LKP" <<<"$err" || fail "$1 (red now: the record is hidden) — no verdict line and no note names the record (stderr: $(printf '%s' "$err" | head -n 2))"
+  else expect_unresolved "$LKP" "$1 (red now: the record is hidden by its receipt and has no verdict line): a record whose folder cannot be looked up is kept with an unverifiable: reason"; fi
+  expect_no_due "$1 (red now: the clean clone is due in a complete report that hides the record)"
+}
+# arm 4a: the registered path's parent is a link loop (the lookup of the path fails with ELOOP), with a clean eligible clone beside it
+if lk_prepare rec-loop clone holder no; then
+  lk_control "arm 4a"
+  lk_loop "$LKA"
+  if lk_premise "$LKP" "arm 4a"; then lk_expect "S1104 lookup arm 4a" yes; fi
+fi
+# arm 4b: the same, with a parent that cannot be searched (EACCES); not run as root, for which a mode 000 directory can still be searched
+if [ "$(id -u)" = 0 ]; then echo "S1104 lookup arm 4b: skipped (running as root: a mode 000 directory can still be searched)"
+elif lk_prepare rec-mode clone holder no; then
+  lk_control "arm 4b"
+  LK_PARENTS="$LK_PARENTS $LKA"; chmod 000 "$LKA"
+  if lk_premise "$LKP" "arm 4b"; then lk_expect "S1104 lookup arm 4b" yes; fi
+  chmod 755 "$LKA"
+fi
+# arm 5: the receipt names a physical source= that lies inside a link loop, while the registered path itself is plainly gone (ENOENT): the source is unknown, not absent
+if lk_prepare src-loop clone scan yes; then
+  lk_control "arm 5"
+  mkdir -p "$LKSRC"
+  rr_run --session "$MGR" --scan "$LKS" "$LKR" "$LKN"
+  expect_rc 0 "S1104 lookup arm 5 control, source still there"; expect_result incomplete "S1104 lookup arm 5 control, green now: a source that is still there explains nothing, so the record is unresolved and the report is incomplete"
+  expect_unresolved "$LKP" "S1104 lookup arm 5 control, green now: the receipt does not explain a record whose physical source is still there"
+  rmdir "$LKSRC"; lk_loop "$LKA"
+  if lk_premise "$LKSRC" "arm 5 source"; then
+    if [ "$(rr_state "$LKP")" = absent ]; then lk_expect "S1104 lookup arm 5" yes
+    else fail "S1104 — premise broken (lookup arm 5): the registered path is not plainly absent (state '$(rr_state "$LKP")')"; fi
+  fi
+fi
+# arm 6: a registered linked worktree that git no longer lists is valid only through a receipt (path_ok); a failed lookup of its path is no such evidence
+if lk_prepare wt-loop worktree holder no; then
+  lk_control "arm 6"
+  lk_loop "$LKA"
+  if lk_premise "$LKP" "arm 6"; then lk_expect "S1104 lookup arm 6" no; fi
+fi
 
 leak_dir_empty "$LEAK" "S1104"
 test_done

@@ -38,6 +38,11 @@
 # the two registrations (the covered one names its place inside the holder's destination); a real, valid, same-identity move whose source parent then
 # cannot be searched is trash:uncertain with source=unknown and the observed recovery location, never a receipt (the fake Trash mode lookuperr; the arm
 # is not run as root and says so).
+# Review round 16 (A108 addendum 9 amendment 2): (1) a holder whose launcher role clones lie OUTSIDE it (a link at the sdg-runs root, a link at <run>), each a merged, clean, recorded clone whose external role
+# clone has an edit, is kept trash:not-movable-intact: zero Trash calls, no receipt, the holder and the external storage in place (`cleanup-external-role-storage-counts-as-intact`, a code finding, red now: the
+# report says due and the adapter moves both). (2) one clean directory recorded for two merged items under two spellings (a link to the scan directory and its own), assigned by ONE spelling, in each order:
+# zero Trash calls, the directory in place, a durable resource-kept: ... reason=assigned line for each registration in the comment of its own item, no receipt for either spelling
+# (`cleanup-fixture-assignment-hold-misses-alias`, a test finding: red against the adapter that held by spelling, green with the adapter that holds by device and inode).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -815,6 +820,90 @@ lk_arm() {
 lk_arm
 [ -z "${LK_PARENT:-}" ] || { chmod 755 "$LK_PARENT" 2>/dev/null; rm -rf "$LK_PARENT"; LK_PARENT=""; }
 leak_dir_empty "$LEAK" "S1105 after the covered-scratch and lookup-error worlds"
+
+# --- Review round 16 (cleanup-external-role-storage-counts-as-intact, W1.1): a holder whose launcher clones lie outside it is kept, never moved ----------------------------------
+# A108 addendum 9 amendment 2, "Launcher storage": the launcher's role clones live at <git dir>/sdg-runs/<issue>/<run>/clone, created by `mkdir -p`, which follows a link at the sdg-runs root, at <run> and so on. When
+# the layout resolves outside the holder, a Trash move carries the link and leaves the role clone, and its work, behind; the report must say `trash:not-movable-intact`, and "an eligible-looking holder whose launcher
+# layout resolves outside it ... with zero Trash calls and no success receipt". S1114 section 5 pins the four positions on the reporter; this is the action: two holders, one with a link at the sdg-runs root
+# and one with a link at <run>, each a merged, clean, recorded clone whose external role clone has an edit. Red now: the report says due (the walk skips the link, Rule L accepts the name), the adapter moves both
+# holders and writes a receipt for each, and the role clones with their edits stay behind. Green now (controls, asserted): the external storage and its edit stay in place.
+sect "launcher storage outside the holder"
+SCRATCH="$W/scan-ext"; mkdir -p "$SCRATCH"
+ex_world() { # position(root|run) issue pr -> $ex_p (a merged, clean, recorded clone whose launcher role clone is made and then moved outside it), $ex_ext (the physical external directory), $ex_cl (the physical external role clone, edited); the premises asserted
+  local pos="$1" rc run iss gd ok=1
+  rr_issue "$2" open; rr_pr "$3" closed yes "feature/$2-x" main
+  mkc "$2" "ext-$pos" "$PIPE"; ex_p="$p"
+  rc="$(rr_role_clone "$ex_p" "$2" Developer)" || { fail "S1105 — the fixture could not make a role clone for ext-$pos"; return 1; }
+  gd="$(rr_phys "$ex_p/.git")"; run="$(dirname "$rc")"; iss="$(dirname "$run")"
+  ex_ext="$W/outside-s1105-$pos"
+  case "$pos" in
+    root) mv "$gd/sdg-runs" "$ex_ext" && ln -s "$ex_ext" "$gd/sdg-runs"; ex_cl="$ex_ext/$(basename "$iss")/$(basename "$run")/clone" ;;
+    run)  mv "$run" "$ex_ext" && ln -s "$ex_ext" "$run"; ex_cl="$ex_ext/clone" ;;
+  esac
+  rr_role_edit "$ex_cl"
+  ex_ext="$(rr_phys "$ex_ext")"; ex_cl="$(rr_phys "$ex_cl")"
+  case "$ex_ext/" in "$(rr_phys "$ex_p")"/*) fail "S1105 premise (launcher storage outside the holder, $pos) — the external storage lies inside the holder: $ex_ext"; ok=0 ;; esac
+  [ "$(rr_phys "$rc")" = "$ex_cl" ] || { fail "S1105 premise (launcher storage outside the holder, $pos) — the launcher's path of the role clone does not lead to the external role clone: '$(rr_phys "$rc")'"; ok=0; }
+  [ -n "$("$G" -C "$ex_cl" status --porcelain 2>/dev/null)" ] || { fail "S1105 premise (launcher storage outside the holder, $pos) — the external role clone has no unsaved work"; ok=0; }
+  [ "$ok" = 1 ]
+}
+if ex_world root 1960 360; then ex_r="$ex_p"; ex_r_ext="$ex_ext"; ex_r_cl="$ex_cl"; else ex_r=''; fi
+if ex_world run 1961 361; then ex_n="$ex_p"; ex_n_ext="$ex_ext"; ex_n_cl="$ex_cl"; else ex_n=''; fi
+if [ -n "$ex_r" ] && [ -n "$ex_n" ]; then
+  n0="$(rr_trash_n)"
+  rr_cleaner "$MGR" 1960 1961
+  out="$CLN_BEFORE"
+  expect_rc 0 "S1105 launcher storage outside the holder"
+  expect_keep "$ex_r" trash:not-movable-intact "S1105 (Review round 16, red now: the report says due) — a link at the sdg-runs root leaves the launcher's role clones outside the holder: kept trash:not-movable-intact"
+  expect_keep "$ex_n" trash:not-movable-intact "S1105 (Review round 16, red now: the report says due) — a link at <run> leaves the launcher's role clone outside the holder: kept trash:not-movable-intact"
+  zero_since "$n0" "S1105 launcher storage outside the holder (Review round 16, red now: the adapter moves both holders): zero Trash calls"
+  [ -z "$CLN_REMOVED" ] || fail "S1105 launcher storage outside the holder (red now) — the cleaner counted a verified move: $CLN_REMOVED"
+  [ -z "$(rr_receipt "$ex_r")$(rr_receipt "$ex_n")" ] || fail "S1105 launcher storage outside the holder (red now: a receipt says the holder moved intact) — $(rr_receipt "$ex_r" | head -n 1)$(rr_receipt "$ex_n" | head -n 1)"
+  [ -d "$ex_r" ] && [ -d "$ex_n" ] || fail "S1105 launcher storage outside the holder (red now: the holder was moved) — a holder is no longer in place"
+  for q in "$ex_r_cl" "$ex_n_cl"; do grep -q edit "$q/f" 2>/dev/null || fail "S1105 launcher storage outside the holder — the external role clone or its edit is gone: $q"; done
+  [ -d "$ex_r_ext" ] && [ -d "$ex_n_ext" ] || fail "S1105 launcher storage outside the holder — the external storage is gone"
+  for q in "$ex_r" "$ex_n"; do   # the fake Trash's own entries of a red run, so that the worlds below see the Trash as they found it
+    d="$(rr_dec "$(rr_field "$(rr_receipt "$q" | head -n 1)" trash)")"; [ -z "$d" ] || rm -rf "$d"
+  done
+fi
+leak_dir_empty "$LEAK" "S1105 after the launcher-storage world"
+
+# --- Review round 16 (cleanup-fixture-assignment-hold-misses-alias, W1.1, test class): the manager's assignment holds the directory, whatever spelling a record gives it -------------
+# A108 addendum 9 amendment 2, "Cleanup assignment": "Apply the manager's assignment hold to the candidate's physical identity during the action recheck. Any spelling of that instance is held. Log the assignment
+# keep durably with the affected registration." The adapter held a clone by the spelling that CLN_ASSIGNED names, so a due record of the same directory under another spelling was moved, and the assigned clone
+# with it. One clean directory, two merged items, one record by the link spelling ($AL/<name>, a link to the scan directory) and one by its own; the manager assigns it by ONE spelling, in each order (the adapter
+# walks the due lines in the report's order, so each spelling comes first once). Premises: both spellings name the same instance (device and inode), and both records read due in the first report. Required:
+# zero Trash calls, the directory in place, a durable resource-kept: ... reason=assigned line for each registration (in the comment of its own item), no receipt for either spelling. Red against the adapter as it was.
+sect "an assigned clone recorded under two spellings"
+SCRATCH="$W/scan-alias"
+as_world() { # first-listed-spelling-assigned(yes|no) issue-a issue-b pr-a pr-b name -> $as_a (the link spelling, item issue-a), $as_b (the directory's own spelling, item issue-b), $as_assigned (the spelling that the manager assigns)
+  local first="$1" ia="$2" ib="$3" name="$6"
+  rr_issue "$ia" open; rr_pr "$4" closed yes "feature/$ia-x" main; rr_issue "$ib" open; rr_pr "$5" closed yes "feature/$ib-x" main
+  as_b="$(rr_clone "$name")"; as_a="$AL/$name"
+  rr_record "$ia" clone "$as_a" item "$PIPE"; rr_record "$ib" clone "$as_b" item "$PIPE"; own_clean "$as_b"
+  if [ "$first" = yes ]; then as_assigned="$as_a"; else as_assigned="$as_b"; fi
+}
+for first in yes no; do
+  if [ "$first" = yes ]; then ia=1962; ib=1963; pa=362; pb=363; nm=as-first; else ia=1964; ib=1965; pa=364; pb=365; nm=as-second; fi
+  as_world "$first" "$ia" "$ib" "$pa" "$pb" "$nm"
+  { [ "$as_a" -ef "$as_b" ] && [ "$(rr_ident "$as_a")" = "$(rr_ident "$as_b")" ] && [ "$as_a" != "$as_b" ]; } || fail "S1105 premise (assignment, $nm) — the two spellings are not one directory under two names: $as_a / $as_b"
+  n0="$(rr_trash_n)"
+  CLN_ASSIGNED="$as_assigned" rr_cleaner "$MGR" "$ia" "$ib"
+  out="$CLN_BEFORE"
+  expect_result complete "S1105 assignment ($nm): the first report"
+  expect_due "$as_a" "S1105 assignment premise ($nm): the record by the link spelling reads due (only the manager knows the assignment)"
+  expect_due "$as_b" "S1105 assignment premise ($nm): the record by the directory's own spelling reads due"
+  zero_since "$n0" "S1105 assignment ($nm, Review round 16, red against the adapter that held by spelling): the directory that the manager assigned is not moved, whichever spelling the due record has"
+  [ -z "$CLN_REMOVED" ] || fail "S1105 assignment ($nm, red against the old adapter) — the cleaner counted a verified move of an assigned directory: $CLN_REMOVED"
+  there "$as_b" "an assigned directory recorded under two spellings"
+  grep -qF -- "resource-kept: path=$(rr_enc "$as_a") reason=assigned" "$FIX"/comment."$ia".* 2>/dev/null || fail "S1105 assignment ($nm, red against the old adapter) — the cleanup comment of #$ia has no resource-kept line with reason=assigned for the registration $as_a"
+  grep -qF -- "resource-kept: path=$(rr_enc "$as_b") reason=assigned" "$FIX"/comment."$ib".* 2>/dev/null || fail "S1105 assignment ($nm, red against the old adapter) — the cleanup comment of #$ib has no resource-kept line with reason=assigned for the registration $as_b"
+  [ -z "$(rr_receipt "$as_a")$(rr_receipt "$as_b")" ] || fail "S1105 assignment ($nm, red against the old adapter) — a receipt names a directory that the manager assigned: $(rr_receipt "$as_a" | head -n 1)$(rr_receipt "$as_b" | head -n 1)"
+  for q in "$as_a" "$as_b"; do   # a red run's own Trash entry, so that the worlds below see the Trash as they found it
+    d="$(rr_dec "$(rr_field "$(rr_receipt "$q" | head -n 1)" trash)")"; [ -z "$d" ] || rm -rf "$d"
+  done
+done
+leak_dir_empty "$LEAK" "S1105 after the assignment world"
 
 # --- (81) the real /usr/bin/trash on fixture-owned directories of a macOS volume: the output format, an intact move, a collision, the restore ---
 # Nothing outside this case's sandbox is named to the command, the Trash is never emptied, and only the two entries that these two calls
