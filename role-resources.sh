@@ -15,7 +15,10 @@
 # process is scanned, no lock searched, no owner, disposition or head read. The two facts and the moveability of the storage below decide.
 #   N  A linked worktree, a standalone stash SHA and a clone whose Git data lies outside the folder (a gitfile or a link at .git, a link at one
 #      of the seven positions inside .git, launcher storage behind a link) are kept with trash:not-movable-intact: a move cannot carry that data.
-#      A gitfile that cannot be opened is no proof that the Git data lies inside the folder: it is kept the same way.
+#      N1 (A108 addendum 10, amendment 1: unknown is not intact) Each lookup of that layout answers link, not a link (a present entry that is none, or an
+#      absence that entry_state confirms) or unknown (every other outcome: a path that cannot be asked about, a directory that cannot be searched, one that
+#      cannot be listed, a gitfile that cannot be read). A link and unknown give one verdict, kept trash:not-movable-intact, and nothing else (no unverifiable:
+#      reason, no note, no incomplete). A false test or an empty glob is no answer: only not a link at every position lets a folder read as intact.
 #      No Git directory is inventoried and nothing behind a link is read.
 # Rules that stay, each stated once (A108 addenda 1 to 9, as Decision 143 keeps them):
 #   I  Two paths are one directory when their device and inode are the same (-ef), never by spelling. One verdict per directory, the
@@ -444,33 +447,51 @@ held_by_keep() { # path as recorded -> 0 when a keep verdict of this run names t
   done < "$box/verd"
   return 1
 }
+# The layout lookups of rule N, each answering by rule N1 (unknown is not intact): link_or_unknown for an entry, unlistable for a directory that is read, the status of head for a gitfile.
+link_or_unknown() { # absolute path -> 0 when a link stands there or the lookup cannot answer; 1 only when the entry is a confirmed non-link (rule N1: unknown is not intact)
+  # The one lookup of every position of the layout below. `[ -L ]` is false for a link whose parent cannot be searched (lstat fails) just as for a file, and `[ -e ]` is false for both a missing
+  # entry and an unsearchable parent, so a false test is no answer. A link is seen by lstat. A non-link is present (stat answers, so lstat did too) or an absence entry_state confirms (no such
+  # file or directory, or an ancestor that is no directory). Everything else is unknown, and so is an entry that appears between the tests. Nothing behind a link is read.
+  [ -L "$1" ] && return 0
+  [ -e "$1" ] && return 1
+  [ "$(entry_state "$1")" = absent ] && return 1
+  return 0
+}
+unlistable() { # directory -> 0 when it cannot be listed, by the exit status of its own listing: an empty glob over a directory that cannot be read is the same as one over an empty directory (rule N1)
+  ls -A -- "$1" >/dev/null 2>&1 && return 1
+  return 0
+}
 # Where the Git data of a clone lies, from the filesystem alone (rule N): what an intact move of the folder would leave behind.
-launcher_linked() { # git-dir -> 0 when a link stands at one of the four positions of the launcher's storage: <git dir>/sdg-runs, an <issue>, a <run>, a clone (A108 addendum 9 amendment 2, "Launcher storage")
+launcher_linked() { # git-dir -> 0 when a link stands at one of the four positions of the launcher's storage (<git dir>/sdg-runs, an <issue>, a <run>, a clone), or one cannot be told (A108 addendum 9 amendment 2, "Launcher storage"; rule N1)
   # The launcher makes <git dir>/sdg-runs/<issue>/<run>/clone with `mkdir -p`, which follows a link at each position, so a role clone can lie in storage OUTSIDE the holder, and a move of the
-  # holder would carry the link only. Nothing behind a link is read.
+  # holder would carry the link only. Nothing behind a link is read. A directory is listed only after its own listing has succeeded; a glob that matched nothing names no entry, so the
+  # pattern itself is asked about like any path (an absence entry_state confirms) and is skipped.
   local r="$1/sdg-runs" i u
-  [ -L "$r" ] && return 0
+  link_or_unknown "$r" && return 0
   [ -d "$r" ] || return 1
+  unlistable "$r" && return 0
   for i in "$r"/* "$r"/.[!.]* "$r"/..?*; do
-    [ -L "$i" ] && return 0
+    link_or_unknown "$i" && return 0
     [ -d "$i" ] || continue
+    unlistable "$i" && return 0
     for u in "$i"/* "$i"/.[!.]* "$i"/..?*; do
-      [ -L "$u" ] && return 0
+      link_or_unknown "$u" && return 0
       [ -d "$u" ] || continue
-      [ -L "$u/clone" ] && return 0
+      link_or_unknown "$u/clone" && return 0
     done
   done
   return 1
 }
-outside_layout() { # folder -> 0 when the folder's Git data lies (in part) outside it: a gitfile or a link at .git, a link inside .git, or launcher storage behind a link (rule N)
+outside_layout() { # folder -> 0 when the folder's Git data lies (in part) outside it, or cannot be told: a gitfile or a link at .git, a link inside .git, or launcher storage behind a link (rule N, N1)
   local g="$1/.git" f l
-  [ -L "$g" ] && return 0
+  link_or_unknown "$g" && return 0
   if [ -f "$g" ]; then
-    { : < "$g"; } 2>/dev/null || return 0   # a pointer that cannot be opened is no proof that the Git data lies inside the folder
-    l=''; IFS= read -r l < "$g"; case "$l" in 'gitdir: '*) return 0 ;; esac; return 1
+    l="$(head -n 1 -- "$g" 2>/dev/null)" || return 0   # the status of head separates a read from a failure to read (the status of `read` cannot: a last line without a newline is also non-zero)
+    case "$l" in 'gitdir: '*) return 0 ;; esac
+    return 1
   fi
   [ -d "$g" ] || return 1
-  for f in objects refs HEAD config index packed-refs logs; do [ -L "$g/$f" ] && return 0; done
+  for f in objects refs HEAD config index packed-refs logs; do link_or_unknown "$g/$f" && return 0; done
   launcher_linked "$g" && return 0
   return 1
 }
