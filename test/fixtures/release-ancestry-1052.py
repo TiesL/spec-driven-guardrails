@@ -1783,7 +1783,8 @@ def s1196():
                "alternate config hid the actual rewrite")
 
 
-# No valued method options: card 159 remains undecided. These are cancellation settings only.
+# No valued method options: D159 chose option B (no valued-method restriction, no S1212/S1213).
+# These are cancellation settings only.
 CANCEL_AMBIGUOUS = (
     "--squash --disable-auto --disable-auto=false",
     "--squash --disable-auto", "--disable-auto --rebase", "-m --disable-auto",
@@ -1793,6 +1794,12 @@ CANCEL_AMBIGUOUS = (
 )
 CANCEL_AUTO = ("--disable-auto --auto --squash", "--auto=false --disable-auto",
                "--disable-auto=false --auto=true --merge")
+# The release.cancel wording confirmed by D160, as A113 D21's proposed hook delta words it (whitespace
+# normalized; the same text is part of the refusal as the maintainer confirmed it).
+CANCEL_WORDING = ("with unsupported cancellation flags",
+                  "PR #%d targets '%s'." % (PR, REL),
+                  "To cancel auto-merge, use one plain --disable-auto without a merge method or --auto.",
+                  "To merge, remove all --disable-auto flags and name one plain merge method.")
 
 
 def s1210():
@@ -1823,7 +1830,11 @@ def s1210():
         for args in CANCEL_AMBIGUOUS + CANCEL_AUTO:
             label = mode + "/" + args
             r = hook(proj, merge_cmd(args), st, mode=mode)
-            expect_refuse(label, r, "auto" if args in CANCEL_AUTO else "cancel")
+            if args in CANCEL_AUTO:
+                expect_refuse(label, r, "auto")
+                expect("release.cancel" not in r.err, label, "release.auto must keep priority over release.cancel")
+            else:
+                expect_refuse(label, r, "cancel", *CANCEL_WORDING)
             expect(len(release_base_reads(r)) == 1 and not tip_lookups(r) and not r.verify
                    and not any(c["argv"][:2] == ["pr", "view"] for c in r.calls), label,
                    "refusal must read the canonical PR base once, before tip/review/CI calls; got %r" % r.calls)
