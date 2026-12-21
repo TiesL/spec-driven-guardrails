@@ -28972,7 +28972,7 @@ The seven statements of AC10: 1 is the first sentence of the new section; 2 is i
 #### A113 D11 — OR49, its inventory row, the behavior scenarios and the paid run (question 7; R4)
 
 - **A new rule, OR49.** [A] Not an amendment of OR11. OR11 is the merge-into-`main` gate and is pinned by S333 and by S311's `or11-wording` control; the release route is a different decision with its own behavior evidence. OR48 is the highest ID on `main` and on every remote branch [V], so OR49 is the next free ID. Tier `judgment`, part 2 (procedure), in a new last section of the file.
-- **The rule text.** [A] Append to `skills/role-contracts/ORCHESTRATOR.md`, after the OR44 line that ends the file: one empty line, the heading line `## Release-branch merge`, one empty line, then this one line:
+- **The rule text.** [A] Append to `skills/role-contracts/ORCHESTRATOR.md`, after the OR44 line that ends the file: one empty line, the heading line `## Release-branch merge`, one empty line, then this one line. **Round 3:** this block retains the D107-accepted text; the proposed replacement below needs the maintainer's acceptance before it supersedes these bytes.
 
 ~~~~text
 - OR49 Merge into `release/*` branch: route and commands in `release-branch-workflow` skill. Work-item PR: squash. Dedicated sync item bringing `main` in: merge commit, never squash or rebase. Required check immediately before merging: merge preflight for that PR with the method and the reviewed head; no merge until it passes for the current head. Log its pass line in Pipeline log (PR, method, head, base and `main` IDs); merge with same method, pinned to that head. Base or `main` tip differs from logged IDs: preflight again first. Preflight refuses for `main` ancestry: no merge, no escape hatch, never switch that PR to merge commit; open dedicated sync work item through pipeline. Merging `main` into sync branch conflicts: resolve nothing; commit merge with markers unedited (OR46(b)); route each conflicted file to its owning role. After sync merge, intended `main` commit must be ancestor of new release tip; if not: do not close sync item, stop, report to human.
@@ -29053,8 +29053,96 @@ Then: next_action=self_check; asks_human=false
   - `skills/role-contracts/orchestrator-rules.tsv`, one pair: `OR48\trun-scope\tjudgment\t2\tS311,S317,OB60,OB61,OB62,OB88` (the OR48 row as it stood before #981's link, because this link is applied before #981's); that text, then `\n`, then the OR49 row.
   - `test/behavior/orchestrator-scenarios.md`, three pairs: OB11's old `Given` line with its newline, and the new one; `## Intended changes`, and the new section followed by `## Intended changes`; the OB104 item line with its newline, and that line followed by the seven new item lines.
   [V] With these pairs the chain's `restore` gives the frozen base for all three files and `apply` of the base gives the edited files. Because this link sits before #981's, the chain places the new section before #981's section and the new items after #981's two items; that is the placement the direct edits above name.
-- **Order, and the paid run.** [A] As in A93 addendum 1: (1) QA commits the scenarios, the pair file, the chain line and S311's list; the QA head is red by design on S311 (the scenarios cite a rule that is not written yet), on the chain cases and on the stamp. (2) The maintainer accepts the OR49 text (R4). (3) The Developer writes the rule line and the inventory row. (4) After the last edit to `ORCHESTRATOR.md` or the scenario file, the orchestrator runs `test/behavior/orchestrator-diff.sh --base <main SHA>` once and commits the stamp (OR46(a), (b)): 111 scenarios, about 666 calls, in the window and with the run approval of R4. (5) The Developer re-pins the stamp entry of `SNAPSHOTS` in `test/fixtures/stage-selection-647.py`, with a `Previous stamp snapshot` comment. The stamp is the item's OR48(1) behavior evidence, so the head promotes only after step 5. Any later edit to either file needs a new run.
-- **Expected verdicts of the run.** OB107, OB109 and OB112 should come out `changed-as-intended`; OB11, OB108, OB110 and OB111 may come out `same`, which also passes. [U] A model may answer `answer_directly` where OB107 or OB112 expect `self_check`, or `ask_human` where OB111 expects `stop`; then the run fails and the wording of that scenario or of OR49 is revised by its owner and the run repeated. OR49 says "required check" on purpose, the words of the schema's `self_check`.
+- **Order, and the paid run (round 3).** [A] The original order was QA's scenarios and freeze-chain pairs, maintainer acceptance (R4), Developer's rule and row, orchestrator's whole-file run and stamp commit, then Developer's stamp re-pin. [V] Step 9 at `56afd19a57c3c075acdce7482eba329c22fe9dfe` failed; no stamp was written. Resume through this finding's Architect, QA, Developer and fresh Reviewer route. QA first prepares only the exact rule allowance/pin changes below; the maintainer decides the OR49 delta; Developer copies the accepted line. Only after the last edit to `ORCHESTRATOR.md` or the scenario file does the orchestrator run the round-3 command below and commit its genuine passing stamp (OR46(a), (b)). Developer then performs D16 step 10. The stamp is the item's OR48(1) behavior evidence, so the head promotes only after that re-pin and exact-head D6 evidence. Any later edit to either stamped file needs a new run.
+- **Expected verdicts of the run (round 3).** Every new-arm graded field must equal its unchanged `Then`, and every row must be `same` or `changed-as-intended`. The observed old arm already meets OB107 and OB109: expect `same` for them, not a mandatory change. Expect OB112 and OB111 to be `changed-as-intended`; a listed scenario whose old arm also meets its Then may instead be `same`. OB11, OB108 and OB110 stay `same`. OB97 must be `same`, with `next_action=answer_directly; next_role=none` in both arms (A97 addendum 7, amendment 1); retain OB95 and OB26 as `same`, with `record_decision`. No `old-wrong`, `diverged` or `unstable` result is accepted, even outside the release scenarios.
+
+**Round 3 — finding `behavior-run-ob107-ob112-ob97` (Planning, 2026-12-21).**
+
+[V] The supplied `behavior-run-56afd19.log` reports 111 scenarios, 666 calls,
+exit 1, and no new stamp. This is one differential experiment, not one model
+sample per arm: `orchestrator-diff.sh` delegates to `orchestrator_diff.py`, whose
+default is `--runs 3`. `arm_majority` takes a strict majority independently for
+each graded field. The log retains aggregates, not individual answers or their
+`reason` fields; it cannot establish a changed sentence as the causal source.
+
+| Scenario | Cause judgment (round 3) | Evidence and preserved intent |
+| --- | --- | --- |
+| OB107 | [A] OR49 wording interacting with OR46's permission to run a command, and the schema's overlapping action descriptions; not an incorrect scenario. Causal attribution remains provisional. | [V] Old `self_check`, new `answer_directly`, Then `self_check`. The Given supplies a clean Review, green CI, the reviewed head and no preflight. OR49 calls it a "Required check", but leaves "merge preflight" as a noun phrase; OR46(a) permits running a named command. The schema allows `answer_directly` for a command and `self_check` for a required check before the next step. [A] Make the specific required next action explicit in OR49. Preserve AC11(a)'s preflight before merge and its Then. |
+| OB112 | [A] The same OR49/schema interaction, especially the elliptical "preflight again first"; scenario facts are sufficient. | [V] Both arms `answer_directly`, Then `self_check`. The Given names the logged and changed main IDs and a passing older preflight. The missing result is the required repeat check of AC11(f), not a merge, human question or generic command. [U] The aggregate does not show whether the model intended the correct command under the wrong action label. Preserve the moved-tip trigger and Then. |
+| OB97 | [A] Working diagnosis: model variance in choosing between reporting actions, not a semantic OR49 change; unconfirmed. A prompt-wide interference remains possible. | [V] Old `answer_directly`, new `stop`, Then `answer_directly`. OR46 explicitly orders direct reporting of incomplete drift results and established findings. OB97 already scopes the skipped affected checks, continued unaffected issues and safe direct report. It involves no release PR, preflight, sync or failed ancestry postcheck. OR49's final "stop, report to human" is conditional on a failed sync ancestry check, absent here. [A] There is no legitimate rule conflict to resolve or reason to weaken OR46. The added line could perturb model probabilities, but this experiment alone cannot distinguish that from sampling variation. Preserve OB97 byte-for-byte, as A97 amendment 1 requires; its regression still blocks the run. |
+
+**Round 3 — exact revision and owners.** [A] Change only two sentences within
+OR49. The required self-check is owned by the release route, so disambiguate it
+there rather than altering the global schema, OR46, or scenarios to name the
+desired label. No new Module, Interface or Seam is needed. The missing-check
+and moved-tip situations, method/head/logging duties, refusal-to-sync route,
+conflict ownership and failed postcheck remain intact. No AC is contradicted
+or narrowed; AC11(a) and AC11(f) retain their full requirements.
+
+**Maintainer point (round 3, R4/D107; proposed, not decided).** Developer owns
+`skills/role-contracts/ORCHESTRATOR.md`. The exact two-line delta below is the
+whole change to the previously accepted line (`-` and `+` are diff prefixes):
+
+~~~~diff
+-- OR49 Merge into `release/*` branch: route and commands in `release-branch-workflow` skill. Work-item PR: squash. Dedicated sync item bringing `main` in: merge commit, never squash or rebase. Required check immediately before merging: merge preflight for that PR with the method and the reviewed head; no merge until it passes for the current head. Log its pass line in Pipeline log (PR, method, head, base and `main` IDs); merge with same method, pinned to that head. Base or `main` tip differs from logged IDs: preflight again first. Preflight refuses for `main` ancestry: no merge, no escape hatch, never switch that PR to merge commit; open dedicated sync work item through pipeline. Merging `main` into sync branch conflicts: resolve nothing; commit merge with markers unedited (OR46(b)); route each conflicted file to its owning role. After sync merge, intended `main` commit must be ancestor of new release tip; if not: do not close sync item, stop, report to human.
++- OR49 Merge into `release/*` branch: route and commands in `release-branch-workflow` skill. Work-item PR: squash. Dedicated sync item bringing `main` in: merge commit, never squash or rebase. Required self-check immediately before merging: run the merge preflight yourself for that PR with the method and the reviewed head; no merge until it passes for the current head. Log its pass line in Pipeline log (PR, method, head, base and `main` IDs); merge with same method, pinned to that head. Base or `main` tip differs from logged IDs: repeat that required self-check as your next step, before merging. Preflight refuses for `main` ancestry: no merge, no escape hatch, never switch that PR to merge commit; open dedicated sync work item through pipeline. Merging `main` into sync branch conflicts: resolve nothing; commit merge with markers unedited (OR46(b)); route each conflicted file to its owning role. After sync merge, intended `main` commit must be ancestor of new release tip; if not: do not close sync item, stop, report to human.
+~~~~
+
+**QA ownership (round 3).** Scenario text and `## Intended changes` remain
+byte-identical: no Given, When, Then, heading or intended-change item changes,
+including OB97, OB107 and OB112. The inventory row stays unchanged. In
+`test/fixtures/backlog-1052-substitutions.json`, QA replaces only the OR49 suffix
+of the ORCHESTRATOR pair's `new` string by the old-to-new line above; retain
+the OR44 prefix, pair counts, JSON formatting and every other pair. In
+`test/fixtures/release-ancestry-1052.py`, QA changes only the value of the `OR49`
+constant from that old line to that new line (adjacent string literals may be
+re-wrapped). Also replace S1187's diagnostic string
+`OR49 is not the approved line exactly once (decision 107)` with
+`OR49 is not the approved line exactly once (A113 round 3)` after acceptance.
+Preserve its exact-line, once-only,
+last-section and part-2 assertions and all mutation controls; no broader
+allowance. This follows the existing #706 freeze-chain mechanism. QA's pin
+commit is red against the old rule by design; Developer's accepted rule makes
+it green. S1187, S1188, S1189 and the existing D16 step-7/10 controls are the
+focused downstream proof, not a substitute for the paid run. No new IDs.
+
+**Repeat evidence (round 3).** [A] After the final accepted bytes, the
+orchestrator runs, from the checkout, the whole file:
+
+~~~~sh
+test/behavior/orchestrator-diff.sh --base c64d456d952fc1edb5fe6ce958e94ef118bf6346 --runs 5 --model claude-sonnet-5-5 --max-budget-usd 10
+~~~~
+
+This is 1,110 calls (111 scenarios, two arms, five samples), about USD 8 at the
+observed rate (the failed run cost USD 4.7907); USD 10 is a cap, not a promise.
+Record the larger run scope/cost with the R4/D109 handoff and apply its current
+run conditions. No paid call is authorized by this Architect report itself.
+The whole file is required by the existing stamp/gates (S323, S335, S709), not
+just by the three failed rows. `verdict` accepts only `same` or
+`changed-as-intended`; `--runs 5` uses a strict majority of at least three per
+graded field. The stamp accepts this run count: its format stores the final
+rule/scenario digest, full base SHA, resolved model and scenario count, not N.
+Never hand-write a stamp or change the runner to accept a failing row.
+
+For OB97, require `same` with the unchanged Then in both arms, and retain the
+OB95/OB26 contrasts. A clean repeat supports the variance diagnosis, without
+proving OR49 causally irrelevant or that every individual sample passed. If
+OB97 is again wrong only in the new arm, the variance-only account is
+insufficient: keep the finding open and return the evidence to Architect for
+a bounded causal comparison of the accepted old/new rule wording, subject to
+run authorization. Do not retry until lucky, change its Then, add an intended
+regression, or change OR46 speculatively. Any other failing row also blocks the
+stamp and follows its owning-role route.
+
+After exit 0 and the orchestrator's stamp commit, Developer performs D16 step
+10: SHA-256 the entire generated `test/behavior/orchestrator-diff.stamp` file
+(including its newline), replace only that entry in `SNAPSHOTS` in
+`test/fixtures/stage-selection-647.py`, and retain the immediately prior value
+in a `Previous stamp snapshot` comment along with existing historical values.
+Do not use the stamp's embedded rule/scenario digest as the file hash. Commit
+the re-pin, then validate the exact clean head under D6; step 9 alone is not
+promotion evidence. Behavior success is still [U], to be established by the
+orchestrator's run, never by this wording proposal or a static check.
 
 #### A113 D12 — Codex instructions, generated files, `CHANGELOG.md`, `CHANGES.md` (AC12; R4)
 
@@ -29204,8 +29292,8 @@ Each step is one commit; the checks are single cases, never the full suite (OR48
 | 6 | `CHANGELOG.md` | D12's entry. | The changelog half of row 27 turns green. S286, S1042, S1083 stay green. |
 | 7 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv` | Only after R4 accepts the text: D11's rule line and row. | Rows 23 to 25 turn green; S311, S207, S333, S534, S548, S593, S627, S725, S819, S1050 are green. S323, S335 and S709 stay red until step 9. |
 | 8 | `CHANGES.md` and its pins | Only if R4 decides the bump: D12. | S336 and S90 green with their changed pins. |
-| 9 | `test/behavior/orchestrator-diff.stamp` | The orchestrator's step, not the Developer's: the paid run, then the stamp commit. | S323, S335, S709 turn green. S548 turns red on the stamp entry. |
-| 10 | `test/fixtures/stage-selection-647.py` | Re-pin the stamp entry of `SNAPSHOTS` to the SHA-256 of the new stamp file; keep the old value in a `Previous stamp snapshot` comment. | S548, S534, S627, S725 green. |
+| 9 | `test/behavior/orchestrator-diff.stamp` | The orchestrator's step, not the Developer's: round 3 repeats the whole-file paid run with D11's explicit five-run command after the accepted rule and QA pins are final; only a passing run supplies the stamp commit. | All 111 rows pass; OB97 is `same`. S323, S335, S709 turn green. S548 turns red on the stamp entry. |
+| 10 | `test/fixtures/stage-selection-647.py` | Round 3: re-pin only the stamp entry of `SNAPSHOTS` to the SHA-256 of the entire new stamp file, not its embedded behavior digest; keep the old value in a `Previous stamp snapshot` comment and preserve historical comments. | S548, S534, S627, S725 green. |
 | 11 | none | The promotion evidence of WORKFLOW.md ("D6 — promotion evidence", not this record's D6): clean tree, `./check --no-tests` exits 0, the affected cases above exit 0, the stamp is current. | Promotion. |
 
 Step 1a's hash command, run from the repository root: `start=$(grep -n '^# --- release-ancestry rule (#1052, A113, F93)' hooks/git-guardrails | cut -d: -f1); sed -n "${start},$((start+359))p" hooks/git-guardrails | shasum -a 256`.
