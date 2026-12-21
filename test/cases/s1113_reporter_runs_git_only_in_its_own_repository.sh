@@ -22,7 +22,17 @@
 #      run is incomplete, and no git call touches it; a plain clone of its own run is the control and is read in place;
 #   H. settings of the clone's own configuration that git applies in the folder: `core.filemode`, `core.symlinks` and `core.ignorecase` (S1134 pins the ignore and attribute sources);
 #   I. a linked worktree counts HEAD and `refs/heads/*` of the shared repository and no other ref (P3), a clone counts every ref (rule C): unchanged.
+#   J. (Review round 15, `cleanup-scan-alias-crosses-git-trust-boundary`, outside W; red now) a link under --scan to a matching-origin clone that lies OUTSIDE the scan root: Decision 135 option A
+#      puts the in-folder reads inside the managed clones, the launcher's children and the operator-trusted inventory roots, and says "For an inventory path outside that trust, report its available
+#      filesystem/process evidence and that Git evidence is unavailable". The link is listed with `unverifiable:git` and the process evidence (`active:lsof`), no git call touches its physical
+#      target and the target's own configuration runs no program; a matching clone physically inside the root is the control and is read in place;
+#   K. (Review round 15, `cleanup-role-child-skips-lazy-fetch-guard`, outside W; K1 red now) the older-Git guard against lazy fetches (Git before 2.44 has no GIT_NO_LAZY_FETCH) covers the launcher's
+#      role clones as it covers the holder. The git shim answers `git version` as RR_GIT_VERSION says. K1 an ordinary holder whose role clone is promisor-configured, Git 2.43.0: the holder is kept
+#      with an `unverifiable:` reason, the run is incomplete and no call in the child reads its state; K2 the ordinary child under 2.43.0 (positive control), K3 the promisor child under 2.44.0
+#      (this Git suppresses lazy fetches) and K4 a promisor holder under 2.43.0 (the holder guard, which already stops every child read) are green now.
 # Premises (asserted, with the owner's exit status and output): arm A both clones print nothing; arm C the empty child prints nothing; arm D the clone's own git prints nothing in both clones.
+# Arm J the link leads to a directory outside the scan root and the temporary directory, both clones have the origin of the checkout and print nothing, and the owner's own status in the outside
+# clone runs the planted fsmonitor program; arm K the shim answers the version of the arm, the promisor setting is where the arm says (and nowhere else), and the owner's status prints nothing.
 # The case arm of H (core.ignorecase) needs a volume that folds letter case: the case says in its output whether it ran.
 # Not asserted: the order of the calls; the form of the identity read (which rev-parse); whether a program that a clone's configuration names for status runs (Decision 135: direct in-folder Git within the
 # cleanup account's trust); the wording of notes.
@@ -41,7 +51,7 @@ A9_CASE=S1113
 LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
 [ -x "$RR_SCRIPT" ] || fail "S1113 — role-resources.sh is missing or not executable at the repository root"
 A9_HOME="$W/acct/s1113"; mkdir -p "$A9_HOME"; RR_HOME="$A9_HOME"   # an empty home: the owner's git and the reporter's run see the same account
-unset RR_GIT_MODE RR_INV_ACTION RR_FAIL_PATH RR_STATUS_RC
+unset RR_GIT_MODE RR_INV_ACTION RR_FAIL_PATH RR_STATUS_RC RR_GIT_VERSION
 rr_marker_init
 
 mkrec() { # issue name dir -> a clone of the fixture origin in dir, recorded for the merged item <issue> (its PR is <issue>+1000): $p
@@ -97,6 +107,20 @@ quiet() { # desc -> the ends every run must meet: no git write, no gh write, no 
 unverifiable_any() { # path desc -> the verdict of the path is a keep whose reasons include one that begins with unverifiable:
   rr_one "$1" "$2" || return 0
   case "$line" in keep\ *reason=*unverifiable:*) ;; *) fail "$2 — expected keep with an unverifiable: reason, got: ${line//"$W"/…}" ;; esac
+}
+child_reads() { # dir -> the git calls of the last run that run in dir and read what is in it: the index, the refs, the objects or the work tree (a config read and the rev-parse that names the work tree and the git directory are not such a read)
+  rr_calls_in "$1" | awk -F'\t' '
+    { n = split($4, a, " "); i = 1
+      while (i <= n) {
+        if ((a[i] == "-C" || a[i] == "-c" || a[i] == "--work-tree") && i < n) i += 2
+        else if (a[i] ~ /^--git-dir=|^--work-tree=|^--no-optional-locks$|^--no-replace-objects$/) i++
+        else break }
+      s = a[i]
+      if (s ~ /^(status|stash|ls-files|for-each-ref|cat-file|rev-list|log|diff|show|merge-base|ls-tree|branch|tag|describe|grep|blame|fsck|worktree|submodule)$/) print
+      else if (s == "rev-parse" && $4 ~ /--verify/) print }'
+}
+promisor_exit() { # clone -> the exit status of the question the reporter asks of a holder: is any promisor setting in its configuration (0: one is, 1: none)
+  "$G" -C "$1" config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' >/dev/null 2>&1; echo $?
 }
 
 # --- A. a candidate's remote starts no transport ---------------------------------------------------------------------------------------------------
@@ -338,6 +362,100 @@ expect_keep "$W/wts/own-wt" local-commits "S1113 arm I control, green now: a com
 expect_keep "$W/wts/tag-wt" local-commits "S1113 arm I control, green now: an unpublished commit on another local branch of the shared repository is counted (refs/heads/*), so a clean worktree is kept for it while that branch exists"
 expect_keep "$W/wts/own-wt" trash:not-movable-intact "S1113 arm I (red now: a registered linked worktree reads without the storage keep): the Git evidence is still reported beside the keep for its storage"
 expect_keep "$W/wts/tag-wt" trash:not-movable-intact "S1113 arm I (red now: a registered linked worktree reads without the storage keep): the Git evidence is still reported beside the keep for its storage"
+
+# --- J. a link under --scan to a matching-origin clone OUTSIDE the scan root: no in-folder read of a path outside the trust (Review round 15, cleanup-scan-alias-crosses-git-trust-boundary) ----
+# Decision 135 option A: in-folder Git is for managed clones, launcher children and operator-trusted inventory roots; "For an inventory path outside that trust, report its available
+# filesystem/process evidence and that Git evidence is unavailable". Red now: scan_kind follows the link, reads its origin as data and calls it a clone, and report_unrecorded runs git
+# status in the physical target, where the target's own configuration runs its programs. The control is a matching clone that lies physically inside the root: read in place, green now.
+SCJ="$W/scanJ"; mkdir -p "$SCJ"; OUTJ="$W/outsideJ"; mkdir -p "$OUTJ"
+oj="$(rr_clone_in "$OUTJ" gate)"; ojp="$(rr_phys "$oj")"
+ij="$(rr_clone_in "$SCJ" inside)"; ijp="$(rr_phys "$ij")"
+ln -s "$oj" "$SCJ/alias-out"
+okJ=1
+if [ ! -L "$SCJ/alias-out" ] || [ ! -d "$SCJ/alias-out" ] || [ "$(rr_phys "$SCJ/alias-out")" != "$ojp" ]; then fail "S1113 premise (arm J) — the entry under the scan root is not a link to the outside clone"; okJ=0; fi
+case "$ojp/" in "$(rr_phys "$SCJ")"/*|"$(rr_phys "$LEAK")"/*) fail "S1113 premise (arm J) — the target of the link lies inside the scan root or the temporary directory: $ojp"; okJ=0 ;; esac
+if [ "$("$G" -C "$oj" remote get-url origin)" != "$("$G" -C "$MAIN" remote get-url origin)" ]; then fail "S1113 premise (arm J) — the outside clone's origin is not the origin of the checkout: the link would not be a clone of this repository"; okJ=0; fi
+a9_premise "arm J outside clone" "$oj" '' || okJ=0
+a9_premise "arm J inside clone" "$ij" '' || okJ=0
+"$G" config --file "$oj/.git/config" core.fsmonitor "$RR_MARK/fsmonitor.sh"
+rr_fired_clear
+a9_premise "arm J outside clone, fsmonitor program planted" "$oj" '' || okJ=0
+if [ ! -e "$RR_MARK/fired-fsmonitor" ]; then fail "S1113 premise (arm J) — the owner's own git status in the outside clone did not run the planted fsmonitor program, so a read of it would show nothing"; okJ=0; fi
+rr_fired_clear
+if [ "$okJ" = 1 ]; then
+  rr_ctx_reset
+  RR_LSOF_MODE=hit RR_LSOF_HIT="$ojp" rr_run --session "$RR_SESSION" --scan "$SCJ" 2050
+  expect_rc 0 "S1113 arm J"; expect_result complete "S1113 arm J (an unrecorded path never ends the run incomplete)"
+  quiet "arm J"
+  expect_unrecorded "$SCJ/alias-out" "S1113 arm J control, green now: the link is an entry of the scan root and is listed"
+  evj="$(evidence_of "$SCJ/alias-out")"
+  case "$evj" in *"reasons="*unverifiable:git*) ;; *) fail "S1113 arm J (red now: the link is read as a clone and its physical target is read in place) — the Git evidence of a path outside the trusted root must be unavailable (unverifiable:git): ${evj//"$W"/…}" ;; esac
+  case "$evj" in *"reasons="*active:lsof*) ;; *) fail "S1113 arm J — the process evidence stays available beside the unavailable Git evidence (active:lsof: a process stands in the target): ${evj//"$W"/…}" ;; esac
+  [ "$(calls_at "$ojp")" = 0 ] || fail "S1113 arm J (red now: git runs in the physical target of the link) — $(calls_at "$ojp") git calls read ${ojp//"$W"/…}, a folder outside the scan root: the first is $(rr_calls_in "$ojp" | head -n 1 | cut -f4 | cut -c1-120)"
+  [ "$(calls_at "$SCJ/alias-out")" = 0 ] || fail "S1113 arm J — a git call names the link itself ($(calls_at "$SCJ/alias-out") calls)"
+  [ -z "$(rr_fired)" ] || fail "S1113 arm J (red now: the configuration of a folder outside the trusted root ran a program) — markers that fired: $(rr_fired)"
+  case "$(evidence_of "$ij")" in *"kind=clone"*"reasons=none") ;; *) fail "S1113 arm J control, green now — the matching clone inside the root is read in place and reads clean: $(evidence_of "$ij")" ;; esac
+  [ "$(rr_calls_in "$ijp" | grep -c .)" -ge 1 ] || fail "S1113 arm J control, green now — no git call ran in the clone inside the root: its evidence rests on git"
+fi
+rr_fired_clear
+
+# --- K. the older-Git guard against lazy fetches covers the launcher's role clones (Review round 15, cleanup-role-child-skips-lazy-fetch-guard) -------------------------------------
+# A Git before 2.44 has no GIT_NO_LAZY_FETCH, so the reporter reads a holder only when no promisor setting stands in its configuration (git_evidence). The holder's role clones (the launcher's
+# clones inside its git directory) are read in place as well: status, stash, index, refs and objects, and a promisor-configured child could fetch on any of them. The shim answers `git version`
+# as RR_GIT_VERSION says, so each arm names the Git it meets on any machine. K1 is red now; K2-K4 are controls and green now.
+KN=2149
+k_arm() { # name git-version holder-promisor(yes|no) child-promisor(yes|no) -> $kh (the holder, recorded for a merged item), $kcp (the physical folder of its role clone), $KN; the premises are asserted, returns 1 when one is broken
+  local name="$1" ver="$2" hp="$3" cp="$4" gv want ok=1
+  KN=$((KN + 1)); SCK="$W/scanK-$name"; mkdir -p "$SCK"
+  mkrec "$KN" "k-$name" "$SCK"; kh="$p"
+  kc="$(rr_role_clone "$kh" "$KN" Developer)" || { fail "S1113 — arm K $name: the fixture could not make the role clone"; return 1; }
+  kcp="$(rr_phys "$kc")"
+  [ "$cp" != yes ] || "$G" -C "$kc" config remote.origin.promisor true
+  [ "$hp" != yes ] || "$G" -C "$kh" config remote.origin.promisor true
+  gv="$(RR_GIT_VERSION="$ver" "$W/bin/git" version)"
+  if [ "$gv" != "git version $ver" ]; then fail "S1113 premise (arm K $name) — the git shim does not answer 'git version $ver': '$gv'"; ok=0; fi
+  want=1; [ "$hp" != yes ] || want=0
+  if [ "$(promisor_exit "$kh")" != "$want" ]; then fail "S1113 premise (arm K $name) — the promisor question about the holder ends with $(promisor_exit "$kh"), expected $want (holder promisor: $hp)"; ok=0; fi
+  want=1; [ "$cp" != yes ] || want=0
+  if [ "$(promisor_exit "$kc")" != "$want" ]; then fail "S1113 premise (arm K $name) — the promisor question about the role clone ends with $(promisor_exit "$kc"), expected $want (child promisor: $cp)"; ok=0; fi
+  case "$kcp" in "$(rr_phys "$kh")/.git/sdg-runs/"*/clone) ;; *) fail "S1113 premise (arm K $name) — the role clone is not at the launcher's position inside the holder's git directory: $kcp"; ok=0 ;; esac
+  a9_premise "arm K $name holder" "$kh" '' || ok=0
+  a9_premise "arm K $name role clone" "$kc" '' || ok=0
+  [ "$ok" = 1 ]
+}
+if k_arm K1 2.43.0 no yes; then
+  rr_ctx_reset
+  RR_GIT_VERSION=2.43.0 rr_run --session "$RR_SESSION" --scan "$SCK" "$KN"
+  expect_rc 0 "S1113 arm K1"
+  quiet "arm K1"
+  expect_result incomplete "S1113 arm K1 (red now: the child's promisor setting is never asked, so the holder reads due): a promisor-configured launcher child under a Git that cannot suppress lazy fetches makes the run incomplete"
+  unverifiable_any "$kh" "S1113 arm K1 (red now: the holder reads due): the holder of a promisor-configured launcher child is kept with an unverifiable: reason"
+  [ -z "$(child_reads "$kcp")" ] || fail "S1113 arm K1 (red now: the child is read before its promisor setting is looked at) — $(child_reads "$kcp" | grep -c .) git calls read the child's state, the first: $(child_reads "$kcp" | head -n 1 | cut -f4 | cut -c1-100)"
+fi
+if k_arm K2 2.43.0 no no; then
+  rr_ctx_reset
+  RR_GIT_VERSION=2.43.0 rr_run --session "$RR_SESSION" --scan "$SCK" "$KN"
+  expect_rc 0 "S1113 arm K2"; expect_result complete "S1113 arm K2"
+  quiet "arm K2"
+  expect_due "$kh" "S1113 arm K2 control, green now: an ordinary launcher child gives no reason under a Git that cannot suppress lazy fetches"
+  [ "$(rr_calls_in "$kcp" status | grep -c .)" -ge 1 ] || fail "S1113 arm K2 control, green now — no git status ran in the ordinary child: the holder's verdict must rest on reading it"
+fi
+if k_arm K3 2.44.0 no yes; then
+  rr_ctx_reset
+  RR_GIT_VERSION=2.44.0 rr_run --session "$RR_SESSION" --scan "$SCK" "$KN"
+  expect_rc 0 "S1113 arm K3"; expect_result complete "S1113 arm K3"
+  quiet "arm K3"
+  expect_due "$kh" "S1113 arm K3 control, green now: a Git that suppresses lazy fetches (2.44) reads a promisor-configured child as before"
+  [ "$(rr_calls_in "$kcp" status | grep -c .)" -ge 1 ] || fail "S1113 arm K3 control, green now — no git status ran in the promisor child under Git 2.44.0: the guard is for an older Git only"
+fi
+if k_arm K4 2.43.0 yes no; then
+  rr_ctx_reset
+  RR_GIT_VERSION=2.43.0 rr_run --session "$RR_SESSION" --scan "$SCK" "$KN"
+  expect_rc 0 "S1113 arm K4"; expect_result incomplete "S1113 arm K4 (a recorded clone that cannot be read ends the run incomplete)"
+  quiet "arm K4"
+  expect_keep "$kh" unverifiable:git "S1113 arm K4 control, green now: a promisor-configured holder under a Git that cannot suppress lazy fetches is not read"
+  [ -z "$(child_reads "$kcp")" ] || fail "S1113 arm K4 control, green now — the holder is refused, yet its role clone was read: $(child_reads "$kcp" | head -n 1 | cut -f4 | cut -c1-100)"
+fi
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1113 — the reporter ran a git write or fetch somewhere in the case"
 expect_no_witness "S1113"

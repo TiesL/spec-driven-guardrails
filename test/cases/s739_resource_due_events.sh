@@ -135,9 +135,14 @@ mk 872 item rem-short; r1="$p"
 mk 872 item rem-gone;  r2="$p"
 rr_log 872 "resource-removed: path=$r1 notes head=$(rr_head "$r1") report=due"
 rr_log 872 "resource-removed: path=$r2 head=$(rr_head "$r2") report=due"
+# Review round 15 (cleanup-receipt-suppresses-required-verdict, test-class repair of this arm's premise): an old line is history of a path that is
+# GONE (A108 addendum 9, Removal: a receipt "explains a missing source for that registration only. ... An extant directory must be judged again, even
+# if a prior receipt uses its path"). The folder that the line names is therefore removed first, as the line says it was; S1104 holds the arms
+# for a folder that stands there again.
+rm -rf "$r2"; [ ! -e "$r2" ] && [ ! -L "$r2" ] || fail "S739 premise — the folder that the old line names is still there: $r2"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 872
 expect_due "$r1" "S739 a resource-removed line for '<path> notes' does not hide the shorter recorded path"
-expect_no_line "$r2" "S739 green counterpart: a resource-removed line for exactly the recorded path hides it from the report"
+expect_no_line "$r2" "S739 green counterpart: a resource-removed line for exactly the recorded path hides the record of a path that is gone"
 
 # Due is not enough to remove: the reporter removes nothing
 for q in "$a" "$b" "$g" "$i" "$k"; do [ -d "$q" ] || fail "S739 — the reporter removed a due resource: $q"; done

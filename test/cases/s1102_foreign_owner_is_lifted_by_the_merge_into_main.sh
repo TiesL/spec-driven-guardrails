@@ -19,6 +19,12 @@
 # lifted by exactly those two facts and by nothing else, and a lifted resource is still kept by every other check. What changes is the
 # worktree and the stash record: a registered linked worktree and a standalone stash record keep their Git data outside any folder that a
 # Trash move could carry, so each is kept trash:not-movable-intact even when the owner clause is lifted by the merge, and never due.
+#
+# Review round 15 (`cleanup-release-lifecycle-failure-leaves-report-complete`, W1.1, last section): "An unavailable lifecycle answer produces an
+# `unverifiable:` reason for either scope" (addendum 9, point 2). Three worlds of their own, each a run of its own over its own scan directory: a scope=release record
+# whose item's issue lookup fails while the pull request list is read, next to an unrelated eligible clone (red now: the release branch maps an unknown state to not-due, so the
+# run is complete and the clone is due); the same failure for an item-scope record (green now: unverifiable:issue); a release record whose issue lookup succeeds, its release PR open
+# (green now: not-due, the run is complete and the eligible clone is due).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -214,5 +220,60 @@ expect_keep_not "$sha" active:owner-unverified "S1102 a stash record never had t
 
 # nothing was removed by the report
 for q in "$a_c" "$a_w" "$a_s" "$g_m" "$f_d" "$own"; do [ -e "$q" ] || fail "S1102 — the reporter removed $q"; done
+
+# 9. (Review round 15, cleanup-release-lifecycle-failure-leaves-report-complete) an unavailable lifecycle answer is unverifiable for either scope
+# Each world has an unrelated eligible clone (the item's PR merged into main, its owner the running session): due while the run is complete, unverifiable:run once it is not.
+lc_clone() { # dir name issue scope -> a clean clone of the fixture origin in dir, recorded for that issue and scope (owner: the running session) in $p
+  p="$(rr_clone_in "$1" "$2")"; rr_record "$3" clone "$p" "$4"
+}
+lc_gh_premise() { # arm issue-with-no-answer-or-empty issue-that-answers -> the fake gh's issue read of the first (when given) fails, that of the second answers open, and the pull request list is read (asserted)
+  local arm="$1" bad="$2" good="$3"
+  rr_world
+  if [ -n "$bad" ] && "$W/bin/gh" api "repos/{owner}/{repo}/issues/$bad" --jq .state >/dev/null 2>&1; then fail "S1102 premise broken ($arm) — the issue read of #$bad answers: the lifecycle lookup does not fail"; return 1; fi
+  [ "$("$W/bin/gh" api "repos/{owner}/{repo}/issues/$good" --jq .state 2>/dev/null)" = open ] || { fail "S1102 premise broken ($arm) — the issue read of #$good does not answer open"; return 1; }
+  "$W/bin/gh" api 'repos/{owner}/{repo}/pulls?state=all&per_page=100' --paginate --jq '.[] | .number' >/dev/null 2>&1 || { fail "S1102 premise broken ($arm) — the pull request list is not read"; return 1; }
+  echo "S1102 premise ($arm): ${bad:+the issue read of #$bad fails, }the issue read of #$good answers open, the pull request list is read"
+}
+# 9a. scope=release, the issue lookup of its item fails (no answer for #1251), its release PR is open: red now
+LC1="$W/scan-lc1"
+rr_issue 1250 open; rr_pr 250 closed yes feature/1250-x main
+lc_clone "$LC1" lc-eligible 1250 item; lu1="$p"
+rr_pr 251 open no release/1251-x main
+lc_clone "$LC1" lc-release 1251 release; lr1="$p"
+if lc_gh_premise "lifecycle arm 1" 1251 1250; then
+  rr_run --session "$RR_SESSION" --scan "$LC1" 1250 1251
+  expect_rc 0 "S1102 lifecycle arm 1"; expect_no_unsupported "S1102 lifecycle arm 1"; expect_no_witness "S1102 lifecycle arm 1"
+  grep -qF 'pull request list unreadable' <<<"$err" && fail "S1102 lifecycle arm 1 — the failed read is the pull request list, not the release issue alone: $(printf '%s' "$err" | head -n 2)"
+  expect_result incomplete "S1102 lifecycle arm 1 (red now: the release branch maps an unknown issue state to not-due, so the run is complete): the release issue's lookup failed, the run is incomplete and prints no due line"
+  rr_one "$lr1" "S1102 lifecycle arm 1 (the release record)" && case "$line" in keep\ *reason=*unverifiable:*) ;; *) fail "S1102 lifecycle arm 1 (red now: not-due): the release record whose lifecycle answer is unavailable is a keep with a named unverifiable: reason, got: ${line//"$W"/…}" ;; esac
+  expect_keep "$lu1" unverifiable:run "S1102 lifecycle arm 1 (red now: the unrelated eligible clone stays due next to an unverifiable release record): an incomplete run prints no due line"
+  expect_no_due "S1102 lifecycle arm 1"
+fi
+# 9b. control, green now: the same failure for an item-scope record is unverifiable:issue and ends the run incomplete
+LC2="$W/scan-lc2"
+rr_issue 1254 open; rr_pr 254 closed yes feature/1254-x main
+lc_clone "$LC2" lc-eligible 1254 item; lu2="$p"
+lc_clone "$LC2" lc-item 1255 item; lr2="$p"
+if lc_gh_premise "lifecycle arm 2" 1255 1254; then
+  rr_run --session "$RR_SESSION" --scan "$LC2" 1254 1255
+  expect_rc 0 "S1102 lifecycle arm 2"
+  expect_result incomplete "S1102 lifecycle arm 2 control, green now: an item-scope record whose issue lookup fails ends the run incomplete"
+  expect_keep "$lr2" unverifiable:issue "S1102 lifecycle arm 2 control, green now: the item branch names an unknown issue state unverifiable:issue"
+  expect_keep "$lu2" unverifiable:run "S1102 lifecycle arm 2 control, green now: the unrelated eligible clone is held by the incomplete run"
+fi
+# 9c. control, green now: a verified open release (its issue answers open, the release PR is open) is not-due and leaves the run complete
+LC3="$W/scan-lc3"
+rr_issue 1256 open; rr_pr 256 closed yes feature/1256-x main
+lc_clone "$LC3" lc-eligible 1256 item; lu3="$p"
+rr_issue 1253 open; rr_pr 253 open no release/1253-x main
+lc_clone "$LC3" lc-release 1253 release; lr3="$p"
+if lc_gh_premise "lifecycle arm 3" "" 1253; then
+  rr_run --session "$RR_SESSION" --scan "$LC3" 1253 1256
+  expect_rc 0 "S1102 lifecycle arm 3"
+  expect_result complete "S1102 lifecycle arm 3 control, green now: a verified open release leaves the run complete"
+  expect_keep_only "$lr3" not-due "S1102 lifecycle arm 3 control, green now: a release whose issue answers open and whose release PR is open is not-due, and nothing else"
+  expect_due "$lu3" "S1102 lifecycle arm 3 control, green now: the unrelated eligible clone is due while the run is complete"
+fi
+
 leak_dir_empty "$LEAK" "S1102"
 test_done

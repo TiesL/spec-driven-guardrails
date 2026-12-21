@@ -32,13 +32,20 @@
 # merged and an open item), and, on a volume that folds letter case (the case says whether those arms ran), directories compared by identity
 # instead of spelling: a verdict merge, a self record, containment, a process directory and a recorded path against a scanned one, each
 # spelled in two cases. Not asserted: the wording of the cleanup comment beyond its lines.
+# Review round 15 (test-class repairs of the adapter, each arm red against the adapter as it was): the clone kept by assignment has a durable
+# resource-kept: line with reason=assigned (first pass); a due folder whose Git-ignored scratch is registered for an open follow-on item is not moved
+# (zero Trash calls, both folders in place, resource-kept: reason=covered-path-held), and with that hold cleared the one move gets a receipt for each of
+# the two registrations (the covered one names its place inside the holder's destination); a real, valid, same-identity move whose source parent then
+# cannot be searched is trash:uncertain with source=unknown and the observed recovery location, never a receipt (the fake Trash mode lookuperr; the arm
+# is not run as root and says so).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 # shellcheck source=../fixtures/role-resources-726.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-resources-726.sh"
 sandbox_create
-trap sandbox_destroy EXIT
+LK_PARENT=""   # the directory of the lookup-error arm whose search permission the fake Trash takes away: restored by the arm, and by this trap if the case ends early (rm -rf cannot enter a mode 000 directory)
+trap '[ -z "${LK_PARENT:-}" ] || chmod 755 "$LK_PARENT" 2>/dev/null; sandbox_destroy' EXIT
 rr_init
 G="$RR_REAL_GIT"
 LEAK="$W/tmp"; mkdir -p "$LEAK"; export TMPDIR="$LEAK"; RR_TMPDIR="$LEAK"   # the case-local temporary directory (AC8)
@@ -154,6 +161,9 @@ for q in "$p1" "$p1s" "$squash" "$cu_disp" "$ended"; do in_removed "$q" "a due a
 for q in "$held" "$next_a" "$next_b" "$cu_bare" "$pipe_rel" "$unrec" "$SCRATCH/orch-diff-zz1" "$p1w"; do not_removed "$q" "a held, kept or unrecorded resource"; there "$q" "a held, kept or unrecorded resource"; never_called "$q" "a held, kept or unrecorded resource"; done
 # only next-a reaches the cleaner as a due line that it holds back itself; next-b has no due line (rule I), see above
 case " $CLN_KEPT " in *" $next_a "*) ;; *) fail "S1105 — a clone with a next item is not in the cleaner's kept set: $next_a" ;; esac
+# (Review round 15, cleanup-fixture-assignment-keep-undocumented) a keep by assignment is durable: the reporter still says due (assignment belongs to the manager), so the cleanup comment of
+# the item that the record names carries its own resource-kept line, with the reason words assigned, beside the zero Trash calls on the path (asserted above and below)
+grep -qF -- "resource-kept: path=$(rr_enc "$next_a") reason=assigned" "$FIX"/comment.1503.* 2>/dev/null || fail "S1105 (Review round 15, red now: the adapter keeps an assigned clone in memory only) — the cleanup comment of #1503 has no resource-kept line with reason=assigned for the clone that the manager kept by assignment: $next_a"
 # (81) exactly one call a due and unheld resource, each with exactly -s -v <physical source>, and each receipt pins path, last commit, time and destination
 want="$(printf '%s\n' "-s -v $src_p1" "-s -v $src_p1s" "-s -v $src_sq" "-s -v $src_cd" "-s -v $src_en" | LC_ALL=C sort)"
 have="$(calls_since "$n0" | LC_ALL=C sort)"
@@ -698,6 +708,113 @@ if rr_case_folds "$W"; then
 else
   echo "S1105 case arms: skipped (case-sensitive volume)"
 fi
+
+# --- Review round 15 (cleanup-fixture-moves-held-descendant, W1.1): scratch registered inside a due clone travels with it only when nothing holds that scratch ---
+# A108 addendum 9, "Cleanup action": "A covered scratch path travels with its holder only if no independent record or hold for that path blocks the move", and "Where multiple records name a single move
+# or covered directory, attach the same confirmed move to the exact affected record spellings with their verified destination paths". The holder is a clean clone of a merged item; the scratch is a
+# Git-ignored directory inside it with a record of its own. World 1: the scratch belongs to an open follow-on item, so the report keeps it (not-due) while the holder reads due: the cleaner makes no
+# Trash call and both folders stay in place. World 2 (the hold cleared): the scratch's item merged too, both read due, one call moves the holder and each registration gets its receipt. Red now: the
+# adapter compares a keep line with the candidate's exact path only, moves the holder (carrying the kept scratch away) and writes receipts for the holder's own identity only.
+sect "covered scratch: a held descendant and a cleared hold"
+hd_world() { # name holder-item scratch-item merged|open -> $hold_p (a clean clone, recorded for the merged holder item) and $cov_p (a Git-ignored scratch directory inside it, recorded for the scratch item); a scan directory of its own
+  local name="$1" hi="$2" si="$3" st="$4"
+  SCRATCH="$W/scan-$name"; mkdir -p "$SCRATCH"
+  rr_issue "$hi" open; rr_pr $((hi - 1600)) closed yes "feature/$hi-x" main
+  rr_issue "$si" open
+  [ "$st" != merged ] || rr_pr $((si - 1600)) closed yes "feature/$si-x" main   # open: no pull request, so the scratch's own item keeps it
+  mkc "$hi" "$name" "$PIPE"; hold_p="$p"
+  printf 'keepme/\n' >> "$hold_p/.git/info/exclude"; mkdir -p "$hold_p/keepme/sub"; echo n > "$hold_p/keepme/sub/n.txt"
+  cov_p="$hold_p/keepme"
+  rr_record "$si" scratch "$cov_p" item "$PIPE"
+  own_clean "$hold_p"   # the scratch is ignored, so the holder is still the clean due folder the arm needs
+}
+hd_world hd1 1900 1901 open; hold1="$hold_p"; cov1="$cov_p"
+cap hx1 "$hold1" clone; cap cx1 "$cov1" scratch
+case "$src_cx1" in "$src_hx1"/*) ;; *) fail "S1105 premise (held descendant) — the scratch's physical path is not inside the holder's: $src_cx1 / $src_hx1" ;; esac
+n0="$(rr_trash_n)"
+rr_cleaner "$MGR" 1900 1901
+out="$CLN_BEFORE"
+expect_rc 0 "S1105 held descendant (world 1)"
+expect_result complete "S1105 held descendant (premise): the first report is complete and gives both verdicts"
+expect_due "$hold1" "S1105 held descendant (premise): the holder's own record reads due"
+l="$(rr_verdict "$cov1")"
+case "$l" in "keep $cov1 item=#1901 reason="*not-due*) ;; *) fail "S1105 held descendant (premise) — the scratch of the open follow-on item has no keep ... not-due line: ${l//"$W"/…}" ;; esac
+zero_since "$n0" "S1105 held descendant (Review round 15, red now: the adapter keeps a candidate back only for a keep on its exact path): a holder whose covered scratch is held by its own open item is not moved"
+[ -d "$hold1" ] && [ "$(rr_ident "$hold1")" = "$id_hx1" ] || fail "S1105 held descendant (red now: the holder was moved) — the holder is not in place with its identity: $hold1"
+[ -d "$cov1" ] && [ "$(rr_ident "$cov1")" = "$id_cx1" ] && [ -f "$cov1/sub/n.txt" ] || fail "S1105 held descendant (red now: the held scratch travelled with its holder) — the scratch is not in place with its identity and content: $cov1"
+[ -z "$CLN_REMOVED" ] || fail "S1105 held descendant (red now) — the cleaner counted a verified move: $CLN_REMOVED"
+case " $CLN_KEPT " in *" $hold1 "*) ;; *) fail "S1105 held descendant — the holder is not in the cleaner's kept set: '$CLN_KEPT'" ;; esac
+grep -qF -- "resource-kept: path=$(rr_enc "$hold1") reason=covered-path-held" "$FIX"/comment.1900.* 2>/dev/null || fail "S1105 held descendant (red now) — the cleanup comment of #1900 has no resource-kept line with reason=covered-path-held for the holder: $hold1"
+[ -z "$(rr_receipt "$hold1")$(rr_receipt "$cov1")" ] || fail "S1105 held descendant — a receipt names a folder that did not move: $(rr_receipt "$hold1" | head -n 1)$(rr_receipt "$cov1" | head -n 1)"
+rm -rf "$hold1"
+# world 2: the scratch's item merged too: both read due; the holder moves once and each of the two registrations is accounted for
+hd_world hd2 1902 1903 merged; hold2="$hold_p"; cov2="$cov_p"
+cap hx2 "$hold2" clone; cap cx2 "$cov2" scratch
+case "$src_cx2" in "$src_hx2"/*) ;; *) fail "S1105 premise (cleared hold) — the scratch's physical path is not inside the holder's: $src_cx2 / $src_hx2" ;; esac
+n0="$(rr_trash_n)"
+rr_cleaner "$MGR" 1902 1903
+out="$CLN_BEFORE"
+expect_result complete "S1105 cleared hold (premise): the first report is complete"
+expect_due "$hold2" "S1105 cleared hold (premise): the holder reads due"
+expect_due "$cov2" "S1105 cleared hold (premise): the scratch of the merged item reads due too"
+one_since "$n0" "$src_hx2" "S1105 cleared hold: one call moves the holder, the covered scratch travels inside it and is no second call"
+in_removed "$hold2" "the holder whose covered scratch has no hold"
+move_ok "$hold2" "$src_hx2" "$id_hx2" "$hd_hx2" none "the holder of a covered scratch"
+dest_h2="$(rr_dec "$(rr_field "$(rr_receipt "$hold2" | head -n 1)" trash)")"
+[ -f "$dest_h2/keepme/sub/n.txt" ] || fail "S1105 cleared hold — the scratch's content is not inside the holder's destination: $dest_h2/keepme/sub/n.txt"
+rr_move_covered "$cov2" "$id_cx2" none "$dest_h2" keepme "the scratch registration covered by the move (red now: only the holder's own record got a receipt)"
+out="$CLN_AFTER"
+expect_result complete "S1105 cleared hold (red now: the covered scratch's registration has no receipt, so its folder is missing evidence): the report after the move is complete"
+expect_no_line "$hold2" "S1105 cleared hold: the holder's receipt explains its missing folder"
+expect_no_line "$cov2" "S1105 cleared hold (red now): the covered scratch's own receipt explains its missing folder"
+rm -rf "$dest_h2"   # the fixture's own Trash entry
+
+# --- Review round 15 (cleanup-fixture-source-lookup-error-counts-as-absence, W1.1): a source that cannot be looked up is not shown absent -------------------------------
+# A108 addendum 9, "Cleanup action" point 3: "Count success only on command exit 0, verified absence of the original directory entry, ...". "Treat permission/lookup errors separately from confirmed
+# absence", and point 4: record `trash:uncertain`, "whether the source is present, missing or unknown, and any evidenced recovery location and identity". The fake Trash mode lookuperr makes a real,
+# valid, same-identity move and then takes the search permission away from the source's parent: `[ ! -e source ]` and `[ ! -L source ]` are both true although nothing was shown. Red now: the adapter
+# counts that as success, writes a receipt and has no word for a source of unknown state. The arm needs a user that chmod 000 binds (not root); it says whether it ran.
+sect "a source lookup error after a valid move"
+lk_arm() {
+  local d="S1105 lookup error" lkc lk_src lk_id lk_h lk_sum n0 kl rec rid
+  if [ "$(id -u)" = 0 ]; then echo "S1105 lookup-error arm: not run (running as root: chmod 000 does not make a directory unsearchable)"; return 0; fi
+  SCRATCH="$W/scan-lk"; mkdir -p "$SCRATCH"; LK_PARENT="$SCRATCH/lk-parent"; mkdir -p "$LK_PARENT"
+  rr_issue 1950 open; rr_pr 350 closed yes feature/1950-x main
+  lkc="$(rr_clone_in "$LK_PARENT" lkc)"; rr_record 1950 clone "$lkc" item "$PIPE"; own_clean "$lkc"
+  lk_src="$(rr_phys "$lkc")"; lk_id="$(rr_ident "$lkc")"; lk_h="$(rr_head_of "$lkc")"; lk_sum="$(rr_tree_sum "$lkc")"
+  # premise, asserted: with the parent unsearchable the entry tests as absent in both of the adapter's old tests while its state is unknown; with the mode back it is there
+  chmod 000 "$LK_PARENT" || { fail "$d — the fixture could not take the search permission away from $LK_PARENT"; return 0; }
+  if [ ! -e "$lkc" ] && [ ! -L "$lkc" ] && [ "$(rr_state "$lkc")" = unknown ]; then echo "S1105 premise (lookup error): with its parent unsearchable the entry tests as absent ([ -e ] and [ -L ] both false) while its state is unknown"
+  else chmod 755 "$LK_PARENT"; fail "$d — premise broken: with the parent unsearchable the entry is not 'absent by both tests and unknown by lstat' (state: $(rr_state "$lkc")); the arm proves nothing"; return 0; fi
+  chmod 755 "$LK_PARENT"
+  [ "$(rr_state "$lkc")" = present ] || { fail "$d — premise broken: with the mode restored the entry is not present"; return 0; }
+  n0="$(rr_trash_n)"
+  RR_TRASH_MODE=lookuperr rr_cleaner "$MGR" 1950
+  chmod 755 "$LK_PARENT" 2>/dev/null   # restored first: every read below, and the sandbox removal, need the directory searchable
+  rr_one_since "$n0" "$lk_src" "$d: the call is exactly -s -v <physical source>"
+  kl="$(cat "$FIX"/comment.1950.* 2>/dev/null | grep -F -- "resource-kept: path=$(rr_enc "$lkc") reason=trash:uncertain" | head -n 1)"
+  [ -n "$kl" ] || fail "$d (Review round 15, red now: a lookup error counts as absence) — the cleanup comment has no resource-kept line with reason=trash:uncertain for $lkc"
+  if [ -n "$kl" ]; then
+    [ "$(rr_field "$kl" source)" = unknown ] || fail "$d (red now) — the keep says source=$(rr_field "$kl" source), the source's state was unknown (its parent could not be searched)"
+    rec="$(rr_dec "$(rr_field "$kl" recovery)")"; rid="$(rr_field "$kl" identity)"
+    if [ -n "$rec" ] && [ "$rec" != none ] && [ -d "$rec" ]; then
+      [ "$rid" = "$lk_id" ] && [ "$(rr_ident "$rec")" = "$lk_id" ] || fail "$d — the keep's recovery location $rec (identity $rid, found $(rr_ident "$rec")) is not the original object $lk_id"
+      [ "$(rr_tree_sum "$rec")" = "$lk_sum" ] || fail "$d — the folder at the recovery location is not intact"
+    else fail "$d — the keep names no existing recovery location: '$(rr_field "$kl" recovery)'"; fi
+  fi
+  [ -z "$(rr_receipt "$lkc")" ] || fail "$d (red now: the lookup error was counted as absence) — a resource-removed line names a folder whose absence was never shown: $(rr_receipt "$lkc" | head -n 1)"
+  [ -z "$CLN_REMOVED" ] || fail "$d (red now) — the cleaner counted a verified move: $CLN_REMOVED"
+  case " $CLN_UNCERTAIN " in *" $lkc "*) ;; *) fail "$d (red now) — the folder is not in the cleaner's uncertain set: '$CLN_UNCERTAIN'" ;; esac
+  # the second report cannot read the folder either, so it stays incomplete and names the folder missing evidence (no receipt explains it)
+  out="$CLN_AFTER"
+  expect_result incomplete "$d (red now: the receipt explains the folder): with no receipt the second report is incomplete"
+  expect_keep "$lkc" unverifiable:git "$d (red now) second report: a folder with no receipt that cannot be read is missing evidence"
+  [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "$d — a git write or fetch followed: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 2 | tr '\n' '|')"
+  rm -rf "$LK_PARENT"; LK_PARENT=""
+}
+lk_arm
+[ -z "${LK_PARENT:-}" ] || { chmod 755 "$LK_PARENT" 2>/dev/null; rm -rf "$LK_PARENT"; LK_PARENT=""; }
+leak_dir_empty "$LEAK" "S1105 after the covered-scratch and lookup-error worlds"
 
 # --- (81) the real /usr/bin/trash on fixture-owned directories of a macOS volume: the output format, an intact move, a collision, the restore ---
 # Nothing outside this case's sandbox is named to the command, the Trash is never emptied, and only the two entries that these two calls

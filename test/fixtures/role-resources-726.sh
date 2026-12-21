@@ -346,6 +346,48 @@ for f in sorted(glob.glob(fix + '/lines.*')) + sorted(glob.glob(fix + '/comment.
             print('%s %s' % (i.group(1), m.group(1)))
 PY
 }
+rr_state() { # path -> present, absent or unknown: the state of the directory entry itself (a link is an entry, never followed)
+  # `[ -e ]` and `[ -L ]` are both false when the lookup FAILS (a parent that cannot be searched, a path that is too long), so a test of them is no proof of absence.
+  # Only ENOENT and ENOTDIR (an ancestor is no directory) show an entry that is certainly not there; every other error leaves the state unknown (A108 addendum 9, Removal 3:
+  # "Treat permission/lookup errors separately from confirmed absence").
+  python3 -I -c '
+import errno, os, sys
+try:
+    os.lstat(sys.argv[1])
+except OSError as e:
+    print("absent" if e.errno in (errno.ENOENT, errno.ENOTDIR) else "unknown")
+else:
+    print("present")' "$1"
+}
+rr_records_under() { # physical-dir -> one line per clone or scratch record of the store whose directory lies strictly inside dir: <issue> TAB <recorded path> TAB <physical path> TAB <device:inode> TAB <path inside dir> TAB <kind>
+  # Such a record is a covered path: it travels with the folder that holds it, and it is its own registration (its own item, its own receipt, its own hold).
+  python3 -I - "$1" "$FIX" <<'PY'
+import glob, os, re, sys
+top, fix = sys.argv[1].rstrip('/'), sys.argv[2]
+seen = set()
+for f in sorted(glob.glob(fix + '/lines.*')) + sorted(glob.glob(fix + '/comment.*')):
+    try:
+        text = open(f, newline='').read()
+    except OSError:
+        continue
+    for line in text.split('\n'):
+        m = re.match(r'resource: kind=(clone|scratch) ', line)
+        p = re.search(r' path=(\S+) ', line)
+        i = re.search(r' item=#(\d+)', line)
+        if not (m and p and i):
+            continue
+        try:
+            phys = os.path.realpath(p.group(1))
+            s = os.stat(phys)
+        except OSError:
+            continue
+        key = (i.group(1), p.group(1))
+        if key in seen or not phys.startswith(top + '/') or not os.path.isdir(phys):
+            continue
+        seen.add(key)
+        print('\t'.join([i.group(1), p.group(1), phys, '%d:%d' % (s.st_dev, s.st_ino), phys[len(top) + 1:], m.group(1)]))
+PY
+}
 rr_receipt() { # path -> the resource-removed: line(s) of the cleanup comments that name exactly this record path
   local f
   for f in "$FIX"/comment.*; do [ -e "$f" ] && grep -F -- "resource-removed: path=$(rr_enc "$1") " "$f"; done
@@ -401,6 +443,27 @@ rr_move_ok() { # path id head registered desc -> a verified move: the original i
     [ "$(dirname "$dest")" = "$(rr_phys "$RR_TRASH_DIR")" ] || fail "$RR_CASE — $d: the destination is not in the Trash directory: $dest"
   else
     fail "$RR_CASE — $d: the receipt's trash= is no real directory: $dest"
+  fi
+}
+
+rr_move_covered() { # record-path id head holder-destination path-inside-holder desc -> a verified receipt for a record that lay INSIDE the moved folder (a covered path): it names the exact record path, the
+  # last commit when it moved (none for scratch), a UTC time, the identity that the path had before the move, and, as its destination, the place that the path now has inside the holder's destination
+  # (a real directory there, the object that stood at the record path). The move of the holder is one move, and each registration of what it carried is accounted for (A108 addendum 9, Removal:
+  # "attach the same confirmed move to the exact affected record spellings with their verified destination paths").
+  local q="$1" id0="$2" h0="$3" hd="$4" rel="$5" d="$6" rcp dest idf t
+  [ ! -e "$q" ] && [ ! -L "$q" ] || fail "$RR_CASE — $d: the covered record's path is still there: $q"
+  rcp="$(rr_receipt "$q" | head -n 1)"
+  [ -n "$rcp" ] || { fail "$RR_CASE — $d: no resource-removed line names the covered path $q (the move of the folder that held it carried it away, and its own registration has no receipt)"; return 0; }
+  [ "$(rr_field "$rcp" head)" = "$h0" ] || fail "$RR_CASE — $d: head= is $(rr_field "$rcp" head), expected $h0"
+  t="$(rr_field "$rcp" moved)"
+  grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<<"$t" || fail "$RR_CASE — $d: moved= is not a UTC RFC 3339 time: $t"
+  dest="$(rr_dec "$(rr_field "$rcp" trash)")"; idf="$(rr_field "$rcp" identity)"
+  [ "$idf" = "$id0" ] || fail "$RR_CASE — $d: identity= is $idf, the covered path was $id0"
+  [ "$dest" = "$hd/$rel" ] || fail "$RR_CASE — $d: trash= is $dest, expected the place of the path inside the holder's destination: $hd/$rel"
+  if [ -d "$dest" ] && [ ! -L "$dest" ]; then
+    [ "$(rr_ident "$dest")" = "$id0" ] || fail "$RR_CASE — $d: the covered destination $dest is not the original (device:inode $(rr_ident "$dest"), expected $id0)"
+  else
+    fail "$RR_CASE — $d: the covered receipt's trash= is no real directory: $dest"
   fi
 }
 

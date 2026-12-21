@@ -18,6 +18,9 @@
 #     two        moves it as `ok` does and prints the `# Moved` line twice, the second time with another destination (no one unambiguous location)
 #     symlink    moves it to RR_TRASH_DIR/.real/<name> and makes RR_TRASH_DIR/<name> a link to it, reports the link (a destination that is no real directory)
 #     outside    moves it to $RR_W/not-the-trash/<name> and reports that (a destination outside the Trash directory)
+#     lookuperr  moves it as `ok` does, prints the `# Moved` line and ends with status 0, but first takes the search permission away from the directory that held it
+#                (chmod 000 of the source's parent): after a real, valid, same-identity move the entry's state at the source can no longer be read, so a test such as
+#                `[ ! -e "$source" ]` is true for a reason that proves nothing (the lookup fails, the entry is not shown absent). A case that uses this mode restores the mode itself.
 printf '%s\n' "$*" >> "$RR726_FIXTURE/trash-calls.txt"
 if [ "$#" != 3 ] || [ "$1" != -s ] || [ "$2" != -v ]; then echo "usage: trash -s -v <path>" >&2; exit 64; fi
 src="$3"
@@ -40,6 +43,7 @@ case "${RR_TRASH_MODE:-ok}" in
   two) mv "$src" "$dest" || exit 1; moved "$src" "$dest"; moved "$src" "$dest-second" ;;
   symlink) mkdir -p "$RR_TRASH_DIR/.real" && mv "$src" "$RR_TRASH_DIR/.real/$name" && ln -s ".real/$name" "$dest" || exit 1; moved "$src" "$dest" ;;
   outside) mkdir -p "$RR_W/not-the-trash" && mv "$src" "$RR_W/not-the-trash/$name" || exit 1; moved "$src" "$RR_W/not-the-trash/$name" ;;
+  lookuperr) mv "$src" "$dest" || exit 1; chmod 000 "$(dirname "$src")" || exit 1; moved "$src" "$dest" ;;
   *) echo "trash: unknown fixture mode ${RR_TRASH_MODE:-}" >&2; exit 1 ;;
 esac
 exit 0

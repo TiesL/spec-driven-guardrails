@@ -12,6 +12,10 @@
 # Last (A108 addendum 3, rule G): a table of Pipeline log headings, held to the one answer of pipeline-log-fields.sh (a heading it reads, the
 # reporter reads; a registry line under a heading it does not read ends the run incomplete with a note), two controls that must not block a
 # run (no registry line; a role report next to the real log), and a follow-on item whose record sits under a `## Pipeline log` heading.
+# Review round 15 (receipts, last section): a receipt explains a MISSING source for its own registration and nothing else. Arm 1: an old history line of an open
+# follow-on item names a path that stands there again, and a merged item records the same clone: the follow-on item's keep is the one verdict, no due line (red now).
+# Arm 2: the same old line for the one item that records the clone: the folder is judged again and reads due (red now). Arm 3: a receipt whose trash= is a relative path or a bare
+# name explains nothing, the report is incomplete and the record is kept unverifiable (red now); its control, the same line with an absolute destination, is green now.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -169,6 +173,80 @@ case "$l" in *"keep $hold item=#1473 reason="*not-due*) ;; *) fail "S1104 — th
 if grep -q '^due ' <<<"$l"; then fail "S1104 — a due line names a clone that an open follow-on item holds (its record sits under a ## Pipeline log heading): $(grep '^due ' <<<"$l" | head -n 1)"; fi
 SCRATCH="$SCH" rr_cleaner "$MGR" 1472 1473
 [ -d "$hold" ] || fail "S1104 — the manager removed a clone that an open follow-on item holds (its record sits under a ## Pipeline log heading)"
+
+# --- Review round 15, cleanup-receipt-suppresses-required-verdict (W1.1, W1.4): a receipt explains a MISSING source for its own registration and nothing else ---
+# A108 addendum 9, Removal: a validated receipt is matched "to the record's item and exact path. It explains a missing source for that registration only. ... An extant
+# directory must be judged again, even if a prior receipt uses its path. Keep historical missing-path records readable as historical evidence"; its destination is
+# `trash=<encoded-absolute-destination>`. Arms 1 and 2 are red now (check_resource returns at an old history line before it asks whether the path is there); arm 3 is red
+# now (receipt_for accepts any non-empty trash=). Every arm has its control, and a control that is green now says so. Premises are asserted: a clean clone, a folder that is
+# there (arms 1 and 2) or gone (arm 3), and a line that differs from the control's in its destination alone.
+rs_clean() { # arm clone -> 0 when the clone is a clean clone of its own (its owner's git prints nothing); a failure of the case otherwise (the arm would prove nothing)
+  if [ -d "$2/.git" ] && [ -z "$("$G" -C "$2" status --porcelain 2>/dev/null)" ]; then echo "S1104 receipts premise ($1): $(basename "$2") is a clean clone, so a merged item makes it due"; return 0; fi
+  fail "S1104 — premise broken ($1): $2 is not a clean clone of its own: the arm proves nothing about the reporter"; return 1
+}
+expect_unresolved() { # path desc -> the one verdict of the path is a keep with a reason that begins unverifiable: (a recorded path that no valid receipt explains)
+  rr_one "$1" "$2" || return 0
+  case "$line" in keep\ *reason=*unverifiable:*) ;; *) fail "$2 — expected a keep with an unverifiable: reason, got: ${line//"$W"/…}" ;; esac
+}
+# arm 1: an old history line of item B (1481) names a path that stands there again; item A (1480) merged and item B (open, no PR) both record that clone
+SCL="$W/scan-legacy"
+rr_issue 1480 open; rr_pr 480 closed yes feature/1480-x main    # item A: its PR merged, so its record alone reads due
+rr_issue 1481 open                                              # item B: an open follow-on item with no PR, so its record alone reads keep ... not-due
+pa="$(rr_clone_in "$SCL" legacy-a)"
+rr_log 1480 "$(recline 1480 "$pa")"; rr_log 1481 "$(recline 1481 "$pa")"
+if rs_clean "arm 1" "$pa"; then
+  rr_run --session "$MGR" --scan "$SCL" 1480 1481
+  expect_rc 0 "S1104 receipts arm 1 control"; expect_result complete "S1104 receipts arm 1 control"
+  expect_keep "$pa" not-due "S1104 receipts arm 1 control, green now: the open follow-on item holds the clone, and its keep is the one verdict of the directory (rule I: no due line beside it)"
+  expect_no_due "S1104 receipts arm 1 control, green now"
+  rr_cleanup_comment 1481 "$MGR" "resource-removed: path=$pa head=unknown report=missing"
+  [ -d "$pa/.git" ] || fail "S1104 — premise broken (receipts arm 1): the folder that the old line names is not there"
+  rr_run --session "$MGR" --scan "$SCL" 1480 1481
+  expect_rc 0 "S1104 receipts arm 1"; expect_result complete "S1104 receipts arm 1"
+  expect_keep "$pa" not-due "S1104 receipts arm 1 (red now: an old history line hides the record of item 1481 although its folder stands there again, and the due line of item 1480 is printed): the folder is there, so it is judged again, and the follow-on item's keep is the one verdict"
+  expect_no_due "S1104 receipts arm 1 (red now: a due line names a directory that a current keep holds)"
+fi
+# arm 2: the same history line for the one item that records the clone: a folder that stands there is judged again, so a merged item's clean clone reads due
+SCM="$W/scan-legacy-single"
+rr_issue 1482 open; rr_pr 482 closed yes feature/1482-x main
+pb="$(rr_clone_in "$SCM" legacy-b)"; rr_log 1482 "$(recline 1482 "$pb")"
+if rs_clean "arm 2" "$pb"; then
+  rr_run --session "$MGR" --scan "$SCM" 1482
+  expect_rc 0 "S1104 receipts arm 2 control"; expect_result complete "S1104 receipts arm 2 control"
+  expect_due "$pb" "S1104 receipts arm 2 control, green now: the clean clone of a merged item is due before any history line"
+  rr_cleanup_comment 1482 "$MGR" "resource-removed: path=$pb head=$(rr_head "$pb") report=due"
+  [ -d "$pb/.git" ] || fail "S1104 — premise broken (receipts arm 2): the folder that the old line names is not there"
+  rr_run --session "$MGR" --scan "$SCM" 1482
+  expect_rc 0 "S1104 receipts arm 2"; expect_result complete "S1104 receipts arm 2"
+  expect_due "$pb" "S1104 receipts arm 2 (red now: an old history line hides the record of a folder that stands there): the folder is there, so it is judged again and reads due"
+fi
+# arm 3: a receipt whose trash= is no absolute destination explains nothing; the control is the same line with an absolute one. The folders are gone, as a hand removal leaves them.
+SCR="$W/scan-rcpt"; mkdir -p "$SCR"
+rr_issue 1483 open; rr_pr 483 closed yes feature/1483-x main
+rr_issue 1484 open; rr_pr 484 closed yes feature/1484-x main
+rr_issue 1485 open; rr_pr 485 closed yes feature/1485-x main
+rs_abs="$(rr_clone_in "$SCR" rs-abs)"; rr_log 1483 "$(recline 1483 "$rs_abs")"
+rs_rel="$(rr_clone_in "$SCR" rs-rel)"; rr_log 1484 "$(recline 1484 "$rs_rel")"
+rs_bare="$(rr_clone_in "$SCR" rs-bare)"; rr_log 1485 "$(recline 1485 "$rs_bare")"
+rs_abs_h="$(rr_head_of "$rs_abs")"; rs_abs_i="$(rr_ident "$rs_abs")"
+rs_rel_h="$(rr_head_of "$rs_rel")"; rs_rel_i="$(rr_ident "$rs_rel")"
+rs_bare_h="$(rr_head_of "$rs_bare")"; rs_bare_i="$(rr_ident "$rs_bare")"
+if [ -n "$rs_abs_h" ] && [ -n "$rs_rel_h" ] && [ -n "$rs_bare_h" ] && [ -n "$rs_abs_i" ] && [ -n "$rs_rel_i" ] && [ -n "$rs_bare_i" ]; then
+  rm -rf "$rs_abs" "$rs_rel" "$rs_bare"
+  [ ! -e "$rs_abs" ] && [ ! -e "$rs_rel" ] && [ ! -e "$rs_bare" ] || fail "S1104 — premise broken (receipts arm 3): a folder that the receipts name is still there"
+  rr_cleanup_comment 1483 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_abs")" "$rs_abs_h" "$(rr_enc "$RR_TRASH_DIR/rs-abs")" "$rs_abs_i")"
+  rr_cleanup_comment 1484 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_rel")" "$rs_rel_h" "relative/rs-rel" "$rs_rel_i")"
+  rr_cleanup_comment 1485 "$MGR" "$(rr_receipt_line "$(rr_enc "$rs_bare")" "$rs_bare_h" "rs-bare" "$rs_bare_i")"
+  rr_run --session "$MGR" --scan "$SCR" 1483
+  expect_rc 0 "S1104 receipts arm 3 control"; expect_result complete "S1104 receipts arm 3 control"
+  expect_no_line "$rs_abs" "S1104 receipts arm 3 control, green now: a well-formed receipt (absolute destination) explains the folder that is gone"
+  rr_run --session "$MGR" --scan "$SCR" 1484 1485
+  expect_rc 0 "S1104 receipts arm 3"
+  expect_result incomplete "S1104 receipts arm 3 (red now: any non-empty trash= is accepted): a receipt with no absolute destination leaves its record unresolved, so the report is incomplete"
+  expect_unresolved "$rs_rel" "S1104 receipts arm 3 (red now: a relative trash= explains the folder that is gone): trash=relative/rs-rel is no absolute destination"
+  expect_unresolved "$rs_bare" "S1104 receipts arm 3 (red now: a bare trash= name explains the folder that is gone): trash=rs-bare is no absolute destination"
+  expect_no_due "S1104 receipts arm 3"
+else fail "S1104 — premise broken (receipts arm 3): the fixture could not read the commit and identity of a clone"; fi
 
 leak_dir_empty "$LEAK" "S1104"
 test_done

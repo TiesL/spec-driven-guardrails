@@ -20,6 +20,9 @@
 #               failout       git runs, and its own list is printed, then the call ends with status 1 (a list that is not whole)
 #               empty         git is not run: it prints nothing and ends with status 0
 #             A call that names no action runs the real git unchanged, as does every other call in this mode.
+# RR_GIT_VERSION (#1065, A108 addendum 9 "Reporter and eligibility" point 4, Review round 15), independent of RR_GIT_MODE: when set, the call `git version` (that one word, nothing
+# else) prints `git version $RR_GIT_VERSION` and ends with status 0 instead of asking the real git. Nothing else changes: the reporter decides whether the installed git honours
+# GIT_NO_LAZY_FETCH (2.44 and later) from that one answer, so a case can show what it does with an older git (2.43.0) or a newer one (2.44.0) on any machine.
 # Every call is logged first, before any mode is looked at: git-calls.txt (the arguments), git-ctx.txt (physical working directory, GIT_DIR, GIT_WORK_TREE,
 # arguments) and git-env.txt (physical working directory, the arguments, then the variables that decide what configuration, index lock and lazy fetch the
 # real git uses; a variable that is not set shows as <unset>). Built-ins only: the shim must not run another tool of the reporter's PATH.
@@ -36,6 +39,7 @@ for shim_a in "$@"; do
   [ "$shim_prev" != --work-tree ] || shim_wt="$shim_a"
   shim_prev="$shim_a"
 done
+if [ "$#" = 1 ] && [ "${1:-}" = version ] && [ -n "${RR_GIT_VERSION:-}" ]; then echo "git version $RR_GIT_VERSION"; exit 0; fi   # the answer of an older or a newer git (see RR_GIT_VERSION)
 shim_hit() { # path -> 0 when this call reads the repository at that path or below it (see pathfail)
   local want="${1:-}" c
   [ -n "$want" ] || return 1
