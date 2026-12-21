@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1114 — a role clone made by the real Codex launcher travels with the clone that holds it: its unsaved work, its commit that nothing else holds and the ref that the supervisor fetched are no reason to keep the holder, no git call is aimed at the holder or at its role clone, a report changes no byte of either, a session that works in the role clone keeps the holder, and the holder moves in one call with the role clone inside it; a holder whose launcher storage lies outside it (a link at the sdg-runs root, at the issue, at the run or at the clone) is kept trash:not-movable-intact and its external storage stays where it is (#1065; Decision 143; A108 addendum 10 "Reporter" and the S1112-S1114 row of its handoff table; addendum 9 amendment 2 "Launcher storage" for the four external positions)
+# S1114 — a role clone made by the real Codex launcher travels with the clone that holds it: its unsaved work, its commit that nothing else holds and the ref that the supervisor fetched are no reason to keep the holder, no git call is aimed at the holder or at its role clone, a report changes no byte of either, a session that works in the role clone keeps the holder, and the holder moves in one call with the role clone inside it; a holder whose launcher storage lies outside it (a link at the sdg-runs root, at the issue, at the run or at the clone) is kept trash:not-movable-intact and its external storage stays where it is, and so is a holder whose launcher storage cannot be looked up (the directory on the way to the link cannot be searched or listed: unknown is not intact) (#1065; Decision 143; A108 addendum 10 "Reporter", its amendment 1 (rule N1) and the S1112-S1114 row of its handoff table; addendum 9 amendment 2 "Launcher storage" for the four external positions)
 # Covers: F89, F90
 #
 # Seam: the real `role-process.sh launch --runtime codex` (the stub codex, the real codex-role-launch.sh and a recording
@@ -19,6 +19,12 @@
 # `cleanup-external-role-storage-counts-as-intact`; the keeps are green now and stay green, the no-git-call proof is red now): a holder whose launcher storage lies OUTSIDE it, by a link at the sdg-runs root, at
 # <issue>, at <run> or at clone (the launcher's `mkdir -p` follows a link at each), is kept `trash:not-movable-intact`, never due (a Trash move would carry the link only, and the role clone's unsaved work would stay
 # behind); the external storage and its work stay in place, and no git call is aimed at the holder or names the external storage. The data behind a link is not inspected.
+# Section 5 (Review round 18, `cleanup-unsearchable-git-dir-counts-as-intact`; A108 addendum 10 amendment 1, rule N1 "unknown is not intact", rows 4 to 7 of its table; red now): section 4 keeps a holder whose link the reporter SEES.
+# Here the directory that holds the link is made unsearchable (5a the git directory, row 4; 5b sdg-runs, row 5; 5c an <issue> directory, row 6; 5d a <run> directory, row 7: 5a and 5d mode 000, 5b and 5c mode 600, so that the
+# names of 5b and 5c can still be listed while the entry cannot be asked about) or unreadable (5e sdg-runs, 5f an <issue> directory: search but no read, mode 100, so that the link is there by name and the names cannot be listed).
+# A lookup that cannot be made is UNKNOWN, and unknown is kept trash:not-movable-intact like a link (no unverifiable: reason, no note, no incomplete run). Today the failed lstat of an entry reads "no link" and the glob of a directory
+# that cannot be read expands to nothing, so each holder reads due, moves, and leaves its role clone, with its unsaved work, outside. A control holder (readable, no link, a file beside each enumerated level, a run directory with
+# no clone) stays due and is the cleaner's only move. Premises per arm, asserted without the reporter and printed. Modes are restored by rr_unlock_tree after the arm and in the EXIT trap. Not run by root.
 # Retired with the design: the child reader (status, stash, local roots), its failure and layout arms (a gitfile, a link at refs, objects or HEAD of the role clone), the ancestry controls against the holder's
 # advertised tip and against the role clone's own roots (falsifier 79), the dirty/local-commits verdicts of a role clone.
 # (A108 addendum 3, rules T and R) The reporter runs from a second checkout of the project's origin, with the fake hosting service answering that origin's URL (the clone it reports on must share the repository
@@ -39,7 +45,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-resources-726.sh"
 
 sandbox_create
-trap 'rp_cleanup; sandbox_destroy' EXIT
+trap 'rp_cleanup; rr_unlock_tree "${W:-}"; sandbox_destroy' EXIT   # section 5: a mode that an arm took away is given back first (rm -rf cannot enter a directory without it, and a red run moves such a directory into the Trash directory)
 rp_init
 rp_fake_route_child
 rr_init
@@ -189,6 +195,130 @@ if [ "$ext_ok" = 1 ]; then
     [ -z "$(rr_git_into "$(rr_phys "${ext_holders[$k]}")")" ] || fail "S1114 (red now: the holder is read in place) — $(rr_git_into "$(rr_phys "${ext_holders[$k]}")" | grep -c .) git calls are aimed at the holder with its launcher storage at the $pn position outside, the first: $(rr_git_into "$(rr_phys "${ext_holders[$k]}")" | head -n 1 | cut -f4 | cut -c1-120)"
   done
 fi
+
+# --- 5. unknown is not intact (Review round 18, cleanup-unsearchable-git-dir-counts-as-intact, class code; A108 addendum 10 amendment 1, rule N1, rows 4 to 7 of its table) -------------------------------------------------
+# Section 4 keeps a holder whose launcher storage lies behind a link that the reporter SEES. The check asks `[ -L ]` at the four positions and lists the two enumerated levels (sdg-runs and an <issue> directory) with a glob. A directory
+# that cannot be searched makes the lstat of its entries fail (EACCES) and the test reads false; a directory that cannot be read gives an empty glob: both read "no link". N1: the answer comes from the lookup's own outcome, a lookup
+# that cannot be made is UNKNOWN, and unknown gives the keep that a link gives, trash:not-movable-intact and nothing else. Six arms, one holder each, the link of a section 4 holder hidden by the directory that holds it:
+#   5a link at the sdg-runs root, the git directory unsearchable (mode 000)       row 4: whether .git/sdg-runs is a link cannot be asked
+#   5b link at <issue>, sdg-runs unsearchable but listable (mode 600)             row 5: the names are listed, the entry cannot be asked about
+#   5c link at <run>, the <issue> directory unsearchable but listable (mode 600)  row 6: the same one level down
+#   5d link at clone, the <run> directory unsearchable (mode 000)                 row 7: whether <run>/clone is a link cannot be asked
+#   5e link at <issue>, sdg-runs searchable but unreadable (mode 100)             row 5: the link is there by name, the names cannot be listed
+#   5f link at <run>, the <issue> directory searchable but unreadable (mode 100)  row 6: the same one level down
+# The control holder (item 1410) has a readable launcher layout and no link, with a regular file beside the directories of both enumerated levels and a second run directory that has no clone (a present entry that is neither a link
+# nor a directory is skipped, a confirmed absence is no link): it reads due in both reports and is the cleaner's one move, so that the zero Trash calls for the six holders is no vacuous zero. Premises per arm, asserted without the
+# reporter (printed; a failing premise names itself and the arm does not run): the bare `[ -L ]` is true for the link with the mode intact; with the directory restricted it reads false while the entry's state is unknown (lstat) and,
+# for 5b and 5c, the shell still lists the name; or (5e, 5f) it still reads true by name while the shell's own listing gives no name; and with the mode restored the link is seen and listed. Order: every directory readable (the
+# controls, green now), then restricted (the arm), then the cleaner. A user for whom these modes are no barrier (root) cannot make the arms: the case says so.
+UN_TAG=(5a 5b 5c 5d 5e 5f)
+UN_POS=(root issue run clone issue run)
+UN_MODE=(000 600 600 000 100 100)
+UN_WHAT=(
+  "the git directory cannot be searched, so whether .git/sdg-runs is a link cannot be asked (row 4)"
+  "sdg-runs can be listed but not searched, so whether its <issue> entry is a link cannot be asked (row 5)"
+  "an <issue> directory can be listed but not searched, so whether its <run> entry is a link cannot be asked (row 6)"
+  "a <run> directory cannot be searched, so whether <run>/clone is a link cannot be asked (row 7)"
+  "sdg-runs can be searched but not listed, so the <issue> names cannot be read (row 5)"
+  "an <issue> directory can be searched but not listed, so the <run> names cannot be read (row 6)"
+)
+un_names() { # dir -> the names that the shell's own listing of dir gives (the reporter lists with a glob), one per line; nothing when the directory cannot be listed
+  local f
+  for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ "$f" = "$1/*" ] || [ "$f" = "$1/.[!.]*" ] || [ "$f" = "$1/..?*" ] || printf '%s\n' "${f##*/}"
+  done
+}
+un_lists() { # dir name -> 0 when the shell's own listing of dir names that entry (no pipe: a reader that quits early would make the writer fail under pipefail)
+  local l; l="$(un_names "$1")"
+  case $'\n'"$l"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac
+  return 1
+}
+un_premise() { # k -> 0 when the premises of arm k hold, asserted without the reporter; the directory of the arm is left restricted on success, restored on a failure
+  local k="$1" t="${UN_TAG[$1]}" md="${UN_MODE[$1]}" lk="${un_link[$1]}" dr="${un_dir[$1]}" nm ok=0 msg=""
+  nm="$(basename "$lk")"
+  if [ ! -L "$lk" ] || ! un_lists "$dr" "$nm"; then fail "S1114 premise ($t) — with the mode intact the link $nm is not there, or the shell does not list it in ${dr##*/}"; return 1; fi
+  chmod "$md" "$dr" || { chmod 755 "$dr"; fail "S1114 premise ($t) — the fixture could not set mode $md on ${dr##*/}"; return 1; }
+  case "$md" in
+    100) if [ -L "$lk" ] && [ -z "$(un_names "$dr")" ]; then ok=1; msg="at mode $md the link $nm is still there by name ([ -L ] is true) while the shell's own listing of ${dr##*/} gives no name"; fi ;;
+    600) if [ ! -L "$lk" ] && [ ! -e "$lk" ] && [ "$(rr_state "$lk")" = unknown ] && un_lists "$dr" "$nm"; then ok=1; msg="at mode $md the bare [ -L ] and [ -e ] on $nm read false and its state (lstat) is unknown, while the shell still lists $nm in ${dr##*/}"; fi ;;
+    *)   if [ ! -L "$lk" ] && [ ! -e "$lk" ] && [ "$(rr_state "$lk")" = unknown ]; then ok=1; msg="at mode $md the bare [ -L ] and [ -e ] on $nm read false and its state (lstat) is unknown"; fi ;;
+  esac
+  if [ "$ok" != 1 ]; then chmod 755 "$dr"; fail "S1114 premise ($t) — ${UN_WHAT[$k]}: at mode $md the lookup does not fail as the arm needs (state of $nm: $(rr_state "$lk"); listing: '$(un_names "$dr" | tr '\n' ' ')'): the arm shows nothing about the reporter"; return 1; fi
+  chmod 755 "$dr"
+  if [ ! -L "$lk" ] || ! un_lists "$dr" "$nm"; then fail "S1114 premise ($t) — with the mode restored the link $nm is not seen and listed in ${dr##*/}"; return 1; fi
+  chmod "$md" "$dr"
+  echo "S1114 premise ($t, ${UN_POS[$k]}): $msg; with the mode restored the link is seen and listed"
+  return 0
+}
+un_ok=1; un_p=(); un_ext=(); un_extcl=(); un_link=(); un_dir=(); un_id=(); un_src=()
+if [ "$(id -u)" = 0 ]; then
+  echo "S1114 section 5: not run (this user searches and lists a directory whose permission bits are 000)"
+  un_ok=0
+else
+  mkv 1410 150 v-un-ctl; un_ctl="$p"
+  c_clone="$r"; c_run="$(dirname "$c_clone")"; c_iss="$(dirname "$c_run")"; c_runs="$(dirname "$c_iss")"
+  : > "$c_runs/stray-file"; : > "$c_iss/stray-file"; mkdir -p "$c_iss/2-Implementation-a1b2c3d4e5f8/inputs"
+  { [ -f "$c_runs/stray-file" ] && [ ! -L "$c_runs/stray-file" ] && [ -f "$c_iss/stray-file" ] && [ ! -L "$c_iss/stray-file" ] \
+    && [ "$(rr_state "$c_iss/2-Implementation-a1b2c3d4e5f8/clone")" = absent ] && [ -d "$c_clone/.git" ] && [ ! -L "$c_run" ] && [ ! -L "$c_iss" ] && [ ! -L "$c_runs" ]; } \
+    || { fail "S1114 premise (5 control) — the control holder's launcher layout is not as built (files beside the enumerated levels, a run directory without a clone, no link)"; un_ok=0; }
+  a9_premise "5 control holder" "$un_ctl" '' || un_ok=0
+  for k in 0 1 2 3 4 5; do
+    ext_hold "${UN_POS[$k]}" "$((1411 + k))" "$((151 + k))" "v-un-${UN_TAG[$k]}"
+    un_p[k]="$p"; un_ext[k]="$ext"; un_extcl[k]="$extcl"
+    u_clone="$r"; u_run="$(dirname "$u_clone")"; u_iss="$(dirname "$u_run")"; u_runs="$(dirname "$u_iss")"; u_gd="$(dirname "$u_runs")"
+    [ "$u_gd" = "$(rr_phys "$p/.git")" ] || { fail "S1114 premise (${UN_TAG[$k]}) — the launcher's path of the role clone does not stand under the git directory of its holder: '$u_gd' ($(rr_phys "$p/.git"))"; un_ok=0; }
+    case "${UN_POS[$k]}" in
+      root)  un_link[k]="$u_runs";  un_dir[k]="$u_gd" ;;
+      issue) un_link[k]="$u_iss";   un_dir[k]="$u_runs" ;;
+      run)   un_link[k]="$u_run";   un_dir[k]="$u_iss" ;;
+      clone) un_link[k]="$u_clone"; un_dir[k]="$u_run" ;;
+    esac
+    hp="$(rr_phys "$p")"
+    case "$ext/" in "$hp"/*) fail "S1114 premise (${UN_TAG[$k]}) — the external storage lies inside the holder: $ext"; un_ok=0 ;; esac
+    [ "$(rr_phys "$r")" = "$extcl" ] || { fail "S1114 premise (${UN_TAG[$k]}) — the launcher's path of the role clone does not lead to the external role clone: '$(rr_phys "$r")' (expected $extcl)"; un_ok=0; }
+    { [ -d "$extcl/.git" ] && [ -n "$("$G" -C "$extcl" status --porcelain 2>/dev/null)" ]; } || { fail "S1114 premise (${UN_TAG[$k]}) — the external role clone is missing or has no unsaved work"; un_ok=0; }
+    a9_premise "5 ${UN_TAG[$k]} holder" "$p" '' || un_ok=0
+  done
+fi
+if [ "$un_ok" = 1 ]; then
+  # the controls: every directory readable (green now)
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1410 1411 1412 1413 1414 1415 1416
+  expect_rc 0 "S1114 section 5 control"
+  expect_result complete "S1114 section 5 control"
+  expect_due "$un_ctl" "S1114 section 5 control, green now: a launcher layout that holds no link reads due, whatever else stands in it (a file beside the directories of the enumerated levels, a run directory with no clone)"
+  for k in 0 1 2 3 4 5; do
+    expect_keep_only "${un_p[$k]}" trash:not-movable-intact "S1114 section 5 control, green now (${UN_TAG[$k]}): with every directory readable the link at the ${UN_POS[$k]} position is seen: the move would carry the link only"
+  done
+  # the premises of each arm, without the reporter; each arm is left restricted
+  for k in 0 1 2 3 4 5; do un_premise "$k" || un_ok=0; done
+fi
+if [ "$un_ok" = 1 ]; then
+  # the arm: the report with the six directories restricted
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1410 1411 1412 1413 1414 1415 1416
+  expect_rc 0 "S1114 section 5"
+  expect_result complete "S1114 section 5 (a keep for a lookup that cannot be made adds no unverifiable: reason, no note and no incomplete run)"
+  expect_no_unsupported "S1114 section 5"
+  expect_due "$un_ctl" "S1114 section 5: the control holder beside them still reads due (the keeps end no run incomplete)"
+  for k in 0 1 2 3 4 5; do
+    expect_keep_only "${un_p[$k]}" trash:not-movable-intact "S1114 section 5 (${UN_TAG[$k]}, red now: due): ${UN_WHAT[$k]}: unknown is not intact, the holder is kept trash:not-movable-intact, and for that reason alone"
+    un_id[k]="$(rr_ident "${un_p[$k]}")"; un_src[k]="$(rr_phys "${un_p[$k]}")"
+  done
+  ctl_src="$(rr_phys "$un_ctl")"
+  n0="$(rr_trash_n)"
+  rr_cleaner "$RR_SESSION" 1410 1411 1412 1413 1414 1415 1416
+  rr_one_since "$n0" "$ctl_src" "S1114 section 5 (red now: all seven holders are due, so all seven are moved): the cleaner moves the control holder, once, and nothing else: a holder whose launcher storage cannot be looked up has zero move attempts"
+  for k in 0 1 2 3 4 5; do
+    t="${UN_TAG[$k]}"
+    ! rr_called "${un_src[$k]}" || fail "S1114 section 5 ($t, red now) — the cleaner called the Trash on the holder whose launcher storage cannot be looked up: ${UN_WHAT[$k]}"
+    { [ -d "${un_p[$k]}" ] && [ "$(rr_ident "${un_p[$k]}")" = "${un_id[$k]}" ]; } || fail "S1114 section 5 ($t, red now: the move is made, and every check of its success holds) — the holder is not in place with its identity"
+    [ -z "$(rr_receipt "${un_p[$k]}")" ] || fail "S1114 section 5 ($t, red now) — a success receipt names the holder: $(rr_receipt "${un_p[$k]}" | head -n 1)"
+    { [ -d "${un_ext[$k]}" ] && [ -n "$("$G" -C "${un_extcl[$k]}" status --porcelain 2>/dev/null)" ]; } || fail "S1114 section 5 ($t) — the external storage or the unsaved work in it is gone"
+    [ -z "$(rr_git_into "${un_src[$k]}" "${un_ext[$k]}")" ] || fail "S1114 section 5 ($t) — git calls are aimed at the holder or at its external storage: the first $(rr_git_into "${un_src[$k]}" "${un_ext[$k]}" | head -n 1 | cut -f4 | cut -c1-100)"
+  done
+fi
+rr_unlock_tree "$W"
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1114 — the reporter ran a git write or fetch: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 2 | tr '\n' '|')"
 expect_no_witness "S1114"

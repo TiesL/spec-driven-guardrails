@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1130 — a folder that cannot move intact is kept trash:not-movable-intact, and for that reason alone: a registered linked worktree (its private git directory lies outside the folder, whatever that directory holds and whatever the worktree's own state is), a standalone stash SHA, and a clone whose git directory a gitfile or a link puts outside the folder are never due, never moved, and report no Git evidence; a clone or role clone whose OWN git directory holds anything at all (a deinitialised submodule, a stopped rebase with an autostash, a stopped merge, unlisted names, a lock file, the role handoff artifacts) moves whole and is due (#1065; Decision 143; A108 addendum 10 "Reporter" (whole-folder moveability) and the S1130-S1135 row of its handoff table; the rule-L inventory of addenda 4, 5 and 9 is retired)
+# S1130 — a folder that cannot move intact is kept trash:not-movable-intact, and for that reason alone: a registered linked worktree (its private git directory lies outside the folder, whatever that directory holds and whatever the worktree's own state is), a standalone stash SHA, and a clone whose git directory a gitfile or a link puts outside the folder are never due, never moved, and report no Git evidence; a clone or role clone whose OWN git directory holds anything at all (a deinitialised submodule, a stopped rebase with an autostash, a stopped merge, unlisted names, a lock file, the role handoff artifacts) moves whole and is due; a clone whose layout cannot be looked up (a `.git` that cannot be opened or searched) is kept the same way, because unknown is not intact (#1065; Decision 143; A108 addendum 10 "Reporter" (whole-folder moveability), its amendment 1 (rule N1) and the S1130-S1135 row of its handoff table; the rule-L inventory of addenda 4, 5 and 9 is retired)
 # Covers: F89, F90
 #
 # Design (Decision 143, addendum 10): "Check whole-folder moveability using the recorded kind and physical containment. A linked worktree with external Git data, a SHA-only stash, or a holder with known
@@ -14,23 +14,30 @@
 #      local-commits, dirty); the cleaner makes zero Trash calls and removes nothing;
 #   2. a recorded clone whose `.git` is a gitfile naming a directory outside the folder, and one whose `.git` is a link to a directory outside it: kept trash:not-movable-intact and for that reason alone (red now:
 #      unverifiable:git beside it). (A pinned reading: the Architect names "a holder with known required storage outside the folder" and reuses the storage paths of `outside_layout`; a `.git` that is a gitfile
-#      or a link is that storage. A link INSIDE `.git` (objects, refs, HEAD) is not pinned either way: no entry inventory.)
+#      or a link is that storage. Until review round 18 a link INSIDE `.git` (objects, refs, HEAD) was not pinned either way; amendment 1 of addendum 10 names it (row 3 of its table: the seven entries of `.git`), and the readable control of world 2c keeps it.)
 #   3. the intact passing controls: a clone with a deinitialised submodule whose git directory holds a commit that only it holds, a clone whose rebase stopped with an autostash (the work tree reads clean, the
 #      stash list is empty, the only copy of the change is under .git/rebase-merge), a clone with a MERGE_HEAD beside REBASE_HEAD and AUTO_MERGE, a clone with an unlisted directory, an unlisted file and an
 #      index.lock in its git directory, a holder whose launcher-made role clone holds the role handoff artifacts and an unlisted directory, and a plain clone: all are due (red now: unread:submodule,
 #      unread:git-dir, active:lock, role-clone:unread); the unrecorded clone with a stopped rebase lists reasons=none (red now: unread:git-dir).
-# Not asserted: the order of the reasons, any word printed on standard error, an unrecorded linked worktree's evidence, the verdict of a `.git` that is a file with no `gitdir:` line, a link inside `.git`.
+# Not asserted: the order of the reasons, any word printed on standard error, an unrecorded linked worktree's evidence; what the table calls not constructible by a fixture (an I/O error on a lookup, a read that fails after a successful open, a name that is too long: the Reviewer reads the code for those). (Until round 18 the verdict of a `.git` file with no `gitdir:` line and of a link inside `.git` was not asserted either: worlds 2d and 2c hold them now.)
 # Review round 17 (#1065, `cleanup-unreadable-gitfile-counts-as-intact`), world 2b: the clone of world 2 whose gitfile names an external git directory, with that file made UNREADABLE (mode 000; premises: it is a regular
 #   file, the external directory exists, the file read back while readable names it, and a read of it fails). With the file readable the verdict is world 2's (the control, green now). Unreadable, the reporter cannot show
-#   that the Git data lies inside the folder and a move could leave it behind: the folder is a keep that names a reason (not pinned: trash:not-movable-intact or an unverifiable reason, so the run may end incomplete),
+#   that the Git data lies inside the folder and a move could leave it behind: the folder is a keep that names a reason (round 17: not pinned; round 18 pins trash:not-movable-intact alone and a complete run, see below),
 #   no due line, zero Trash calls from the cleaner, the folder in place with its identity and no success receipt (red now: it reads due and the move succeeds by every test the cleaner has). Not run by a user that reads a file with no permission bits.
+# Review round 18 (#1065, `cleanup-unsearchable-git-dir-counts-as-intact`; A108 addendum 10 amendment 1, rule N1 "unknown is not intact"): a lookup of the intact-move check that cannot be made is no "no link". Each lookup answers link, not a link
+#   (a present entry that is no link, or an absence that entry_state confirms) or unknown (every other outcome, a directory that cannot be searched or listed included); link and unknown give one verdict, `keep ... trash:not-movable-intact`
+#   beside any other reason, with no unverifiable: reason, no note and no incomplete run. World 2b is now PINNED to that word and to a complete run (green now; round 17 left the word open). World 2c (row 3 of the table): two recorded clones whose
+#   `.git` is a real directory that cannot be SEARCHED (mode 000), one with a link at .git/objects to storage outside the folder and one with nothing hidden, are kept trash:not-movable-intact and for that reason alone in a complete run (red now: due);
+#   the keep of the second comes from the failed lookup, not from what is behind it. Controls (green now): with `.git` readable the first is kept for its link and the second is due; a plain clone and a clone whose `.git` lacks logs, packed-refs
+#   and index (confirmed absences are no link) are due in both runs, and the cleaner moves the plain clone alone. World 2d (row 2): a `.git` that is a file with no `gitdir: ` first line is data, not a link: due (green now; it binds a fix that
+#   tells "could not read" from "read nothing" by the status of `read`, which is non-zero for an empty file and for a last line with no newline). Worlds 2b and 2c need a user that a mode binds (not root): they say so when they do not run.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 # shellcheck source=../fixtures/role-resources-726.sh disable=SC1091
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/role-resources-726.sh"
 sandbox_create
-trap sandbox_destroy EXIT
+trap 'rr_unlock_tree "${W:-}"; sandbox_destroy' EXIT   # worlds 2c: a mode that an arm took away is given back first (rm -rf cannot enter a directory without it, and a red run moves such a directory into the Trash directory)
 rr_init
 G="$RR_REAL_GIT"
 RR_CASE=S1130
@@ -149,15 +156,10 @@ for q in "$g1" "$g2" "$W/sepgit-g1" "$W/gitreal-g2"; do [ -e "$q" ] || fail "S11
 
 # --- 2b. a clone whose gitfile cannot be READ: no proof that its Git data lies inside the folder (review round 17: cleanup-unreadable-gitfile-counts-as-intact) ---------------------------------------
 # World 2 keeps a clone whose `.git` is a readable gitfile that names a directory outside the folder. The same clone with the same file made unreadable (mode 000) cannot show where its Git data lies: the move
-# would carry the folder and the pointer and could leave the Git data behind, while the exit status, the absence of the source and the folder's inode all hold. It must be kept, by a named reason (which
-# word is not pinned: trash:not-movable-intact or an unverifiable reason), never due, never moved, never given a success receipt. The run has a world of its own: the answer may end it incomplete. Order: the
-# readable control first (the verdict that world 2 pins, for THIS folder), then the unreadable report, then the cleaner (which, red now, moves the folder). A user that reads a file with no permission
-# bits (root) cannot make the arm: it says so.
-named_keep() { # path desc -> the verdict of the path is a keep that names at least one reason (which word is not pinned)
-  rr_one "$1" "$2" || return 0
-  case "$line" in keep\ *) ;; *) fail "$2 — expected a keep, got: ${line//"$W"/…}"; return 0 ;; esac
-  [ -n "$(rr_reasons "$line")" ] || fail "$2 — the keep names no reason: ${line//"$W"/…}"
-}
+# would carry the folder and the pointer and could leave the Git data behind, while the exit status, the absence of the source and the folder's inode all hold. It must be kept, never due, never moved, never given
+# a success receipt. Review round 17 left the word open; review round 18 (A108 addendum 10 amendment 1, rule N1: unknown is not intact) decides it: a gitfile that cannot be opened is unknown, and unknown gives
+# `trash:not-movable-intact` and nothing else (no unverifiable: reason, no note, no incomplete run), so the run is complete. Order: the readable control first (the verdict that world 2 pins, for THIS folder), then the
+# unreadable report, then the cleaner (which, red when the folder is due, moves it). A user that reads a file with no permission bits (root) cannot make the arm: it says so.
 if [ "$(id -u)" = 0 ]; then
   echo "S1130 world 2b: not run (this user reads a file with no permission bits)"
 else
@@ -177,9 +179,10 @@ else
   rr_ctx_reset
   rr_run --session "$RR_SESSION" --scan "$SC2B" 3113
   expect_rc 0 "S1130 world 2b"
+  expect_result complete "S1130 world 2b (green now; N1): a keep for a gitfile that cannot be opened adds no unverifiable: reason, no note and no incomplete run"
   quiet "world 2b"
-  expect_no_due "S1130 world 2b (red now: a gitfile that cannot be read falls through as no outside storage)"
-  named_keep "$g3" "S1130 world 2b (red now: due): a gitfile that cannot be read is no proof that the Git data lies inside the folder: the folder is kept, for a named reason"
+  expect_no_due "S1130 world 2b (red when a gitfile that cannot be read falls through as no outside storage)"
+  only_keep "$g3" "S1130 world 2b (green now; N1): a gitfile that cannot be opened is unknown, and unknown is not intact: the folder is kept trash:not-movable-intact, and for that reason alone"
   [ -z "$(rr_git_into "$g3" "$W/sepgit-g3")" ] || fail "S1130 world 2b — git calls are aimed at the clone or at its external git directory: the first $(rr_git_into "$g3" "$W/sepgit-g3" | head -n 1 | cut -f4 | cut -c1-100)"
   gid="$(rr_ident "$g3")"; n0="$(rr_trash_n)"
   SCRATCH="$SC2B" rr_cleaner "$RR_SESSION" 3113
@@ -189,6 +192,115 @@ else
   [ -d "$W/sepgit-g3" ] || fail "S1130 world 2b — the external git directory is gone"
   [ ! -e "$g3/.git" ] || chmod 600 "$g3/.git"
 fi
+
+# --- 2c. a clone whose .git cannot be SEARCHED: unknown is not intact (review round 18: cleanup-unsearchable-git-dir-counts-as-intact; A108 addendum 10 amendment 1, rule N1, row 3 of its table) ---------------------------
+# `outside_layout` asks `[ -L .git/<name> ]` for seven names of the git directory. Under a `.git` that its reader cannot search, the lstat of every name fails (EACCES) and the test reads false, which the check read as "no link":
+# a clone whose objects lie in storage outside the folder then reads due, and a move carries the folder without them while the exit status, the absent source and the folder's identity all hold. Rule N1: the answer comes from
+# the lookup's own outcome, a lookup that cannot be made is UNKNOWN, and unknown is kept trash:not-movable-intact like a link (no unverifiable: reason, no note and no incomplete run: rule O would take every due line of the run for
+# one odd folder). Two clones with the same unsearchable `.git` (mode 000): u-hidden has a link at .git/objects to storage outside the folder, u-clear has nothing hidden (its keep comes from the failed lookup, not from what
+# is behind it). Controls, green now: with `.git` readable u-hidden is kept for its link and u-clear is due; u-plain and u-absent are never restricted and are due in both runs (u-absent: `.git` lacks logs, packed-refs and index,
+# which are confirmed absences, and a confirmed absence is no link). Premises, asserted without the reporter: under the unsearchable `.git` the bare [ -L ] and [ -e ] on `.git/objects` read false while its state (lstat) is
+# unknown, and with the mode restored the link is seen. Order: readable control, restricted report, then the cleaner over u-hidden, u-clear and u-plain: exactly one Trash call (u-plain's), so that the zero for the other two is
+# no vacuous zero. rr_unlock_tree gives the modes back after the arm and in the EXIT trap (a red run moves the clones with their mode 000 directories into the Trash directory). A user for whom mode 000 is no barrier (root)
+# cannot make the arm: it says so.
+w2c_kept() { # path identity physical-source -> the clone was never moved: no Trash call on it, in place with its identity, no success receipt
+  local t="${1##*/}"
+  ! rr_called "$3" || fail "S1130 world 2c (red now) — the cleaner called the Trash on $t, whose .git cannot be searched"
+  { [ -d "$1" ] && [ "$(rr_ident "$1")" = "$2" ]; } || fail "S1130 world 2c (red now: the move is made, and every check of its success holds) — $t is not in place with its identity"
+  [ -z "$(rr_receipt "$1")" ] || fail "S1130 world 2c (red now) — a success receipt names $t: $(rr_receipt "$1" | head -n 1)"
+}
+w2c() {
+  local q f n ok=1 i1 i2 s1 s2 s3 n0 x0
+  SC2C="$W/scan2c"; mkdir -p "$SC2C"
+  mkrec 3114 u-hidden "$SC2C"; h1="$p"   # a link at .git/objects to storage outside the folder
+  mkrec 3115 u-clear "$SC2C"; h2="$p"    # nothing hidden
+  mkrec 3116 u-plain "$SC2C"; h3="$p"    # control, never restricted
+  mkrec 3117 u-absent "$SC2C"; h4="$p"   # control, never restricted: logs, packed-refs and index are confirmed absences
+  X1="$W/objects-outside-h1"
+  mv "$h1/.git/objects" "$X1" && ln -s "$X1" "$h1/.git/objects" || { fail "S1130 world 2c — the fixture could not put the objects of u-hidden outside its folder behind a link"; return 0; }
+  rm -rf "$h4/.git/logs" "$h4/.git/packed-refs" "$h4/.git/index"
+  for q in "$h1" "$h2" "$h3" "$h4"; do
+    { [ -d "$q/.git" ] && [ ! -L "$q/.git" ]; } || { fail "S1130 world 2c premise — .git of ${q##*/} is not a real directory"; ok=0; }
+  done
+  { [ -L "$h1/.git/objects" ] && [ -d "$X1" ]; } || { fail "S1130 world 2c premise — .git/objects of u-hidden is not a link to storage outside its folder"; ok=0; }
+  for q in "$h2" "$h3"; do
+    { [ -d "$q/.git/objects" ] && [ ! -L "$q/.git/objects" ]; } || { fail "S1130 world 2c premise — .git/objects of ${q##*/} is not a plain directory"; ok=0; }
+  done
+  for n in logs packed-refs index; do
+    [ "$(rr_state "$h4/.git/$n")" = absent ] || { fail "S1130 world 2c premise — .git/$n of u-absent is not a confirmed absence (state '$(rr_state "$h4/.git/$n")')"; ok=0; }
+  done
+  for f in objects refs HEAD config index packed-refs logs; do
+    [ ! -L "$h4/.git/$f" ] || { fail "S1130 world 2c premise — .git/$f of u-absent is a link"; ok=0; }
+  done
+  [ "$ok" = 1 ] || return 0
+  x0="$(rr_tree_sum "$X1")"
+  # the controls: every .git readable
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SC2C" 3114 3115 3116 3117
+  expect_rc 0 "S1130 world 2c control"
+  expect_result complete "S1130 world 2c control"
+  only_keep "$h1" "S1130 world 2c control, green now: with .git readable the link at .git/objects is seen: the clone is kept trash:not-movable-intact, and for that reason alone"
+  expect_due "$h2" "S1130 world 2c control, green now: with .git readable and nothing hidden the clone is due"
+  expect_due "$h3" "S1130 world 2c control, green now: a plain clone is due"
+  expect_due "$h4" "S1130 world 2c control, green now: a clone whose .git lacks logs, packed-refs and index (confirmed absences, no link) is due"
+  # the premises of the arm, without the reporter: .git of u-hidden and u-clear at mode 000
+  chmod 000 "$h1/.git" "$h2/.git"
+  for q in "$h1" "$h2"; do
+    if [ ! -L "$q/.git/objects" ] && [ ! -e "$q/.git/objects" ] && [ "$(rr_state "$q/.git/objects")" = unknown ]; then
+      echo "S1130 world 2c premise (${q##*/}): with .git at mode 000 the bare [ -L ] and [ -e ] on .git/objects read false and its state (lstat) is unknown"
+    else
+      fail "S1130 world 2c premise — with .git of ${q##*/} at mode 000 the lookup of .git/objects is not 'false by both bare tests and unknown by lstat' (state: $(rr_state "$q/.git/objects")): the arm shows nothing about an unsearchable .git"; ok=0
+    fi
+  done
+  chmod 755 "$h1/.git" "$h2/.git"
+  { [ -L "$h1/.git/objects" ] && [ -d "$h2/.git/objects" ] && [ ! -L "$h2/.git/objects" ]; } || { fail "S1130 world 2c premise — with the mode restored the link of u-hidden is not seen, or the objects of u-clear are not a plain directory"; ok=0; }
+  [ "$ok" = 1 ] || return 0
+  # the arm: the report with .git of u-hidden and u-clear unsearchable, then the cleaner
+  chmod 000 "$h1/.git" "$h2/.git"
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SC2C" 3114 3115 3116 3117
+  expect_rc 0 "S1130 world 2c"
+  expect_result complete "S1130 world 2c (a keep for a lookup that cannot be made adds no unverifiable: reason, no note and no incomplete run)"
+  quiet "world 2c"
+  only_keep "$h1" "S1130 world 2c (red now: due): .git cannot be searched, so whether .git/objects is a link is unknown, and unknown is not intact: the clone whose objects may lie outside is kept trash:not-movable-intact, and for that reason alone"
+  only_keep "$h2" "S1130 world 2c (red now: due): the same unsearchable .git with nothing hidden: the keep comes from the failed lookup, not from what is behind it"
+  expect_due "$h3" "S1130 world 2c: the plain clone beside them is still due (the keeps end no run incomplete)"
+  expect_due "$h4" "S1130 world 2c: the clone whose .git lacks logs, packed-refs and index is still due (a confirmed absence is no link)"
+  [ -z "$(rr_git_into "$h1" "$h2" "$X1")" ] || fail "S1130 world 2c — git calls are aimed at a clone with an unsearchable .git or at its external objects: the first $(rr_git_into "$h1" "$h2" "$X1" | head -n 1 | cut -f4 | cut -c1-100)"
+  i1="$(rr_ident "$h1")"; i2="$(rr_ident "$h2")"; s1="$(rr_phys "$h1")"; s2="$(rr_phys "$h2")"; s3="$(rr_phys "$h3")"
+  n0="$(rr_trash_n)"
+  SCRATCH="$SC2C" rr_cleaner "$RR_SESSION" 3114 3115 3116
+  rr_one_since "$n0" "$s3" "S1130 world 2c (red now: all three are due, so all three are moved): the cleaner moves the plain clone, once, and nothing else: a clone whose .git cannot be searched has zero move attempts"
+  w2c_kept "$h1" "$i1" "$s1"
+  w2c_kept "$h2" "$i2" "$s2"
+  [ -d "$X1" ] || fail "S1130 world 2c — the storage outside u-hidden is gone"
+  [ "$(rr_tree_sum "$X1")" = "$x0" ] || fail "S1130 world 2c — the storage outside u-hidden changed (a listing of every entry with its checksum differs from the one before the reports)"
+  rr_unlock_tree "$W"
+  [ ! -d "$h1" ] || [ -L "$h1/.git/objects" ] || fail "S1130 world 2c — the link at .git/objects of u-hidden is gone"
+}
+if [ "$(id -u)" = 0 ]; then
+  echo "S1130 world 2c: not run (this user searches a directory whose permission bits are 000)"
+else
+  w2c
+  rr_unlock_tree "$W"
+fi
+
+# --- 2d. a .git that is a FILE holding no pointer is data, not a link (review round 18, row 2 of the table: "A first line without `gitdir: ` is data, not a link") ----------------------------------------------------
+# The first line of a gitfile is read by a command whose status must separate "could not be read" (unknown: world 2b) from "read, and holds no pointer" (not a link): the status of `read` cannot, because it is non-zero for an
+# empty file and for a last line with no newline. Two recorded clones whose `.git` is a regular file: an empty one and one that holds `not a pointer` with no newline. Both are due in a complete run. Green now; the arm binds a fix
+# that fails closed on the wrong signal and keeps a folder whose Git data lies inside it. No mode is taken away, so it runs for every user.
+SC2D="$W/scan2d"; mkdir -p "$SC2D"
+mkrec 3118 f-empty "$SC2D"; f1="$p"; rm -rf "$f1/.git"; : > "$f1/.git"
+mkrec 3119 f-text "$SC2D"; f2="$p"; rm -rf "$f2/.git"; printf 'not a pointer' > "$f2/.git"
+{ [ -f "$f1/.git" ] && [ ! -L "$f1/.git" ] && [ ! -s "$f1/.git" ]; } || fail "S1130 world 2d premise — .git of f-empty is not an empty regular file"
+{ [ -f "$f2/.git" ] && [ ! -L "$f2/.git" ] && [ "$(cat "$f2/.git")" = "not a pointer" ] && [ "$(wc -c < "$f2/.git" | tr -d ' ')" = 13 ]; } || fail "S1130 world 2d premise — .git of f-text is not the 13 bytes 'not a pointer' with no newline"
+rr_ctx_reset
+rr_run --session "$RR_SESSION" --scan "$SC2D" 3118 3119
+expect_rc 0 "S1130 world 2d"
+expect_result complete "S1130 world 2d"
+quiet "world 2d"
+expect_due "$f1" "S1130 world 2d control, green now: an empty .git file holds no pointer: data, not a link"
+expect_due "$f2" "S1130 world 2d control, green now: a .git file whose first line has no gitdir: and no newline holds no pointer: data, not a link"
 
 # --- 3. the intact passing controls: whatever a folder's own git directory holds, it moves whole --------------------------------------------------------
 SUBSRC="$W/sub-src"; "$G" init -q "$SUBSRC"; echo s > "$SUBSRC/file"; "$G" -C "$SUBSRC" add file; "$G" -C "$SUBSRC" commit -qm sub

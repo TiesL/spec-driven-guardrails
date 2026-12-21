@@ -755,6 +755,18 @@ leak_dir_empty() { # dir desc -> a failure when the case-local temporary directo
   local left; left="$(ls -A "$1" 2>/dev/null)"
   [ -z "$left" ] || fail "$2 — the case-local temporary directory is not empty: $(printf '%s' "$left" | head -n 3 | tr '\n' ' ')"
 }
+rr_unlock_tree() { # dir... -> every directory at or under each dir gets its owner's read, write and search permission back (#1065, review round 18: the arms of "unknown is not intact" take a mode away from a directory that
+  # holds a link, so that the lookup of the link cannot be made). A case calls it after such an arm and in its EXIT trap: `rm -rf` cannot enter a directory without those bits, and the cleaner of a RED run moves the folder that
+  # holds the restricted directory into the Trash directory, where no list of the paths the arm restricted would find it again. `find` runs the chmod when it visits a directory, before it reads the directory, so a restricted directory
+  # is opened by the time the walk descends into it. Nothing is followed and nothing outside dir is touched.
+  local d
+  for d in "$@"; do
+    [ -d "$d" ] || continue
+    chmod u+rwx "$d" 2>/dev/null
+    "$RR_REAL_FIND" "$d" -type d ! -perm -0700 -exec chmod u+rwx {} \; 2>/dev/null
+  done
+  return 0
+}
 
 # --- #1065 / A108 addendum 2 (N9): a role clone made the launcher's way, byte snapshots, stale index metadata ---------------
 # Additive: nothing above changes except the normalizer of rr_git_write_calls, which now reads away more leading options.
