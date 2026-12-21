@@ -35824,6 +35824,68 @@ cases, building the failure and recovery arms, and running the macOS and Linux p
 These estimates assume option A and the existing fixtures. AC10's post-merge execution
 and waiting for real release are separate from implementation and pre-merge QA.
 
+### A108 addendum 9, amendment 1 — QA's seven readings decided; three connectives of the accepted rule text corrected (#1065; QA's Test report, issue comment 7897668649, "Interpretations to confirm" 1-7; amends the connective pairs A9b, A9c and A9d only) — Proposed 2026-12-21
+
+Architect, Planning, 2026-12-21, at `56de3e2c9dc4ad2f004e044de11994a40e8f5699`. Append-only: addendum 9 stands as written, and Decision 134
+stands. The three paragraphs under "Decision 77(a), exact rule text" do not change. QA's pairs A9e, A9f and A9g carry them byte for byte (compared line by
+line with the blockquote). [QA's report](https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-7897668649)
+
+#### Readings (QA's items 1-7)
+
+1. **`trash:not-movable-intact`: confirmed.** The word is the structural keep of a linked worktree or another layout whose Git data lies outside the
+   folder. It is given whenever that layout is found, beside any Git or lifecycle reason that also applies (addendum 9: "still reporting their Git and
+   lifecycle evidence", "keep validated structural holds independently"). No other reason can make such a path movable, so asserting it alone where the
+   record would otherwise be `due` is the safety property. A pin beside `closed-unmerged`, `dirty` or `stash` is not needed.
+2. **Standalone stash record: confirmed.** Never `due`, never moved: `keep ... trash:not-movable-intact`, with or without a disposition. A9a's `stash`
+   may appear beside the word as evidence. It is not the verdict, so it stays unpinned. A folder's stash differs: every entry needs an advertised ref,
+   and a disposition never clears it (S737 `stash-disposed`).
+3. **Missing folder: confirmed, per kind.** With no receipt of its own item and exact path it is a named keep and `result=incomplete` (Rule O). The
+   word is `unverifiable:git` for a clone or worktree (S1104 and S1105 pin it) and the existing `unverifiable:missing` for scratch or a stash SHA that
+   is not in the list (code unchanged, unpinned). An old `head=unknown report=missing` line stays readable as history. The cleaner never writes one.
+4. **"Unrecorded twin": confirmed.** It varies fact 1 (the registry record). An unrecorded copy of a due clone is `unrecorded`, advisory, with zero Trash
+   calls for its path, while the recorded clone beside it moves exactly once (S1105 (80)).
+5. **Rule text.** A9a is confirmed. A9e-A9g and their landing places are confirmed: the evidence paragraph before "Checks", the move paragraph as the
+   body of "Removal" under its label, the receipt paragraph before "Order at a child's merge". A9b, A9c and A9d are corrected below.
+6. **Unpinned points.**
+   - `objects/info/alternates`: not an unsupported layout, so no keep and no falsifier. Rule L lists `objects` as one entry. A due folder has every
+     branch, detached HEAD and stash entry preserved by a remote ref, so whatever a borrowed store holds for it is recoverable from the remote and the
+     folder moves intact. Role clones are made with `git clone --no-local`. A keep for alternates would be a new maintainer decision, not a Developer's
+     choice.
+   - `role-clone:stash`: unchanged. Any stash entry in a role clone holds the holder, and no per-entry remote proof is added for role clones. This
+     cannot give a false `due`. "All stash entries" in the Role clones paragraph means the role clone's stash is read as a whole, not the newest entry
+     only. S1100 and S1102's arms are the falsifier. No new arm.
+   - Rule C: its counted tag, note and other-ref keeps stay ("Keep Rule C's extra counted local clone refs"). The branch, detached-HEAD and stash proof
+     adds to them and replaces none. S1103's rule C and R10 arms must stay green. No new arm.
+7. **Contract fields: confirmed.** 36 SHAs (copied from QA's previous report; the brief's 35 was a miscount), plus `s736`, `s741` and
+   `role-resources-1065-trash.sh` in `qa_tests`, are correct: the list names every file QA changed.
+
+#### Corrections to the connective pairs
+
+QA changes the pair file and the S1110 pins named here. The accepted paragraphs and their pins stay. Texts are whitespace-normalized; line breaks follow
+the file's wrapping.
+
+- **A9b** (the list of follow-up lines). Old text now starts one line earlier: `resource-kept: path=<…> reason=<reporter reasons>`, then the
+  `resource-removed:` line as before. New: `resource-kept: path=<…> reason=<reason-words>`, then
+  `` `resource-removed: path=<…> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<…> identity=<device>:<inode>` and ``. Why: the cleanup
+  session also writes reasons the reporter never prints (`trash:failed`, `trash:uncertain`, `trash:unavailable`), and the accepted paragraph's term is
+  `<reason-words>`. S1110: keep pin A9b-removed-line-form, add a pin for the kept-line form, and add an absent pin for `reporter reasons`.
+- **A9c** (step (2) of "Cleanup after the merge"). New: "(2) moves `due` paths to the Trash as "Removal" says, running the reporter again for all issues
+  that name the resource before each move, and never moves a path that a `keep` line also names;". Why: the accepted paragraph says "all issues that name
+  the resource". "The issues that name a path" can be read as only the issues the clone served, which would miss the record of another item that names the
+  same path. S1110 pin E6-step2-rerun-before-each-move takes the new text.
+- **A9d** (step (3)). New: "and writes `resource-kept:` for a missing path alone, never a `resource-removed:` line for it;". Why: the accepted
+  paragraph says "A missing path alone is a keep". Without "alone", step (3) forbids `resource-removed:` for every missing path, including one the session
+  itself moved and whose receipt it is still posting ("Retry posting the same receipt, not the move"; S1105 (82), the lost receipt and its
+  reconciliation). S1110 pin E6-step3-missing-path-is-a-keep takes the new text.
+
+Noted, no change: A9g's "separate `Pipeline log (cleanup, session <id>)` comment" is the cleanup session's. At a release-branch child's merge the item's own
+orchestrator writes the same line forms as follow-up lines in its own Pipeline log comment (A9b's list), and no test pins this. If the maintainer wants a
+cleanup-headed comment there instead, that changes M7's sentence "the one kind of Pipeline log comment the orchestrator does not write", an OR43 wording
+decision.
+
+S1110 and S1111 stay the falsifiers: each pair applies once to its old text, and the file equals the base plus the pairs. They stay red until the
+Developer writes the text. New scenario IDs: zero.
+
 ### A116 — S1151 (a)-(d): pair 4's stop waits for its Codex session to be ready, by a handshake between the two offline sessions, not by host timing (#1105; F74; amends A107 addendum 5 amendment 11 B5's (a)-(d) test design and `seam.md` §3; no runner behavior changes) — Proposed 2026-12-17
 
 Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below. Third Planning step (finding route after Review round 1 on PR #1110, head eee6fe3): the wait's outcome becomes observable and the guard requires a match (D2 key 4, D3), and D4/D6 follow the corrected AC4. Passages changed by that step are marked "round 2". Fourth Planning step (round 3, OR20 after two consecutive counting Review rounds, reviewed head d04f8d5ec9b2a34ff91724f3ff5c353dcb903405): the handshake is retained, but its outcome rule is made explicit for successful polls as well as misses; D2, D3, D5 and D6 below carry the round 3 changes before any Developer fix.
