@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pair-file seam for #1065 (Decision 149): backlog-1065-substitutions.json and its place in the #706 chain.
+"""Pair-file seam for #1065 (Decisions 149 and 156): backlog-1065-substitutions.json and its place in the #706 chain.
 
 Usage:
   m7-chain-1065.py check ROOT [PAIRFILE]   print one problem per line (nothing = pass)
@@ -13,7 +13,10 @@ The pair file holds one literal old/new pair for skills/role-contracts/SKILL.md.
 accept", https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7912383823) replaces the whole subsection
 "Temporary role resources" by one accepted text. The old text is the subsection as the #706 chain composes it before #1065 (the
 text of the base commit); the new text is the file test/fixtures/temporary-role-resources-149.txt byte for byte, so a typo in the
-pair file shows up as a difference from the accepted text and the accepted text is never copied into this seam. The twelve M7
+pair file shows up as a difference from the accepted text and the accepted text is never copied into this seam. Decision 156
+(the maintainer's "156: 1") changes one invocation of the accepted text, in the oracle and the pair file together: the Report
+paragraph runs $SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh, not the bare name, so that the path resolves in an adopter
+installation (S162). The twelve M7
 pairs and the seven addendum 9 pairs that edited the old text are retired: the accepted text shares no clause with them, and a
 later pair that holds the whole old subsection cannot follow pairs that rewrite it (the omission control of the chain applies every
 pair but one). The real SKILL.md must carry the new text exactly once and no old text outside it; until the Developer writes the

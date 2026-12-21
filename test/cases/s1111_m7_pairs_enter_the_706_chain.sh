@@ -8,7 +8,10 @@
 # Decision 149 (the maintainer's "149: yes accept") replaced the whole subsection by the text of the Architect's card
 # (https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7912383823). The pair file changes only SKILL.md, with
 # one pair: the old text is the subsection as the chain composes it before #1065, the new text is the accepted text, and it equals the
-# oracle file byte for byte (the oracle is a verbatim copy of the card, never a copy in this case). No new text names after-merge:,
+# oracle file byte for byte (the oracle is a verbatim copy of the card, never a copy in this case, with one change: Decision 156,
+# the maintainer's "156: 1", makes the **Report.** paragraph run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh`, not the bare
+# name, because S162 found that the bare name does not resolve in an adopter installation; the pair file and the oracle carry it
+# together, and SKILL.md is red here until the Developer applies it). No new text names after-merge:,
 # pipeline-done:, scope=pipeline or active:pipeline-open. The chain lists #1065 directly after #1047 and directly before #981;
 # the composed table and #767's Link 2 pair apply to the historical base and the result is the real file. The real file carries the
 # new text once and no old text outside it: that is the red part until the Developer writes the accepted text. S725, S626, S659,

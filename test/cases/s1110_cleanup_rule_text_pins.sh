@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1110 — the rule text of "Temporary role resources" after Decision 149 (A108 addendum 10, Decision 143): register before first use and the launcher's TMPDIR, the record line, the authenticated account and one writer per comment, the two due facts (the owning PR merged or closed, no session in the folder or below it), the report and its `--sessions` input, the manager's cleanup after merges, the recheck, the move to the Trash with `/usr/bin/trash -s -v "$source"`, the log with the head from the registry and `head-source=`, the receipts and the Trash retention; none of the retired clauses (#1065 AC4, AC6, AC7, AC10-AC14; Decision 149)
+# S1110 — the rule text of "Temporary role resources" after Decisions 149 and 156 (A108 addendum 10, Decision 143): register before first use and the launcher's TMPDIR, the record line, the authenticated account and one writer per comment, the two due facts (the owning PR merged or closed, no session in the folder or below it), the report and its `--sessions` input, the manager's cleanup after merges, the recheck, the move to the Trash with `/usr/bin/trash -s -v "$source"`, the log with the head from the registry and `head-source=`, the receipts and the Trash retention; none of the retired clauses (#1065 AC4, AC6, AC7, AC10-AC14; Decision 149)
 # Covers: F89, F90
 #
 # Pins by meaning, one fixed clause per obligation, each exactly once in the subsection (whitespace-normalized) and, where it
@@ -18,6 +18,9 @@
 # merge", "Cleanup after the merge", **Leftover report.**).
 # Controls run on the accepted text itself, so they hold on any head: the pins accept it, and each removed, duplicated, misplaced or
 # planted fragment is reported. Red until the Developer writes the accepted wording (today's file holds the text of addendum 9).
+# Decision 156 (the maintainer's "156: 1") changes one invocation of the accepted text: the **Report.** paragraph runs
+# `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh`, not the bare name, because S162 found that the bare name does not resolve in an
+# adopter installation. Pin R-command holds that form; it is the only pin that moved, and it is red until SKILL.md carries it.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -61,7 +64,7 @@ PINS = [
     ("D-no-identity-disposition-end-marker", "due", "Creator identity, disposition and end markers are unnecessary."),
     ("D-no-git-in-folder", "due", "Git runs nowhere inside a candidate folder."),
     ("D-local-work-travels", "due", "Uncommitted, ignored and local-only contents travel with a due folder."),
-    ("R-command", "report", "Run `role-resources.sh --session <id> [--sessions <file>] [--scan <dir>]... <issue>...` from an outside reporting checkout."),
+    ("R-command", "report", "Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <id> [--sessions <file>] [--scan <dir>]... <issue>...` from an outside reporting checkout."),
     ("R-session-list-input", "report", "Supply one absolute working directory per line from a successful current session-list read covering the folders in scope."),
     ("R-empty-list-and-unknown", "report", "A successfully read empty list is valid. An unavailable or malformed list leaves session use unknown."),
     ("R-writes-nothing", "report", "The reporter writes no resource, ref or comment."),
