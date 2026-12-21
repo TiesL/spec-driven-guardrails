@@ -198,6 +198,16 @@ references stay valid.
 - **Violated when:** a second copy of the list appears (in the hook, the
   test library or a test case; S168 checks this), or the hook clears the
   variables in its own process instead of the `check-commit` child's.
+
+**Decided by D161 (#1052; A113 D22 option 1):**
+
+For S168's sentinel check only, the exact D150 `release_git` subshell
+quoted in A113 D22 may unset `GIT_CONFIG GIT_SHALLOW_FILE` in
+`hooks/git-guardrails`. This fixed per-call history policy does not
+enumerate or replace the full isolation list. Every other occurrence of
+`GIT_SHALLOW_FILE` or `GIT_REPLACE_REF_BASE` in S168's scanned files outside
+`lib/git-env.sh` remains forbidden.
+
 - **Rejected:** a static list only (misses future git variables); a runtime
   list only (degrades silently if the command fails); clearing in
   `test/run.sh` (misses a single case run by hand); clearing in `check`
@@ -29616,7 +29626,7 @@ For the grading Interface, use fixed action names and typed fields, including fu
 
 #### A113 D21 — Round 5 (Planning): OR20 redesign step for PR #1115
 
-**Status (round 5, D157-D159).** The maintainer chose D157 option 1 (config fix), D158 option 1 (cancellation fix, `release.cancel`) and D159 option 2 (B, simpler bar), recorded in the [Pipeline log](https://github.com/TiesL/spec-driven-guardrails/issues/1052#issuecomment-7742327744). The D107 hook text below is proposed pending the maintainer's text confirmation. Review rounds 1 and 2 each reported open medium or high findings. This is the OR20 redesign record before another Developer fix and the OR17 design handoff for Review round 2. Reviewed head `ef50b4bc49870029bae1cc20daa52239d9215863`, base `c64d456d952fc1edb5fe6ce958e94ef118bf6346`. The two findings concern when the ancestry judgment runs. Round 1 already consolidated token ownership and stabilized graph reads under D150. Round 2 exposes the distinction between an actual negative applicability result and an observation backed by the wrong config or too little command evidence.
+**Status (round 5, D157-D159).** The maintainer chose D157 option 1 (config fix), D158 option 1 (cancellation fix, `release.cancel`) and D159 option 2 (B, simpler bar), recorded in the [Pipeline log](https://github.com/TiesL/spec-driven-guardrails/issues/1052#issuecomment-7742327744). The D107 hook text below is confirmed by D160 (Pipeline log: https://github.com/TiesL/spec-driven-guardrails/issues/1052#issuecomment-7742327744). Review rounds 1 and 2 each reported open medium or high findings. This is the OR20 redesign record before another Developer fix and the OR17 design handoff for Review round 2. Reviewed head `ef50b4bc49870029bae1cc20daa52239d9215863`, base `c64d456d952fc1edb5fe6ce958e94ef118bf6346`. The two findings concern when the ancestry judgment runs. Round 1 already consolidated token ownership and stabilized graph reads under D150. Round 2 exposes the distinction between an actual negative applicability result and an observation backed by the wrong config or too little command evidence.
 
 **Applicability inventory (round 5).** Locations are at the reviewed head.
 
@@ -29659,7 +29669,7 @@ Round 5 changes the set QA must carry into Covers by the IDs above. No round 4 I
 
 **Developer handoff and evidence (round 5).** After the maintainer confirms the proposed D107 text and QA records reds, change the shared config subprocess and then the argument/exception logic in `hooks/git-guardrails` using the confirmed delta. Preserve D150's committed graph subprocess and compare the D141 literal lines against the reviewed head. Keep the existing bundle source and preflight forwarding. Check Bash syntax and shellcheck for the changed hook. Run the new cases selected by QA, existing S1165–S1185 and S1192–S1195, merge guard S15–S18/S186, preflight S342, same-repo routing S382–S396, bundle S400/S406–S408, CI routing S927/S928/S933 and aliases S1141–S1149/S1153/S1154, as individual `bash test/cases/<file>` commands for the affected seams. D6 requires `./check --no-tests` and the affected checks on the clean committed promotion head. OR48(2) does not call for a full local suite. Neither `ORCHESTRATOR.md` nor `test/behavior/orchestrator-scenarios.md` changes, so the D148 behavior stamp remains current under D151 and needs no new run.
 
-**Exact proposed D107 hook delta (round 5, D157-D159, option B; pending maintainer text confirmation).** Minus and plus lines give the old and new hook text against the reviewed head. The D7 preflight delta is empty.
+**Exact proposed D107 hook delta (round 5, D157-D159, option B; confirmed by D160, Pipeline log: https://github.com/TiesL/spec-driven-guardrails/issues/1052#issuecomment-7742327744).** Minus and plus lines give the old and new hook text against the reviewed head. The D7 preflight delta is empty.
 
 ~~~~diff
 --- a/hooks/git-guardrails
@@ -29771,7 +29781,7 @@ Round 5 changes the set QA must carry into Covers by the IDs above. No round 4 I
 
 #### A113 D22 — Round 5, CI S168 (Planning): full isolation and per-call history policy
 
-**Status.** Proposed, maintainer decision required; no approved text is changed by this entry. Finding `ci-s168-second-env-list` is **CONFIRMED**, design, medium, small. At `40e70128e9023115f23505bb099b57d0f24e9f5b`, `bash test/cases/s168_git_env_variable_list.sh` exits 1 with `FAIL: S168 — hooks/git-guardrails holds a second copy of the repo-local variable list`, matching CI on PR head `ef50b4bc49870029bae1cc20daa52239d9215863`. S168 case 5 rejects either sentinel name anywhere in the scanned files outside `lib/git-env.sh`. D20/D150(c) requires one of those names in the release subprocess. Neither rule was accidentally misimplemented: their ownership contracts conflict. Route: Architect, QA, Developer, fresh Reviewer (OR17/OR19); the affected change remains stopped until the maintainer decides and QA updates the oracle.
+**Status.** Decided by D161 (#1052): option 1, with the A19 paragraph below and S168's scenario clause left to QA; option 2 not chosen. Finding `ci-s168-second-env-list` is **CONFIRMED**, design, medium, small. At `40e70128e9023115f23505bb099b57d0f24e9f5b`, `bash test/cases/s168_git_env_variable_list.sh` exits 1 with `FAIL: S168 — hooks/git-guardrails holds a second copy of the repo-local variable list`, matching CI on PR head `ef50b4bc49870029bae1cc20daa52239d9215863`. S168 case 5 rejects either sentinel name anywhere in the scanned files outside `lib/git-env.sh`. D20/D150(c) requires one of those names in the release subprocess. Neither rule was accidentally misimplemented: their ownership contracts conflict. Route: Architect, QA, Developer, fresh Reviewer (OR17/OR19); the affected change remains stopped until the maintainer decides and QA updates the oracle.
 
 **Invariants and ownership.** `lib/git-env.sh` owns the complete runtime-plus-floor repo-local list and its existing full-clear Interface. `release_git` owns a different operation: preserve effective repository discovery/config, but read original parentage and the checkout's actual shallow state, without transports. Its subshell confines those changes to the Git child. Calling `git_local_env_clear` here would also erase `GIT_DIR`, `GIT_COMMON_DIR`, object directories and config overrides; `git -C "$workdir"` alone does not reconstruct their meaning (D21). Removing the shallow unset fails S1195; hiding the name by concatenation or indirect spelling evades S168 without resolving ownership. Neither is acceptable.
 
