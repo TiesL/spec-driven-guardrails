@@ -34,7 +34,8 @@ grep -q '^- \*\*PR:\*\* https://' <<<"$entry" || fail "S336 — no PR link"
 
 # The advance-approval slice leaves meanings unchanged. The separately approved
 # #663 exceptions were process-multi-agent-roles v2 -> v3 and release-branch-workflow v2.
-# #679 separately approves process-multi-agent-roles v3 -> v4; #735 approves two more (below), and #1047 process-model-choice 3 -> 4; retain all other pins.
+# #679 separately approves process-multi-agent-roles v3 -> v4; #735 approves two more (below), #1047 process-model-choice 3 -> 4, and #1052 (D108; A113 D12)
+# release-branch-workflow 2 -> 3; retain all other pins.
 base_ref="$(git -C "$R" merge-base HEAD origin/main 2>/dev/null)"
 if [ -n "$base_ref" ]; then
   python3 - "$R" "$base_ref" <<'PY_CHECK' || fail "S336 — unapproved Meaning version change"
@@ -53,9 +54,9 @@ if previous != current:  # Historical #663 v2 -> v3 and #679 v3 -> v4 deltas.
     assert len(previous) == 1 and re.match(r'- \*\*Meaning version:\*\* [23](?: |$)', previous[0])
 key = 'release-branch-workflow'
 previous, current = old.pop(key, []), new.pop(key, [])
-assert len(current) == 1 and re.match(r'- \*\*Meaning version:\*\* 2 — .+', current[0])
-# AC8 supersedes the implicit-v1 pin: only this approved extra bump is allowed.
-assert previous == current or not previous or (len(previous) == 1 and re.match(r'- \*\*Meaning version:\*\* 1(?: |$)', previous[0]))
+# #1052 (D108; A113 D12) approves release-branch-workflow 2 -> 3 for the sync route; its base on `origin/main` is #663's 2 (AC8's implicit v1 -> v2 is history).
+assert len(current) == 1 and re.match(r'- \*\*Meaning version:\*\* 3 — #1052.+', current[0])
+assert previous == current or not previous or (len(previous) == 1 and re.match(r'- \*\*Meaning version:\*\* 2(?: |$)', previous[0]))
 # #735 (A97 "Meaning versions", addendum 4 finding 3) separately approves two moves, each with exactly one
 # Meaning-version line and once only: quality-review-before-merge 4 -> 5 and process-model-choice 2 -> 3.
 # #1047 (Decision 59 = B; A96 addendum 1 Decision 8) approves one more, process-model-choice 3 -> 4, for the Review provider order.

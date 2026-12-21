@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S1165-S1191: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15).
+"""S1165-S1192: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15, D19; A115 D8).
 
 Usage: python3 -I release-ancestry-1052.py <repo root> <scenario number>
        python3 -I release-ancestry-1052.py --fake-gh <args...>   (the fake gh itself)
@@ -691,8 +691,8 @@ def s1170():
             ("inherited-unreadable", "gh pr merge 41 --squash", {"GH_REPO": "TiesL"})):
         r = hook(proj, command, st, extra=extra)
         expect_ancestry("repo" + label, r, "squash", ids, named)
-        expect(not r.calls or all(c["GH_REPO"] in (None, "github.com/TiesL/spec-driven-guardrails",
-                                                    "github.com/tiesl/spec-driven-guardrails")
+        # A113 D19 (round 2): the binding is A115's canonical lower-case identity; the origin's spelling is not one.
+        expect(not r.calls or all(c["GH_REPO"] in (None, "github.com/tiesl/spec-driven-guardrails")
                                   for c in r.calls if c["argv"][:1] == ["api"] and "git/ref" in c["argv"][1]),
                "repo" + label, "a tip lookup was not bound to this repository: %r" % r.calls)
 
@@ -1312,6 +1312,80 @@ def s1191():
                        "merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]",
                        "Guard-bundle file changed: `hooks/git-guardrails`"):
             expect(norm(phrase) in e, "changelog-" + phrase[:20], "the #1052 entry does not name %r" % phrase)
+
+
+CANON_REPO = "github.com/tiesl/spec-driven-guardrails"
+CANON_HOST = "github.com"
+ORIGIN_REPO = "github.com/TiesL/spec-driven-guardrails"  # the origin's spelling, which A113 D19 no longer binds
+
+
+def tip_lookups(r):
+    """The tip lookups of the rule: `gh api repos/{owner}/{repo}/git/ref/heads/<branch>`, as (branch, GH_REPO, GH_HOST)."""
+    return [(c["argv"][1].split("git/ref/heads/", 1)[1], c["GH_REPO"], c["GH_HOST"]) for c in r.calls
+            if c["argv"][:1] == ["api"] and "git/ref/heads/" in c["argv"][1]]
+
+
+def s1192():
+    """A115 D8 (#1091), the end-to-end arm: an alias spelling of this repository is judged by the rule, whatever
+    the selector, and every tip lookup of the rule runs under the canonical identity; an alias spelling of another
+    repository is not judged and gives the main merge base's output."""
+    g = graph("G1")
+    proj = project(g)
+    ids = g.ids()
+    named = [g.c["M1"]]
+    st = state_for(g)
+    p = "TiesL/spec-driven-guardrails"
+    scp = "git@github.com:%s.git" % p
+    www = "https://www.github.com/" + p
+    # Nine selectors that name this repository by an alias spelling: PR URL, -R, a GH_REPO= prefix, an inherited
+    # GH_REPO. A115 reads each as this repository, so A113's rule judges it (decision 104 and A113 D2 tests 1-4).
+    rows = (
+        ("url-www", "gh pr merge %s/pull/41 --squash" % www, None),
+        ("url-upper", "gh pr merge HTTPS://WWW.GITHUB.COM/%s/pull/41 --squash" % p, None),
+        ("url-user-port-files", "gh pr merge https://user@WWW.github.com:443/%s/pull/41/files --squash" % p, None),
+        ("-R-www", "gh pr merge 41 --squash -R www.github.com/" + p, None),
+        ("-R-scp", "gh pr merge 41 --squash -R " + scp, None),
+        ("-R-https-www", "gh pr merge 41 --squash -R " + www, None),
+        ("prefix-scp", "GH_REPO=%s gh pr merge 41 --squash" % scp, None),
+        ("inherited-scp", "gh pr merge 41 --squash", {"GH_REPO": scp}),
+        ("inherited-https-www", "gh pr merge 41 --squash", {"GH_REPO": www}),
+        # The PR number comes from the branch or the current branch: the rule's own list call resolves it.
+        ("-R-www/no-target", "gh pr merge --squash -R www.github.com/" + p, None),
+        ("-R-scp/branch", "gh pr merge feature/work --squash -R " + scp, None),
+        ("inherited-https-www/no-target", "gh pr merge --squash", {"GH_REPO": www}),
+    )
+    for label, command, extra in rows:
+        r = hook(proj, command, st, extra=extra)
+        expect_ancestry(label, r, "squash", ids, named)
+        tips = tip_lookups(r)
+        expect(sorted(t[0] for t in tips) == sorted(["main", REL]) and
+               all((t[1], t[2]) == (CANON_REPO, CANON_HOST) for t in tips),
+               label, "the two tip lookups (main and %s) must run under GH_REPO=%s GH_HOST=%s (the canonical identity "
+               "A115 gives this repository, A113 D19); got %r" % (REL, CANON_REPO, CANON_HOST, tips))
+        if label.endswith(("/no-target", "/branch")):
+            # The guard's own list call may run under the selector's spelling; the rule's runs under the canonical
+            # identity, and no list call runs under the origin's spelling (the constant A113 D19 replaced).
+            lists = [(c["GH_REPO"], c["GH_HOST"]) for c in r.calls
+                     if c["argv"][:1] == ["api"] and c["argv"][1:2] == ["repos/{owner}/{repo}/pulls"]]
+            expect((CANON_REPO, CANON_HOST) in lists and (ORIGIN_REPO, CANON_HOST) not in lists, label,
+                   "the rule's PR-list call must run under GH_REPO=%s GH_HOST=%s and none under GH_REPO=%s; got %r"
+                   % (CANON_REPO, CANON_HOST, ORIGIN_REPO, lists))
+    # Three selectors that name another repository by an alias spelling: no release rule, the main merge base's
+    # exit status, stdout, stderr and gh calls, with the lookups answering and with the PR lookup failing.
+    other = "Example-Owner/other-repo"
+    for st_label, state in (("ok", st), ("lookup-fails", state_for(g, fail=["pull"]))):
+        for label, command, extra in (
+                ("url-www-other", "gh pr merge https://www.github.com/%s/pull/41 --squash" % other, None),
+                ("-R-www-other", "gh pr merge 41 --squash -R www.github.com/" + other, None),
+                ("prefix-scp-other", "GH_REPO=git@github.com:%s.git gh pr merge 41 --squash" % other, None)):
+            a = hook(proj, command, state, extra=extra)
+            b = hook(proj, command, state, extra=extra, t=reft())
+            same("%s/%s" % (label, st_label), a, b)
+            expect([(c["argv"], c["GH_REPO"], c["GH_HOST"]) for c in a.calls] ==
+                   [(c["argv"], c["GH_REPO"], c["GH_HOST"]) for c in b.calls], "%s/%s" % (label, st_label),
+                   "the gh calls differ from the main merge base's guard: %r vs %r" % (a.calls, b.calls))
+            expect(not tip_lookups(a), "%s/%s" % (label, st_label),
+                   "the rule looked up a tip for another repository: %r" % tip_lookups(a))
 
 
 def main():
