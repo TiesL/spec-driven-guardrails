@@ -29769,6 +29769,77 @@ Round 5 changes the set QA must carry into Covers by the IDs above. No round 4 I
      refuse_release "gh pr merge into a release branch without exactly one merge method (blocked release.method)" \
 ~~~~
 
+#### A113 D22 — Round 5, CI S168 (Planning): full isolation and per-call history policy
+
+**Status.** Proposed, maintainer decision required; no approved text is changed by this entry. Finding `ci-s168-second-env-list` is **CONFIRMED**, design, medium, small. At `40e70128e9023115f23505bb099b57d0f24e9f5b`, `bash test/cases/s168_git_env_variable_list.sh` exits 1 with `FAIL: S168 — hooks/git-guardrails holds a second copy of the repo-local variable list`, matching CI on PR head `ef50b4bc49870029bae1cc20daa52239d9215863`. S168 case 5 rejects either sentinel name anywhere in the scanned files outside `lib/git-env.sh`. D20/D150(c) requires one of those names in the release subprocess. Neither rule was accidentally misimplemented: their ownership contracts conflict. Route: Architect, QA, Developer, fresh Reviewer (OR17/OR19); the affected change remains stopped until the maintainer decides and QA updates the oracle.
+
+**Invariants and ownership.** `lib/git-env.sh` owns the complete runtime-plus-floor repo-local list and its existing full-clear Interface. `release_git` owns a different operation: preserve effective repository discovery/config, but read original parentage and the checkout's actual shallow state, without transports. Its subshell confines those changes to the Git child. Calling `git_local_env_clear` here would also erase `GIT_DIR`, `GIT_COMMON_DIR`, object directories and config overrides; `git -C "$workdir"` alone does not reconstruct their meaning (D21). Removing the shallow unset fails S1195; hiding the name by concatenation or indirect spelling evades S168 without resolving ownership. Neither is acceptable.
+
+**Options, costs and residuals.**
+
+1. **Recommended simpler bar (D143): permit only the existing D150 subshell in S168.** Keep one complete isolation list, its runtime extension/floor guarantees and both existing callers unchanged. Treat the two-name unset as fixed history policy, not another full isolation list. Cost: one bounded A19 clarification and QA's S168 scenario/case change; no production code, dependency or bundle-list change for this finding. The exact-block check and mutation controls below retain the single-list alarm everywhere else. Residual: a second, explicitly documented policy site exists; future history-policy changes need a corresponding deliberate decision/test update. This broadens the literal sentinel permission, not the complete-list ownership or D150 guarantees. Maintainer approval is required; it is not an implicit waiver.
+2. **Preserve A19/S168 literally: extend the existing Module with `git_history_env_clear`, whose body is only `unset GIT_CONFIG GIT_SHALLOW_FILE`, and source it inside `release_git`.** This is a distinct Interface for a real operation; leave `git_local_env_clear` unchanged. The source hook and installed Codex bundle can source it via the literal sibling path only if `lib/git-env.sh` is added to `adapters/codex/guard-bundle.list` and QA's `FILES` inventory. No source-checkout fallback or hidden S408 exception. Cost: helper, approved hook-text revision, fourteenth bundle file, inventory/scenario updates and dedicated sufficiency/ablation proof. Residual: missing/corrupt helper is a new history-read failure; it must return nonzero before Git, never silently proceed. Keep ordinary non-release paths independent by sourcing only inside `release_git`. Deletion test: removing this helper puts the two-name policy back in its sole caller; its only added Leverage is literal ownership compliance, with reduced Locality across hook/bundle/tests. Prefer option 1 at this cost. No security reduction is offered.
+
+**Exact maintainer points (pending).** Option 1 leaves D107/D150 hook bytes and D21's pending option-B diff untouched, including its Python `env.pop("GIT_CONFIG", None)`; it changes A19/S168 only as follows.
+
+A19 old:
+
+> - **Violated when:** a second copy of the list appears (in the hook, the
+>   test library or a test case; S168 checks this), or the hook clears the
+>   variables in its own process instead of the `check-commit` child's.
+
+A19 new: the same paragraph, followed by this exact paragraph:
+
+> For S168's sentinel check only, the exact D150 `release_git` subshell
+> quoted in A113 D22 may unset `GIT_CONFIG GIT_SHALLOW_FILE` in
+> `hooks/git-guardrails`. This fixed per-call history policy does not
+> enumerate or replace the full isolation list. Every other occurrence of
+> `GIT_SHALLOW_FILE` or `GIT_REPLACE_REF_BASE` in S168's scanned files outside
+> `lib/git-env.sh` remains forbidden.
+
+S168 old final clause:
+
+> - And: no hook, `lib/` file, `test/lib.sh`, `test/run.sh` or `check`
+>   other than `lib/git-env.sh` holds a second copy of the list
+
+S168 new: the same clause, followed by this exact clause:
+
+> - And: the sole sentinel exception is the exact D150 `release_git`
+>   subshell quoted in A113 D22, occurring once in `hooks/git-guardrails`;
+>   only its `unset GIT_CONFIG GIT_SHALLOW_FILE` line is excluded from the
+>   duplicate-list scan. The rest of the hook and every other scanned file
+>   retain the original sentinel prohibition.
+
+The approved subshell (option 1: old = new, byte-identical):
+
+~~~~bash
+release_git() (
+  unset GIT_CONFIG GIT_SHALLOW_FILE
+  GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_NO_LAZY_FETCH=1 \
+    GIT_ALLOW_PROTOCOL='' git -C "$workdir" "$@"
+)
+~~~~
+
+For option 2, the old text is that subshell; the exact proposed new D107/D150 hook text is:
+
+~~~~bash
+release_git() (
+  # shellcheck source=../lib/git-env.sh
+  . "$own_dir/../lib/git-env.sh" || return 1
+  git_history_env_clear || return 1
+  GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_NO_LAZY_FETCH=1 \
+    GIT_ALLOW_PROTOCOL='' git -C "$workdir" "$@"
+)
+~~~~
+
+Option 2 leaves A19/S168's rule unchanged but requires fresh approval of these hook bytes; D150's semantic controls remain. No option changes D141's bindings, D147/OR49, D151, D157-D159, preflight or the #1116 residual. **AC consistency:** no #1052 AC is contradicted or narrowed. Option 1 explicitly amends A19/S168's structural oracle; option 2 expands bundle inventories without relaxing closure/parity guarantees.
+
+**QA and Developer handoff.** For option 1, QA owns `TEST-SCENARIOS.md` S168 and `test/cases/s168_git_env_variable_list.sh` after approval. Reuse the existing red above. Require exactly one occurrence of the complete approved subshell in the expected file; mask only that block's unset line, then apply the original sentinel scan unchanged. Never exempt the whole file, all unset statements or the variable globally. Add scratch-copy mutation controls: each sentinel in another scanned file, another function, or a duplicate/expanded unset still fails; changed/missing approved block fails the pin. Existing runtime/floor/clear/retained-variable assertions stay unchanged. Developer integrates QA's change and validates it; no application-source change is needed for this finding. Keep D21 implementation separate and subject to its existing approvals/QA reds.
+
+For option 2, QA first records S168's existing red and a missing-helper/undeclared-closure red; extend helper coverage for only the two unsets, preserved discovery/config variables and parent-shell isolation. Update S400/S406-S408's inventory prose and fixture `FILES` to fourteen. Add a list-only history-read parity arm with passing earlier gates and a missing-helper arm that diagnoses refusal before any Git read; S407 must observe this distinct failure rather than expect a required dependency to fail open. S408 keeps its existing closure algorithm and mutation controls. Developer adds only the helper, the approved hook delta and bundle-list entry. No call to the full-clear Interface.
+
+For either choice, affected checks on the exact clean promotion head: **S168; S165-S167** (A19 callers unchanged, verify their isolation/absent-helper contract); **S1172, S1173, S1175, S1195** (actual shallow/missing history, no transports/writes, substitutions; both hook modes and preflight as specified); **S400, S406-S408** (source/installed and list-only parity, necessity, closure). Run individual `bash test/cases/<file>` commands, `./check --no-tests`, and Bash syntax/ShellCheck on changed executable files. For option 1, S1195 remains the behavior oracle unchanged, not a second implementation snapshot. D21's other affected checks remain required if that work is combined. No full local suite or behavior run is introduced; the unchanged orchestrator/scenarios retain their existing stamp basis under D151.
+
 ### A115 — Repository identity reads host aliases and URL-form selectors: one parser and one `canonical_host` inside `merge_repository_identity`, `sdg_merge_repository` strips only the `/pull/<n>` tail (#1091; F8, F80; maintainer decisions D115, D116, D117; amends the #593 identity rule and A88's addendum "the repository a merge acts on, decided in SDG only", reversing its second "Rejected" bullet) — Proposed 2026-12-15
 
 Tags: [V] read or run in this session; [E] a scratch experiment run here (the design below, applied to a scratch copy of `9abe31a`, never committed); [A] a design choice. Scratch work is under `/private/tmp/claude-501/s/607730048096/scratchpad/proto1091/`.
