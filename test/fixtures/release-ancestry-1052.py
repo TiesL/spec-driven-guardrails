@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S1165-S1195: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15, D19, D20; A115 D8).
+"""S1165-S1196, S1210-S1211: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15, D19, D20, D21; A115 D8).
 
 Usage: python3 -I release-ancestry-1052.py <repo root> <scenario number>
        python3 -I release-ancestry-1052.py --fake-gh <args...>   (the fake gh itself)
@@ -1680,6 +1680,199 @@ def s1195():
             r = preflight(ordinary, ["41", "--" + method], state_for(p)) if mode == "preflight" else \
                 hook(ordinary, merge_cmd("--" + method), state_for(p), mode=mode)
             expect_pass("P1/" + mode + "/" + method, r, method, p.ids())
+
+
+# #1052 round 5, D157/D158: real config sources and cancellation applicability.
+def release_base_reads(r):
+    return [c for c in r.calls if c["argv"][:2] == ["api", "repos/{owner}/{repo}/pulls/41"]
+            and c["argv"][-1] == '.base.ref + "\\t" + .head.sha'
+            and (c["GH_REPO"], c["GH_HOST"]) == (CANON_REPO, CANON_HOST)]
+
+
+def control_passed(label, before):
+    if len(failures) == before:
+        print("CONTROL " + label + ": PASS")
+
+
+def s1196():
+    """D157: config-command-only redirects cannot choose release applicability."""
+    g = graph("G1")
+    proj, ids, st = project(g), g.ids(), state_for(g)
+    empty, foreign = SANDBOX / "config-empty", SANDBOX / "config-foreign"
+    empty.write_text("")
+    foreign.write_text('[remote "origin"]\n    url = ' + OTHER_URL + '\n')
+    # Real Git proves this is a config-command redirect, with the checkout fixed.
+    for name, config, want, rc in (("empty", empty, "", 1), ("foreign", foreign, OTHER_URL, 0)):
+        env = dict(clean_env(), GIT_CONFIG=str(config))
+        q = subprocess.run([REAL_GIT, "-C", str(proj), "config", "--get", "remote.origin.url"],
+                           env=env, capture_output=True, text=True)
+        if (q.returncode, q.stdout.strip()) != (rc, want) or git("config", "--get", "remote.origin.url", cwd=proj) != SDG_URL:
+            raise FixtureError("alternate config did not redirect the real config query with origin unchanged")
+        print("CONTROL real-config/%s: redirected rc=%d origin=%r; actual origin remains SDG" % (name, rc, want))
+    # Controls run first, independently of decisive red rows.
+    before = len(failures)
+    for mode in ("claude", "codex", "preflight"):
+        def invoke(project_path, extra=None):
+            return preflight(project_path, ["41", "--squash"], st, extra=extra) if mode == "preflight" else \
+                hook(project_path, merge_cmd("--squash"), st, mode=mode, extra=extra)
+        ordinary = invoke(proj)
+        expect_ancestry("control/G1/" + mode, ordinary, "squash", ids, [g.c["M1"]])
+        for name, origin in (("foreign-checkout", OTHER_URL), ("unreadable-origin", "not-a-repository")):
+            other = project(g, origin=origin)
+            baseline = invoke(other)
+            for config in (empty, foreign):
+                r = invoke(other, {"GIT_CONFIG": str(config)})
+                same("control/" + name + "/" + mode, r, baseline, "the ordinary real-config outcome")
+                expect(r.calls == baseline.calls and not tip_lookups(r) and "release." not in r.err,
+                       "control/" + name + "/" + mode, "changed foreign/unreadable config disposition")
+        baseline = invoke(proj, {"GH_REPO": "Example-Owner/other-repo"})
+        for config in (empty, foreign):
+            r = invoke(proj, {"GIT_CONFIG": str(config), "GH_REPO": "Example-Owner/other-repo"})
+            same("control/foreign-target/" + mode, r, baseline, "the genuine foreign-target outcome")
+            expect(r.calls == baseline.calls and not tip_lookups(r), "control/foreign-target/" + mode,
+                   "foreign target made release calls or changed existing calls")
+    rewritten = project(g)
+    git("config", "url.https://mirror.invalid/.insteadOf", "https://github.com/", cwd=rewritten)
+    for mode in ("claude", "codex", "preflight"):
+        r = preflight(rewritten, ["41", "--squash"], st) if mode == "preflight" else \
+            hook(rewritten, merge_cmd("--squash"), st, mode=mode)
+        expect(r.rc == 0 and not tip_lookups(r) and "release." not in r.err, "control/rewrite/" + mode,
+               "a matching actual rewrite did not retain the unknown-origin disposition")
+    p = graph("P1")
+    for mode in ("claude", "codex", "preflight"):
+        pp = project(p)
+        r = preflight(pp, ["41", "--squash"], state_for(p)) if mode == "preflight" else \
+            hook(pp, merge_cmd("--squash"), state_for(p), mode=mode)
+        expect_pass("control/P1/" + mode, r, "squash", p.ids())
+    control_passed("ordinary G1/P1, foreign checkout/target, unreadable origin, real matching rewrite", before)
+    for mode in ("claude", "codex", "preflight"):
+        rows = (("default", merge_cmd("--squash"), {}),
+                ("inherited-sdg", merge_cmd("--squash"), {"GH_REPO": CANON_REPO}))
+        if mode != "preflight":
+            rows += (("explicit-sdg", merge_cmd("--squash -R " + CANON_REPO), {}),
+                     ("branch", merge_cmd("--squash", "feature/work"), {}))
+        for name, cmd, extra in rows:
+            baseline = preflight(proj, ["41", "--squash"], st, extra=extra) if mode == "preflight" else \
+                hook(proj, cmd, st, mode=mode, extra=extra)
+            for config in (empty, foreign):
+                label = mode + "/" + name + "/" + config.name
+                env = dict(extra, GIT_CONFIG=str(config))
+                r = preflight(proj, ["41", "--squash"], st, extra=env) if mode == "preflight" else \
+                    hook(proj, cmd, st, mode=mode, extra=env)
+                expect_ancestry(label, r, "squash", ids, [g.c["M1"]])
+                same(label, r, baseline, "the ordinary config G1 refusal with identical H/B/M")
+                expect_canonical_release_reads(label, r, resolver=name == "branch")
+                expect(r.calls == baseline.calls, label, "alternate config changed the recorded gh calls")
+    # The correction applies to P1 and the rewrite query, not only raw-origin reads.
+    sdg_config = SANDBOX / "config-sdg-no-rewrite"
+    sdg_config.write_text('[remote "origin"]\n    url = ' + SDG_URL + '\n')
+    for mode in ("claude", "codex", "preflight"):
+        pp = project(p)
+        for config in (empty, foreign):
+            r = preflight(pp, ["41", "--squash"], state_for(p), extra={"GIT_CONFIG": str(config)}) if mode == "preflight" else \
+                hook(pp, merge_cmd("--squash"), state_for(p), mode=mode, extra={"GIT_CONFIG": str(config)})
+            expect_pass("P1/" + mode + "/" + config.name, r, "squash", p.ids())
+            expect_canonical_release_reads("P1/" + mode + "/" + config.name, r)
+        # Alternate SDG origin without the actual matching rewrite must not enable release scope.
+        baseline = preflight(rewritten, ["41", "--squash"], st) if mode == "preflight" else \
+            hook(rewritten, merge_cmd("--squash"), st, mode=mode)
+        r = preflight(rewritten, ["41", "--squash"], st, extra={"GIT_CONFIG": str(sdg_config)}) if mode == "preflight" else \
+            hook(rewritten, merge_cmd("--squash"), st, mode=mode, extra={"GIT_CONFIG": str(sdg_config)})
+        same("rewrite/" + mode, r, baseline, "the actual matching rewrite's skip")
+        expect(r.calls == baseline.calls and not tip_lookups(r), "rewrite/" + mode,
+               "alternate config hid the actual rewrite")
+
+
+# No valued method options: card 159 remains undecided. These are cancellation settings only.
+CANCEL_AMBIGUOUS = (
+    "--squash --disable-auto --disable-auto=false",
+    "--squash --disable-auto", "--disable-auto --rebase", "-m --disable-auto",
+    "--disable-auto=false --squash", "--disable-auto=true", "--disable-auto=false",
+    "--disable-auto --disable-auto", "--disable-auto=false --disable-auto",
+    "--disable-auto --disable-auto=true", "--disable-auto=true --disable-auto=false --merge",
+)
+CANCEL_AUTO = ("--disable-auto --auto --squash", "--auto=false --disable-auto",
+               "--disable-auto=false --auto=true --merge")
+
+
+def s1210():
+    """D158: only one bare cancellation without method/auto intent exempts known release."""
+    g = graph("G1")
+    proj, ids, st = project(g), g.ids(), state_for(g)
+    before = len(failures)
+    for mode in ("claude", "codex"):
+        cmd = merge_cmd("--disable-auto")
+        r, old = hook(proj, cmd, st, mode=mode), hook(proj, cmd, st, mode=mode, t=reft())
+        same("control/bare/" + mode, r, old)
+        expect(r.calls == old.calls and r.verify == old.verify and not release_base_reads(r)
+               and not tip_lookups(r) and "release." not in r.err, "control/bare/" + mode,
+               "standalone bare cancellation changed calls or invoked the release rule")
+        for args in ("--squash --body --disable-auto", "--squash --subject=--disable-auto=false",
+                     "-sb--disable-auto", "--squash -- --disable-auto"):
+            r = hook(proj, merge_cmd(args), st, mode=mode)
+            expect_ancestry("control/data/" + mode + "/" + args, r, "squash", ids, [g.c["M1"]])
+        expect_pass("control/plain-merge/" + mode, hook(proj, merge_cmd("--merge"), st, mode=mode), "merge", ids)
+    usage = preflight(proj, [], st)
+    for args in CANCEL_AMBIGUOUS + CANCEL_AUTO + ("--disable-auto",):
+        r = preflight(proj, ["41"] + args.split(), st)
+        same("control/preflight/" + args, r, usage, "the existing preflight usage refusal")
+        expect(r.rc == 2 and not r.calls and not r.gitlog and not r.verify,
+               "control/preflight/" + args, "preflight invoked the guard for unsupported cancellation syntax")
+    control_passed("bare cancellation, operand/terminator ownership, plain merge, preflight usage", before)
+    for mode in ("claude", "codex"):
+        for args in CANCEL_AMBIGUOUS + CANCEL_AUTO:
+            label = mode + "/" + args
+            r = hook(proj, merge_cmd(args), st, mode=mode)
+            expect_refuse(label, r, "auto" if args in CANCEL_AUTO else "cancel")
+            expect(len(release_base_reads(r)) == 1 and not tip_lookups(r) and not r.verify
+                   and not any(c["argv"][:2] == ["pr", "view"] for c in r.calls), label,
+                   "refusal must read the canonical PR base once, before tip/review/CI calls; got %r" % r.calls)
+        # Existing up-to-date refusal remains first with unsupported cancellation and auto.
+        for args in (CANCEL_AMBIGUOUS[0], CANCEL_AUTO[0]):
+            behind = state_for(g, behind=3)
+            r = hook(proj, merge_cmd(args), behind, mode=mode)
+            old = hook(proj, merge_cmd(args), behind, mode=mode, t=reft())
+            same("priority/behind/" + mode + "/" + args, r, old)
+            expect(r.rc == 2 and "release.cancel" not in r.err and "release.auto" not in r.err
+                   and not tip_lookups(r), "priority/behind/" + mode, "up-to-date refusal lost precedence")
+
+
+def s1211():
+    """D158: ambiguity cannot exempt an unknown base; established other bases stay unchanged."""
+    g = graph("G1")
+    proj = project(g)
+    before = len(failures)
+    for mode in ("claude", "codex"):
+        for name, state in (("non-release", state_for(g, base="main")),
+                            ("unknown", state_for(g, fail=["pull"])),
+                            ("unreadable", state_for(g, fail=["pull_unreadable"]))):
+            for args in ("--disable-auto", "--merge"):
+                cmd = merge_cmd(args)
+                r = hook(proj, cmd, state, mode=mode)
+                old = hook(proj, cmd, state, mode=mode, t=reft())
+                same("control/" + name + "/" + mode + "/" + args, r, old)
+                if args == "--disable-auto":
+                    expect(r.calls == old.calls and not release_base_reads(r) and not tip_lookups(r),
+                           "control/bare/" + name + "/" + mode, "bare cancellation invoked release lookup")
+            if name == "non-release":
+                for args in CANCEL_AMBIGUOUS + CANCEL_AUTO:
+                    r = hook(proj, merge_cmd(args), state, mode=mode)
+                    old = hook(proj, merge_cmd(args), state, mode=mode, t=reft())
+                    same("control/non-release/" + mode + "/" + args, r, old)
+                    expect(not tip_lookups(r) and "release." not in r.err,
+                           "control/non-release/" + mode, "established non-release PR reached release judgment")
+    control_passed("known non-release streams, bare cancellation and unknown-base plain merge", before)
+    # Include plain --merge: it cannot certify an ambiguous cancellation as exempt.
+    rows = CANCEL_AMBIGUOUS + CANCEL_AUTO + ("--merge --disable-auto", "--merge --disable-auto=false")
+    for mode in ("claude", "codex"):
+        for name, state in (("lookup-fails", state_for(g, fail=["pull"])),
+                            ("unreadable-answer", state_for(g, fail=["pull_unreadable"]))):
+            for args in rows:
+                label = name + "/" + mode + "/" + args
+                r = hook(proj, merge_cmd(args), state, mode=mode)
+                expect_refuse(label, r, "base-unknown")
+                expect(len(release_base_reads(r)) == 1 and len(r.calls) == 1 and not r.verify,
+                       label, "unknown base must stop after the canonical PR lookup; got %r" % r.calls)
 
 
 def main():
