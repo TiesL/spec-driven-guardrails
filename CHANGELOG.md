@@ -45,7 +45,8 @@ point.
   entry must be reachable from a tip that the remote advertises, proved by git
   in the folder; a disposition, a tracking ref or an equivalent squash tree is
   no proof. A linked worktree, a standalone stash SHA and any other layout
-  whose Git data lies outside the folder is kept as
+  whose Git data lies outside the folder (launcher storage behind a link at
+  `sdg-runs`, an issue, a run or a clone included) is kept as
   `trash:not-movable-intact`, beside every reason that also applies, because a
   move cannot carry that data. A resource reads `due` only when every entry of
   the git directory that the move carries is on a list for its kind (an
@@ -57,8 +58,10 @@ point.
   the source gone and the same device and inode at the destination, a keep
   otherwise, and a receipt `resource-removed: path= head= moved= trash=
   identity=` (`trash=` an encoded absolute destination) that explains a missing
-  path of its own item and exact path only (a folder that stands again is
-  judged again, whichever line names it, an old history line included). The
+  path of its own item and exact path only, and only a confirmed absence counts
+  (a lookup that fails explains nothing), for a named physical `source=` too (a
+  folder that stands again is judged again, whichever line names it, an old
+  history line included). The
   report's other rules stay:
   a commit that any ref of a clone holds counts as work, except a copy of what
   origin has (a linked worktree counts `HEAD` and `refs/heads/*`); two paths

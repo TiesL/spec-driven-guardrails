@@ -19,18 +19,23 @@
 #      line decide what is ignored, converted or sparse, as they do for the owner. Only exit 0 with an empty, captured standard output
 #      passes; any other end is unverifiable:git (with unverifiable:status naming the read). A folder is read only when its layout is what git clone makes (layout_ok) and git
 #      finds its work tree and git directory exactly there (root_ok): no discovery from a parent, no fabricated clean result. GIT_OPTIONAL_LOCKS
-#      is 0 and GIT_NO_LAZY_FETCH is 1 for every call; a git that cannot suppress lazy fetches holds a repository that could fetch. Nothing
-#      fetches, writes a ref or refreshes an index. Git helpers that a configuration names run with the cleanup account's own access:
-#      Decision 135, option A (managed clones and operator-trusted inventory roots only: path_ok and the scan roots are that scope).
+#      is 0 and GIT_NO_LAZY_FETCH is 1 for every call; a git that cannot suppress lazy fetches holds a repository that could fetch (the question
+#      is asked without GIT_CONFIG, which redirects `git config` alone). Nothing fetches, writes a ref or refreshes an index. Git helpers that a
+#      configuration names run with the cleanup account's own access: Decision 135, option A (managed clones and operator-trusted inventory roots
+#      only: path_ok and the scan roots are that scope). The folder is verified once, as a physical path; every call then enters that path and proves
+#      it is that path (a scan alias is resolved once, a link that replaced a folder ends the call before git runs; A108 addendum 9 amendment 2).
 #   P  Preservation is per entry: the actual history of HEAD (a detached HEAD included), of every counted ref and of EVERY stash entry
 #      (stash list --format=%H, and refs/stash when it stands) must be reachable from a tip that the remote advertises (rule R), proved by
 #      Git in the folder. A disposition, a tracking ref or an equivalent squash tree is no proof. Ancestry commands read no replacement
 #      object, and a repository with a graft file is held.
 #   N  A linked worktree, a standalone stash SHA and another layout whose Git data lies outside the folder are kept with
-#      trash:not-movable-intact, beside every Git and lifecycle reason that also applies: a move of the folder cannot carry that data.
+#      trash:not-movable-intact, beside every Git and lifecycle reason that also applies: a move of the folder cannot carry that data. A link at
+#      <git dir>/sdg-runs, at an <issue>, at a <run> or at a clone leaves launcher Git data outside the folder: nothing behind it is read, the holder is kept.
 #   M  A receipt (resource-removed: path=<p> head=<sha|none> moved=<UTC> trash=<dest> identity=<dev>:<ino> [source=<s>]) or an old
 #      `path= head=` history line explains a MISSING path for the record of its own item and exact path only. A folder that stands in
-#      its place again is judged again.
+#      its place again is judged again. Missing means a CONFIRMED absence (entry_state: no such file or directory, or an ancestor that is no
+#      directory), for the path and for the physical source=: a lookup that fails (a link loop, a parent that cannot be searched) is unknown, the
+#      receipt explains nothing and the record is kept unverifiable.
 # Rules that stay, each stated once (A108 addenda 3 to 5, 8 and 9):
 #   C  Check 3 counts HEAD and every ref of a clone except refs/stash, refs/remotes/origin/* and a tag that origin has with the same
 #      object; a role clone is counted the same way and its roots are proved by the holder (the holder's verified advertisement, Git in
@@ -450,12 +455,27 @@ for s in ${scans[@]+"${scans[@]}"}; do
   else note "--scan directory cannot be canonicalised; dropped as a root: $(printf '%s' "$s" | tr -c ' -~' '?')"; fi
 done
 dec() { local s="${1//\\/\\\\}"; printf '%b' "${s//%/\\x}"; }   # a percent-encoded log field -> its bytes
+entry_state() { # absolute path -> prints present, absent or unknown: the state of the directory entry itself (A108 addendum 9 amendment 2, "Receipt lookup")
+  # `[ -e ]` and `[ -L ]` are both false when the lookup itself FAILS (a link loop, a parent that cannot be searched, a name that is too long), so two failed tests are no proof of
+  # absence (rule M). Absence is confirmed by the error the system gives for the path: no such file or directory (ENOENT), or an ancestor that is no directory (ENOTDIR). Any other
+  # answer, and a path that cannot be asked about exactly (not absolute, a control character), is unknown. `cd -P` in a substitution only asks: it opens nothing and changes nothing here.
+  local e
+  case "$1" in /*) ;; *) echo unknown; return 0 ;; esac
+  ! has_ctl "$1" || { echo unknown; return 0; }
+  if [ -e "$1" ] || [ -L "$1" ]; then echo present; return 0; fi
+  if e="$( { cd -P -- "$1"; } 2>&1 )"; then echo present; return 0; fi   # it appeared after the two tests: there is an entry
+  case "$e" in
+    *': No such file or directory'|*': Not a directory') echo absent ;;
+    *) echo unknown ;;
+  esac
+}
 receipt_for() { # item path -> 0 when a resource-removed: line in a comment of that item names exactly this path and is a receipt or history (rule M)
   # Today's receipt carries every field of its grammar (head: a full commit or none; moved: UTC RFC 3339; trash: an encoded ABSOLUTE destination, never
   # a relative or a bare name; identity: device:inode; an optional source that must be gone too). An old line (old: `path= head=` and anything after, no
   # moved=, trash= or identity=) is history. Either one only EXPLAINS A PATH THAT IS NOT THERE, for the record of its own item and exact path: the caller
   # asks whether the path is gone (check_resource, path_ok) and a folder that stands there again is judged again, whichever line names it. Neither
-  # ever makes anything due. A line that fails its grammar explains nothing, so a record whose path is gone stays unresolved (unverifiable:).
+  # ever makes anything due. A line that fails its grammar explains nothing, so a record whose path is gone stays unresolved (unverifiable:). "Gone" is a CONFIRMED
+  # absence (entry_state), for the path (the callers) and for the named physical source (here): a lookup that fails explains nothing either.
   local f="$box/removed.$1" l w s h t
   local trash_re='^/([A-Za-z0-9._+@/-]|%[0-9A-Fa-f]{2})+$'   # an encoded absolute destination: the registry's path alphabet and percent escapes
   [ -s "$f" ] || return 1
@@ -472,7 +492,13 @@ receipt_for() { # item path -> 0 when a resource-removed: line in a comment of t
         [[ "$t" =~ $trash_re ]] || continue
         [[ "$(kv "$l" identity)" =~ ^[0-9]+:[0-9]+$ ]] || continue
         s="$(kv "$l" source)"
-        if [ -n "$s" ]; then s="$(dec "$s")"; { [ ! -e "$s" ] && [ ! -L "$s" ]; } || continue; fi
+        if [ -n "$s" ]; then
+          # the physical source must be gone too, and only a confirmed absence says so (entry_state): a failed lookup, a relative or a control-character path (a decoded
+          # trailing line feed is kept by the sentinel) is no evidence, so the line explains nothing
+          case "$s" in *%00*) continue ;; esac
+          s="$(dec "$s" && printf x)"; s="${s%x}"
+          [ "$(entry_state "$s")" = absent ] || continue
+        fi
         return 0 ;;
       *) return 0 ;;
     esac
@@ -499,7 +525,7 @@ path_ok() { # kind path -> 0 when the path may name a resource of that kind; set
   if [ "$kind" = worktree ]; then
     # A worktree that git no longer lists was removed. Only a receipt of its own item for it keeps the record valid, and
     # check_resource then hides it. Without that line the record stays invalid and the run incomplete (fail-closed; A108 M5).
-    grep -qxF -- "$c" "$box/wts_n" || { [ ! -e "$p" ] && receipt_for "$rec_item" "$p"; } || return 1
+    grep -qxF -- "$c" "$box/wts_n" || { [ "$(entry_state "$p")" = absent ] && receipt_for "$rec_item" "$p"; } || return 1
     while IFS= read -r q; do
       [ "$q" != "$c" ] || continue
       ! under "$q" "$c" && ! under "$c" "$q" || return 1
@@ -547,8 +573,12 @@ held_by_keep() { # path as recorded -> 0 when a keep verdict of this run names t
   return 1
 }
 gx() { # folder git-args... -> git run IN that physical folder (rule E): the folder is the working directory, so its own settings and the account's decide
+  # The folder is a verified physical path (norm's output, the one that the trust checks and the layout checks judged). Every call enters it by that path and proves, before git runs, that
+  # the entered directory is that path and no other: $PWD, after `cd -P`, is the physical path, so a link that took the place of the folder or of one of its ancestors, or a scan alias that was
+  # rebound, leads to a different path and the call ends with status 125 (a status that git itself does not give) and no git (A108 addendum 9 amendment 2, "Directory identity and evidence";
+  # Decision 135). The shell has no stat: a directory that is replaced by another real directory at the same physical path lies in the same place and so under the same root.
   local d="$1"; shift
-  ( cd -P -- "$d" 2>/dev/null && exec git "$@" < "$rg_in" )
+  ( cd -P -- "$d" 2>/dev/null && [ "$PWD" = "$d" ] || exit 125; exec git "$@" < "$rg_in" )
 }
 git_dir_of() { # path -> its absolute git directory, exact; non-zero when git cannot read it or it has a control character
   local g; g="$(gx "$1" rev-parse --absolute-git-dir 2>/dev/null && printf x)" || return 1   # sentinel: invariant E
@@ -598,12 +628,31 @@ root_ok() { # folder git-dir-or-empty -> 0 when git, run in the folder, finds it
   [ "$t" -ef "$1" ] || return 1
   [ -z "$2" ] || [ "$g" -ef "$2" ]
 }
-outside_layout() { # folder -> 0 when the folder's Git data lies (in part) outside it: a gitfile or a link at .git, or a link inside .git (rule N)
+launcher_linked() { # git-dir -> 0 when a link stands at one of the four positions of the launcher's storage: <git dir>/sdg-runs, an <issue>, a <run>, a clone (A108 addendum 9 amendment 2, "Launcher storage")
+  # The launcher makes <git dir>/sdg-runs/<issue>/<run>/clone with `mkdir -p`, which follows a link at each position, so a role clone can lie in storage OUTSIDE the holder. The walk of role_clones
+  # never follows a link: skipping one is no evidence that there was no role clone behind it, and a move of the holder would carry the link only (rule N). Nothing behind a link is read here or there
+  # (Decision 135); a directory that cannot be listed leaves the walk of role_clones to fail (unverifiable:role-clone).
+  local r="$1/sdg-runs" i u
+  [ -L "$r" ] && return 0
+  [ -d "$r" ] || return 1
+  for i in "$r"/* "$r"/.[!.]* "$r"/..?*; do
+    [ -L "$i" ] && return 0
+    [ -d "$i" ] || continue
+    for u in "$i"/* "$i"/.[!.]* "$i"/..?*; do
+      [ -L "$u" ] && return 0
+      [ -d "$u" ] || continue
+      [ -L "$u/clone" ] && return 0
+    done
+  done
+  return 1
+}
+outside_layout() { # folder -> 0 when the folder's Git data lies (in part) outside it: a gitfile or a link at .git, a link inside .git, or launcher storage behind a link (rule N)
   local g="$1/.git" f l
   [ -L "$g" ] && return 0
   if [ -f "$g" ]; then IFS= read -r l < "$g"; case "$l" in 'gitdir: '*) return 0 ;; esac; return 1; fi
   [ -d "$g" ] || return 1
   for f in objects refs HEAD config index packed-refs logs; do [ -L "$g/$f" ] && return 0; done
+  launcher_linked "$g" && return 0
   return 1
 }
 nolazy_state=new
@@ -619,9 +668,12 @@ nolazy_ok() { # -> 0 when the installed git honours GIT_NO_LAZY_FETCH (2.44 and 
 }
 lazy_safe() { # folder -> 0 when a read in the folder cannot fetch lazily: the installed git suppresses lazy fetches (2.44 and later), or no promisor setting stands in the folder's configuration
   # One guard for the holder (git_evidence) and for each launcher child (role_clones): both are read in place. A failed question is no answer and holds.
+  # GIT_CONFIG is let through by the preflight and redirects the ONE command `git config` to a file, while status, remote and every other command read the repository's own configuration
+  # (A108 addendum 9 amendment 2, "Older Git"). The question is asked without it, so that it reads the configuration that the later reads use. gx ends 125 for a folder that is not the verified
+  # one, never 1, so only git's own "no such setting" clears the guard.
   local r
   nolazy_ok && return 0
-  gx "$1" config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' > /dev/null 2>&1; r=$?
+  ( unset GIT_CONFIG; gx "$1" config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$' > /dev/null 2>&1 ); r=$?
   [ "$r" = 1 ]
 }
 grafts_at() { # folder -> 0 when the repository of the folder has a graft file, or that cannot be told: the proof of ancestry is held (rule P)
@@ -636,7 +688,7 @@ un_sub=0; un_wt=0; un_gd=0
 gd_listed() { # kind(clone|role|worktree) name -> 0 when the name is on the list of rule L for that kind (the names that hold no work and that a check or a rule reads)
   case "$2" in HEAD|index|logs|ORIG_HEAD|FETCH_HEAD|COMMIT_EDITMSG|REBASE_HEAD|AUTO_MERGE|*.lock) return 0 ;; esac   # a .lock is the lock check's own
   case "$1:$2" in
-    worktree:gitdir|worktree:commondir|clone:sdg-runs) return 0 ;;   # sdg-runs only in a clone (the launcher's role clones inside it are read by role_clones)
+    worktree:gitdir|worktree:commondir|clone:sdg-runs) return 0 ;;   # sdg-runs only in a clone (the launcher's role clones inside it are read by role_clones; storage behind a link is rule N's, launcher_linked)
     worktree:*) return 1 ;;
   esac
   case "$2" in packed-refs|refs|objects|config|info|codex-role-tmp|description|hooks|branches|gc.log|fsmonitor--daemon|fsmonitor--daemon.ipc) return 0 ;; esac
@@ -734,7 +786,8 @@ role_clones() { # pipeline-git-dir tips-ok -> reads every role clone of that git
   local gd="$1" ok="$2" c d t r
   rc_dirty=0; rc_commits=0; rc_stash=0; rc_lock=0; rc_unread=0; rc_bad=0
   [ -d "$gd/sdg-runs" ] || return 0
-  # -type d and find's own refusal to follow links: a link at <issue>, <run> or clone is ignored (nothing inside the clone is behind it)
+  # -type d and find's own refusal to follow links: a link at the root, <issue>, <run> or clone is not entered. That is no evidence that no role clone lies behind it: outside_layout
+  # (launcher_linked) keeps the holder trash:not-movable-intact, and nothing behind the link is read (Decision 135)
   find "$gd/sdg-runs" -mindepth 3 -maxdepth 3 -name clone -type d -print0 > "$box/rcs" 2>/dev/null || { rc_bad=1; return 0; }
   while IFS= read -r -d '' c; do
     if has_ctl "$c"; then rc_bad=1; continue; fi   # not an exact path (invariant E)
@@ -885,7 +938,7 @@ check_resource() { # one resource: line
   if receipt_for "$item" "$path"; then
     case "$kind" in
       stash) if git -C "$top" stash list --format=%H > "$box/stashes" 2>/dev/null && ! has_line "$box/stashes" "$path"; then return 0; fi ;;
-      *) if [ ! -e "$path" ]; then return 0; fi ;;
+      *) if [ "$(entry_state "$path")" = absent ]; then return 0; fi ;;   # a lookup that fails is no absence: the record is judged below and ends unverifiable
     esac
   fi
   # the clone this run is in: kept, said so, before any due event (A108 D1); the orchestrator cannot remove it
@@ -977,19 +1030,22 @@ scan_kind() { # dir -> clone (a plain clone of this checkout's repository), othe
     if same_repo "$1"; then echo clone; else echo other; fi
   else echo gitfile; fi
 }
-in_roots() { # path -> 0 when the path physically lies strictly inside a root of this run (the temporary directory or a --scan root), by device and inode (rule I)
+in_roots() { # physical-path -> 0 when the path lies strictly inside a root of this run (the temporary directory or a --scan root), by device and inode (rule I)
   # Decision 135, option A: in-folder Git belongs to the cleanup account's trust, which is the managed clones, their launcher children and the operator's own
   # inventory roots. A link under a --scan root that leads out of every root is no entry of that root: nothing of its target is trusted, so no git runs there.
-  local n r
-  n="$(norm "$1")" || return 1
+  # The argument is the entry's physical path, resolved ONCE by the caller (norm) and passed on to the reader: this check never resolves an alias again, and gx enters that same path
+  # (A108 addendum 9 amendment 2, "Directory identity and evidence").
+  local r
+  has_ctl "$1" && return 1
   while IFS= read -r r; do
-    [ -n "$r" ] && [ "$r" != / ] && under "$n" "$r" strict && return 0
+    [ -n "$r" ] && [ "$r" != / ] && under "$1" "$r" strict && return 0
   done < "$box/roots"
   return 1
 }
-report_unrecorded() { # path kind(worktree|clone|directory) [reason of a directory whose .git is no plain clone's]
+report_unrecorded() { # path kind(worktree|clone|directory) [reason of a directory whose .git is no plain clone's] [physical path: resolved once by the caller, in_roots proved it]
   has_ctl "$1" && { note "unrecorded path with a control character: $(printf '%s' "$1" | tr -c ' -~' '?')"; return 0; }
-  local n reasons=none gd; n="$(norm "$1")" || n="$1"
+  local n="${4:-}" reasons=none gd
+  [ -n "$n" ] || n="$(norm "$1")" || n="$1"
   [ "$n" = "$top_n" ] || [ "$n" -ef "$top" ] && return 0
   seen_dir "$n" && return 0
   printf '%s\n' "$n" >> "$box/seen"
@@ -1024,7 +1080,8 @@ if [ "$log_failed" = 0 ]; then
           clone)
             # a matching clone is read in place only when it lies inside a root of this run; a link that leads out of the roots gets its filesystem and
             # process evidence and unverifiable:git (the origin read in scan_kind is data only; no git runs in the target)
-            if in_roots "$sub"; then report_unrecorded "$sub" clone; else report_unrecorded "$sub" directory unverifiable:git; fi ;;
+            # The alias is resolved once (vn): the root check judges that physical path, and the reader gets the same one, so a rebound alias cannot select another directory.
+            if vn="$(norm "$sub")" && in_roots "$vn"; then report_unrecorded "$sub" clone '' "$vn"; else report_unrecorded "$sub" directory unverifiable:git; fi ;;
           other) ;;   # another project's checkout stays unlisted
           gitfile) report_unrecorded "$sub" directory unverifiable:git ;;
           *) report_unrecorded "$sub" directory ;;
