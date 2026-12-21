@@ -17,7 +17,7 @@
 #      directory (gx), never through a --git-dir, a --work-tree, a GIT_DIR, a copy of its configuration or a view. The call of the verdict is
 #      `git status --porcelain=v1 -z` with no override: the clone's own configuration, the account's global and system files and the command
 #      line decide what is ignored, converted or sparse, as they do for the owner. Only exit 0 with an empty, captured standard output
-#      passes; any other end is unverifiable:git. A folder is read only when its layout is what git clone makes (layout_ok) and git
+#      passes; any other end is unverifiable:git (with unverifiable:status naming the read). A folder is read only when its layout is what git clone makes (layout_ok) and git
 #      finds its work tree and git directory exactly there (root_ok): no discovery from a parent, no fabricated clean result. GIT_OPTIONAL_LOCKS
 #      is 0 and GIT_NO_LAZY_FETCH is 1 for every call; a git that cannot suppress lazy fetches holds a repository that could fetch. Nothing
 #      fetches, writes a ref or refreshes an index. Git helpers that a configuration names run with the cleanup account's own access:
@@ -783,7 +783,7 @@ git_evidence() { # path canonical-path git-dir items stake note-pulls reader(own
     # check 2: git status in the folder, under its own settings and the account's. Only exit 0 with an empty, captured standard output passes.
     if rg status --porcelain=v1 -z > "$box/status.out" 2>/dev/null; then
       if [ ! -s "$box/status.out" ]; then ev_dirty=no; else ev_dirty=yes; evr dirty; fi
-    else evr unverifiable:git; fi
+    else evr unverifiable:git; evr unverifiable:status; fi   # a failed read is unverifiable:git; the second word names which read (S1134 pins it, S1135 pins the first)
     # check 3: the tips that count are the remote heads and the heads of merged PRs, read once in this checkout (rule R), and only for a
     # clone whose own effective origin names this checkout's repository; they count when they exist in the clone. Every ref of the clone holds work (rule C).
     if [ "$reader" = own ] || origin_matches "$c"; then
