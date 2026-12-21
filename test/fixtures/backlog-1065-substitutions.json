@@ -54,16 +54,16 @@
         "5. `stash`: a stash entry that no current remote ref preserves."
       ],
       [
-        "`resource-removed: path=<…> head=<SHA> report=<reporter line>` and",
-        "`resource-removed: path=<…> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<…> identity=<device>:<inode>` and"
+        "`resource-kept: path=<…> reason=<reporter reasons>`,\n`resource-removed: path=<…> head=<SHA> report=<reporter line>` and",
+        "`resource-kept: path=<…> reason=<reason-words>`,\n`resource-removed: path=<…> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<…> identity=<device>:<inode>` and"
       ],
       [
         "(2) removes `due` paths with the commands under \"Removal\", running the\nreporter again for the issues that name a path before each removal, and never removes a path that a\n`keep` line also names;",
-        "(2) moves `due` paths to the Trash as \"Removal\" says, running the\nreporter again for the issues that name a path before each move, and never moves a path that a\n`keep` line also names;"
+        "(2) moves `due` paths to the Trash as \"Removal\" says, running the\nreporter again for all issues that name the resource before each move, and never\nmoves a path that a `keep` line also names;"
       ],
       [
         "and writes `resource-removed: path=<p> head=unknown report=missing`\nfor a path removed by hand;",
-        "and writes `resource-kept:` for a path that is\nmissing, never a `resource-removed:` line;"
+        "and writes `resource-kept:` for a missing path alone, never a\n`resource-removed:` line for it;"
       ],
       [
         "**Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session",

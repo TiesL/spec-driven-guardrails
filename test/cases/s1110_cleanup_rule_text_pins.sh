@@ -76,11 +76,11 @@ PINS = [
     ("E6-hold-open-stop", "cleanup", "and it keeps the pipeline's resources while an open stop, incident or global-off record names that merge."),
     ("E6-step1-report-outside-every-clone", "cleanup", "(1) runs the reporter from a working directory outside every clone, with `--scan` for the directory of the pipeline clones and for `/tmp`, for each issue the pipeline's clone served;"),
     # (A108 addendum 9, pair A9c: the clause that named the commands under "Removal" now names the move to the Trash)
-    ("E6-step2-rerun-before-each-move", "cleanup", "(2) moves `due` paths to the Trash as \"Removal\" says, running the reporter again for the issues that name a path before each move,"),
+    ("E6-step2-rerun-before-each-move", "cleanup", "(2) moves `due` paths to the Trash as \"Removal\" says, running the reporter again for all issues that name the resource before each move,"),
     ("E6-step2-keep-line-also-names", "cleanup", "never moves a path that a `keep` line also names;"),
     ("E6-step3-new-comment", "cleanup", "(3) creates a new comment, headed `Pipeline log (cleanup, session <id>)`, with the merged PR and its merge commit, the `resource-removed:` and `resource-kept:` lines and the reports from before and after,"),
-    # (pair A9d: a missing path alone is a keep, so the by-hand line of the M7 text is gone)
-    ("E6-step3-missing-path-is-a-keep", "cleanup", "writes `resource-kept:` for a path that is missing, never a `resource-removed:` line;"),
+    # (pair A9d, amendment 1: a missing path alone is a keep, so the by-hand line of the M7 text is gone; "alone" leaves the receipt of a move the session itself made)
+    ("E6-step3-missing-path-is-a-keep", "cleanup", "writes `resource-kept:` for a missing path alone, never a `resource-removed:` line for it;"),
     ("E6-step4-report-to-the-maintainer", "cleanup", "(4) reports every removal and every keep to the maintainer."),
     ("E6-waiting", "cleanup", "A clone whose session is still open stays `keep`; it is reported as waiting for that session to close, and the next run removes it."),
     ("E6-never-unrecorded", "cleanup", "The cleanup session never removes an `unrecorded` resource,"),
@@ -93,6 +93,7 @@ PINS = [
     ("R-order-at-a-childs-merge", "sub", "(1) The reporter and the removals for that item's `scope=item` resources; (2) the unchanged WIP ref deletion of Wrapping up step 6. Running first lets check 3 see the clone's commits on `origin/wip/...`. The WIP ref deletion does not wait on a kept resource: a kept clone still holds its commits."),
     # A108 addendum 9, pairs A9a, A9b: the stash check and the line form that the accepted paragraphs supersede
     ("A9a-stash-check", "sub", "5. `stash`: a stash entry that no current remote ref preserves."),
+    ("A9b-kept-line-form", "sub", "`resource-kept: path=<…> reason=<reason-words>`,"),
     ("A9b-removed-line-form", "sub", "`resource-removed: path=<…> head=<full-last-commit-or-none> moved=<UTC-RFC3339> trash=<…> identity=<device>:<inode>` and"),
 ]
 # (id, fixed text) that the subsection must not carry
@@ -111,6 +112,8 @@ ABSENT = [
     ("stash-may-be-dropped", "may be dropped"),
     ("old-receipt-form", "report=<reporter line>"),
     ("removed-by-hand-line", "report=missing"),
+    # (amendment 1, pair A9b: the cleanup session also writes reasons the reporter never prints, so the kept line takes <reason-words>)
+    ("old-kept-line-reasons", "reporter reasons"),
 ]
 
 
