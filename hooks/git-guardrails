@@ -554,49 +554,10 @@ PY
 # Judges `gh ...` segments. Only `pr merge` is relevant; everything else
 # passes through untouched.
 #
-# Value flags of "gh pr merge" that claim the *next* token (source: `gh pr
-# merge --help`). Without this list, `--body "text"`, for example, would
-# shift into the target position (number/url/branch), and the guard would
-# judge the wrong PR instead of the current branch's PR — exactly the case
-# where `gh pr view <body text>` fails and the guard, via the fail-open
-# path, lets a PR without a marker through anyway.
 judge_gh_segment() {
-  local arg repo="" repo_count=0 identity
-
-  # A113 (#1052): method, --auto and expected head, read in a pass of their
-  # own so that the target and repository reading below stays as it was.
-  read_merge_flags "$@"
-
+  local repo="" repo_count=0 identity
   local positions=()
-  while [ $# -gt 0 ]; do
-    arg="$1"
-    case "$arg" in
-      -R|--repo)
-        repo_count=$((repo_count + 1))
-        repo="${2:-}"
-        shift
-        if [ $# -gt 0 ] && [[ "$1" != -* ]]; then shift; fi
-        continue ;;
-      -R*|--repo=*)
-        repo_count=$((repo_count + 1))
-        case "$arg" in -R*) repo="${arg#-R}" ;; *) repo="${arg#--repo=}" ;; esac
-        shift
-        continue ;;
-      -A|--author-email|-b|--body|-F|--body-file|--match-head-commit|-t|--subject)
-        [ $# -ge 2 ] || return 0
-        shift 2
-        continue ;;
-      --author-email=*|--body=*|--body-file=*|--match-head-commit=*|--subject=*)
-        shift
-        continue ;;
-      -*)
-        shift
-        continue ;;
-      *)
-        positions+=("$arg")
-        shift ;;
-    esac
-  done
+  read_merge_command "$@" || return 0
 
   [ "${positions[0]:-}" = "pr" ] && [ "${positions[1]:-}" = "merge" ] || return 0
 
@@ -620,7 +581,7 @@ judge_gh_segment() {
     local GH_REPO="$identity" GH_HOST="${identity%%/*}"
     export GH_REPO GH_HOST
     # A113 (#1052): -R outranks a GH_REPO= prefix, as in gh.
-    release_prefix_repo=""
+    release_prefix_repo_given=0
   fi
 
   check_merge_guard "${positions[2]:-}"
@@ -914,36 +875,41 @@ add_merge_method() {
   esac
 }
 
-# read_merge_flags <token>...: the tokens after `gh`, read the way gh's own
-# flag parser reads them (source: `gh pr merge --help`). A value flag claims
-# the next token, or the rest of its `=` form or of its short cluster, and a
-# claimed value is never a flag. Sets merge_methods (the distinct methods, in
-# order, space-separated), merge_auto, merge_disable_auto and
-# merge_expected_head[_given]. Prints nothing and changes nothing else: the
-# target and repository reading of judge_gh_segment is untouched.
-read_merge_flags() {
-  local arg rest letter
+# One walk owns option operands for the PR, repository and release rule.
+# The caller supplies positions, repo and repo_count. Release fields are reset
+# per command. After -- every token is positional.
+read_merge_command() {
+  local arg flag value rest letter
   release_reset
   while [ $# -gt 0 ]; do
     arg="$1"
     shift
     case "$arg" in
-      --) return 0 ;;
+      --) if [ $# -gt 0 ]; then positions+=("$@"); fi; return 0 ;;
       --squash) add_merge_method squash ;;
       --rebase) add_merge_method rebase ;;
       --merge) add_merge_method merge ;;
       --auto|--auto=*) merge_auto=1 ;;
       --disable-auto) merge_disable_auto=1 ;;
-      --match-head-commit)
-        [ $# -gt 0 ] || return 0
-        merge_expected_head_given=1
-        merge_expected_head="$1"
-        shift ;;
-      --match-head-commit=*)
-        merge_expected_head_given=1
-        merge_expected_head="${arg#--match-head-commit=}" ;;
-      --author-email|--body|--body-file|--subject|--repo)
-        [ $# -eq 0 ] || shift ;;
+      --author-email|--body|--body-file|--subject|--repo|--match-head-commit|\
+      --author-email=*|--body=*|--body-file=*|--subject=*|--repo=*|--match-head-commit=*)
+        flag="${arg%%=*}"
+        if [ "$flag" != "$arg" ]; then
+          value="${arg#*=}"
+        elif [ $# -gt 0 ]; then
+          value="$1"
+          shift
+        elif [ "$flag" = --repo ]; then
+          value=""
+        else
+          return 1
+        fi
+        case "$flag" in
+          --repo) repo_count=$((repo_count + 1)); repo="$value" ;;
+          --match-head-commit)
+            merge_expected_head_given=1
+            merge_expected_head="$value" ;;
+        esac ;;
       --*) ;;
       -?*)
         rest="${arg#-}"
@@ -951,19 +917,37 @@ read_merge_flags() {
           letter="${rest:0:1}"
           rest="${rest:1}"
           case "$letter" in
-            s) add_merge_method squash ;;
-            r) add_merge_method rebase ;;
-            m) add_merge_method merge ;;
-            d) ;;
+            s|r|m|d)
+              case "$rest" in =*) break ;; esac
+              case "$letter" in
+                s) add_merge_method squash ;;
+                r) add_merge_method rebase ;;
+                m) add_merge_method merge ;;
+              esac ;;
             A|b|F|t|R)
-              if [ -z "$rest" ] && [ $# -gt 0 ]; then shift; fi
+              if [ -n "$rest" ]; then
+                value="${rest#=}"
+              elif [ $# -gt 0 ]; then
+                value="$1"
+                shift
+              elif [ "$letter" = R ]; then
+                value=""
+              else
+                return 1
+              fi
+              if [ "$letter" = R ]; then
+                repo_count=$((repo_count + 1))
+                repo="$value"
+              fi
               break ;;
             *) break ;;
           esac
         done ;;
-      *) ;;
+      -) ;;
+      *) positions+=("$arg") ;;
     esac
   done
+  return 0
 }
 
 # refuse_release <title> <reason>: exit 2. The shape of block, without its
@@ -988,11 +972,12 @@ release_pr_number() {
   resolve_stray_closes_pr_number "$1"
 }
 
-# One read-only git call on the local history. A partial clone must not
-# fetch a missing object on demand: the guard never fetches (AC6).
-release_git() {
-  GIT_NO_LAZY_FETCH=1 git -c protocol.allow=never -C "$workdir" "$@"
-}
+# Read the committed graph, with no transport allowed even on older Git.
+release_git() (
+  unset GIT_CONFIG GIT_SHALLOW_FILE
+  GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_NO_LAZY_FETCH=1 \
+    GIT_ALLOW_PROTOCOL='' git -C "$workdir" "$@"
+)
 
 # release_tip <branch>: the branch's current commit as GitHub reports it, or
 # the word unavailable.
@@ -1013,13 +998,13 @@ release_rule_begin() {
   [ "$merge_disable_auto" -eq 0 ] || return 0
   [ "$(merge_repository_identity github.com/TiesL/spec-driven-guardrails 2>/dev/null)" = \
     "github.com/tiesl/spec-driven-guardrails" ] || return 0
-  # Left alone only when the merge names another repository. A repository
-  # the guard cannot read (sdg_merge_repository's unknown) is judged as this
-  # one: the rule is not skipped on doubt.
-  [ "$(sdg_merge_repository "$target")" != "other" ] || return 0
-  if [ -n "$release_prefix_repo" ]; then
-    [ "$(GH_REPO="$release_prefix_repo" sdg_merge_repository "$target")" != "other" ] || return 0
+  # Ask once under the effective selector. Explicit repo options have
+  # already taken precedence. The repository resolver still prefers a PR URL.
+  local effective_repo="${GH_REPO:-}"
+  if [ "$release_prefix_repo_given" -eq 1 ]; then
+    effective_repo="$release_prefix_repo"
   fi
+  [ "$(GH_REPO="$effective_repo" sdg_merge_repository "$target")" != "other" ] || return 0
 
   local unknown="" number="" pull_part="" base_ref="" head_sha=""
   if ! command -v gh >/dev/null 2>&1; then
@@ -1995,7 +1980,7 @@ judge_segment() {
   # below): that would skip this entire segment, including a destructive
   # git command that happens to start with the same var prefix.
   merge_guard_off=0
-  release_prefix_repo=""
+  local release_prefix_repo="" release_prefix_repo_given=0
 
   # Environment variables before the command belong to the call, not to a
   # different program: `GIT_TRACE=1 git reset --hard` is still a git
@@ -2028,6 +2013,7 @@ judge_segment() {
         # A113 (#1052): remembered for the release-ancestry rule only. No
         # other merge check reads a GH_REPO= prefix (existing limit, A88).
         release_prefix_repo="${1#GH_REPO=}"
+        release_prefix_repo_given=1
         shift ;;
       [A-Za-z_]*=*) shift ;;
       *) break ;;
