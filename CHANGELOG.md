@@ -51,7 +51,10 @@ point.
   `due` line. A linked worktree, a standalone stash SHA and a clone whose Git
   data lies outside the folder (a gitfile, readable or not, or a link at `.git`,
   launcher storage behind a link) are kept as `trash:not-movable-intact`, because a move
-  cannot carry that data; a missing path is explained only by a receipt for its
+  cannot carry that data. So is a clone whose layout the report cannot look at,
+  such as a `.git` or a launcher directory it cannot search or list: unknown is
+  not intact, and only a lookup that answers "not a link" at every position lets
+  a folder read as intact. A missing path is explained only by a receipt for its
   own item and exact path, for a confirmed absence, a named physical `source=`
   included. The move belongs to the cleanup session
   (`skills/role-contracts/SKILL.md`, "Temporary role resources", rewritten to
