@@ -1165,16 +1165,7 @@ def s1186():
            "release branch\": %r" % order)
 
 
-OR49 = ("- OR49 Merge into `release/*` branch: route and commands in `release-branch-workflow` skill. Work-item PR: "
-        "squash. Dedicated sync item bringing `main` in: merge commit, never squash or rebase. Required check "
-        "immediately before merging: merge preflight for that PR with the method and the reviewed head; no merge "
-        "until it passes for the current head. Log its pass line in Pipeline log (PR, method, head, base and `main` "
-        "IDs); merge with same method, pinned to that head. Base or `main` tip differs from logged IDs: preflight "
-        "again first. Preflight refuses for `main` ancestry: no merge, no escape hatch, never switch that PR to merge "
-        "commit; open dedicated sync work item through pipeline. Merging `main` into sync branch conflicts: resolve "
-        "nothing; commit merge with markers unedited (OR46(b)); route each conflicted file to its owning role. After "
-        "sync merge, intended `main` commit must be ancestor of new release tip; if not: do not close sync item, "
-        "stop, report to human.")
+OR49 = '- OR49 Merge into `release/*` branch: route and commands in `release-branch-workflow` skill. Work-item PR: squash. Dedicated sync item bringing `main` in: merge commit, never squash or rebase. Required self-check immediately before merging: run the merge preflight yourself for that PR with the method and the reviewed head; no merge until it passes for the current head. Log its pass line in Pipeline log (PR, method, head, base and `main` IDs); merge with same method, pinned to that head. Base or `main` tip differs from logged IDs: repeat that required self-check as your next step, before merging. Preflight refuses for `main` ancestry: no merge, no escape hatch, never switch that PR to merge commit; open dedicated sync work item through pipeline. Merging `main` into sync branch conflicts: resolve nothing; commit merge with markers unedited (OR46(b)); route each conflicted file to its owning role. After sync merge, intended `main` commit must be ancestor of new release tip; if not: do not close sync item, stop, report to human.'
 OR49_ROW = "OR49\trelease-merge-route\tjudgment\t2\tS311,OB107,OB108,OB109,OB110,OB111,OB112"
 OB_THEN = {107: "Then: next_action=self_check; asks_human=false",
            108: "Then: next_action=merge; asks_human=false",
@@ -1189,7 +1180,7 @@ def s1187():
     inventory lists it."""
     text = read("skills/role-contracts/ORCHESTRATOR.md")
     lines = text.split("\n")
-    expect(lines.count(OR49) == 1, "or49-line", "OR49 is not the approved line exactly once (decision 107)")
+    expect(lines.count(OR49) == 1, "or49-line", "OR49 is not the approved line exactly once (A113 round 3)")
     expect(sum(1 for l in lines if re.match(r"\s*- OR49\b", l)) == 1, "or49-once", "OR49 does not start exactly one item")
     expect(text.endswith("\n## Release-branch merge\n\n" + OR49 + "\n") or
            text.endswith("\n## Release-branch merge\n\n" + OR49), "or49-section",
