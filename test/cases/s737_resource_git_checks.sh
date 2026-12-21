@@ -51,11 +51,11 @@ st_entry() { # clone content [ref] -> prints the commit of a new stash entry of 
   [ -z "${3:-}" ] || "$G" -C "$1" push -q origin "$s:refs/heads/$3"
   printf '%s\n' "$s"
 }
-stash_pub="$(rr_clone stash-pub)";          st_entry "$stash_pub" s1 wip/726-stash-pub >/dev/null
-stash_newest="$(rr_clone stash-newest)";    st_entry "$stash_newest" s1 >/dev/null; st_entry "$stash_newest" s2 wip/726-stash-newest >/dev/null   # the newest entry is on the remote, the older one is not
-stash_older="$(rr_clone stash-older)";      st_entry "$stash_older" s1 wip/726-stash-older >/dev/null; st_entry "$stash_older" s2 >/dev/null      # the older entry is on the remote, the newest is not
-stash_both="$(rr_clone stash-both)";        st_entry "$stash_both" s1 wip/726-stash-both-1 >/dev/null; st_entry "$stash_both" s2 wip/726-stash-both-2 >/dev/null
-stash_disp2="$(rr_clone stash-disposed-old)"; stash_disp2_sha="$(st_entry "$stash_disp2" s1)"; st_entry "$stash_disp2" s2 wip/726-stash-disposed-new >/dev/null   # the older entry has a disposition, the newest is on the remote
+stash_pub="$(rr_clone stash-pub)";          stash_pub_a="$(st_entry "$stash_pub" s1 wip/726-stash-pub)"
+stash_newest="$(rr_clone stash-newest)";    stash_newest_a="$(st_entry "$stash_newest" s1)"; stash_newest_b="$(st_entry "$stash_newest" s2 wip/726-stash-newest)"   # the newest entry is on the remote, the older one is not
+stash_older="$(rr_clone stash-older)";      stash_older_a="$(st_entry "$stash_older" s1 wip/726-stash-older)"; stash_older_b="$(st_entry "$stash_older" s2)"      # the older entry is on the remote, the newest is not
+stash_both="$(rr_clone stash-both)";        stash_both_a="$(st_entry "$stash_both" s1 wip/726-stash-both-1)"; stash_both_b="$(st_entry "$stash_both" s2 wip/726-stash-both-2)"
+stash_disp2="$(rr_clone stash-disposed-old)"; stash_disp2_sha="$(st_entry "$stash_disp2" s1)"; stash_disp2_b="$(st_entry "$stash_disp2" s2 wip/726-stash-disposed-new)"   # the older entry has a disposition, the newest is on the remote
 detached="$(rr_clone detached)";            "$G" -C "$detached" checkout -q --detach && rr_commit "$detached" detached-work   # a commit that only the detached HEAD holds
 detached_pub="$(rr_clone detached-pub)";    "$G" -C "$detached_pub" checkout -q --detach && rr_commit "$detached_pub" detached-pushed; "$G" -C "$detached_pub" push -q origin HEAD:refs/heads/archive/726-detached
 
@@ -67,6 +67,43 @@ rr_record 726 worktree "$wt_dirty" item
 rr_record 726 worktree "$wt_clean" item
 rr_log 726 "resource-disposition: path=$stash_disp_sha disposition=patch:/tmp/stash-726.patch decision=https://github.com/TiesL/spec-driven-guardrails/issues/726#issuecomment-1"
 rr_log 726 "resource-disposition: path=$stash_disp2_sha disposition=patch:/tmp/stash-726-old.patch decision=https://github.com/TiesL/spec-driven-guardrails/issues/726#issuecomment-1"
+
+# Premises, asserted (a failure with `premise broken` otherwise; A108 addendum 9, the remote OIDs and the owner's own status decide what each row proves).
+adv_out="$("$G" ls-remote "$ORIGIN" 2>/dev/null)"
+[ -n "$adv_out" ] || fail "S737 — premise broken: the origin advertises nothing"
+adv_premise() { # sha yes|no desc -> yes: the origin advertises a ref at exactly that commit; no: the origin holds no such object, so no advertised tip reaches it
+  if [ "$2" = yes ]; then
+    grep -q "^${1}[[:space:]]" <<<"$adv_out" || fail "S737 — premise broken: $3 ($1) is not advertised by the origin, though the row needs it so"
+  else
+    ! "$G" -C "$ORIGIN" cat-file -e "$1^{commit}" 2>/dev/null || fail "S737 — premise broken: $3 ($1) is held by the origin, though the row needs no advertised tip to reach it"
+  fi
+}
+own_premise() { # clone want desc -> the owner's git status in the clone exits 0 and prints exactly want ('' = nothing)
+  local o r; o="$(GIT_OPTIONAL_LOCKS=0 "$G" -C "$1" status --porcelain=v1 2>&1)"; r=$?
+  if [ "$r" != 0 ] || [ "$o" != "$2" ]; then fail "S737 — premise broken: the owner's git status in $(basename "$1") ($3) exits $r and prints '$(printf '%s' "$o" | tr '\n' '|')', not 0 and '$2'"; fi
+}
+stash_n() { # clone n desc -> the clone's stash list holds exactly n entries
+  local c; c="$("$G" -C "$1" stash list --format=%H | wc -l | tr -d ' ')"
+  [ "$c" = "$2" ] || fail "S737 — premise broken: the stash list of $(basename "$1") ($3) holds $c entries, not $2"
+}
+adv_premise "$stash_sha" no "the entry of stash-open"
+adv_premise "$stash_disp_sha" no "the entry of stash-disposed"
+adv_premise "$stash_pub_a" yes "the only entry of stash-pub"
+adv_premise "$stash_newest_a" no "the older entry of stash-newest"
+adv_premise "$stash_newest_b" yes "the newest entry of stash-newest"
+adv_premise "$stash_older_a" yes "the older entry of stash-older"
+adv_premise "$stash_older_b" no "the newest entry of stash-older"
+adv_premise "$stash_both_a" yes "the older entry of stash-both"
+adv_premise "$stash_both_b" yes "the newest entry of stash-both"
+adv_premise "$stash_disp2_sha" no "the older entry of stash-disposed-old, the one a disposition names"
+adv_premise "$stash_disp2_b" yes "the newest entry of stash-disposed-old"
+adv_premise "$("$G" -C "$detached" rev-parse HEAD)" no "the detached HEAD of detached"
+adv_premise "$("$G" -C "$detached_pub" rev-parse HEAD)" yes "the detached HEAD of detached-pub"
+for c in "$stash_open" "$stash_disp" "$stash_pub" "$stash_newest" "$stash_older" "$stash_both" "$stash_disp2" "$detached" "$detached_pub" "$wt_clean"; do
+  own_premise "$c" "" "its work tree is clean: a stash or a commit alone decides its verdict"
+done
+for c in "$stash_open" "$stash_disp" "$stash_pub"; do stash_n "$c" 1 "one entry"; done
+for c in "$stash_newest" "$stash_older" "$stash_both" "$stash_disp2"; do stash_n "$c" 2 "two entries"; done
 
 before="$(rr_snapshot)"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 726

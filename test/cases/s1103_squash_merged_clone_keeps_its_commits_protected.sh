@@ -286,7 +286,7 @@ for q in "$mm_pr" "$mm_head"; do [ -e "$q" ] || fail "S1103 — the reporter rem
 URL=https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-1103
 SCM="$W/scan-matrix"; mkdir -p "$SCM" "$W/work"
 "$G" clone -q "$ORIGIN" "$W/work/sqmain" 2>/dev/null
-MX_N=0; mx_p=(); mx_adv=()
+MX_N=0; mx_p=(); mx_adv=(); mx_sha=(); mx_trk=(); mx_sq=(); mx_sqsha=(); mx_id=()
 mx() { # adv trk sq disp [detached] -> a recorded clone of a merged item with one commit of its own; $p is its path, mx_p[n] and mx_adv[n] the row
   local n="$MX_N" id sha
   MX_N=$((MX_N + 1)); id=$((1400 + n))
@@ -294,12 +294,14 @@ mx() { # adv trk sq disp [detached] -> a recorded clone of a merged item with on
   p="$(rr_clone_in "$SCM" "mx-$n")"; rr_record "$id" clone "$p" item
   [ "${5:-}" != detached ] || "$G" -C "$p" checkout -q --detach
   echo "row $n" > "$p/g-$n"; "$G" -C "$p" add "g-$n"; rr_commit "$p" "row-$n"; sha="$(rr_head "$p")"
+  mx_sha[$n]="$sha"; mx_id[$n]="$id"; mx_trk[$n]="$2"; mx_sq[$n]="$3"
   [ "$1" != 1 ] || "$G" -C "$p" push -q origin "$sha:refs/heads/wip/$id-adv"
   [ "$2" != 1 ] || "$G" -C "$p" update-ref "refs/remotes/origin/wip/$id-trk" "$sha"
   if [ "$3" = 1 ]; then   # the squash commit of the same change on the published main, another commit that no ref of the clone holds
     "$G" -C "$W/work/sqmain" pull -q --ff-only 2>/dev/null
     echo "row $n" > "$W/work/sqmain/g-$n"; "$G" -C "$W/work/sqmain" add "g-$n"; "$G" -C "$W/work/sqmain" commit -q -m "squash of row $n"
     "$G" -C "$W/work/sqmain" push -q origin HEAD:refs/heads/main
+    mx_sqsha[$n]="$("$G" -C "$W/work/sqmain" rev-parse HEAD)"
   fi
   [ "$4" != 1 ] || rr_log "$id" "resource-disposition: path=$p disposition=discard decision=$URL"
   mx_p[$n]="$p"; mx_adv[$n]="$1"
@@ -309,6 +311,30 @@ mx 1 0 0 0; mx 1 1 0 0; mx 1 0 1 0; mx 1 1 1 0     # an advertised branch holds 
 mx 0 0 0 1; mx 0 1 0 1; mx 0 0 1 1; mx 0 1 1 1     # the same four with a valid disposition
 mx 0 0 0 1 detached                                 # a detached HEAD, a disposition
 mx 1 0 0 0 detached                                 # a detached HEAD that an advertised branch holds
+# Premises, asserted (a failure with `premise broken` otherwise): the remote OIDs, the tracking ref, the squash commit and the owner's own status are what each row says.
+adv_mx="$("$G" ls-remote "$ORIGIN" 2>/dev/null)"
+[ -n "$adv_mx" ] || fail "S1103 premise broken — the origin advertises nothing"
+for ((i = 0; i < MX_N; i++)); do
+  sha="${mx_sha[$i]}"; p="${mx_p[$i]}"; id="${mx_id[$i]}"
+  if [ "${mx_adv[$i]}" = 1 ]; then
+    grep -q "^${sha}[[:space:]]" <<<"$adv_mx" || fail "S1103 premise broken — row $i: the origin advertises no ref at the clone's commit $sha"
+  else
+    ! "$G" -C "$ORIGIN" cat-file -e "$sha^{commit}" 2>/dev/null || fail "S1103 premise broken — row $i: the origin holds the clone's commit $sha, so an advertised tip may reach it"
+  fi
+  tr_sha="$("$G" -C "$p" rev-parse --verify -q "refs/remotes/origin/wip/$id-trk" 2>/dev/null || true)"
+  if [ "${mx_trk[$i]}" = 1 ]; then
+    [ "$tr_sha" = "$sha" ] || fail "S1103 premise broken — row $i: the tracking ref does not hold the clone's commit"
+  else
+    [ -z "$tr_sha" ] || fail "S1103 premise broken — row $i: a tracking ref exists where the row has none"
+  fi
+  if [ "${mx_sq[$i]}" = 1 ]; then
+    [ "$("$G" -C "$ORIGIN" show "refs/heads/main:g-$i" 2>/dev/null)" = "row $i" ] || fail "S1103 premise broken — row $i: the published main holds no squash commit with the same change"
+    [ -n "${mx_sqsha[$i]:-}" ] && [ "${mx_sqsha[$i]}" != "$sha" ] || fail "S1103 premise broken — row $i: the squash commit is the clone's own commit"
+    ! "$G" -C "$p" cat-file -e "${mx_sqsha[$i]}^{commit}" 2>/dev/null || fail "S1103 premise broken — row $i: the clone holds the squash commit, which only the published main should"
+  fi
+  own="$(GIT_OPTIONAL_LOCKS=0 "$G" -C "$p" status --porcelain=v1 2>&1)"; own_rc=$?
+  { [ "$own_rc" = 0 ] && [ -z "$own" ]; } || fail "S1103 premise broken — row $i: the owner's git status in $p exits $own_rc and prints '$own', not 0 and nothing"
+done
 MXIDS=""; for ((i = 0; i < MX_N; i++)); do MXIDS="$MXIDS $((1400 + i))"; done
 # shellcheck disable=SC2086
 rr_run --session "$RR_SESSION" --scan "$SCM" $MXIDS
@@ -323,6 +349,35 @@ for ((i = 0; i < MX_N; i++)); do
   fi
   [ -e "${mx_p[$i]}" ] || fail "S1103 — the reporter removed ${mx_p[$i]}"
 done
+
+# --- falsifier 79, the role root: a commit of a role clone that no advertised tip holds keeps its holder; the holder's own tracking refs and a valid disposition for the holder never
+# supply preservation, and the same commit held by an advertised branch is preserved even next to a disposition. Each arm is green at the current code and says so.
+rr_issue 1420 open; rr_pr 230 closed yes feature/1420-a main; mkr 1420 rd-disp 230; rd_disp="$p"; rd_disp_sha="$(rr_role_commit "$r" >/dev/null; rr_head "$r")"
+rr_log 1420 "resource-disposition: path=$rd_disp disposition=discard decision=$URL"
+rr_issue 1421 open; rr_pr 231 closed yes feature/1421-a main; mkr 1421 rd-trk 231; rd_trk="$p"; rr_role_commit "$r"; rr_role_fetch "$p" "$r"; rd_trk_sha="$(rr_head "$r")"
+"$G" -C "$p" update-ref refs/remotes/origin/wip/1421-trk "$rd_trk_sha"
+rr_issue 1422 open; rr_pr 232 closed yes feature/1422-a main; mkr 1422 rd-adv 232; rd_adv="$p"; rr_role_commit "$r"; rr_role_fetch "$p" "$r"; rd_adv_sha="$(rr_head "$r")"
+"$G" -C "$p" push -q origin "$rd_adv_sha:refs/heads/wip/1422-adv"
+rr_log 1422 "resource-disposition: path=$rd_adv disposition=discard decision=$URL"
+adv_rd="$("$G" ls-remote "$ORIGIN" 2>/dev/null)"
+# premises, asserted: what the origin advertises, and the owner's own status in each holder and each role clone
+for rd in "$rd_disp_sha:no:the role commit of rd-disp" "$rd_trk_sha:no:the role commit of rd-trk" "$rd_adv_sha:yes:the role commit of rd-adv"; do
+  rd_sha="${rd%%:*}"; rd_rest="${rd#*:}"; rd_want="${rd_rest%%:*}"; rd_what="${rd_rest#*:}"
+  if [ "$rd_want" = yes ]; then grep -q "^${rd_sha}[[:space:]]" <<<"$adv_rd" || fail "S1103 premise broken — $rd_what ($rd_sha) is not advertised by the origin"
+  else ! "$G" -C "$ORIGIN" cat-file -e "$rd_sha^{commit}" 2>/dev/null || fail "S1103 premise broken — $rd_what ($rd_sha) is held by the origin, so an advertised tip may reach it"; fi
+done
+for q in "$rd_disp" "$rd_trk" "$rd_adv"; do
+  own="$(GIT_OPTIONAL_LOCKS=0 "$G" -C "$q" status --porcelain=v1 2>&1)"; own_rc=$?
+  { [ "$own_rc" = 0 ] && [ -z "$own" ]; } || fail "S1103 premise broken — the owner's git status in $q exits $own_rc and prints '$own', not 0 and nothing"
+done
+rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1420 1421 1422
+expect_rc 0 "S1103 the role roots"
+expect_result complete "S1103 the role roots: every read could run"
+expect_no_unsupported "S1103 the role roots"
+expect_keep "$rd_disp" role-clone:local-commits "S1103 control, green now: a role clone's commit that no advertised tip holds keeps its holder, though a valid disposition names the holder"
+expect_keep "$rd_trk" role-clone:local-commits "S1103 control, green now: a role clone's commit that only the holder's tracking ref holds keeps its holder, a local tracking ref supplies no preservation"
+expect_due "$rd_adv" "S1103 control, green now: a role clone's commit that an advertised branch holds is preserved, a disposition for the holder next to it changes nothing"
+for q in "$rd_disp" "$rd_trk" "$rd_adv"; do [ -e "$q" ] || fail "S1103 — the reporter removed $q"; done
 
 leak_dir_empty "$LEAK" "S1103"
 test_done

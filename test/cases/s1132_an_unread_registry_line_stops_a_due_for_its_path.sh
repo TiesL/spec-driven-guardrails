@@ -116,6 +116,15 @@ blocked "$P3" 3300 "world 1: the same under the heading '$H_C', the record betwe
 blocked "$P4" 3300 "world 1: a line without an item= word counts for the issue that holds the comment (#3300), which is not the item of the logged record (#3304), so nothing accounts for it"
 expect_result incomplete "S1132 world 1: an unread registry line ends the run incomplete"
 if grep -qF 'item=#3300' <<<"$out"; then fail "S1132 — world 1: a line that sits in no Pipeline log gave a line of its own on standard output: $(grep -F 'item=#3300' <<<"$out" | head -n 1)"; fi
+# A108 addendum 9, falsifier 80 (control, green now: the Adapter reads the report): the manager's pass over the same world makes no Trash call, because the report
+# is incomplete and holds no due line, and every directory that an unread registry line holds is still in place with its identity.
+zn_ids="$(for q in "$P1" "$P2" "$P3" "$P4"; do rr_ident "$q"; done | tr '\n' ' ')"; SCRATCH_W1="$SCRATCH"; SCRATCH="$SD1"; zn0="$(rr_trash_n)"
+rr_cleaner "$RR_SESSION" 3300 3301 3302 3303 3304
+SCRATCH="$SCRATCH_W1"
+[ "$(rr_trash_n)" = "$zn0" ] || fail "S1132 (80) world 1 control, green now — the manager's pass made $(( $(rr_trash_n) - zn0 )) Trash call(s) over four directories that an unread registry line holds: $(rr_calls_since "$zn0" | tr '\n' '|')"
+[ -z "$CLN_REMOVED" ] || fail "S1132 (80) world 1 control, green now — the manager moved: $CLN_REMOVED"
+[ "$(for q in "$P1" "$P2" "$P3" "$P4"; do rr_ident "$q"; done | tr '\n' ' ')" = "$zn_ids" ] || fail "S1132 (80) world 1 control, green now — a directory that an unread registry line holds is gone or is another object"
+grep -qx 'result=incomplete' <<<"$CLN_BEFORE" || fail "S1132 (80) world 1 control, green now — the manager's first report is not incomplete"
 
 # --- 2. the same directory under another spelling ---------------------------------------------------------------------------------------------
 SD2="$W/scan-2"; mkdir -p "$SD2" "$W/alias"

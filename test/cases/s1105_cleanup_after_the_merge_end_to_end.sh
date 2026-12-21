@@ -48,11 +48,15 @@ MGR=S-manager; PIPE=S-pipeline; ENDED=S-ended; CHILD=S-child
 REL=release/742-process-hygiene
 URL=https://github.com/TiesL/spec-driven-guardrails/issues/1065#issuecomment-1105
 
-mkc() { # issue name owner [scope] -> a clean recorded clone in $p
-  p="$(rr_clone "$2")"; rr_record "$1" clone "$p" "${4:-item}" "$3"
+own_clean() { # folder -> premise, asserted: the owner's own git status exits 0 and prints nothing (a failure with `premise broken` otherwise)
+  local o r; o="$(GIT_OPTIONAL_LOCKS=0 "$G" -C "$1" status --porcelain=v1 2>&1)"; r=$?
+  { [ "$r" = 0 ] && [ -z "$o" ]; } || fail "S1105 — premise broken: the owner's git status in $1 exits $r and prints '$(printf '%s' "$o" | tr '\n' '|')', not 0 and nothing: the folder is not the clean due folder that the arm needs"
 }
-mkw() { # issue name owner -> a recorded linked worktree in $p
-  p="$W/wts/$2"; "$G" -C "$MAIN" worktree add -q "$p" -b "wip/726-$2" origin/main 2>/dev/null; rr_record "$1" worktree "$p" item "$3"
+mkc() { # issue name owner [scope] -> a clean recorded clone in $p (the owner's status is asserted clean)
+  p="$(rr_clone "$2")"; rr_record "$1" clone "$p" "${4:-item}" "$3"; own_clean "$p"
+}
+mkw() { # issue name owner -> a recorded linked worktree in $p (the owner's status is asserted clean)
+  p="$W/wts/$2"; "$G" -C "$MAIN" worktree add -q "$p" -b "wip/726-$2" origin/main 2>/dev/null; rr_record "$1" worktree "$p" item "$3"; own_clean "$p"
 }
 mks() { # issue name owner -> a recorded scratch directory under the case-local temporary directory in $p
   p="$LEAK/$2"; mkdir -p "$p"; echo n > "$p/n"; rr_record "$1" scratch "$p" item "$3"
