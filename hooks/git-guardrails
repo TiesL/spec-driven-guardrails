@@ -962,13 +962,13 @@ refuse_release() {
 
 # One gh call, bound to this repository whatever GH_REPO and GH_HOST say.
 release_gh() {
-  (cd "$workdir" && GH_HOST=github.com GH_REPO=github.com/TiesL/spec-driven-guardrails gh "$@")
+  (cd "$workdir" && GH_HOST=github.com GH_REPO=github.com/tiesl/spec-driven-guardrails gh "$@")
 }
 
 # The PR number of the target, from the existing resolver under the same
 # binding. Exit 1 when the target names no single open pull request.
 release_pr_number() {
-  local GH_REPO=github.com/TiesL/spec-driven-guardrails GH_HOST=github.com
+  local GH_REPO=github.com/tiesl/spec-driven-guardrails GH_HOST=github.com
   export GH_REPO GH_HOST
   resolve_stray_closes_pr_number "$1"
 }
