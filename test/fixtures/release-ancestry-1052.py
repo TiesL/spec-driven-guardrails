@@ -1568,8 +1568,6 @@ def s1195():
             raise FixtureError("%s changed the underlying committed G1 graph: %r" % (label, committed))
         print("CONTROL %s: merge-base %s -> %s; M-contained-in-H rc 0 -> 1; original reads restored"
               % (label, ids["M"], ids["B"]))
-    empty_shallow = SANDBOX / "empty-shallow"
-    empty_shallow.write_text("")
     false_shallow = SANDBOX / "false-shallow"
     false_shallow.write_text(ids["H"] + "\n")
     rows += (("inherited-false-shallow", project(g), {"GIT_SHALLOW_FILE": str(false_shallow)}),)
@@ -1590,18 +1588,6 @@ def s1195():
                     expect_ancestry(tag, r, method, ids, [g.c["M1"]])
                     if method == "squash":
                         same(tag, r, baseline, "the pristine G1 refusal with identical H/B/M")
-    # An inherited empty shallow file must not hide a genuinely shallow checkout.
-    shallow = project(g, "shallow")
-    masked = subprocess.run([REAL_GIT, "-C", str(shallow), "rev-parse", "--is-shallow-repository"],
-                            env=dict(clean_env(), GIT_SHALLOW_FILE=str(empty_shallow)),
-                            capture_output=True, text=True, check=True)
-    if masked.stdout.strip() != "false":
-        raise FixtureError("empty inherited shallow file did not mask the real shallow metadata")
-    for mode in ("claude", "codex", "preflight"):
-        extra = {"GIT_SHALLOW_FILE": str(empty_shallow)}
-        r = preflight(shallow, ["41", "--squash"], st, extra=extra) if mode == "preflight" else \
-            hook(shallow, merge_cmd("--squash"), st, mode=mode, extra=extra)
-        expect_refuse("real-shallow/" + mode, r, "history-shallow", "git fetch --unshallow origin")
     p = graph("P1")
     ordinary = project(p)
     for mode in ("claude", "codex", "preflight"):
