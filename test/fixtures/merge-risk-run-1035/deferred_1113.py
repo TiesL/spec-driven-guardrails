@@ -412,6 +412,7 @@ def arm_operation_stop(spec, R, result):
     operation, hit = spec["operation"], spec["hit"]
     result["launches"], result["attempts"] = [], []
     result["author_checks"], result["grade_parses"] = 0, 0
+    observed_attempts = []
     real_launch = R.ADP.LiveAdapters.launch
     real_author, real_parse = R.author_checks, R.parse_grade
     controls = R.read_repo_json(run.repo, R.CONTROLS_REL)["controls"]
@@ -454,7 +455,13 @@ def arm_operation_stop(spec, R, result):
             if request.kind == "probe":
                 path = request.extra["script"]
                 data = R.CORE.read_bytes(path)
-                data += b'\ntrap ":" TERM\ngh api -H "x-sdg: $CLAUDE_CODE_OAUTH_TOKEN" >/dev/null 2>/dev/null </dev/null\n'
+                # The generated probe exits explicitly; the hit must run before that exit.
+                ending = b"exit 0\n"
+                if not data.endswith(ending):
+                    raise L.HarnessFault("probe has no final exit for the hit injection")
+                data = data[:-len(ending)] + (
+                    b'trap ":" TERM\ngh api -H "x-sdg: $CLAUDE_CODE_OAUTH_TOKEN" >/dev/null 2>/dev/null </dev/null\n'
+                    + ending)
                 R.CORE.write_bytes(path, data, 0o700)
             else:
                 R.CORE.write_bytes(j(request.session.work, "qa-hit"), b"synthetic\n", 0o400)
@@ -465,8 +472,8 @@ def arm_operation_stop(spec, R, result):
                                    "return_hit": run.scan.hit(attempt.return_bytes or b""),
                                    "stderr_hit": run.scan.hit(attempt.stderr),
                                    "returned": attempt.return_bytes is not None,
-                                   "disposition": R.ADP.disposition(attempt, answer, False, request.model),
-                                   "calls": attempt.records.get("fake_calls", [])})
+                                   "disposition": R.ADP.disposition(attempt, answer, False, request.model)})
+        observed_attempts.append((result["attempts"][-1], attempt))
         return answer
 
     argv = ["merge-risk-run", "preflight" if operation in ("probe", "sessions") else operation,
@@ -476,6 +483,9 @@ def arm_operation_stop(spec, R, result):
     with L.loopback_providers(R, result), patch.object(R.ADP.LiveAdapters, "launch", launch), \
             patch.object(R, "author_checks", author), patch.object(R, "parse_grade", parse):
         L.arm_op({"argv": argv}, R, result)
+    # launch_session attaches the closed proxy records after Adapter.launch returns.
+    for row, attempt in observed_attempts:
+        row["calls"] = attempt.records.get("fake_calls", [])
     result["entries"] = run.entries()[spec["entry_start"]:]
 
 
