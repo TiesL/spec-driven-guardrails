@@ -36106,6 +36106,98 @@ the reporter and Trash Interfaces without a manager program or new production de
 AC14 and AC16 remain withdrawn. Estimate QA 1.5–2 days and Developer 1–1.5 days
 using the existing fixtures and freeze chain. AC10 is separate post-merge work.
 
+### A108 addendum 10, amendment 1 — Unknown is not intact: a lookup of the intact-move check that fails is a keep, never "no link" (#1065, PR #1071; OR20 after Review rounds 17 and 18)
+
+**Planning, 2026-12-21 (OR20).** Architect, at `f8e9a293b0f9298ac138b52a339ced93b525c9b3`. Append-only: addendum 10
+and Decision 143 stand as written, and the accepted rule text of Decisions 149 and 156 does not change. Rounds 17
+and 18 both count. [Round 17](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7924638010) ·
+[Round 18](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7928871419)
+
+**Ruling.** `cleanup-unsearchable-git-dir-counts-as-intact` is class `code`, confirmed. The design intends the keep.
+AC4 says "unknown is not inactive", the issue says "Never infer safety from a failed lookup", and addendum 10 accepts
+local-only work in a due folder because "the intact move and a week's retention provide recovery", which a move that
+leaves required storage behind does not give. The finding is the twin of `cleanup-unreadable-gitfile-counts-as-intact`,
+whose fix covered the one lookup that finding named. The cause is a gap in the text: addendum 10 states the
+fail-closed answer for PR, session and receipt evidence, and for moveability only the known case ("a holder with
+**known** required storage outside the folder"). Read literally, storage that the check could not look at is not
+known. The code read it so, one place per round: a skipped link (round 16), a gitfile that cannot be opened (round
+17), a `.git` that cannot be searched and a launcher level that cannot be listed (round 18). Addendum 9 amendment 2
+had the clause for the inventory that Decision 143 retired ("An uninspectable required inventory gives
+`unverifiable:role-clone`"). The accepted rule text covers this reading as it stands ("missing, ambiguous or
+unavailable evidence yield a named keep"; "Keep resources that cannot move intact"). No component, interface or data
+changes. Saying it in the rule text as well would need a maintainer card under Decision 77(a), with the pair file
+and the S1110/S1111 pins in step; it is not proposed.
+
+**Rule N1 — unknown is not intact.** `outside_layout` and `launcher_linked` ask the filesystem about the positions of
+the table below; this amendment adds none. Each lookup has three answers: *link*; *not a link*, which is a present
+entry that is no link or an absence confirmed the way Rule M confirms one (no such file or directory, or an ancestor
+that is no directory: `entry_state`); and *unknown*, which is every other outcome, including a path that cannot be
+asked about exactly, a directory that must be searched and cannot be, and a directory that must be listed and cannot
+be. Link and unknown give one verdict: the folder is kept `trash:not-movable-intact`, beside any other reason. Only
+*not a link* at every position lets a folder read as intact. The answer comes from the lookup's own outcome: a false test and an empty glob do not
+tell a missing entry from one that could not be asked about, and permission bits predict a lookup without making it.
+The recheck before each move runs the same reporter and inherits the rule.
+
+The keep adds no `unverifiable:` reason, no `note` and no `incomplete`: by Rule O they would take every `due` line
+from the run for one folder, and round 17's accepted fix already gives this word. Nothing else changes. No Git runs
+in the folder, nothing behind a link is read, and a folder whose layout is readable and holds no link stays `due`
+whatever its Git directory holds (S1130 world 3).
+
+| # | Position | Lookup | When it fails or cannot be asked |
+|---|---|---|---|
+| 1 | `<folder>/.git` | link, regular file or directory? | unknown. A present entry that is none of the three is not a link; an absent one is no Git data |
+| 2 | the gitfile (`.git` a regular file) | open, read the first line | cannot be opened or read: unknown (round 17 made the open count). A first line without `gitdir: ` is data, not a link. The read is made by a command whose status separates "read" from "could not": the status of `read` cannot, because a last line with no newline is also a non-zero status |
+| 3 | the seven entries of `.git` that the check names: `objects`, `refs`, `HEAD`, `config`, `index`, `packed-refs`, `logs` | link? | unknown. A confirmed absence is not a link (`logs`, `packed-refs` and `index` may be missing) |
+| 4 | `.git/sdg-runs` | link or directory? | unknown. A confirmed absence is no launcher storage |
+| 5 | each entry of `sdg-runs` (`<issue>`) | list; link or directory? | the directory cannot be listed, or an entry cannot be asked about: unknown. A present entry that is neither is skipped |
+| 6 | each entry of an `<issue>` directory (`<run>`) | list; link or directory? | the same |
+| 7 | `<run>/clone` | link? | unknown |
+
+**Not chosen.** (a) A patch of the one lookup of round 18: rows 3 to 7 hold the same silent answer, and rounds 16
+to 18 show where that leads. (b) An `unverifiable:` reason for unknown: see above. (c) Permission bits as the decider
+(`[ -r ]`, `[ -x ]`): they say nothing about a link loop, a name that is too long or an I/O error, and `entry_state`
+already decides from the system's own error.
+
+**Falsifying checks.** Existing scenarios only; no new ID. Each arm shows its premise without the reporter: the bare
+`[ -L ]` reads false for the link that is there, `rr_state` says unknown, and with the mode restored the link is seen.
+An arm needs a user that a mode binds (not root); when it cannot run it says so. Modes are restored before the next
+read and in the EXIT trap, as S1105 `lk_arm` and S1104 `LK_PARENTS` do. Every arm ends with the cleaner: zero Trash
+calls, the folder in place with its identity, no success receipt, the external storage untouched, and no Git call
+that names the folder or the storage.
+
+| Existing scenario | Required observation |
+|---|---|
+| S1130, new world 2c (row 3) | A recorded, otherwise due clone whose `.git` is a real directory that the reporting user cannot search (mode 000), with a link at `.git/objects` to storage outside the folder; and a second clone with the same unsearchable `.git` and nothing hidden. Both are kept `trash:not-movable-intact`, the run is `result=complete`, and neither reads `due`. Controls, green now: with `.git` readable the first is kept for its link and the second is `due`. |
+| S1114, new section 5 (rows 4 to 7) | The four holders of section 4 (link at the root, `<issue>`, `<run>` or `clone`), each with the directory that holds its link made unsearchable (`.git`, `sdg-runs`, the `<issue>` directory, the run directory); and the two enumerated levels (`sdg-runs`, the `<issue>` directory) again with search but no read permission, so that their names cannot be listed. Six arms. Each holder is kept `trash:not-movable-intact`, and its role clone's unsaved work stays in place. Controls, green now: section 1 (readable, no link: `due`) and section 4 (readable, link: kept). |
+| S1130 world 2b | Pin the word and `result=complete`, which this amendment now decides. Green now. |
+
+Not constructible by a fixture: an I/O error on a lookup, a read that fails after a successful open, a name that is
+too long (rows 1 and 2). The Reviewer reads the code for those.
+
+**QA and Developer handoff.**
+
+- **QA.** Derive the arms from the table, not from the finding's example: each failure mode has its arm (cannot be
+  searched, cannot be listed), and the unsearchable `.git` with nothing hidden shows that the keep comes from the
+  failed lookup, not from what is behind it. Show every arm red at `f8e9a293b0f9298ac138b52a339ced93b525c9b3`. Update
+  the two scenarios' header comments and `TEST-SCENARIOS.md` entries; the `Covers:` lines do not change.
+- **Developer.** `outside_layout` and `launcher_linked` only. One helper, built on `entry_state`, answers "link or
+  unknown" for every position of the table, so that no position is a bare test. Prove a directory listable by the exit
+  status of its own listing (for example `ls -A`) before the glob that reads it. State the rule once in the header's
+  rule N, where the gitfile sentence already stands. Add no position, no read behind a link, no Git and no reason
+  word; `scan_kind` and the unrecorded evidence lines are advisory and stay as they are.
+- **Reviewer.** The fix is complete when every lookup of the two functions has a table row and an arm, and none is a
+  bare test or an unguarded glob over a path of the folder.
+
+**Violated when.** A `due` line, a Trash call or a success receipt exists for a folder at least one of whose table
+lookups was unknown. **Routing.** A finding that names a lookup absent from the table is class `design` (the table is
+incomplete: Architect, QA, Developer, fresh Reviewer). A finding that names a row without its arm is `test`, and one
+without its guard is `code`. **Revisit when.** The launcher's storage layout or the positions of addendum 10 change (a
+new position comes with its row first), or the maintainer accepts that an unreadable layout may move.
+
+**AC consistency.** No AC is narrowed. This is AC4's "unknown is not inactive" and AC6's "keep ... resources that
+cannot move intact", applied to the intact-move check. AC2, AC3, AC14 and AC16 remain withdrawn. Estimate: QA about a
+day for eight arms and one pin, Developer about half a day.
+
 ### A116 — S1151 (a)-(d): pair 4's stop waits for its Codex session to be ready, by a handshake between the two offline sessions, not by host timing (#1105; F74; amends A107 addendum 5 amendment 11 B5's (a)-(d) test design and `seam.md` §3; no runner behavior changes) — Proposed 2026-12-17
 
 Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below. Third Planning step (finding route after Review round 1 on PR #1110, head eee6fe3): the wait's outcome becomes observable and the guard requires a match (D2 key 4, D3), and D4/D6 follow the corrected AC4. Passages changed by that step are marked "round 2". Fourth Planning step (round 3, OR20 after two consecutive counting Review rounds, reviewed head d04f8d5ec9b2a34ff91724f3ff5c353dcb903405): the handshake is retained, but its outcome rule is made explicit for successful polls as well as misses; D2, D3, D5 and D6 below carry the round 3 changes before any Developer fix.
