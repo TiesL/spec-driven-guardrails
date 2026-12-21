@@ -21,15 +21,18 @@ point.
   bar"; Decision 149 accepted the rule text): is the owning pull request merged
   or closed, and does no session work in the folder? When both hold, the folder
   is `due`. The owning pull request is the one whose head branch names the item
-  (`feature/<n>-` or `fix/<n>-`; `release/<n>-` for `scope=release`), whatever
-  its base: an open one reads `not-due`, none reads `no-pr`, and one that more
-  than one head branch could own reads `ambiguous-pr`; a pull-request list that
-  cannot be read is `unverifiable:pulls`. A session works in the folder when
-  the new `--sessions <file>` option (one absolute working directory per line,
-  from a successful current read of the live sessions; an empty file is a valid
-  list of no session) names the folder or a place below it, under any spelling
-  of it (device and inode): `active:session`. An omitted, unreadable or
-  malformed file is `unverifiable:sessions`. `--session <id>` stays on the
+  and lies in this repository (`feature/<n>-` or `fix/<n>-`; `release/<n>-` for
+  `scope=release`; a fork's pull request with that branch name is none of the
+  item's), whatever its base: an open one reads `not-due`, none reads `no-pr`,
+  and one that more than one head branch could own reads `ambiguous-pr`; a
+  pull-request list that cannot be read is `unverifiable:pulls`. A session works
+  in the folder when the new `--sessions <file>` option (one absolute working
+  directory per line, from a successful current read of the live sessions; an
+  empty file is a valid list of no session) names the folder or a place below
+  it, under any spelling of it, a link to a place below it included (device and
+  inode): `active:session`. An omitted, unreadable or malformed file, or a
+  working directory that cannot be resolved (a link that leads nowhere), is
+  `unverifiable:sessions`. `--session <id>` stays on the
   command line and decides no verdict. No Git runs inside a candidate folder:
   its uncommitted, ignored and local-only contents, its commits, stashes and
   refs travel with it into the Trash, and the report no longer judges them. The
@@ -46,8 +49,8 @@ point.
   Git variables cleared first), the unread-registry hold
   (`unverifiable:registry`) and the rule that an incomplete run prints no
   `due` line. A linked worktree, a standalone stash SHA and a clone whose Git
-  data lies outside the folder (a gitfile or a link at `.git`, launcher
-  storage behind a link) are kept as `trash:not-movable-intact`, because a move
+  data lies outside the folder (a gitfile, readable or not, or a link at `.git`,
+  launcher storage behind a link) are kept as `trash:not-movable-intact`, because a move
   cannot carry that data; a missing path is explained only by a receipt for its
   own item and exact path, for a confirmed absence, a named physical `source=`
   included. The move belongs to the cleanup session

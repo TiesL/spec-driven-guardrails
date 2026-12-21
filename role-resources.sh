@@ -4,16 +4,18 @@
 # write. Moving a `due` folder to the Trash is the cleanup session's, not this report's (skills/role-contracts, Temporary role resources).
 #
 # A108 addendum 10 (Decision 143, the simple bar). A valid recorded folder is due when two facts hold, and only those:
-#   1. its owning PR is merged or closed on GitHub. The PR is the one whose head names the item: feature/<n>-* or fix/<n>-* (scope=item),
-#      release/<n>-* (scope=release); the base does not matter. An open PR keeps the folder not-due, no PR no-pr, more than one ambiguous-pr, an
+#   1. its owning PR is merged or closed on GitHub. The PR is the one whose head names the item and lies in this repository: feature/<n>-* or fix/<n>-* (scope=item),
+#      release/<n>-* (scope=release); the base does not matter, a fork's PR with such a branch name is none of the item's. An open PR keeps the folder not-due, no PR no-pr, more than one ambiguous-pr, an
 #      unreadable PR list unverifiable:pulls. An issue's state, a deleted WIP ref and a disposition line decide nothing.
 #   2. no session works in the folder or below it, by the caller's session list (--sessions <file>): one absolute directory per line, from a
 #      successful current read; an empty file is a list of no session. A session at or under the folder, under any spelling of it (device and
-#      inode), reads active:session. An omitted, unreadable or malformed list reads unverifiable:sessions.
+#      inode), reads active:session: a working directory that is a link to a place below the folder works in it. An omitted, unreadable or
+#      malformed list, or a working directory that cannot be resolved (a link that leads nowhere), reads unverifiable:sessions.
 # Nothing else is asked of a folder. No Git runs in a candidate (its commits, edits, stashes and refs travel with it into the Trash), no
 # process is scanned, no lock searched, no owner, disposition or head read. The two facts and the moveability of the storage below decide.
 #   N  A linked worktree, a standalone stash SHA and a clone whose Git data lies outside the folder (a gitfile or a link at .git, a link at one
 #      of the seven positions inside .git, launcher storage behind a link) are kept with trash:not-movable-intact: a move cannot carry that data.
+#      A gitfile that cannot be opened is no proof that the Git data lies inside the folder: it is kept the same way.
 #      No Git directory is inventoried and nothing behind a link is read.
 # Rules that stay, each stated once (A108 addenda 1 to 9, as Decision 143 keeps them):
 #   I  Two paths are one directory when their device and inode are the same (-ef), never by spelling. One verdict per directory, the
@@ -100,6 +102,20 @@ kv() { # line key -> value of key=value
 }
 has_ctl() { case "$1" in *[[:cntrl:]]*) return 0 ;; esac; return 1; }  # control character: not an exact path
 has_line() { grep -qxF -- "$2" "$1"; }
+entry_state() { # absolute path -> prints present, absent or unknown: the state of the directory entry itself (A108 addendum 9 amendment 2, "Receipt lookup")
+  # `[ -e ]` and `[ -L ]` are both false when the lookup itself FAILS (a link loop, a parent that cannot be searched, a name that is too long), so two failed tests are no proof of
+  # absence (rule M). Absence is confirmed by the error the system gives for the path: no such file or directory (ENOENT), or an ancestor that is no directory (ENOTDIR). Any other
+  # answer, and a path that cannot be asked about exactly (not absolute, a control character), is unknown. `cd -P` in a substitution only asks: it opens nothing and changes nothing here.
+  local e
+  case "$1" in /*) ;; *) echo unknown; return 0 ;; esac
+  ! has_ctl "$1" || { echo unknown; return 0; }
+  if [ -e "$1" ] || [ -L "$1" ]; then echo present; return 0; fi
+  if e="$( { cd -P -- "$1"; } 2>&1 )"; then echo present; return 0; fi   # it appeared after the two tests: there is an entry
+  case "$e" in
+    *': No such file or directory'|*': Not a directory') echo absent ;;
+    *) echo unknown ;;
+  esac
+}
 
 ! has_ctl "$top" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
 top_n="$(norm "$top")" || { echo 'role-resources.sh: checkout path cannot be canonicalised' >&2; exit 1; }
@@ -195,8 +211,10 @@ fi
 # --- 2. PR state: the first due fact ------------------------------------------------------------
 pulls_ok=0
 if [ "$have_gh" = 1 ]; then
+  # A PR owns an item only when its HEAD lies in the verified repository too: the list holds the PRs whose base is there, a fork's PR with the
+  # item's branch name among them, and a head repository that is missing (a deleted fork) or another one names no PR of this repository.
   if gh api "repos/{owner}/{repo}/pulls?state=all&per_page=100" --paginate \
-      --jq '.[] | [.number, .state, (.merged_at != null), .head.ref, .base.ref] | @tsv' > "$box/prs" 2>/dev/null; then
+      --jq '.[] | select(.head.repo.full_name != null and .head.repo.full_name == .base.repo.full_name) | [.number, .state, (.merged_at != null), .head.ref, .base.ref] | @tsv' > "$box/prs" 2>/dev/null; then
     pulls_ok=1
   else
     note 'pull request list unreadable'
@@ -215,6 +233,18 @@ pr_of() { # scope item -> "<number of head refs> <state>": the head refs of the 
 # --- 3. the session list: the second due fact ---------------------------------------------------
 # One absolute directory per line, from a successful current read; an empty file is a list of no session. The bytes are proved before any
 # shell conversion can drop one (a NUL), and a list that is omitted, unreadable or malformed is no list: session use is then unknown.
+session_phys() { # absolute path -> its physical path, every link followed; the tail that does not exist (a confirmed absence) is kept as written; non-zero when a link leads nowhere or a lookup fails
+  local d="$1" t="" b r
+  while [ "${#d}" -gt 1 ] && [ "${d%/}" != "$d" ]; do d="${d%/}"; done
+  while [ ! -d "$d" ]; do
+    [ "$(entry_state "$d")" = absent ] || return 1
+    b="${d##*/}"; case "$b" in ''|.|..) return 1 ;; esac
+    t="/$b$t"; d="${d%/*}"; [ -n "$d" ] || d=/
+  done
+  r="$(norm "$d" && printf x)" || return 1
+  r="${r%x}"; [ "$r" != / ] || r=''
+  printf '%s' "$r$t"; [ -n "$r$t" ] || printf /
+}
 sess_ok=0; sess_why=''; : > "$box/sessions"
 if [ "$sessions_given" = 0 ]; then sess_why='no --sessions file was given'
 elif [ ! -f "$sessions_file" ] || ! cat "$sessions_file" > "$box/sessions.raw" 2>/dev/null; then sess_why='the file cannot be read'
@@ -229,7 +259,10 @@ else
   if [ "$sess_ok" = 1 ]; then
     while IFS= read -r l || [ -n "$l" ]; do
       case "$l" in
-        /*) printf '%s\n' "$l" >> "$box/sessions" ;;
+        # a session enters a folder through any spelling of its working directory, a link to a descendant included: both the line and the physical path
+        # of that directory (every link followed) are kept, and session_in reads each. A directory that cannot be resolved leaves session use unknown.
+        /*) if r="$(session_phys "$l" && printf x)"; then r="${r%x}"; printf '%s\n%s\n' "$l" "$r" >> "$box/sessions"
+            else sess_ok=0; sess_why='a working directory cannot be resolved'; break; fi ;;
         *) sess_ok=0; sess_why='a line is no absolute path'; break ;;
       esac
     done < "$box/sessions.raw"
@@ -246,7 +279,7 @@ under() { # path root [strict] -> 0 when path is root or lies under it, by devic
     d="${d%/*}"
   done
 }
-session_in() { # path canonical-path -> 0 when a session of the list works at or under the folder: by spelling, then by device and inode (aliases, letter case)
+session_in() { # path canonical-path -> 0 when a session of the list works at or under the folder: by spelling, then by device and inode of the working directory's own parents and of its physical path (aliases, links to a descendant, letter case)
   local p="$1" q="$2" c
   while IFS= read -r c; do
     case "$c" in "$p"|"$p"/*|"$q"|"$q"/*) return 0 ;; esac
@@ -306,20 +339,6 @@ for s in ${scans[@]+"${scans[@]}"}; do
   else note "--scan directory cannot be canonicalised; dropped as a root: $(printf '%s' "$s" | tr -c ' -~' '?')"; fi
 done
 dec() { local s="${1//\\/\\\\}"; printf '%b' "${s//%/\\x}"; }   # a percent-encoded log field -> its bytes
-entry_state() { # absolute path -> prints present, absent or unknown: the state of the directory entry itself (A108 addendum 9 amendment 2, "Receipt lookup")
-  # `[ -e ]` and `[ -L ]` are both false when the lookup itself FAILS (a link loop, a parent that cannot be searched, a name that is too long), so two failed tests are no proof of
-  # absence (rule M). Absence is confirmed by the error the system gives for the path: no such file or directory (ENOENT), or an ancestor that is no directory (ENOTDIR). Any other
-  # answer, and a path that cannot be asked about exactly (not absolute, a control character), is unknown. `cd -P` in a substitution only asks: it opens nothing and changes nothing here.
-  local e
-  case "$1" in /*) ;; *) echo unknown; return 0 ;; esac
-  ! has_ctl "$1" || { echo unknown; return 0; }
-  if [ -e "$1" ] || [ -L "$1" ]; then echo present; return 0; fi
-  if e="$( { cd -P -- "$1"; } 2>&1 )"; then echo present; return 0; fi   # it appeared after the two tests: there is an entry
-  case "$e" in
-    *': No such file or directory'|*': Not a directory') echo absent ;;
-    *) echo unknown ;;
-  esac
-}
 receipt_for() { # item path -> 0 when a resource-removed: line in a comment of that item names exactly this path and is a receipt or history (rule M)
   # Today's receipt carries every field of its grammar (head: a full commit, unknown or none; head-source: registry, unknown or none, absent in the older form; moved: UTC RFC 3339;
   # trash: an encoded ABSOLUTE destination, never a relative or a bare name; identity: device:inode; an optional source that must be gone too). An old line (old: `path= head=` and
@@ -446,7 +465,10 @@ launcher_linked() { # git-dir -> 0 when a link stands at one of the four positio
 outside_layout() { # folder -> 0 when the folder's Git data lies (in part) outside it: a gitfile or a link at .git, a link inside .git, or launcher storage behind a link (rule N)
   local g="$1/.git" f l
   [ -L "$g" ] && return 0
-  if [ -f "$g" ]; then IFS= read -r l < "$g"; case "$l" in 'gitdir: '*) return 0 ;; esac; return 1; fi
+  if [ -f "$g" ]; then
+    { : < "$g"; } 2>/dev/null || return 0   # a pointer that cannot be opened is no proof that the Git data lies inside the folder
+    l=''; IFS= read -r l < "$g"; case "$l" in 'gitdir: '*) return 0 ;; esac; return 1
+  fi
   [ -d "$g" ] || return 1
   for f in objects refs HEAD config index packed-refs logs; do [ -L "$g/$f" ] && return 0; done
   launcher_linked "$g" && return 0
