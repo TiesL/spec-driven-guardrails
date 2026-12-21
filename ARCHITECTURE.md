@@ -28193,6 +28193,8 @@ Planning record for #1052. It answers the issue's eleven design questions and gi
 
 #### A113 D1 — The Module, its Interface, and where H, B and M come from (question 1)
 
+**Round 5.** See D21 for the pending round 5 changes to the applicability decision.
+
 **Round 4.** D20 proposes one command reader and local Git reads that suppress history substitution and lazy fetch.
 
 - **Module.** [A] The release-ancestry rule is one block of private functions in `hooks/git-guardrails`, placed directly after `check_up_to_date_guard`. Its Interface is three calls and one remembered value: `read_merge_flags "$@"` (from `judge_gh_segment`), `release_rule_begin "$target"` and `release_rule_judge` (from `check_merge_guard`), and `release_prefix_repo` (set in `judge_segment`). Everything else in the block is hidden behind those calls: nine refusals, the pass line, the argument reader, the two GitHub lookups and the ancestry test. That is its Depth. No new file: the deletion test fails for one (the block's only caller is the hook, so a file would be a pass-through with a second place to keep in step), and the two-adapters rule gives no second adapter. A new file would also need a line in `adapters/codex/guard-bundle.list` and an exception in the S407 and S408 bundle cases; the in-file block needs neither. Leverage: one argument reader and one read of the identities serve all nine refusals at all three entry points. Locality: every text of the rule sits in one block, so a wording change is one edit.
@@ -28209,6 +28211,8 @@ Planning record for #1052. It answers the issue's eleven design questions and gi
 - **Cost.** In spec-driven-guardrails: one more `pulls/<n>` call and two `git/ref` calls per `gh pr merge` into a release branch, one more `pulls/<n>` call for a merge into `main`, and one more list call for a branch target. In every other repository: one more offline identity computation (`merge_repository_identity`, a `python3` start) per `gh pr merge`, and no `gh` call. [V]
 
 #### A113 D2 — "This repository", and the `GH_REPO=` prefix
+
+**Round 5.** See D21 for the pending round 5 origin and cancellation proposals.
 
 **Round 4.** D20 proposes replacing tests 3 and 4 with one effective-selector decision.
 
@@ -28254,6 +28258,8 @@ Which message shows when two things apply:
 | Two `-R` flags or an unreadable `-R` value | Exactly today's output with its warning (AC8 row c) | `judge_gh_segment` returns before `check_merge_guard`. |
 
 #### A113 D4 — Reading the command (question 6)
+
+**Round 5.** See D21 for the pending round 5 rules for cancellation and valued method spellings.
 
 **Round 4.** D20 proposes replacing both argument passes with one.
 
@@ -29606,6 +29612,166 @@ For the grading Interface, use fixed action names and typed fields, including fu
 +  local release_prefix_repo="" release_prefix_repo_given=0
 @@ -2030,0 +2035 @@
 +        release_prefix_repo_given=1
+~~~~
+
+#### A113 D21 — Round 5 (Planning): OR20 redesign step for PR #1115
+
+**Status (round 5).** Proposals awaiting the maintainer's choice. Review rounds 1 and 2 each reported open medium or high findings. This is the OR20 redesign record before another Developer fix and the OR17 design handoff for Review round 2. Reviewed head `ef50b4bc49870029bae1cc20daa52239d9215863`, base `c64d456d952fc1edb5fe6ce958e94ef118bf6346`. The two findings concern when the ancestry judgment runs. Round 1 already consolidated token ownership and stabilized graph reads under D150. Round 2 exposes the distinction between an actual negative applicability result and an observation backed by the wrong config or too little command evidence.
+
+**Applicability inventory (round 5).** Locations are at the reviewed head.
+
+| Input | Read and effect | What can change it |
+| --- | --- | --- |
+| Invocation, Bash command and directory | `hooks/git-guardrails:49–54,67–77,216–265,2177–2225`. Ordinary mode and `--merge-only` use the same stream. Kills-only, absent/unreadable Bash command or reader setup failure leave no merge to judge. At `:1975–2034,557–571` the segment must name `gh pr merge`; an unknown directory takes the existing refusal unless the merge hatch is set. `merge-preflight.sh:36–96` validates numbered input, supplies its actual cwd and synthesizes Bash JSON. | Hook presence, mode, reader dependencies and executable lookup, the JSON and shell grammar, cwd and `cd` can change this. Preflight can be omitted by its caller. |
+| Checkout origin and project scope | `hooks/git-guardrails:446–457,534–550,999–1000`. The raw origin must resolve to SDG. Matching `insteadOf`, invalid origin, failed read or recognized other checkout skips this scope. Explicit selectors also consult this origin at `:573–584` and A88 consults it at `:1417–1433`. | Actual origin, effective Git discovery (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` and discovery context), normal config sources/includes/overrides (including `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS`), rewrites and executable availability can change the evidence. `GIT_CONFIG` is a separate config-command-only redirect. `release_git` at `:976–980` already clears it for its own later reads. |
+| Effective repository | `hooks/git-guardrails:573–587,1001–1007,1373–1397,2007–2019`. The existing explicit selector gate returns for a validated foreign selector or warns and skips for duplicate/unreadable explicit selectors. Once past that gate, the release resolver reads a supported PR URL, else the explicit canonical binding or last command-local `GH_REPO` if present (including empty), else inherited `GH_REPO`, else origin. An unqualified selector uses effective `GH_HOST`. `other` skips, `unknown` follows the SDG path. | Selector arguments and host or repo assignments can change the result. Preflight only represents inherited selectors and a numbered PR. The earlier explicit-gate result in contradictory inputs is the D20/AC8 compatibility rule. |
+| Target and base | `hooks/git-guardrails:560–587,1009–1047,1669–1715`. A number, URL, branch, owner-qualified branch or current local branch selects the PR. The canonical REST response supplies the base and head. A known non-release base skips. Missing `gh`, failed or ambiguous lookup, or invalid base/head goes through D104. | Argument selection, local HEAD for the implicit target, available executable, authentication and service response can change resolution. D141 fixes the release lookup identity, so environment host/repo selectors do not choose its endpoint. The server-supplied base decides when readable. |
+| Operation and head | `hooks/git-guardrails:856–951,998,1023–1037,1050–1106`. The reader owns operands and `--`. One bare cancellation currently sets a sticky early exit. Otherwise the unknown-base plain-merge exception, then known-base auto/method/head checks and plain-merge skip determine whether the graph runs. | Arguments alone set these states. Local parser/executable version drift can change what the same argv means to the CLI. The supplied head and GitHub head decide the pin. |
+| Deliberate opt-outs | `hooks/git-guardrails:230–233,595–620,1991–2006`, `merge-preflight.sh:78–79`. The inherited nonempty global hatch and recognized command prefixes warn. Preflight converts its nonempty inherited merge hatch to the recognized prefix. Current and legacy adoption opt-outs return before release checks. | Environment or prefix controls the hatches. Local adoption text and Git-derived project root control the opt-out. |
+| Order and graph evidence | `hooks/git-guardrails:623–641,1050–1190`. A PR behind its base keeps the existing earlier refusal. B and M come from GitHub, then the graph for squash/rebase needs usable, complete local history. A merge commit can print its verdict without local graph evidence. | GitHub tips and local object/history availability affect outcomes. The protected branch name comes from rules.sh with a fallback at hook lines 237–246. D150 suppresses the recorded history substitutions and denies transports. D8 still requires rerunning preflight when a changed tip is observed. |
+
+**Redesign options (round 5).**
+
+- **A, recommended.** Tighten the evidence that can authorize skipping at the two existing ownership points. The identity Module reads repository Git config with the same config-command redirect removed for every caller and both queries. The single command reader records whether the operation is provably a standalone cancellation or a plain method before `release_rule_begin` takes either exception. A valued method cannot certify a plain operation. The existing `release_rule_begin` and `release_rule_judge` remain the coordinating Module. No duplicate parser, new adapter, general-purpose environment wrapper or additional lookups. Cost is a small shared identity change and a bounded argument-policy change with five scenarios. Residual risk includes the prescribed unreadable checkout/explicit selector behavior, ordinary effective-config and executable trust, and unsupported shell syntax. A separate Module would leave the parser and identity policies in two places or merely forward calls. A global fail-closed or stripped Git/gh environment would change adopted-project behavior, repository selection and authentication for ordinary callers.
+- **B, simpler bar.** Fix the two reported inputs and leave mixed plain/valued method policy at D4, or adopt the finding-specific residuals below explicitly. This saves the mixed-method classification and two QA scenarios when taking both direct fixes. It leaves the method reader able to certify a plain operation on a command whose effective method depends on boolean interpretation. A future mismatch can cost another ancestry repair and another QA/Review cycle. Prefer A because the two safe exits use the same small proof and the CLI help explicitly distinguishes merge, squash and rebase. Neither A nor B makes the hook an enforcement boundary outside its existing invocation contract.
+
+**`release-origin-reads-alternate-config` (round 5).** High, design, **CONFIRMED** from the Review's Git config evidence and the two uses of the same identity read before ancestry judgment. Git documents `GIT_CONFIG` as a file selector specific to the config command. The direct repository-scope call and the earlier explicit-selector gate share the affected config query. The later graph wrapper cannot repair this decision.
+
+- **Fix, recommended.** Remove only that config-command-only redirect from the environment of the existing Python `config` helper's child Git. Both raw origin and rewrite reads use this policy. For a fixed checkout and effective SDG target, any inherited alternate config filename gives the same release verdict and canonical calls as the normal environment. Applies to every representable entry point, including explicit repo resolution in the hook modes. Shared A115 and A88 identity calls now use the same config source, including with an explicit selector. Real foreign and unreadable targets keep the existing disposition from the actual config. Rewrites, aliases, precedence and D141 bindings retain their rules. No new refusal. Small cost and no new dependency. Residual risk is that changing Git's actual effective config or discovery can still change which checkout applies, as can an unreadable origin. Using a different config policy only in the release block would leave the earlier explicit gate unresolved.
+- **Simpler bar.** Keep the shared reader and require a normal Git config environment for operators using the release workflow, with a recorded risk and a linked follow-up if it recurs. No guard code and only a procedural control. An ordinary inherited tooling setting could suppress the ancestry judgment with no release diagnostic while the remaining gates pass. Prefer the helper change because a shared child-environment adjustment costs less than repeatedly identifying and removing that condition in sessions.
+
+**`release-cancel-flag-can-mask-merge` (round 5).** High, design. Sticky guard state is **CONFIRMED** by inspection. Full `gh pr merge` execution semantics remain **PLAUSIBLE**. The offline gh 2.102.0 help/man page describes cancellation and auto-merge but does not document duplicate/equals semantics. A safe check of the installed binary's general boolean parser used the version command's help flag: true then explicit false prints the version, and false then bare true prints usage. The parser accepts `=false` and the last assignment wins for that boolean. The merge-specific post-parse action and validation were not evaluated. The proposed rule works whether the CLI applies last assignment or rejects a combination.
+
+- **Fix, recommended.** Only one bare cancellation with no method spelling and no `--auto` spelling can exempt an operation on cancellation grounds. Operands and tokens beyond the option terminator have their existing meanings. A cancellation setting with an explicit value, a repetition or a mixture with a method or auto remains in scope. For a known release base, keep the up-to-date refusal first, then existing `release.auto` when applicable, otherwise refuse unsupported cancellation with exit 2 and `release.cancel` (exact text below). For an unknown base retain `release.base-unknown`; ambiguous flags cannot qualify for its plain-merge exception. Established non-release bases retain their existing merge guard result. Both hook modes share this. Preflight continues to reject these options at its existing usage check (exit 2, no guard invocation) and valid numbered merge rows continue to agree. Standalone bare cancellation retains the prior streams and status. Cost is a few parser/state changes and regression rows. Residual compatibility cost is that legal alternate spellings or mixtures that gh treats as a cancellation can require retrying with the documented bare command.
+- **Simpler bar.** Keep the existing bare cancellation exemption, document the mixed/repeated case as outside the supported invocation and track it only if required. This costs a risk record and leaves the release guard able to mistake an effective merge for a cancellation if gh's last-assignment semantics apply here. Prefer the narrow accepted spelling because it preserves the common cancellation and avoids tying the guard to undocumented parser precedence.
+
+**AC and maintainer points (round 5).** The fix restores AC1/AC5 for the config read. AC4's enumerated forms keep their verdicts. The proposal narrows compatibility for otherwise unspecified repeated, valued or mixed cancellation forms and for a command that claims one plain method alongside a valued method. It adds a known-release refusal and denies the AC9 plain-merge exception for those ambiguous forms. Product should record that supported-input clarification with the decision. AC8's historical bytes for ordinary non-release and foreign inputs stay the oracle; when the inherited config destination is alternate, the shared identity precheck may now proceed where the old guard skipped. Treat this as a narrow exception to raw historical byte parity for that environment. No change to AC2/AC3 for plain methods, AC6, AC7, AC10–AC12 or the deliberate AC8 opt-outs. D107 requires approval of the exact hook delta below, including the new refusal and the new reason clause under `release.method`. No D7/preflight text change. D141's two canonical binding lines, D147's OR49 line, D150(a–c), the #1116 residual, D151 and its risk note, and the D140/D142 decisions stand. Graph operations, remote identity timing and later gate implementations stay as specified.
+
+**If overruled (round 5 risk note).** Decision — link the numbered maintainer selection when recorded. What is accepted — for any unselected fix, the corresponding simpler bar's ambiguity or config assumption above. Likely consequence — an applicable squash can reach the existing gates without a trusted release verdict, with possible ancestry repair. Early signal — a supported invocation with good existing gates lacks the expected release judgment, or fresh Review finds another flag/config interpretation gap. Revisit when — either signal appears or the downstream ancestry postcheck fails, using a follow-up scoped to the accepted residual.
+
+**QA handoff (round 5).** Recommendations below assume option A. Start from the Review round 2 falsifiers at the pinned head, use the existing G1/P1 graph and fake-`gh` driver with passing existing gates, and separate decisive reds from controls. Never execute a merge. Use status, separate streams, and recorded calls as the oracle.
+
+- **S1196** — Config source: keep fixture checkout origin, graph and effective SDG target fixed. Compare ordinary and alternate config environments, including a file with no origin and a file with a different origin. Exercise an explicit SDG selector in both hook modes and inherited/default selection in both modes and preflight; include a canonical branch-target lookup in the hook. Expect G1 exit 2 `release.ancestry`, the same judged H/B/M, and unchanged canonical PR and tip call logs. Confirm P1, genuinely foreign checkout/target, matching rewrite and unreadable-origin controls retain their outcomes when assessed from real config.
+- **S1210** — Cancellation classification for known release: in both hook modes an unsupported combination of cancellation settings and a merge intent must refuse with `release.cancel`, and the documented bare cancellation must match the old status and streams and make no release calls. Cover explicit boolean assignments and repeated settings, plus option operands that merely contain cancellation text. Pin existing `release.auto` priority. Use the offline parser evidence above as context for the red; the guard oracle is independent of gh's action. Preflight rejects cancellation syntax with its existing usage and makes no guard calls.
+- **S1211** — Cancellation scope and base uncertainty: use a known non-release fake REST answer to retain the previous streams, and an unavailable PR-base answer to require `release.base-unknown` for ambiguous cancellation, including when a plain merge option is present. Compare with the bare cancellation and ordinary plain-merge controls in both hook modes.
+- **S1212** — Method classification on a known release base: a plain method accompanied by a valued method spelling, in long and short syntax, refuses with `release.method`. A valued method alone retains the no-method message. An option operand or post-terminator token does not change the stored method. Pin duplicate plain-method behavior and the plain-merge no-local-graph control in both modes.
+- **S1213** — Method classification with unknown base: a method mixture containing a plain merge and a valued method still refuses with `release.base-unknown` in both modes, while a standalone plain merge keeps existing behavior in both modes and preflight. Preflight retains its usage refusal when handed a valued method option.
+
+Round 5 changes the set QA must carry into Covers by the IDs above, conditional on the selected options. With both fixes and the simpler redesign, S1212 and S1213 fall away. No round 4 IDs are removed. QA owns `release-round-four-covers-not-applied`.
+
+**Developer handoff and evidence (round 5).** After the maintainer decides and QA records reds, change the shared config subprocess and then the argument/exception logic in `hooks/git-guardrails` using the approved delta. Preserve D150's committed graph subprocess and compare the D141 literal lines against the reviewed head. Keep the existing bundle source and preflight forwarding. Check Bash syntax and shellcheck for the changed hook. Run the new cases selected by QA, existing S1165–S1185 and S1192–S1195, merge guard S15–S18/S186, preflight S342, same-repo routing S382–S396, bundle S400/S406–S408, CI routing S927/S928/S933 and aliases S1141–S1149/S1153/S1154, as individual `bash test/cases/<file>` commands for the affected seams. D6 requires `./check --no-tests` and the affected checks on the clean committed promotion head. OR48(2) does not call for a full local suite. Neither `ORCHESTRATOR.md` nor `test/behavior/orchestrator-scenarios.md` changes, so the D148 behavior stamp remains current under D151 and needs no new run.
+
+**Exact proposed D107 hook delta (round 5, option A, pending approval).** Minus and plus lines give the old and new hook text against the reviewed head. The D7 preflight delta is empty. With option B and both finding fixes, omit the `release.method` reason-clause change and the valued-method restriction on the plain-merge exception, retaining method spelling recognition for standalone cancellation classification.
+
+~~~~diff
+--- a/hooks/git-guardrails
++++ b/hooks/git-guardrails
+@@ -445,7 +445,7 @@
+ # different.
+ merge_repository_identity() {
+   python3 - "$workdir" "$1" "${GH_HOST:-github.com}" <<'PY'
+-import re, subprocess, sys
++import os, re, subprocess, sys
+
+ # #1091 (A115): one parser for the origin and the selector.
+ HOST = r"[a-z0-9]+(?:[.-][a-z0-9]+)*"
+@@ -453,8 +453,11 @@
+
+
+ def config(*args):
++    # GIT_CONFIG redirects config queries alone. Read the effective repository config.
++    env = os.environ.copy()
++    env.pop("GIT_CONFIG", None)
+     return subprocess.run(["git", "-C", sys.argv[1], "config", *args],
+-                          capture_output=True, text=True)
++                          capture_output=True, text=True, env=env)
+
+
+ def canonical_host(host):
+@@ -856,7 +859,8 @@
+ release_reset() {
+   merge_methods=""
+   merge_auto=0
+-  merge_disable_auto=0
++  merge_cancel=none
++  merge_method_value=0
+   merge_expected_head_given=0
+   merge_expected_head=""
+   release_state=""
+@@ -889,8 +893,11 @@
+       --squash) add_merge_method squash ;;
+       --rebase) add_merge_method rebase ;;
+       --merge) add_merge_method merge ;;
++      --squash=*|--rebase=*|--merge=*) merge_method_value=1 ;;
+       --auto|--auto=*) merge_auto=1 ;;
+-      --disable-auto) merge_disable_auto=1 ;;
++      --disable-auto)
++        if [ "$merge_cancel" = none ]; then merge_cancel=bare; else merge_cancel=unsupported; fi ;;
++      --disable-auto=*) merge_cancel=unsupported ;;
+       --author-email|--body|--body-file|--subject|--repo|--match-head-commit|\
+       --author-email=*|--body=*|--body-file=*|--subject=*|--repo=*|--match-head-commit=*)
+         flag="${arg%%=*}"
+@@ -917,13 +924,15 @@
+           letter="${rest:0:1}"
+           rest="${rest:1}"
+           case "$letter" in
+-            s|r|m|d)
+-              case "$rest" in =*) break ;; esac
++            s|r|m)
++              case "$rest" in =*) merge_method_value=1; break ;; esac
+               case "$letter" in
+                 s) add_merge_method squash ;;
+                 r) add_merge_method rebase ;;
+                 m) add_merge_method merge ;;
+               esac ;;
++            d)
++              case "$rest" in =*) break ;; esac ;;
+             A|b|F|t|R)
+               if [ -n "$rest" ]; then
+                 value="${rest#=}"
+@@ -995,7 +1004,10 @@
+ release_rule_begin() {
+   local target="$1"
+
+-  [ "$merge_disable_auto" -eq 0 ] || return 0
++  if [ "$merge_cancel" = bare ] && [ -z "$merge_methods" ] &&
++     [ "$merge_method_value" -eq 0 ] && [ "$merge_auto" -eq 0 ]; then
++    return 0
++  fi
+   [ "$(merge_repository_identity github.com/TiesL/spec-driven-guardrails 2>/dev/null)" = \
+     "github.com/tiesl/spec-driven-guardrails" ] || return 0
+   # Ask once under the effective selector. Explicit repo options have
+@@ -1021,7 +1033,8 @@
+   fi
+
+   if [ -n "$unknown" ]; then
+-    if [ "$merge_methods" = "merge" ] && [ "$merge_auto" -eq 0 ]; then
++    if [ "$merge_methods" = "merge" ] && [ "$merge_auto" -eq 0 ] &&
++       [ "$merge_cancel" = none ] && [ "$merge_method_value" -eq 0 ]; then
+       return 0
+     fi
+     refuse_release "gh pr merge whose base branch could not be established (blocked release.base-unknown)" \
+@@ -1058,10 +1071,20 @@
+        (wait-for-ci.sh $n), then merge without --auto."
+   fi
+
++  if [ "$merge_cancel" != none ]; then
++    refuse_release "gh pr merge into a release branch with unsupported cancellation flags (blocked release.cancel)" \
++"PR #$n targets '$base'. To cancel auto-merge, use one plain
++       --disable-auto without a merge method or --auto. To merge, remove
++       all --disable-auto flags and name one plain merge method."
++  fi
++
+   local named=""
+   case "$merge_methods" in
+     '') named="names no merge method" ;;
+     *' '*) named="names more than one merge method (${merge_methods// /, })" ;;
++    *) if [ "$merge_method_value" -eq 1 ]; then
++         named="also gives a merge-method flag with an explicit value"
++       fi ;;
+   esac
+   if [ -n "$named" ]; then
+     refuse_release "gh pr merge into a release branch without exactly one merge method (blocked release.method)" \
 ~~~~
 
 ### A115 — Repository identity reads host aliases and URL-form selectors: one parser and one `canonical_host` inside `merge_repository_identity`, `sdg_merge_repository` strips only the `/pull/<n>` tail (#1091; F8, F80; maintainer decisions D115, D116, D117; amends the #593 identity rule and A88's addendum "the repository a merge acts on, decided in SDG only", reversing its second "Rejected" bullet) — Proposed 2026-12-15
