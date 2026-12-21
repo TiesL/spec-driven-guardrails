@@ -7622,10 +7622,11 @@ def lib_git(call):
     return c["lib"] and c["args"].startswith(LIB_GIT) and c["sub"] in E4_READS
 
 
-def tree_in_process(runner):
-    """(t1)-(t9) #1096 AC1 and note 2 D1 at the Runner's Interface, runner_tree_1096.py (seam.md section 7.1). It
-    runs in a new session under its own limit; past it the test kills the process group it started (MG9)."""
-    proc = subprocess.Popen([sys.executable, "-I", TREE_HARNESS, "s1151", runner], stdin=subprocess.DEVNULL,
+def tree_in_process(runner, part="s1151"):
+    """(t1)-(t9) #1096 AC1 and note 2 D1 at the Runner's Interface, runner_tree_1096.py (seam.md section 7.1); with
+    part "s1197", (l1)-(l4) #1109 (seam.md section 7.1.5). It runs in a new session under its own limit; past it the
+    test kills the process group it started (MG9)."""
+    proc = subprocess.Popen([sys.executable, "-I", TREE_HARNESS, part, runner], stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     try:
         stdout, _err = proc.communicate(timeout=TREE_LIMIT)
@@ -7655,6 +7656,11 @@ def s1151(runner):
     own_arm(relay_sigint_once, runner)
     own_arm(startup_interrupt_once, runner)
     own_arm(c2_settings_win, runner)
+
+
+def s1197(runner):
+    """#1109 AC1-AC3, AC5, AC6: an end of one Runner waits only for a child that had exited at its snapshot (A117)."""
+    own_arm(tree_in_process, runner, "s1197")
 
 
 # ---------------------------------------------------------------- S1152 (AC4)
@@ -8213,7 +8219,8 @@ def stream_only_credential(runner):
 
 SCENARIOS = {"s1085": s1085, "s1086": s1086, "s1087": s1087, "s1088": s1088, "s1089": s1089, "s1090": s1090,
              "s1091": s1091, "s1092": s1092, "s1093": s1093, "s1094": s1094, "s1095": s1095, "s1096": s1096,
-             "s1097": s1097, "s1098": s1098, "s1099": s1099, "s1151": s1151, "s1152": s1152}
+             "s1097": s1097, "s1098": s1098, "s1099": s1099, "s1151": s1151, "s1152": s1152,
+             "s1197": s1197}
 
 
 def cleanup():

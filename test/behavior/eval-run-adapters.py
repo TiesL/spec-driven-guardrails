@@ -382,9 +382,13 @@ class Runner(object):
         """The end of `proc`'s session (note 2 D1), one end of this Runner at a time under `end_lock`. `closed`: the
         child exited and its pipes reached end of file. Such an end first records that, then, until DRAIN_SECONDS
         passed, waits holding no lock for the end of every other child that had exited at its snapshot and whose pipes
-        are not known to have reached end of file (rule 3); the snapshot that decides is the one the end starts from.
-        An end whose pipes are held never waits, and none waits for an end of file already recorded, so two ends never
-        wait for each other."""
+        are not known to have reached end of file (rule 3). The end takes one snapshot per pass of its loop, under
+        `end_lock`: a pass that waits decides from its own snapshot, and the last pass hands its snapshot to `end_tree`
+        (A117 D2). Each pass reads this Runner's children just before and just after its snapshot. A child counts as
+        having exited at the snapshot when the snapshot lists it as a zombie, or does not list it and it was already a
+        child before the snapshot (it exited and was reaped); a child the snapshot does not list that started after
+        the first read is never waited for. An end whose pipes are held never waits, and none waits for an end of file
+        already recorded, so two ends never wait for each other."""
         limit = time.monotonic() + DRAIN_SECONDS
         if closed:
             with self.ends:
@@ -402,11 +406,14 @@ class Runner(object):
                             break
                         self.ends.wait(left)
             with self.end_lock:
+                before = self._others(proc)
                 table = _snapshot()
                 if closed and time.monotonic() < limit:
                     with self.ends:
+                        # A child the table does not list exited and was reaped only if it was a child before the
+                        # table was read; one that started after that read is not waited for (A117 D2 rule 4).
                         waits = [p for p in self._others(proc) if p not in self.eof
-                                 and (p.pid not in table or table[p.pid][2])]
+                                 and (table[p.pid][2] if p.pid in table else p in before)]
                     if waits:
                         continue
                 return end_tree(child, table)
