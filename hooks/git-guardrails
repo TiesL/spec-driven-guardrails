@@ -563,6 +563,10 @@ PY
 judge_gh_segment() {
   local arg repo="" repo_count=0 identity
 
+  # A113 (#1052): method, --auto and expected head, read in a pass of their
+  # own so that the target and repository reading below stays as it was.
+  read_merge_flags "$@"
+
   local positions=()
   while [ $# -gt 0 ]; do
     arg="$1"
@@ -615,6 +619,8 @@ judge_gh_segment() {
     # role gate, and are restored before the next command segment.
     local GH_REPO="$identity" GH_HOST="${identity%%/*}"
     export GH_REPO GH_HOST
+    # A113 (#1052): -R outranks a GH_REPO= prefix, as in gh.
+    release_prefix_repo=""
   fi
 
   check_merge_guard "${positions[2]:-}"
@@ -653,6 +659,11 @@ check_merge_guard() {
     fi
   fi
 
+  # A113 (#1052): before the fail-open returns below, so that an unknown PR
+  # base stops a squash, a rebase, a method-less or an --auto merge in
+  # spec-driven-guardrails (decision 104).
+  release_rule_begin "$target"
+
   # AC4: fail open without gh.
   if ! command -v gh >/dev/null 2>&1; then
     echo "warning: merge-guard can't find gh and skips the up-to-date and review checks." >&2
@@ -663,6 +674,10 @@ check_merge_guard() {
   # actionable message (update-branch) before it is told to review a head
   # that is about to change.
   check_up_to_date_guard "$target"
+
+  # A113 (#1052): after the up-to-date check (a PR behind its base keeps that
+  # refusal), before the review-marker lookup.
+  release_rule_judge
 
   local call output status
   if [ -n "$target" ]; then
@@ -1980,6 +1995,7 @@ judge_segment() {
   # below): that would skip this entire segment, including a destructive
   # git command that happens to start with the same var prefix.
   merge_guard_off=0
+  release_prefix_repo=""
 
   # Environment variables before the command belong to the call, not to a
   # different program: `GIT_TRACE=1 git reset --hard` is still a git
@@ -2007,6 +2023,11 @@ judge_segment() {
         # Command-local host selection overrides the inherited default,
         # but must be restored before judging the next segment.
         local GH_HOST="${1#GH_HOST=}"
+        shift ;;
+      GH_REPO=*)
+        # A113 (#1052): remembered for the release-ancestry rule only. No
+        # other merge check reads a GH_REPO= prefix (existing limit, A88).
+        release_prefix_repo="${1#GH_REPO=}"
         shift ;;
       [A-Za-z_]*=*) shift ;;
       *) break ;;
