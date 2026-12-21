@@ -3688,127 +3688,106 @@ of #699 depends on it.
 F87 item 3), the F71 text, the merge-risk panel (`merge-risk-panel`), and any
 file under `policy/`.
 
-### F89 — Temporary role resources, second iteration: recoverable cleanup of recorded resources after a pipeline finishes (issue #1065; follows F78, #726, epic #742)
+### F89 — Temporary role resources, second iteration: simple cleanup to Trash when work ends (issue #1065; follows F78, #726, epic #742)
 
-**Serves:** #1065 AC1, AC3, AC4, AC6, AC11–AC16. **Status: PROPOSED**
-(Product, Discovery, amended 2026-12-17 for Decision 131).
-For clones the bar is now **"rarely a false due, and always recoverable"**.
-Decision 131 replaces Decision 94's absolute no-false-due bar for clones
-and Decisions 118 and 122 only where they served simulated Git views.
-The view-simulation machinery from Review rounds 7–14 is dropped.
-Decisions 71, 72, 74–77 and their non-view safeguards stand. Decision 77(a)'s
-acceptance of the exact redesigned rule wording remains maintainer-reserved;
-the cleanup heading and no meaning-version bump remain decided.
+**Serves:** #1065 AC1, AC4, AC6, AC11–AC13, AC15. **Status: PROPOSED**
+(Product, Discovery, amended 2026-12-21 for Decision 143).
+The maintainer chose the simple bar: a recorded folder is due when its
+item's PR is merged or closed on GitHub and no session still works in it,
+as shown by the session list. No Git runs inside the folder for this decision.
+A merged item's folder with uncommitted work also goes to Trash; this is
+accepted, rather than a false-due defect. Trash is the week's safety net.
 
-F78's rule did not stop the four causes of stale resources: unrecorded
-resources, closed-unmerged work, manager-created pipeline clones, and
-unrecorded scratch. The 2026-12-13 one-off cleanup removed 459 items.
-This iteration keeps the resource records, inventory, reporter frame and
-four-reasons analysis. The pipeline records what it creates (F90); after
-each merge the responsible cleanup session runs cleanup and reports.
-For a merge into `main`, the manager does so as a standing duty, without
-per-pipeline approval, whoever merged. The reporter remains read-only;
-the cleanup action moves eligible resources to Trash.
+The four causes remain the assignment: unrecorded resources,
+closed-unmerged work, manager-created clones and missed scratch.
+Keep the registry, inventory and read-only reporter where they fit this bar;
+F90 covers recording and proof. This specifies the new behavior, not a
+claim that the current implementation already meets it.
 
 Requirements:
 
-1. **Unrecorded resources are reported, never removed.** Linked worktrees,
-   same-repository clones and non-git directories under explicit `--scan`
-   roots get kind, group and available evidence (changes, local-only
-   commits, open PR, stashes, processes and locks). No record means no
-   cleanup authority (Decision 72). A follow-up item is needed only if the
-   next leftover report exposes registry gaps.
-2. **Closed-unmerged work retains its disposition safeguard.** Report
-   what is at stake and a ready-to-record `resource-disposition:` line;
-   one maintainer decision URL may cover a group. D3 and D10 of #726 and
-   Decision 75 stand: a valid disposition also ends owner uncertainty
-   for that path, and waives no other check. Item closure satisfies the
-   lifecycle condition below; it does not itself supply that disposition.
-3. **Five necessary due conditions, checked at the resource.** A clone or
-   Git worktree can be `due` only when all five hold: (a) a valid registry
-   record names it; (b) its item is merged or closed, verified from the
-   hosting service, with the release timing of requirement 5; (c) Git run
-   inside that folder confirms every local branch and every stash entry
-   is preserved on the remote; (d) Git run inside that folder under its
-   own settings exits successfully and reports no changes; (e) no running
-   process has that folder or a descendant as its working directory.
-   Protect detached HEAD work as well as branch tips. "On the remote"
-   requires commit reachability from current remote refs, not merely a
-   local tracking ref or equivalent squash content. Do not simulate the
-   owner's Git view, copy its settings into a substitute, or override
-   settings to manufacture a clean or dirty verdict: whatever Git says
-   inside the folder counts. Git/remote/process evidence that fails or
-   cannot be verified keeps the resource with a reason; an incomplete
-   run emits no `due`. Ordinary clean clones must be eligible once the
-   checks pass, including this pipeline's own clone after it is released.
-   A rare false due in an odd Git setup is the accepted risk, covered by
-   Trash recovery; no statistical false-due rate is claimed.
-4. **Cleanup moves, never deletes.** The manager (or an outside session in a
-   project without a manager) reruns the reporter immediately before
-   acting and moves only `due` resources intact using `/usr/bin/trash`.
-   No `rm`, force flag, destructive Git operation or permanent-deletion
-   fallback implements registered-resource cleanup. Missing/failing Trash
-   keeps the resource with a stated reason, never a success record; do not
-   delete either surviving copy after an uncertain/partial move. A resource
-   kind that cannot be moved intact, such as a stash identified only by
-   SHA, is kept with that reason; it is not dropped.
-   Log each successful move with original absolute path, last commit SHA
-   (or explicit `none` for non-Git scratch), cleanup time and a recoverable
-   Trash identity/location; log every keep with its reason in
-   `Pipeline log (cleanup, session <id>)` (Decision 77), naming the PR and
-   merge commit read. Report afterward. Never move an unrecorded resource,
-   the current checkout, a resource with a process working inside it, or a
-   clone assigned a next item. Existing identity, containment, registry,
-   lock and concurrent-use safeguards remain; they are not view simulation.
-5. **Pipeline done remains the merge into `main`.** Read the PR state from
-   GitHub, whoever merged (Decision 75). No end line of any kind exists:
-   no `after-merge:`, `pipeline-done:` or `scope=pipeline`; after-merge
-   housekeeping is not evidence of done. A closed-unmerged pipeline is
-   not called done, but its resources can qualify under requirement 2.
-   At a release-branch item merge, only its own orchestrator cleans its
-   item-scope resources under F78; the clone and epic-wide resources wait
-   for the release's merge into `main` (Decision 76).
-6. **Autonomous cleanup stays outside the executor.** Run it separately
-   after the merge's completion record, never in the credentialed executor
-   or merge-command path; do not change the panel, its configuration or
-   merge guard. Hold cleanup while an open stop, incident or global-off
-   record names that autonomous merge (Decision 75).
-7. **Squash merging does not waive remote preservation.** A local branch or
-   stash on no current remote ref keeps the clone, even if its content was
-   squash-merged. A still-hosted merged-PR head may establish preservation
-   if Git verifies reachability from that actual remote ref. F76 remote
-   WIP/archive-ref deletion authority is unchanged; coordinate cleanup
-   with preservation rather than requiring permanent local-only leftovers.
-8. **Recovery is part of the outcome.** Trash must retain the whole moved
-   folder, including its Git data and scratch. The log must let the
-   maintainer identify and restore it, including when names collide.
-   The maintainer empties it no sooner than seven days after cleanup,
-   or uses Finder's 30-day auto-empty; cleanup never empties Trash.
-   A fixture restored from Trash must retain its files and last commit.
-9. **One new authority, an explicit post-merge duty.** Manager authority is
-   Decision 71's; roles gain none. No hook, session-start run, merge gate
-   or unapproved always-loaded-core change is added. Normal tool-owned
-   temporary-directory disposal (F90 requirement 3) is unchanged.
-10. **Malformed Git inventory stays in redesign scope.** Round 14's
-    `cleanup-git-inventory-nul-accepted` is not waived by Decision 131.
-    Preserve bytes before validation: an exit-0 inventory containing NUL
-    must not become an accepted variable name. Keep J55's fail-closed
-    interface: only `result=incomplete` on stdout, one
-    `unverifiable:git` diagnostic without raw input/values, at most one
-    inventory call and no repository or registry reads. QA verifies the
-    malformed-byte premise and the well-formed control.
+1. **Record-based authority.** Unrecorded resources under explicit scan
+   roots are listed with kind/group and available registry, GitHub and
+   session-list evidence, never moved (Decision 72). No Git investigation
+   of changes, branches, stashes, configuration or locks is required.
+   Keep exact-path, registry, containment and concurrent-writer validation
+   needed to identify the authorized folder; do not retain Git safety
+   machinery under those names.
+2. **Two due facts.** For a valid recorded folder, read its item's PR state
+   from GitHub and current folder use from the session list. A merged or
+   closed PR plus no session working in the folder or its descendants
+   means due. An open PR, active session, missing/ambiguous association or
+   unavailable GitHub/session-list answer means keep with a reason.
+   Recheck these facts immediately before the move. Issue closure alone
+   is insufficient. Neither a disposition nor a session-end marker is needed.
+   A session using the clone for a next item keeps it through the same rule.
+3. **No in-folder Git eligibility checks.** Clean status, remote preservation
+   of branches/detached HEAD/stashes, squash equivalence, Git configuration,
+   Git locks and internal Git-directory inventories are not due conditions.
+   Local-only and uncommitted contents do not block an otherwise due folder.
+   Do not replace these with equivalent filesystem probes or process scans;
+   session use comes from the session list.
+4. **Move intact to Trash and report.** The responsible outside cleanup
+   session uses `/usr/bin/trash`; no permanent deletion, force operation or
+   destructive Git fallback. Missing, unavailable or failed Trash deletes
+   nothing and keeps the folder with a reason, without a success record.
+   An uncertain/partial move preserves all surviving copies and reports
+   their locations. A resource that cannot move intact (an external-gitdir
+   worktree or SHA-only stash, for example) stays with that reason.
+   Log original absolute path, last-known commit SHA and its source
+   (`unknown` if unavailable, `none` for non-Git scratch), move time and
+   recoverable Trash identity/location. A log field must not recreate Git
+   eligibility checks. Log every keep reason in the separate comment
+   `Pipeline log (cleanup, session <id>)`, naming the PR/state read and
+   merge commit when applicable; report afterward.
+5. **Standing duty and bounded authority.** The manager runs cleanup after
+   merges, whoever merged, and includes closed PRs when cleanup runs;
+   no per-folder approval is needed (Decision 71). A managerless project
+   uses a session outside the resource. Roles gain no removal authority.
+   The cleanup session cannot move the folder it works in. No hook,
+   session-start run, merge gate or end marker is added. Main merge still
+   denotes pipeline completion; folder eligibility uses requirement 2,
+   including a PR merged into a release branch, without an extra main-merge
+   wait. F76 remote-ref deletion rules are separate and unchanged.
+6. **Autonomous-route boundary.** Cleanup occurs after completion, outside
+   the credentialed executor and merge-command path. Panel, configuration
+   and merge guard are unchanged. The old autonomous-specific cleanup
+   hold is not a third due condition; those systems' own stop/incident
+   rules remain their responsibility.
+7. **Recoverable for a week.** Move the whole folder, including Git data,
+   local-only/ignored files and covered scratch. Distinguish duplicate
+   basenames in the log. Cleanup never empties Trash. The maintainer keeps
+   moved folders for at least seven days, or uses Finder's 30-day auto-empty;
+   no automatic enforcement of future human action is claimed. A restored
+   fixture must retain those contents.
+
+**Decision precedence:** 143 supersedes 131's five-condition/Git-safety bar
+and rare-odd-Git framing; 131's registry, read-only report, Trash/log and
+retention parts stand. It supersedes 134's accepted D134 rule wording
+where inconsistent, not the intact-move limitation for external Git data
+or SHA-only stashes. It replaces 135's in-folder-Git trust policy with no
+in-folder Git for eligibility. Decisions 94, 118 and 122 supply no residual
+clone Git-safety gates. D3/D10 of #726 and 75's closed-unmerged disposition
+gate are superseded here. Decisions 71, 72, 74, 77's cleanup heading and
+no meaning-version bump, and 75's no-end-marker/main-completion meaning
+stand. Separate owner/process/lock, reassignment, autonomous-hold and
+76 main-merge-wait gates yield to the two due facts. Release merge authority
+is unchanged. Architect rewrites the design and D134 rule text; exact
+canonical wording remains maintainer-reserved under 77(a).
 
 **Out of scope for F89:** manager code, scheduling, clone provisioning,
-lease and cap (#519, #520, epic #513); changes to the merge-risk panel or
-merge route; F76 remote-ref deletion; unrecorded-resource removal; an
-end-of-pipeline marker; resources neither created nor recorded by the
-pipeline; new view-equivalence machinery. The Architect owns the redesign,
-QA its falsifiers, Developer implementation, then a fresh Reviewer.
+lease/cap (#519, #520, epic #513); merge-risk panel or merge-route changes;
+remote-ref deletion; unrecorded-resource removal; end markers; resources
+neither created nor recorded by the pipeline; Git-view/preservation
+machinery. AC3, AC14 and the obsolete Git-inventory oracle AC16 are
+withdrawn, not silently carried into redesign. Validation of remaining
+inputs still applies; QA reconciles affected scenarios/findings with the
+Architect's removal or reuse of the relevant readers.
 
 ### F90 — A pipeline records everything it creates, and proves recoverable cleanup on its own run (issue #1065; follows F78, #726)
 
 **Serves:** #1065 AC5, AC7–AC10, AC15. **Status: PROPOSED**
-(Product, Discovery, amended 2026-12-17 for Decision 131).
+(Product, Discovery, amended 2026-12-21 for Decision 143).
 Decisions 74 and 77 stand: launcher-provided scratch inside the recorded
 clone; cleanup comment headed `Pipeline log (cleanup, session <id>)`;
 no meaning-version bump. Exact redesigned rule wording remains reserved.
@@ -3828,9 +3807,9 @@ Requirements:
    unrecorded report. Format, location and writer are the Architect's.
 2. **Launcher scratch stays inside the registered clone.** Each role process
    it starts gets a `TMPDIR` inside that clone (Decision 74), covered by
-   the clone's record. Eligibility still requires F89's checks; do not
-   pretend Git inspected ignored scratch. Trash preserves it with the
-   folder. Absolute-path scratch and roles not started by that launcher
+   the clone's record. Eligibility uses F89's GitHub/session-list bar;
+   Trash preserves ignored and uncommitted scratch with the folder.
+   Absolute-path scratch and roles not started by that launcher
    retain the stage-report duty and unrecorded-resource protection.
 3. **Tools dispose of their own temporary directories on every exit.**
    `orchestrator_diff.py` and this item's scenarios leave no temporary
@@ -3839,26 +3818,33 @@ Requirements:
    This ordinary tool cleanup is distinct from moving registered pipeline
    resources to Trash.
 4. **Before-merge proof is fixture-based and read-only on live resources.**
-   QA covers all five due conditions independently with passing controls;
-   held-open and reassigned clones; closed-unmerged disposition present
-   and absent; squash merging with and without remote preservation;
-   non-Git scratch and unrecorded resources; release timing; autonomous
-   merge and its stop/incident/global-off hold; Trash success, unavailable,
-   failure and restoration; last-commit logging; and the NUL inventory bug.
+   QA varies the two due facts independently with passing controls:
+   merged/closed/open/missing PR, active/unused/unavailable session list,
+   a clone reused for a next item, and stale evidence at the move recheck.
+   Include uncommitted/local-only data that still moves, closed-unmerged
+   without a disposition, deleted WIP/squash history that cannot block,
+   non-Git scratch, unrecorded resources, release-branch merges and the
+   autonomous executor boundary. Prove no Git runs inside candidate
+   folders for eligibility. Cover intact Trash success, unavailable/failing
+   Trash with no deletion, restoration, duplicate names and honest logging.
+   QA retires obsolete Git-safety scenarios explicitly; any retained input
+   reader still needs validation, including malformed bytes where relevant.
    Report, cleanup and report again leave no `due` fixture unexplained.
    Run the candidate reporter read-only against this run's live registry;
    do not move the checkout executing it.
 5. **After-merge proof uses this pipeline's actual clone (AC10).** After
-   #1065 merges into `main` and the pinned checkout is fast-forwarded,
+   #1071 merges into `main` and the pinned checkout is fast-forwarded,
    the manager runs from outside `sdg-parallel/a-742b`, reads the merge
    from GitHub, and posts before/after reports on closed issue #1065 in its
-   cleanup comment. While a process works inside the clone it is kept
-   with that observed reason, then rechecked after release. Preserve
-   local branches/stashes on the remote before making it eligible; a
-   deleted WIP ref cannot be assumed preserved by squash content.
-   Once all due conditions and standing safeguards pass, the real clone
-   must move intact to Trash with path and last-commit evidence and
-   recoverable contents. A permanent view-context hold cannot substitute.
+   cleanup comment. While the session list shows a session working in
+   that clone it stays with that reason. Once the list shows no session
+   using it, the GitHub merge and that list must make the real clone due;
+   move it intact to Trash with original path, last-known commit, move time
+   and recoverable destination. No clean-status, branch/stash preservation,
+   Git-view or internal-inventory prerequisite may defer this move.
+   Uncommitted work goes too, as accepted in Decision 143. Inspect the
+   moved contents; a fixture proves restoration without requiring a live
+   restore or creating extra live scratch solely for proof.
    Each other registered resource is moved or truthfully kept, and no
    `due` remains unexplained. A genuine hold defers that resource's
    move; it does not prove that move. This post-merge proof cannot gate
