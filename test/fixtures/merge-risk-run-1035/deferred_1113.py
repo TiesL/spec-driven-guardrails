@@ -114,8 +114,10 @@ def arm_setup(spec, R, result):
 
     def started(*args, **kwargs):
         proc = real_popen(*args, **kwargs)
-        # ps, capture and harness subprocesses must keep their ordinary selectors.
-        if args and args[0] and args[0][0] == R.CONT.SANDBOX_EXEC:
+        # ps, capture and harness subprocesses must keep their ordinary selectors. Only the session's own launch, the
+        # first sandbox-exec, is the owned child: the denial fence that Contained.close runs after a confirmed sweep is a
+        # later sandbox-exec, and neither waits for the ready marker nor writes a refreshed copy back after the sweep.
+        if args and args[0] and args[0][0] == R.CONT.SANDBOX_EXEC and not owned:
             owned.append(proc)
             until = time.monotonic() + 10
             while not os.path.isfile(j(named.tmp, "ready")) and proc.poll() is None and time.monotonic() < until:
@@ -221,8 +223,9 @@ def s1199(runner):
             steps, events = res.get("steps", {}), res.get("events", [])
             codes = [e.get("code") for e in res.get("ledger", [])]
             if mode == "confirmed":
+                # Y1/Z2: a deletion that removes a name looks for the copy twice, before the read and after the removal.
                 L.expect((res.get("processes") or {}).get("left") == 0 and not res.get("alive_after")
-                         and not res.get("step_alive") and steps == {"present": 1, "read": 1, "remove": 1, "copy_back": 1}
+                         and not res.get("step_alive") and steps == {"present": 2, "read": 1, "remove": 1, "copy_back": 1}
                          and "confirmed" in events and events.index("confirmed") < events.index("read")
                          and "deleted" in codes and "copied-back" in codes and "left" not in codes
                          and not res.get("copy_after"), arm + ": confirmed end must precede the full refreshed-copy sweep")

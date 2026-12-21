@@ -1277,6 +1277,18 @@ faults or inputs, never replace the production predicate they claim to decide.
   remain real. Tree-end and credential-file presence/read/copy-back/removal
   counters decide order, with confirmed refreshed-copy and positive-left
   controls. The harness cleans only its own Popen handles after observation.
+  Only the session's own launch (the first sandbox-exec) is the owned child:
+  the denial fence that a confirmed close runs later is a second sandbox-exec,
+  and it neither waits for the marker nor writes the refreshed copy again. The
+  confirmed sweep looks for the copy twice (Y1/Z2: before its read and after its
+  removal), so the counters are `present` 2, `read` 1, `remove` 1, `copy_back`
+  1; the unconfirmed arms keep every counter at 0.
+- S1157's profile-text checks (note 5's import position, note 6's import list
+  and its text controls) accept only the literal absolute import
+  `(import "/System/Library/Sandbox/Profiles/dyld-support.sb")` (A118 D3), as
+  the one top-level import form, with a digest in `REVIEWED_SIGNAL_IMPORTS`.
+  The text controls refuse a missing, bare-name, relative, other-path, second,
+  further and nested import and a digest outside that set.
 - S1200: actual generated profile and native launch, with independent same-name
   competitors in its directory and cwd. Each retains the reviewed bootstrap
   bytes and grants only its own external synthetic sentinel. Selecting each
