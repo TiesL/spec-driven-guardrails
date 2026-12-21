@@ -35886,6 +35886,61 @@ decision.
 S1110 and S1111 stay the falsifiers: each pair applies once to its old text, and the file equals the base plus the pairs. They stay red until the
 Developer writes the text. New scenario IDs: zero.
 
+### A108 addendum 9, amendment 2 — Bind cleanup evidence to the directory it describes (#1065, PR #1071)
+
+**Planning, 2026-12-21 (OR20).** Rounds 15 and 16 both count. At `13b9cdce5415332dc026760f56ff47ef4680a406`,
+four code findings depart from existing safeguards and two test findings leave those safeguards unproved.
+The shared omission is how a verified directory and its evidence carry into the next check. Add this
+rule to the reporter's existing identity and in-folder reader Interface and to the fresh action recheck.
+[Round 15](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7900923826) ·
+[Round 16](https://github.com/TiesL/spec-driven-guardrails/pull/1071#issuecomment-7903444557)
+
+**Directory identity and evidence.** Carry the canonical absolute path and device and inode of an
+observed directory, together with the trusted root's identity when applicable, to the Git reader.
+Use record spellings for receipt matching and reporting. An in-folder call enters the verified physical
+path and checks that the entered directory still has the verified identity and lies within its
+authorized root or managed layout before invoking Git. A changed scan alias cannot select a new
+working directory. When trust or identity cannot be established, an unrecorded observation gives
+available filesystem and process evidence with Git unavailable. A failed required check for an
+otherwise valid recorded resource gives a named `unverifiable:` keep and invokes Rule O.
+
+- **Receipt lookup.** Distinguish a present directory, confirmed absence and an unknown lookup.
+  Both the registered path and any named physical `source=` must have the evidence required by Rule M
+  before a receipt can explain a missing source. The dangling-alias case needs confirmed absence of
+  the recorded physical source. A lookup error leaves the source unknown. Invalid path data in a
+  receipt supplies no absence evidence. Judge a directory that is present again. Apply the same
+  absence check wherever a directory receipt is consulted, including the removed-worktree validation
+  path. Historical lines still explain a confirmed absence for their exact registration.
+- **Older Git.** Check promisor configuration in the same directory and effective configuration as
+  the potentially fetching reads. `GIT_CONFIG` redirects the `git config` query alone. Omit it for
+  that query so Git reads the repository, includes and inherited configuration that the later commands
+  will use. A failed query holds the candidate or its holder with the existing `unverifiable:` reason.
+- **Launcher storage.** Rule L's `sdg-runs` entry accounts for launcher state only when the required
+  storage is physically inside the holder. Account for the launcher root, issue, run and clone
+  positions. Skipping a link gives no evidence that there were no role clones. A layout proved to
+  leave launcher Git data outside the holder gives `trash:not-movable-intact` alongside other reasons.
+  An uninspectable required inventory gives `unverifiable:role-clone`. Apply Decision 135 before any
+  in-folder read and leave external role storage in place. The pre-move coverage check is what lets
+  a same-inode Trash destination account for the launcher state.
+- **Cleanup assignment.** Apply the manager's assignment hold to the candidate's physical identity
+  during the action recheck. Any spelling of that instance is held. Log the assignment keep durably
+  with the affected registration. The cleanup session and its fixture Adapter own this check.
+
+**Falsifying checks.** Use the existing report and action Seams. Establish the fixture premises
+independently, show the code arms red at the reviewed head, and retain the passing controls.
+
+| Existing scenario | Required observation |
+|---|---|
+| S1104 | With a valid receipt and a failed lookup of the record path or its named physical source, require a named unverifiable keep, `result=incomplete` and zero `due` lines even beside a clean eligible clone. Confirmed absence still accepts the receipt, and a recreated directory gets its current verdict. |
+| S1113 | Rebind a verified scan alias to a matching clone outside the trusted roots. Check the actual Git working directories and require zero calls in the replacement target. A stable in-root clone still gets verified Git evidence. Under the older-Git Seam, a separate `GIT_CONFIG` file omitting the actual holder or child's promisor setting must leave an unverifiable keep before any read that could fetch. Keep the ordinary-clone and supported-Git controls. |
+| S1105 and S1114 | An eligible-looking holder whose launcher layout resolves outside it must show `trash:not-movable-intact`, with zero Trash calls and no success receipt. A holder with ordinary contained launcher storage can still pass when its children pass. In S1105, register one otherwise-due directory twice, assign it via one spelling, and require a durable assignment keep, zero Trash calls and no receipt for either spelling. |
+| S1134, falsifier (78) | In the Linux Proc arm, establish initial `due`, then introduce the process-relative discrepancy before the fresh action report. Prove the reporter-context reference is clean and candidate Git exits 0 with `?? scratch.md`. Require a fresh dirty keep and zero Trash calls for that candidate. Retain the clean control and report the Proc arm as unrun where its premise is unavailable. |
+
+**AC consistency.** This makes the evidence and recovery safeguards of Decisions 131, 134 and 135
+explicit. It contradicts or narrows none of AC1–AC16. A known missing keep, untrusted Git read or
+move that leaves required storage behind falls outside the accepted odd-Git risk. Existing scenario
+IDs cover all six findings.
+
 ### A116 — S1151 (a)-(d): pair 4's stop waits for its Codex session to be ready, by a handshake between the two offline sessions, not by host timing (#1105; F74; amends A107 addendum 5 amendment 11 B5's (a)-(d) test design and `seam.md` §3; no runner behavior changes) — Proposed 2026-12-17
 
 Status: **Planning**, Architect, on `wip/1105-s1151-hosted-flake` at 23122a9 (`main` be5a220 after PR #1099 / #1098 merged, plus this record). Second Planning step by maintainer decision D125: the first step (Opus, 23122a9) delayed one side only, one run per value. This step repeats the diagnosis with delays on both sides and several runs per value, and keeps the design with the refinements marked below. Third Planning step (finding route after Review round 1 on PR #1110, head eee6fe3): the wait's outcome becomes observable and the guard requires a match (D2 key 4, D3), and D4/D6 follow the corrected AC4. Passages changed by that step are marked "round 2". Fourth Planning step (round 3, OR20 after two consecutive counting Review rounds, reviewed head d04f8d5ec9b2a34ff91724f3ff5c353dcb903405): the handshake is retained, but its outcome rule is made explicit for successful polls as well as misses; D2, D3, D5 and D6 below carry the round 3 changes before any Developer fix.
