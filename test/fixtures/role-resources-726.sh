@@ -467,6 +467,29 @@ rr_move_covered() { # record-path id head holder-destination path-inside-holder 
   fi
 }
 
+rr_held_below() { # physical-source report -> the first path of a keep line of the report whose directory lies strictly inside the source: a covered path that its own record keeps, so a move of the source would carry it away
+  # A108 addendum 9, "Cleanup action": "A covered scratch path travels with its holder only if no independent record or hold for that path blocks the move". The exact-path test of the candidate alone
+  # is not that rule: the keep line names the covered path, the due line the holder.
+  local line q qp
+  while IFS= read -r line; do
+    case "$line" in 'keep '*) ;; *) continue ;; esac
+    q="${line#keep }"; q="${q%% item=#*}"; qp="$(rr_phys "$q")"
+    case "$qp" in "$1"/*) printf '%s\n' "$q"; return 0 ;; esac
+  done <<<"$2"
+  return 0
+}
+rr_covered_of() { # physical-source -> one line per clone or scratch record of a path inside the source: <issue> TAB <recorded path> TAB <physical path> TAB <device:inode> TAB <path inside> TAB <last commit, none for scratch>; fails when the last commit of a covered clone cannot be read
+  # Read before the move: after it the covered paths are not where they were. Each such record is its own registration (its own item, its own receipt).
+  local ci cp cphys cid crel ckind ch
+  while IFS=$'\t' read -r ci cp cphys cid crel ckind; do
+    [ -n "$ci" ] || continue
+    if [ "$ckind" = clone ]; then ch="$(rr_head_of "$cphys")"; else ch=none; fi
+    [ -n "$ch" ] || return 1
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$ci" "$cp" "$cphys" "$cid" "$crel" "$ch"
+  done <<<"$(rr_records_under "$1")"
+  return 0
+}
+
 rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures (A108 addendum 9, M5, the test adapter)
   # Inputs: CLN_ASSIGNED = paths of the clones the manager assigned a next item; for an autonomous merge CLN_ROUTE=autonomous
   # with CLN_COMPLETION=yes|no (the completion record exists) and CLN_STOP=none|open (an open stop, incident or global-off
@@ -484,7 +507,14 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
   # the moved directory, and every action keep as a resource-kept: line, in new comments (never an edit). Sets CLN_BEFORE, CLN_AFTER (the first
   # and the last report), CLN_REMOVED (verified moves), CLN_KEPT (paths a due line named and the cleaner kept), CLN_FAILED, CLN_UNCERTAIN,
   # CLN_UNAVAIL (the action keeps by reason), CLN_LOGFAIL (moved, receipt not posted) and CLN_HELD (the merge hold).
+  # Review round 15 (the adapter follows addendum 9, "Cleanup action", to the letter): a clone that the manager assigned a next item is kept by a durable
+  # resource-kept: line with reason=assigned, not in memory only; a due folder is moved only when no keep line of the report names a path inside it (a covered
+  # path that something else holds: resource-kept: reason=covered-path-held, no Trash call), and when it moves, each record of a covered path gets a receipt of its
+  # own in the comment of its own item (its exact spelling, its own last commit and pre-move identity, trash= the place the path now has inside the holder's
+  # destination, which must be a real directory with that identity); success needs the source's absence from lstat (rr_state), never from [ -e ] and [ -L ]
+  # (both are false when the lookup FAILS), and a source whose state is unknown is trash:uncertain with source=unknown.
   local sess="$1" issues line p i rec kind src id0 id1 h0 h1 src1 tmo tout trc dest rsrc rest ok now e hit hid recv aff ai ap receipt kept
+  local cov ci cp cphys cid crel ch st
   local mv_pre='# Moved "' mv_mid='" to "'
   shift; issues="$*"
   CLN_BEFORE=""; CLN_AFTER=""; CLN_REMOVED=""; CLN_KEPT=""; CLN_HELD=""; CLN_FAILED=""; CLN_UNCERTAIN=""; CLN_UNAVAIL=""; CLN_LOGFAIL=""
@@ -499,7 +529,9 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     p="${line#due }"; p="${p%% item=#*}"; i="${line##*item=#}"
     [ -e "$p" ] || continue   # a second record of a path that this pass moved already
     if grep -qF -- "keep $p " <<<"$CLN_BEFORE"; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a keep line also names it
-    case " ${CLN_ASSIGNED:-} " in *" $p "*) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac     # assigned a next item
+    case " ${CLN_ASSIGNED:-} " in   # assigned a next item: kept, and said so in the item's cleanup comment (the reporter still reads it due: assignment belongs to the manager)
+      *" $p "*) CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=assigned"; continue ;;
+    esac
     if [ "$p" = "$MAIN" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi                      # the cleaner's own checkout
     rec="$(rr_record_of "$p")"
     kind="$(sed -n 's/.* kind=\([^ ]*\).*/\1/p' <<<"$rec")"
@@ -508,10 +540,16 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     if [ "$kind" = clone ]; then h0="$(rr_head_of "$p")"; else h0=none; fi
     if [ -z "$src" ] || [ -z "$id0" ] || [ -z "$h0" ]; then CLN_KEPT="$CLN_KEPT $p"; continue; fi   # a missing or unverifiable source, identity or HEAD keeps it
     case " ${CLN_UNCERTAIN_SRC:-} " in *" $src "*) CLN_KEPT="$CLN_KEPT $p"; continue ;; esac  # an uncertain attempt is not retried by itself
+    if [ -n "$(rr_held_below "$src" "$CLN_BEFORE")" ]; then   # a path inside this folder is registered and kept by a record of its own: the move would carry it away
+      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=covered-path-held"; continue
+    fi
     [ -z "${CLN_BETWEEN:-}" ] || eval "$CLN_BETWEEN"
     rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues </dev/null   # again, before the move (a fresh report)
     src1="$(rr_phys "$p")"; id1="$(rr_ident "$p")"
     if [ "$kind" = clone ]; then h1="$(rr_head_of "$p")"; else h1=none; fi
+    if [ -n "$(rr_held_below "$src" "$out")" ]; then   # the same, if the hold appeared between the two reports
+      CLN_KEPT="$CLN_KEPT $p"; rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=covered-path-held"; continue
+    fi
     if [ "$rc" != 0 ] || ! grep -qx 'result=complete' <<<"$out" || ! grep -qxF -- "due $p item=#$i" <<<"$out" || grep -qF -- "keep $p " <<<"$out" \
        || [ "$src1" != "$src" ] || [ "$id1" != "$id0" ] || [ "$h1" != "$h0" ]; then
       CLN_KEPT="$CLN_KEPT $p"; continue
@@ -522,6 +560,7 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
       continue
     fi
     aff="$(rr_records_of_ident "$id0")"   # every record that names this directory, under any spelling (one move, one receipt each)
+    cov="$(rr_covered_of "$src")" || { CLN_KEPT="$CLN_KEPT $p"; continue; }   # the records of the paths inside it, read before they travel (an unreadable last commit of a covered clone keeps the folder)
     tmo="$FIX/trash-out"
     "$RR_TRASH_CMD" -s -v "$src" >"$tmo" 2>"$FIX/trash-err" </dev/null; trc=$?
     tout="$(cat "$tmo")"
@@ -531,8 +570,15 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
         case "$tout" in *$'\n'*) ;; *) rest="${tout#"$mv_pre"}"; rsrc="${rest%%"$mv_mid"*}"; dest="${rest#*"$mv_mid"}"; dest="${dest%\"}" ;; esac ;;
     esac
     ok=""
-    if [ "$trc" = 0 ] && [ ! -e "$src" ] && [ ! -L "$src" ] && [ -n "$dest" ] && [ "$rsrc" = "$src" ] \
+    # the absence of the source is shown by lstat (rr_state: ENOENT or ENOTDIR), not by [ ! -e ] and [ ! -L ], which are both true when the lookup FAILS
+    if [ "$trc" = 0 ] && [ "$(rr_state "$src")" = absent ] && [ -n "$dest" ] && [ "$rsrc" = "$src" ] \
        && [ -d "$dest" ] && [ ! -L "$dest" ] && [ "$(dirname "$dest")" = "$(rr_phys "$RR_TRASH_DIR")" ] && [ "$(rr_ident "$dest")" = "$id0" ]; then ok=1; fi
+    if [ -n "$ok" ]; then   # and each covered path stands inside the destination as the object it was before the move
+      while IFS=$'\t' read -r ci cp cphys cid crel ch; do
+        [ -n "$ci" ] || continue
+        { [ -d "$dest/$crel" ] && [ ! -L "$dest/$crel" ] && [ "$(rr_ident "$dest/$crel")" = "$cid" ]; } || ok=""
+      done <<<"$cov"
+    fi
     if [ -n "$ok" ]; then
       now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       CLN_REMOVED="$CLN_REMOVED $p"
@@ -544,6 +590,13 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
         if [ -n "${CLN_POST_FAIL:-}" ]; then CLN_PENDING="$CLN_PENDING"$'\n'"${ai%% *} $sess $receipt"; CLN_LOGFAIL="$CLN_LOGFAIL $ap"
         else rr_cleanup_comment "${ai%% *}" "$sess" "$receipt"; fi
       done <<<"$aff"
+      while IFS=$'\t' read -r ci cp cphys cid crel ch; do   # and one for each registration of a covered path, in the comment of its own item: its own last commit and pre-move identity, the place its path now has inside the destination
+        [ -n "$ci" ] || continue
+        receipt="resource-removed: path=$(rr_enc "$cp") head=$ch moved=$now trash=$(rr_enc "$dest/$crel") identity=$cid"
+        [ "$(rr_enc "$cp")" = "$(rr_enc "$cphys")" ] || receipt="$receipt source=$(rr_enc "$cphys")"
+        if [ -n "${CLN_POST_FAIL:-}" ]; then CLN_PENDING="$CLN_PENDING"$'\n'"$ci $sess $receipt"; CLN_LOGFAIL="$CLN_LOGFAIL $cp"
+        else rr_cleanup_comment "$ci" "$sess" "$receipt"; fi
+      done <<<"$cov"
       continue
     fi
     # not a verified move: where does the original stand, and is there a copy in the Trash with its identity? (a recovery location is evidence: the
@@ -562,7 +615,8 @@ rr_cleaner() { # session issue... -> the manager's cleanup duty on the fixtures 
     else
       CLN_UNCERTAIN="$CLN_UNCERTAIN $p"; CLN_UNCERTAIN_SRC="${CLN_UNCERTAIN_SRC:-} $src"
       recv="none"; [ "$hit" = none ] || recv="$(rr_enc "$hit")"
-      rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=trash:uncertain source=$([ -e "$src" ] && echo present || echo missing) recovery=$recv identity=${hid:-none}"
+      case "$(rr_state "$src")" in present) st=present ;; absent) st=missing ;; *) st=unknown ;; esac   # a lookup that fails says nothing: unknown, never missing
+      rr_cleanup_comment "$i" "$sess" "resource-kept: path=$(rr_enc "$p") reason=trash:uncertain source=$st recovery=$recv identity=${hid:-none}"
     fi
   done <<<"$CLN_BEFORE"
   rr_run ${CLN_CWD:+--cwd "$CLN_CWD"} --session "$sess" --scan "$SCRATCH" $issues
