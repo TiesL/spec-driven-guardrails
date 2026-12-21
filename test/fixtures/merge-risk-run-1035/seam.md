@@ -979,6 +979,71 @@ starts in a new session (`job_launch`) with L's own limit (600 s for (g)):
   was no fork, the SIGINT was not placed as its mode says, or the held
   forward reached its 10 s bound.
 
+#### 7.1.5 A session launched after an end's table read, S1197 (l1)-(l4), for A117 [QA]
+
+#1109 (A117 D5): an end of one Runner waits only for a child that had exited
+at the table it decides from. Placed with the seams of section 7.1.1 (two
+sessions A and B of ONE `ADP.Runner()`, each `run` in a thread named after its
+tag; `on_start` holding a session; `ADP._snapshot` replaced for the arm), run
+by `matrix.py s1197` as `python3 -I runner_tree_1096.py s1197 <runner>`, in a
+new session under the matrix's limit. No sleep places the race.
+
+- Session A: a child that forks nothing (`CHILD_D1` mode `none`): it prints its
+  model and final events and waits for its go file. The test lets it exit
+  while A's `run` is held in `on_start`, so it is a zombie; it then releases A.
+  A's `run` reaps the child (`poll()`), its pipes reach end of file, so A's end
+  is `closed` and may wait. A leaves no stray, so its end reads the table once
+  (`end_tree` breaks before its next read when it found nothing).
+- The wrapper (`LateSnapshots`): every call reads the real table and records
+  it under the session of the calling thread (section 7.1.1). On the FIRST call
+  made in A's thread it also acts, in that thread, and so inside A's end:
+  it first records whether A's child is in `runner.eof` (A's end is closed).
+  Mode `after` ((l1), (l2)): it takes the real read, then starts B's `run` in
+  a thread, waits (10 s bound) until B's `on_start` was called, which follows
+  `active.append`, so B is among the Runner's children, and returns the table
+  taken before B existed. With `exit_b` ((l2)) it also writes B's go file and
+  waits (10 s bound) until B's child is a zombie, B's `run` held in `on_start`.
+  Mode `before` ((l4)): it starts B (mode `held`: an orphan keeps B's pipes),
+  waits for B's `on_start`, reads B's orphan pid file, writes B's go file and
+  waits until B's child is a zombie, all before the real read; the table it then
+  returns lists B's child as a zombie. Mode none ((l3)): it only observes.
+  It reads `runner.active` without the start lock, so a runner that held that
+  lock across its own table read (A117 D3, rejected) neither deadlocks the
+  harness nor lets B start, which the facts report.
+- (l1) AC1: B's child (`none`) runs until its go file, which the test writes
+  only after A's `run` returned or its bound passed. A returns within
+  LATE_BOUND (5 s) of the placement, and B's child still runs at that return
+  (read by a hook in A's thread). (l2) AC2: B's child has exited and B's `run`
+  is held; A returns within LATE_BOUND of the placement while B's `run` has not
+  returned and is still held; after B's release, A's and B's `processes.ended`
+  are both 0 (nothing forked, so no end finds a stray).
+- (l3) AC3 (preservation): A and B start together, both held; B's child is
+  mode `held`, its orphan keeps B's pipes. Both children exit (zombies); the
+  test reaps B's child itself (`os.waitpid`, the test being its parent), so
+  `ps` no longer lists it, as after `run`'s `poll()`; A is then released.
+  B's `run` stays held ORDER_HOLD (3 s) or until A returned. A must not return
+  in that time; after B's release A returns, B's end counts the orphan and A's
+  counts nothing (A 0, B 1), as in (t8).
+- (l4) AC6 (preservation): as above for B (mode `held`, started by the
+  wrapper in mode `before`). A must not return within ORDER_HOLD s; B's end
+  counts the orphan (A 0, B 1).
+- Bounds: A's wait after the placement is LATE_BOUND ((l1), (l2)) or ORDER_HOLD
+  ((l3), (l4)); the wrapper waits at most PLACE_WAIT (10 s) per step; each
+  `run` thread is joined at most 30 s after its release. Before and after each
+  arm, section 7.1's teardown ends, by pid, what the harness started and still
+  runs in its own group.
+- Non-vacuity (AC5): a setup problem, never a pass, naming each missing fact,
+  when A's end was not closed (A's child not in `runner.eof` at A's first
+  read); A's thread never reached the wrapper; B's `on_start` was not called;
+  B was not among the Runner's children when the wrapper returned, or was in
+  the end-of-file set; B's pid was in the table A got ((l1), (l2), (l3)); B's
+  child did not run ((l1)) or did not exit as a zombie ((l2), (l4)); the table
+  did not list B's child as a zombie ((l4)); B's child was not reaped or `ps`
+  still listed it ((l3)); B's orphan wrote no pid file or did not run ((l3),
+  (l4)); in (l1) B's child no longer ran, and in (l2) B's `run` was no longer
+  held, when A returned; the runner has no `ADP._snapshot` or no numeric
+  `ADP.DRAIN_SECONDS` above 7 s.
+
 ## 8. The live harness, for #1063 [QA]
 
 ### Review round 1 controls
