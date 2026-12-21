@@ -15,8 +15,8 @@
 #        `unverifiable:git`, the run is incomplete, and the clean candidate beside it has no due line either.
 #   Late (the adapter rr_cleaner, a green control now): a candidate that is due in the first report and gains an untracked file before the fresh recheck is kept, and the Trash is not called; the
 #        same candidate without the late file is moved once.
-#   Proc (falsifier 78; Linux only: it needs /proc/self/cwd, so it is reported unrun elsewhere): GIT_CONFIG_GLOBAL=/proc/self/cwd/ignore.cfg, a file in the reporter's working directory that
-#        ignores scratch.md and one that the candidate lacks. The two reference reads: git in the reporter's working directory with the candidate named by --git-dir and --work-tree prints nothing
+#   Proc (falsifier 78; Linux only: it needs /proc/self/cwd, so it is reported unrun elsewhere): GIT_CONFIG_GLOBAL=/proc/self/cwd/.git/ignore.cfg, a file in the reporter's working directory that
+#        ignores scratch.md and one that the candidate lacks. The two reference reads: git with the candidate's index and the reporter's work tree holding the same scratch.md prints nothing
 #        (exit 0), git in the candidate prints `?? scratch.md` (exit 0). The candidate is kept `dirty`. Paired: an ordinary clean clone is due, and a clone whose own configuration ignores the file is due.
 # Not asserted: the exact words of the keep beyond the reason token; which git call decides.
 set -uo pipefail
@@ -209,12 +209,18 @@ RR_HOME=''
 if [ "$(uname -s)" = Linux ] && [ -d /proc/self/cwd ]; then
   arm_begin proc
   printf 'scratch.md\n' > "$W/proc-ignore"
-  printf '[core]\n\texcludesFile = %s\n' "$W/proc-ignore" > "$MAIN/ignore.cfg"
+  printf '[core]\n\texcludesFile = %s\n' "$W/proc-ignore" > "$MAIN/.git/ignore.cfg"
   mk proc-clean; pr_clean="$p"
   mk proc-dirty; pr_dirty="$p"; echo x > "$p/scratch.md"
   mk proc-own; pr_own="$p"; echo x > "$p/scratch.md"; "$G" config --file "$p/.git/config" core.excludesFile "$W/proc-ignore"
-  cfg=GIT_CONFIG_GLOBAL=/proc/self/cwd/ignore.cfg
-  ref_rep="$(cd "$MAIN" && env HOME="$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0 "$cfg" "$G" "--git-dir=$pr_dirty/.git" "--work-tree=$pr_dirty" status --porcelain=v1 2>&1)"; x_rep=$?
+  # status changes to --work-tree before reading configuration. Naming the candidate
+  # there would resolve /proc/self/cwd in the candidate for BOTH reference reads.
+  # The reporter has the same tracked f; copy the untracked file too, and use the
+  # candidate's index against this work tree so only the config location differs.
+  cp "$pr_dirty/scratch.md" "$MAIN/scratch.md"
+  cfg=GIT_CONFIG_GLOBAL=/proc/self/cwd/.git/ignore.cfg
+  ref_rep="$(cd "$MAIN" && env HOME="$A_HOME" LC_ALL=C GIT_OPTIONAL_LOCKS=0 "$cfg" "$G" "--git-dir=$pr_dirty/.git" "--work-tree=$MAIN" status --porcelain=v1 2>&1)"; x_rep=$?
+  rm -f "$MAIN/scratch.md"
   own "$pr_dirty" "$cfg"; x_can=$own_rc; ref_can="$own_out"
   echo "S1134 premise (Proc): git $GITV; $cfg; the reference read in the reporter's working directory exits $x_rep and prints '$(flat "$ref_rep")'; in the candidate it exits $x_can and prints '$(flat "$ref_can")'"
   if [ "$x_rep" = 0 ] && [ -z "$ref_rep" ] && [ "$x_can" = 0 ] && [ "$ref_can" = '?? scratch.md' ]; then
@@ -229,7 +235,7 @@ if [ "$(uname -s)" = Linux ] && [ -d /proc/self/cwd ]; then
   else
     fail "S1134 — premise broken (Proc): the two reference reads must exit 0 with nothing and 0 with '?? scratch.md' (got $x_rep '$(flat "$ref_rep")' and $x_can '$(flat "$ref_can")'): the arm proves nothing about the reporter"
   fi
-  rm -f "$MAIN/ignore.cfg"
+  rm -f "$MAIN/.git/ignore.cfg"
 else
   echo "S1134 Proc arm: unrun ($(uname -s) has no /proc/self/cwd; the arm needs a process-dependent absolute path). The in-folder controls above ran."
 fi
