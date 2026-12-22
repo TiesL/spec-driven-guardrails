@@ -81,6 +81,60 @@ def arm_fake(spec, R, result):
     result["closed"] = finalized and probe["outcome"] != "connected"
 
 
+CLOSE_ROUNDS = 5
+
+
+def first_connection(port):
+    """One loopback connection attempt to `port`, made once and never repeated, with the error kept: `connected`,
+    `refused` (ConnectionRefusedError) or `other-error`, which is not an observed refusal."""
+    try:
+        conn = socket.create_connection(("127.0.0.1", port), timeout=2)
+    except OSError as error:
+        return {"outcome": "refused" if isinstance(error, ConnectionRefusedError) else "other-error",
+                "type": type(error).__name__, "errno": error.errno}
+    conn.close()
+    return {"outcome": "connected"}
+
+
+def served_proxy(R):
+    """A real proxy that has accepted and answered one client, so its accept loop has run and gone back to waiting
+    for the next one. The wait for the answer is the only synchronisation: no sleep stands in for it."""
+    proxy = R.CONT.EgressProxy([])
+    with socket.create_connection(("127.0.0.1", proxy.port), timeout=5) as conn:
+        conn.sendall(b"SDG-RECORD gh 1 " + base64.b64encode(b"status") + b"\n")
+        served = conn.recv(100) == b"ok\n"
+    return proxy, served
+
+
+def close_then_connect(proxy):
+    """The whole decision: `close()` returns, then the first connection attempt, with nothing between them."""
+    proxy.close()
+    return first_connection(proxy.port)
+
+
+def arm_close(spec, R, result):
+    """#1113 AC1 (S1198): `EgressProxy.close` returns only when the port refuses ("the port refuses once it returns").
+
+    Each round is a fresh real proxy that has served one client, so its accept thread is parked in its wait, the
+    state in which a listener can outlive `close` (a wait in the kernel keeps the closed descriptor's socket alive
+    on Linux). The first connection after `close` returns is the only observation. A correct `close` is refused in
+    every interleaving, so rounds only add chances to see a violation; none is retried into a pass.
+
+    The control runs the same `close_then_connect` on a proxy whose `close` returns at once and stops nothing: it
+    must read `connected`, so a probe that cannot see a live listener cannot pass the rounds."""
+    result["rounds"] = []
+    for _ in range(CLOSE_ROUNDS):
+        proxy, served = served_proxy(R)
+        result["rounds"].append({"served": served, "post_close": close_then_connect(proxy)})
+    proxy, served = served_proxy(R)
+    try:
+        proxy.close = lambda: None  # instance attribute: this proxy's close() returns with the listener running
+        result["control"] = {"served": served, "post_close": close_then_connect(proxy)}
+    finally:
+        del proxy.close
+        proxy.close()
+
+
 def s1198(runner):
     lab = L.live_lab("s1198", runner)
     _out, res = L.inproc(lab, "counted-fakes", {}, L.clean_path(lab), label="counted-fakes")
@@ -132,6 +186,21 @@ def s1198(runner):
              not ({"args_sha256", "subcommand", "argc"} & set(row["records"][0])) and
              (not row["credential"] or (row["records"][0].get("withheld") is True and row["hits"] == 1))
              for row in malformed), "AC1: malformed counts must be closed unknowns without suppressing a decoded hit")
+    # The return guarantee of close() has its own child and rounds: arm_fake's observation above stays as it is.
+    _out, closing = L.inproc(lab, "close-return", {}, L.clean_path(lab), label="close-return")
+    rounds, control = closing.get("rounds", []), closing.get("control") or {}
+    # Whitelisted like the diagnostic above: outcome, error type and errno only.
+    seen = {"rounds": [{"served": r.get("served"), "post_close": r.get("post_close")} for r in rounds],
+            "control": control}
+    L.expect(control.get("served") is True and control.get("post_close", {}).get("outcome") == "connected",
+             "AC1 close setup: the first connection after a close() that returns with the listener still running "
+             "must read connected, or the probe cannot see a live listener; " + json.dumps(seen, sort_keys=True))
+    L.expect(len(rounds) == CLOSE_ROUNDS and all(r.get("served") is True for r in rounds),
+             "AC1 close setup: every round must have a proxy that served a client before its close(); " +
+             json.dumps(seen, sort_keys=True))
+    L.expect(len(rounds) == CLOSE_ROUNDS and all(r.get("post_close", {}).get("outcome") == "refused" for r in rounds),
+             "AC1 close: once close() returns, the port must refuse the first connection, in every round; " +
+             json.dumps(seen, sort_keys=True))
 
 
 def arm_setup(spec, R, result):
@@ -871,9 +940,10 @@ def s1209(_runner):
              "AC11: note and scenarios must distinguish two failed attempts from a successful retry")
 
 
-L.CHILD_ARMS.update({"counted-fakes": arm_fake, "setup-fault": arm_setup, "binding": arm_binding,
-                     "operation-stop": arm_operation_stop, "reviewed-drift": arm_reviewed_drift,
-                     "initial": arm_initial, "linked": arm_link, "retry": arm_retry, "direct": arm_direct})
+L.CHILD_ARMS.update({"counted-fakes": arm_fake, "close-return": arm_close, "setup-fault": arm_setup,
+                     "binding": arm_binding, "operation-stop": arm_operation_stop,
+                     "reviewed-drift": arm_reviewed_drift, "initial": arm_initial, "linked": arm_link,
+                     "retry": arm_retry, "direct": arm_direct})
 L.SCENARIOS.update({"s1198": s1198, "s1199": s1199, "s1200": s1200, "s1201": s1201,
                     "s1202": s1202, "s1203": s1203,
                     "s1204": s1204, "s1205": s1205, "s1206": s1206, "s1207": s1207,

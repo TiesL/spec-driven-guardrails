@@ -1273,6 +1273,16 @@ faults or inputs, never replace the production predicate they claim to decide.
 - S1198: actual generated fake executables -> real EgressProxy -> finalized
   records. The private D1 wire is exercised directly only for malformed-input
   guards; zero/empty/ordinary/oversize/credential records use generated fakes.
+  The proxy's return guarantee ("the port refuses once `close` returns") has its
+  own child arm, `close-return`, with no fakes: five fresh real proxies, each
+  having served one record line (the answer is the only synchronisation, no
+  sleep), are closed and the first loopback connection after `close()` returns
+  is the one observation (`refused` only; `connected` is the violation and
+  `other-error` is not a refusal). A sixth proxy whose `close` is replaced by a
+  no-op, run through the same `close_then_connect`, must read `connected`: that
+  control is the same on every host and shows the probe can see a live
+  listener. No wait, retry or host skip turns a connection into a pass. The
+  arm uses only `EgressProxy`'s constructor, `port` and `close`.
 - S1199: actual Popen, with a pre-stdin ready marker and retained child handle,
   then a once-only selector construction/registration fault. Other selectors
   remain real. Tree-end and credential-file presence/read/copy-back/removal
