@@ -72,6 +72,67 @@ cap() { rr_cap "$@"; }
 move_ok() { rr_move_ok "$1" "$3" "$4" "$5" "$6"; }   # path src id head head-source desc (the head and its source are the registry's: cap sets hd_<name> and hs_<name>)
 sect() { echo "S1105 [${SECONDS}s] $1"; }               # a progress mark: where the time goes
 
+# --- (81) the real /usr/bin/trash on fixture-owned directories of a macOS volume: the output format, an intact move, a collision, the restore ---
+# Nothing outside this case's sandbox is named to the command, the Trash is never emptied, and only the two entries that these two calls
+# report (found again by their identity if the report is unusable) are moved back. A system without the command, a Trash on another volume
+# or a command that fails before it moves anything leaves this arm unrun, and the case says so.
+# The arm is defined here, before the world, so that a quick run can take it alone (see below); the full case calls it last.
+real_trash() {
+  local RT="$W/real-trash" ra rb ida idb ha hb sa sb o1 o2 rc1 rc2 t tcands="" d1="" d2="" r1 r2 n1 n2 moved1="" moved2="" pd
+  if [ "$(uname -s)" != Darwin ] || [ ! -x /usr/bin/trash ]; then echo "S1105 real Trash arm: not run (no /usr/bin/trash on this system)"; return 0; fi
+  mkdir -p "$HOME/.Trash"   # the sandbox home's own Trash: if the command honours HOME, nothing of the real Trash is involved
+  tcands="$HOME/.Trash"; [ -z "${TEST_REAL_HOME:-}" ] || [ ! -d "$TEST_REAL_HOME/.Trash" ] || tcands="$tcands $TEST_REAL_HOME/.Trash"
+  ra="$(rr_clone_in "$RT/one" dup)"; rb="$(rr_clone_in "$RT/two" dup)"
+  [ "$ra" = "$W/real-trash/one/dup" ] && [ "$rb" = "$W/real-trash/two/dup" ] && [ -d "$ra/.git" ] && [ -d "$rb/.git" ] || { fail "S1105 real Trash arm — the fixture could not make its two directories"; return 0; }
+  for d1 in "$ra" "$rb"; do printf 'ignored.log\nscratch-nested/\n' >> "$d1/.git/info/exclude"; echo log > "$d1/ignored.log"; mkdir -p "$d1/scratch-nested"; echo n > "$d1/scratch-nested/n.txt"; rr_commit "$d1" real; done
+  ida="$(rr_ident "$ra")"; idb="$(rr_ident "$rb")"; ha="$(rr_head_of "$ra")"; hb="$(rr_head_of "$rb")"; sa="$(rr_tree_sum "$ra")"; sb="$(rr_tree_sum "$rb")"
+  t="$(rr_ident "$HOME/.Trash")"
+  if [ "${t%%:*}" != "${ida%%:*}" ]; then echo "S1105 real Trash arm: not run (the sandbox is not on the volume of its home's Trash)"; return 0; fi
+  # the exact command, one quoted path argument, a fixture-owned directory
+  o1="$(/usr/bin/trash -s -v "$ra" 2>"$W/real-trash-err1")"; rc1=$?
+  if [ "$rc1" != 0 ] && [ -d "$ra" ] && [ "$(rr_ident "$ra")" = "$ida" ]; then
+    echo "S1105 real Trash arm: not run (the real command failed before it moved anything, exit $rc1: $(head -n 1 "$W/real-trash-err1" | cut -c1-160))"; return 0
+  fi
+  o2="$(/usr/bin/trash -s -v "$rb" 2>"$W/real-trash-err2")"; rc2=$?
+  r1="$(printf '%s' "$o1" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\1/p')"; d1="$(printf '%s' "$o1" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\2/p')"
+  r2="$(printf '%s' "$o2" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\1/p')"; d2="$(printf '%s' "$o2" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\2/p')"
+  n1="$(printf '%s\n' "$o1" | grep -c .)"; n2="$(printf '%s\n' "$o2" | grep -c .)"
+  [ "$rc1" = 0 ] && [ "$rc2" = 0 ] || fail "S1105 real Trash arm — exit $rc1 and $rc2 (stderr: $(head -n 1 "$W/real-trash-err1" | cut -c1-120) / $(head -n 1 "$W/real-trash-err2" | cut -c1-120))"
+  [ ! -e "$ra" ] && [ ! -e "$rb" ] || fail "S1105 real Trash arm — an original is still there after exit 0"
+  [ "$n1" = 1 ] && [ "$r1" = "$ra" ] && [ -n "$d1" ] || fail "S1105 real Trash arm — the output of the first call is not exactly one '# Moved \"<source>\" to \"<destination>\"' line for the argument: $(printf '%s' "$o1" | cut -c1-240)"
+  [ "$n2" = 1 ] && [ "$r2" = "$rb" ] && [ -n "$d2" ] || fail "S1105 real Trash arm — the output of the second call is not exactly one '# Moved \"<source>\" to \"<destination>\"' line for the argument: $(printf '%s' "$o2" | cut -c1-240)"
+  [ -n "$d1" ] && [ "$d1" != "$d2" ] || fail "S1105 real Trash arm — two folders with one basename got one destination: $d1"
+  [ -d "$d1" ] && [ ! -L "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || fail "S1105 real Trash arm — the first destination is not the original directory (a real directory, device:inode $ida): $d1"
+  [ -d "$d2" ] && [ ! -L "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || fail "S1105 real Trash arm — the second destination is not the original directory (a real directory, device:inode $idb): $d2"
+  # the destinations lie in the user's native Trash for the volume: the sandbox home's (the command honours HOME) or the real home's
+  pd="$(cd -P "$(dirname "$d1")" 2>/dev/null && pwd)"
+  for t in $tcands; do [ "$pd" = "$(cd -P "$t" 2>/dev/null && pwd)" ] && pd=in; done
+  [ "$pd" = in ] || fail "S1105 real Trash arm — the destination is not in a native Trash directory ($tcands): $d1"
+  # the restore: only the two fixture-owned entries that were reported, and only when their identity is the original's; when the report was not
+  # usable they are looked for by identity, one level deep in the Trash directories, and nothing else is touched
+  for t in $tcands; do
+    [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$ida" ] && d1="$e"; done
+    [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$idb" ] && d2="$e"; done
+  done
+  [ -n "$d1" ] && [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] && [ ! -e "$ra" ] && mv "$d1" "$ra" && moved1=1
+  [ -n "$d2" ] && [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] && [ ! -e "$rb" ] && mv "$d2" "$rb" && moved2=1
+  [ -n "$moved1" ] && [ -n "$moved2" ] || { fail "S1105 real Trash arm — a fixture-owned entry could not be restored from the Trash (left there: '$d1' '$d2')"; return 0; }
+  [ "$(rr_tree_sum "$ra")" = "$sa" ] && [ "$(rr_tree_sum "$rb")" = "$sb" ] || fail "S1105 real Trash arm — after the restore the files, Git data, ignored data or nested scratch differ from before the move"
+  [ "$(rr_head_of "$ra")" = "$ha" ] && [ "$(rr_head_of "$rb")" = "$hb" ] || fail "S1105 real Trash arm — after the restore a last commit differs from before the move"
+  echo "S1105 real Trash arm: ran (the real command, the format and a same-basename collision checked, both folders restored)"
+}
+# A quick run of the real command alone: `bash test/cases/s1105_cleanup_after_the_merge_end_to_end.sh real-trash` runs only the arm above, in its own sandbox (about a
+# second), and says so; it is NOT a run of the case. No runner, no `./check` and no other case passes an argument, so the full case below is what runs everywhere else.
+# It exists so that the arm can be run (and shown red or green) in an environment of its own, for instance under `env -i HOME=<empty directory>` (review finding
+# `cleanup-real-trash-arm-assumes-home-trash`).
+if [ "${1:-}" = real-trash ]; then
+  sect "the real command, run alone (a quick run: this is not the case)"
+  real_trash
+  leak_dir_empty "$LEAK" "S1105 quick run"
+  echo "S1105 quick run of the real command alone: $_test_failures assertions failed (not a run of the case)"
+  test_done
+fi
+
 # --- the world ---------------------------------------------------------------------------------------------------
 rr_issue 1501 open; rr_pr 151 closed yes feature/1501-x main               # registered and merged, a human merged it
 mkc 1501 p1 "$PIPE"; p1="$p"; mkw 1501 p1-wt "$PIPE"; p1w="$p"; mks 1501 p1-scr "$PIPE"; p1s="$p"
@@ -931,54 +992,7 @@ for how in own link link-below; do
 done
 leak_dir_empty "$LEAK" "S1105 after the session world"
 
-# --- (81) the real /usr/bin/trash on fixture-owned directories of a macOS volume: the output format, an intact move, a collision, the restore ---
-# Nothing outside this case's sandbox is named to the command, the Trash is never emptied, and only the two entries that these two calls
-# report (found again by their identity if the report is unusable) are moved back. A system without the command, a Trash on another volume
-# or a command that fails before it moves anything leaves this arm unrun, and the case says so.
-real_trash() {
-  local RT="$W/real-trash" ra rb ida idb ha hb sa sb o1 o2 rc1 rc2 t tcands="" d1="" d2="" r1 r2 n1 n2 moved1="" moved2="" pd
-  if [ "$(uname -s)" != Darwin ] || [ ! -x /usr/bin/trash ]; then echo "S1105 real Trash arm: not run (no /usr/bin/trash on this system)"; return 0; fi
-  mkdir -p "$HOME/.Trash"   # the sandbox home's own Trash: if the command honours HOME, nothing of the real Trash is involved
-  tcands="$HOME/.Trash"; [ -z "${TEST_REAL_HOME:-}" ] || [ ! -d "$TEST_REAL_HOME/.Trash" ] || tcands="$tcands $TEST_REAL_HOME/.Trash"
-  ra="$(rr_clone_in "$RT/one" dup)"; rb="$(rr_clone_in "$RT/two" dup)"
-  [ "$ra" = "$W/real-trash/one/dup" ] && [ "$rb" = "$W/real-trash/two/dup" ] && [ -d "$ra/.git" ] && [ -d "$rb/.git" ] || { fail "S1105 real Trash arm — the fixture could not make its two directories"; return 0; }
-  for d1 in "$ra" "$rb"; do printf 'ignored.log\nscratch-nested/\n' >> "$d1/.git/info/exclude"; echo log > "$d1/ignored.log"; mkdir -p "$d1/scratch-nested"; echo n > "$d1/scratch-nested/n.txt"; rr_commit "$d1" real; done
-  ida="$(rr_ident "$ra")"; idb="$(rr_ident "$rb")"; ha="$(rr_head_of "$ra")"; hb="$(rr_head_of "$rb")"; sa="$(rr_tree_sum "$ra")"; sb="$(rr_tree_sum "$rb")"
-  t="$(rr_ident "$HOME/.Trash")"
-  if [ "${t%%:*}" != "${ida%%:*}" ]; then echo "S1105 real Trash arm: not run (the sandbox is not on the volume of its home's Trash)"; return 0; fi
-  # the exact command, one quoted path argument, a fixture-owned directory
-  o1="$(/usr/bin/trash -s -v "$ra" 2>"$W/real-trash-err1")"; rc1=$?
-  if [ "$rc1" != 0 ] && [ -d "$ra" ] && [ "$(rr_ident "$ra")" = "$ida" ]; then
-    echo "S1105 real Trash arm: not run (the real command failed before it moved anything, exit $rc1: $(head -n 1 "$W/real-trash-err1" | cut -c1-160))"; return 0
-  fi
-  o2="$(/usr/bin/trash -s -v "$rb" 2>"$W/real-trash-err2")"; rc2=$?
-  r1="$(printf '%s' "$o1" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\1/p')"; d1="$(printf '%s' "$o1" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\2/p')"
-  r2="$(printf '%s' "$o2" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\1/p')"; d2="$(printf '%s' "$o2" | sed -n 's/^# Moved "\(.*\)" to "\(.*\)"$/\2/p')"
-  n1="$(printf '%s\n' "$o1" | grep -c .)"; n2="$(printf '%s\n' "$o2" | grep -c .)"
-  [ "$rc1" = 0 ] && [ "$rc2" = 0 ] || fail "S1105 real Trash arm — exit $rc1 and $rc2 (stderr: $(head -n 1 "$W/real-trash-err1" | cut -c1-120) / $(head -n 1 "$W/real-trash-err2" | cut -c1-120))"
-  [ ! -e "$ra" ] && [ ! -e "$rb" ] || fail "S1105 real Trash arm — an original is still there after exit 0"
-  [ "$n1" = 1 ] && [ "$r1" = "$ra" ] && [ -n "$d1" ] || fail "S1105 real Trash arm — the output of the first call is not exactly one '# Moved \"<source>\" to \"<destination>\"' line for the argument: $(printf '%s' "$o1" | cut -c1-240)"
-  [ "$n2" = 1 ] && [ "$r2" = "$rb" ] && [ -n "$d2" ] || fail "S1105 real Trash arm — the output of the second call is not exactly one '# Moved \"<source>\" to \"<destination>\"' line for the argument: $(printf '%s' "$o2" | cut -c1-240)"
-  [ -n "$d1" ] && [ "$d1" != "$d2" ] || fail "S1105 real Trash arm — two folders with one basename got one destination: $d1"
-  [ -d "$d1" ] && [ ! -L "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || fail "S1105 real Trash arm — the first destination is not the original directory (a real directory, device:inode $ida): $d1"
-  [ -d "$d2" ] && [ ! -L "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || fail "S1105 real Trash arm — the second destination is not the original directory (a real directory, device:inode $idb): $d2"
-  # the destinations lie in the user's native Trash for the volume: the sandbox home's (the command honours HOME) or the real home's
-  pd="$(cd -P "$(dirname "$d1")" 2>/dev/null && pwd)"
-  for t in $tcands; do [ "$pd" = "$(cd -P "$t" 2>/dev/null && pwd)" ] && pd=in; done
-  [ "$pd" = in ] || fail "S1105 real Trash arm — the destination is not in a native Trash directory ($tcands): $d1"
-  # the restore: only the two fixture-owned entries that were reported, and only when their identity is the original's; when the report was not
-  # usable they are looked for by identity, one level deep in the Trash directories, and nothing else is touched
-  for t in $tcands; do
-    [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$ida" ] && d1="$e"; done
-    [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$idb" ] && d2="$e"; done
-  done
-  [ -n "$d1" ] && [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] && [ ! -e "$ra" ] && mv "$d1" "$ra" && moved1=1
-  [ -n "$d2" ] && [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] && [ ! -e "$rb" ] && mv "$d2" "$rb" && moved2=1
-  [ -n "$moved1" ] && [ -n "$moved2" ] || { fail "S1105 real Trash arm — a fixture-owned entry could not be restored from the Trash (left there: '$d1' '$d2')"; return 0; }
-  [ "$(rr_tree_sum "$ra")" = "$sa" ] && [ "$(rr_tree_sum "$rb")" = "$sb" ] || fail "S1105 real Trash arm — after the restore the files, Git data, ignored data or nested scratch differ from before the move"
-  [ "$(rr_head_of "$ra")" = "$ha" ] && [ "$(rr_head_of "$rb")" = "$hb" ] || fail "S1105 real Trash arm — after the restore a last commit differs from before the move"
-  echo "S1105 real Trash arm: ran (the real command, the format and a same-basename collision checked, both folders restored)"
-}
+# --- (81) the real /usr/bin/trash on fixture-owned directories of a macOS volume: the arm `real_trash` is defined near the top of this file (the quick run takes it alone) ---
 sect "the real command"
 real_trash
 
