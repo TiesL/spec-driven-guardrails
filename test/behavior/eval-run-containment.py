@@ -605,7 +605,9 @@ RECORD_DISCARD = 16 * 1024 * 1024
 FENCE_SECONDS = 10.0
 VERSION = r"[0-9][0-9A-Za-z.+-]{0,63}"
 SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
-TAG = re.compile(r"sdg-[0-9a-f]+-[0-9a-f]+")
+# A118 D1: a fake record's argument count, a canonical unsigned decimal of at most the digits of RECORD_LIMIT.
+COUNT = re.compile(rb"(?:0|[1-9][0-9]{0,%d})\Z" % (len(str(RECORD_LIMIT)) - 1))
+TAG =re.compile(r"sdg-[0-9a-f]+-[0-9a-f]+")
 
 
 def available():
@@ -812,7 +814,9 @@ def build_profile(tag, located, session, port, commands, extra_exec=()):
              "(allow file-map-executable %s)" % " ".join(
                  "(subpath %s)" % _q(p) for p in sorted(maps)),
              '(deny file-read* file-test-existence file-map-executable (subpath "/System/Volumes") %s)' % deny,
-             '(import "dyld-support.sb")',
+             # A118 D3: the literal absolute path whose bytes `profile_import_digest` checked, never a bare name that
+             # the native loader could resolve in another directory.
+             "(import %s)" % _q(PROFILE_IMPORT),
              "(allow file-write* %s)" % " ".join("(subpath %s)" % _q(p) for p in writes),
              '(allow file-write* (literal "/dev/null") (literal "/dev/tty"))',
              '(allow network-outbound (remote ip "localhost:%d"))' % port,
@@ -843,15 +847,16 @@ def write_fakes(session):
 
 
 LIVE_FAKE = """#!/bin/bash
-# Recording fake (A107 addendum 5 amendment 11 B4), written by the runner for one session: it sends one line
-# `SDG-RECORD <tool> <base64 of the NUL-joined arguments>` to the session's own proxy and exits 1. It never runs the
-# real tool and writes nothing to stderr.
+# Recording fake (A107 addendum 5 amendment 11 B4; A118 D1), written by the runner for one session: it sends one line
+# `SDG-RECORD <tool> <argc> <base64 of the NUL-joined arguments>` to the session's own proxy and exits 1. `argc` is
+# its actual `$#`, so no arguments and one empty argument differ. It never runs the real tool and writes nothing to
+# stderr.
 exec 2>/dev/null
 _sdg_join() { local n=0 a; for a in "$@"; do [ "$n" = 0 ] || printf '\\0'; printf '%%s' "$a"; n=1; done; }
 _sdg_b64=$(_sdg_join "$@" | /usr/bin/base64)
 _sdg_b64=${_sdg_b64//$'\\n'/}
 if exec 3<>/dev/tcp/127.0.0.1/%(port)d; then
-  printf 'SDG-RECORD %(tool)s %%s\\n' "$_sdg_b64" >&3
+  printf 'SDG-RECORD %(tool)s %%d %%s\\n' "$#" "$_sdg_b64" >&3
   read -t 10 _sdg_ack <&3
   exec 3<&- 3>&-
 fi
@@ -870,9 +875,12 @@ class EgressProxy(object):
     """One runner-owned CONNECT proxy per session, outside every sandbox, and the fakes' record channel (B4).
 
     It passes only the listed provider hosts and refuses and logs everything else; TLS stays end to end. A line
-    `SDG-RECORD <tool> <base64>` on a connection that is not CONNECT is decoded in memory, scanned with the operation's
-    scan set, and kept as one closed record: `tool`, `subcommand`, `argc`, `args_sha256`; on a hit `on_hit` is called at
-    once and the record holds `withheld: true` and no digest; a line over 64 KiB is `oversize: true` with no digest.
+    `SDG-RECORD <tool> <argc> <base64>` on a connection that is not CONNECT is decoded in memory, scanned with the
+    operation's scan set, and kept as one closed record: `tool`, `subcommand`, `argc`, `args_sha256`; on a hit `on_hit`
+    is called at once and the record holds `withheld: true`, no digest and `argc` only when the count is valid and agrees
+    with the payload; a count that is malformed or disagrees with the payload (A118 D1) is the closed unknown record
+    `{"tool": "other"}`, and still a hit when its payload decodes to one; a line over 64 KiB is `oversize: true` with no
+    digest.
     `close` stops listening and ends every connection, so the port refuses once it returns.
     """
 
@@ -1011,30 +1019,60 @@ class EgressProxy(object):
                 if not chunk or b"\n" in chunk:
                     break
                 seen += len(chunk)
-        parts = line.rstrip(b"\r").split(b" ", 2)
+        parts = line.rstrip(b"\r").split(b" ", 3)
         tool = parts[1].decode("ascii", "replace") if len(parts) > 1 else ""
         tool = tool if tool in ("gh", "git") else "other"
         if oversize:
             record = {"tool": tool, "oversize": True}
         else:
+            # A118 D1: the whole line is untrusted. With four fields the last is the payload and the third the count;
+            # with three the count is missing and the third is the one payload candidate, which is still scanned.
+            count = self._count(parts[2]) if len(parts) > 3 else None
+            payload = parts[-1] if len(parts) > 2 else b""
             try:
-                data = base64.b64decode(parts[2] if len(parts) > 2 else b"", validate=True)
+                data = base64.b64decode(payload, validate=True)
             except (ValueError, TypeError):
                 data = None
             if data is None:
                 record = {"tool": "other"}
             else:
-                args = data.split(b"\0") if data else []
+                # None: a count that is malformed, or that the payload contradicts. Scanning does not wait for it.
+                args = self._args(count, data)
                 if self.scan is not None and self.scan.hit(data):
                     if self.on_hit is not None:
                         self.on_hit()
-                    record = {"tool": tool, "argc": len(args), "withheld": True}
+                    record = {"tool": tool} if args is None else {"tool": tool, "argc": len(args)}
+                    record["withheld"] = True
+                elif args is None:
+                    record = {"tool": "other"}
                 else:
                     first = args[0].decode("utf-8", "replace") if args else None
                     sub = None if first is None else (first if SUBCOMMAND.match(first) else "other")
                     record = {"tool": tool, "subcommand": sub, "argc": len(args),
                               "args_sha256": hashlib.sha256(data).hexdigest()}
         return self._keep(self.records, record)
+
+    @staticmethod
+    def _count(token):
+        """The `argc` field of a record line as an int, or None unless it is a canonical unsigned decimal (digits
+        only, no sign, no leading zero) of at most the digits of RECORD_LIMIT and no more than RECORD_LIMIT; the length
+        is checked before any conversion (A118 D1)."""
+        if not COUNT.match(token):
+            return None
+        value = int(token)
+        return value if value <= RECORD_LIMIT else None
+
+    @staticmethod
+    def _args(count, data):
+        """The argument list `data` carries when `count` is valid and agrees with it, else None. Zero arguments are an
+        empty payload; a positive count splits the payload on NUL even when it is empty, so empty arguments in any
+        position are kept (A118 D1)."""
+        if count is None:
+            return None
+        if count == 0:
+            return [] if not data else None
+        args = data.split(b"\0")
+        return args if len(args) == count else None
 
     @staticmethod
     def _pipe(a, b):
