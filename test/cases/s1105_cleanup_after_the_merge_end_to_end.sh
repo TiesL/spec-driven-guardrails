@@ -77,13 +77,13 @@ sect() { echo "S1105 [${SECONDS}s] $1"; }               # a progress mark: where
 # report (found again by their identity if the report is unusable) are moved back. A system without the command, a Trash on another volume
 # or a command that fails before it moves anything leaves this arm unrun, and the case says so.
 # The arm is defined here, before the world, so that a quick run can take it alone (see below); the full case calls it last.
-real_trash() {
-  local RT="$W/real-trash" ra rb ida idb ha hb sa sb o1 o2 rc1 rc2 t tcands="" d1="" d2="" r1 r2 n1 n2 moved1="" moved2="" pd
+real_trash() { # [tag] -> the arm; a tag gives the run a directory of its own (real-trash-<tag>) and its name, so that the case can run it twice
+  local RT="$W/real-trash${1:+-$1}" ra rb ida idb ha hb sa sb o1 o2 rc1 rc2 t tcands="" d1="" d2="" r1 r2 n1 n2 moved1="" moved2="" pd
   if [ "$(uname -s)" != Darwin ] || [ ! -x /usr/bin/trash ]; then echo "S1105 real Trash arm: not run (no /usr/bin/trash on this system)"; return 0; fi
   mkdir -p "$HOME/.Trash"   # the sandbox home's own Trash: if the command honours HOME, nothing of the real Trash is involved
   tcands="$HOME/.Trash"; [ -z "${TEST_REAL_HOME:-}" ] || [ ! -d "$TEST_REAL_HOME/.Trash" ] || tcands="$tcands $TEST_REAL_HOME/.Trash"
   ra="$(rr_clone_in "$RT/one" dup)"; rb="$(rr_clone_in "$RT/two" dup)"
-  [ "$ra" = "$W/real-trash/one/dup" ] && [ "$rb" = "$W/real-trash/two/dup" ] && [ -d "$ra/.git" ] && [ -d "$rb/.git" ] || { fail "S1105 real Trash arm — the fixture could not make its two directories"; return 0; }
+  [ "$ra" = "$RT/one/dup" ] && [ "$rb" = "$RT/two/dup" ] && [ -d "$ra/.git" ] && [ -d "$rb/.git" ] || { fail "S1105 real Trash arm — the fixture could not make its two directories"; return 0; }
   for d1 in "$ra" "$rb"; do printf 'ignored.log\nscratch-nested/\n' >> "$d1/.git/info/exclude"; echo log > "$d1/ignored.log"; mkdir -p "$d1/scratch-nested"; echo n > "$d1/scratch-nested/n.txt"; rr_commit "$d1" real; done
   ida="$(rr_ident "$ra")"; idb="$(rr_ident "$rb")"; ha="$(rr_head_of "$ra")"; hb="$(rr_head_of "$rb")"; sa="$(rr_tree_sum "$ra")"; sb="$(rr_tree_sum "$rb")"
   t="$(rr_ident "$HOME/.Trash")"
@@ -119,7 +119,15 @@ real_trash() {
   [ -n "$moved1" ] && [ -n "$moved2" ] || { fail "S1105 real Trash arm — a fixture-owned entry could not be restored from the Trash (left there: '$d1' '$d2')"; return 0; }
   [ "$(rr_tree_sum "$ra")" = "$sa" ] && [ "$(rr_tree_sum "$rb")" = "$sb" ] || fail "S1105 real Trash arm — after the restore the files, Git data, ignored data or nested scratch differ from before the move"
   [ "$(rr_head_of "$ra")" = "$ha" ] && [ "$(rr_head_of "$rb")" = "$hb" ] || fail "S1105 real Trash arm — after the restore a last commit differs from before the move"
-  echo "S1105 real Trash arm: ran (the real command, the format and a same-basename collision checked, both folders restored)"
+  echo "S1105 real Trash arm${1:+ ($1)}: ran (the real command, the format and a same-basename collision checked, both folders restored)"
+}
+real_trash_both() { # the arm with the environment as it is, then with TEST_REAL_HOME set to a directory of the case that is not the account's home and holds no .Trash (what a run of the suite under
+  # `env -i HOME=<empty directory>` has: A83's isolated home; the command takes the Trash from the account, so the arm must not depend on either home)
+  local iso="$W/real-home-isolated"
+  real_trash
+  mkdir -p "$iso"
+  sect "the real command with TEST_REAL_HOME isolated"
+  TEST_REAL_HOME="$iso" real_trash isolated
 }
 # A quick run of the real command alone: `bash test/cases/s1105_cleanup_after_the_merge_end_to_end.sh real-trash` runs only the arm above, in its own sandbox (about a
 # second), and says so; it is NOT a run of the case. No runner, no `./check` and no other case passes an argument, so the full case below is what runs everywhere else.
@@ -127,7 +135,7 @@ real_trash() {
 # `cleanup-real-trash-arm-assumes-home-trash`).
 if [ "${1:-}" = real-trash ]; then
   sect "the real command, run alone (a quick run: this is not the case)"
-  real_trash
+  real_trash_both
   leak_dir_empty "$LEAK" "S1105 quick run"
   echo "S1105 quick run of the real command alone: $_test_failures assertions failed (not a run of the case)"
   test_done
@@ -994,7 +1002,7 @@ leak_dir_empty "$LEAK" "S1105 after the session world"
 
 # --- (81) the real /usr/bin/trash on fixture-owned directories of a macOS volume: the arm `real_trash` is defined near the top of this file (the quick run takes it alone) ---
 sect "the real command"
-real_trash
+real_trash_both
 
 leak_dir_empty "$LEAK" "S1105"
 echo "S1105: the case ran for $SECONDS seconds, $_test_failures assertions failed"
