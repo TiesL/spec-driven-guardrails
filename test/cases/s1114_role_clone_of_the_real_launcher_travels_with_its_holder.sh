@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1114 — a role clone made by the real Codex launcher travels with the clone that holds it: its unsaved work, its commit that nothing else holds and the ref that the supervisor fetched are no reason to keep the holder, no git call is aimed at the holder or at its role clone, a report changes no byte of either, a session that works in the role clone keeps the holder, and the holder moves in one call with the role clone inside it; a holder whose launcher storage lies outside it (a link at the sdg-runs root, at the issue, at the run or at the clone) is kept trash:not-movable-intact and its external storage stays where it is, and so is a holder whose launcher storage cannot be looked up (the directory on the way to the link cannot be searched or listed: unknown is not intact) (#1065; Decision 143; A108 addendum 10 "Reporter", its amendment 1 (rule N1) and the S1112-S1114 row of its handoff table; addendum 9 amendment 2 "Launcher storage" for the four external positions)
+# S1114 — a role clone made by the real Codex launcher travels with the clone that holds it: its unsaved work, its commit that nothing else holds and the ref that the supervisor fetched are no reason to keep the holder, no git call is aimed at the holder or at its role clone, a report changes no byte of either, a session that works in the role clone keeps the holder, and the holder moves in one call with the role clone inside it; a holder whose launcher storage lies outside it (a link at the sdg-runs root, at the issue, at the run or at the clone) is kept trash:not-movable-intact and its external storage stays where it is, and so is a holder whose launcher storage cannot be looked up (the directory on the way to the link cannot be searched or listed: unknown is not intact), and so is a holder whose launcher directories the reporter cannot enumerate because its shell inherited noglob through SHELLOPTS (#1065; Decision 143; A108 addendum 10 "Reporter", its amendment 1 (rule N1) and the S1112-S1114 row of its handoff table; addendum 9 amendment 2 "Launcher storage" for the four external positions)
 # Covers: F89, F90
 #
 # Seam: the real `role-process.sh launch --runtime codex` (the stub codex, the real codex-role-launch.sh and a recording
@@ -25,6 +25,14 @@
 # A lookup that cannot be made is UNKNOWN, and unknown is kept trash:not-movable-intact like a link (no unverifiable: reason, no note, no incomplete run). Today the failed lstat of an entry reads "no link" and the glob of a directory
 # that cannot be read expands to nothing, so each holder reads due, moves, and leaves its role clone, with its unsaved work, outside. A control holder (readable, no link, a file beside each enumerated level, a run directory with
 # no clone) stays due and is the cleaner's only move. Premises per arm, asserted without the reporter and printed. Modes are restored by rr_unlock_tree after the arm and in the EXIT trap. Not run by root.
+# Section 6 (Review round 19, `cleanup-launcher-glob-skips-layout-entries`; rule N1 again, the enumeration of the launcher storage; red now): the reporter lists `sdg-runs` and each <issue> directory with a glob after `ls -A` has
+# succeeded. A bash that inherits `noglob` through SHELLOPTS (`SHELLOPTS=noglob` in the environment of any caller) leaves each glob as its own pattern, so no entry is ever visited: a link at <issue>, <run> or clone is never
+# asked about and the holder reads due, though every directory is readable and `ls -A` exits 0. Here the reporter (and the reporter of every cleaner step) runs through a case-local wrapper that sets SHELLOPTS=noglob in its
+# environment, so the option is inherited exactly as a caller's would be; the case itself is not run with it. Four holders with the readable launcher layout of section 4 (6a link at the sdg-runs root, 6b at <issue>, 6c at <run>,
+# 6d at clone; 6a is a green control: the root is asked about before any listing) and a link-free control (items 1417 to 1421). Required: a complete run, the control due, each holder kept trash:not-movable-intact only,
+# and then, from the cleaner, exactly one Trash call (the control), no holder moved, no receipt, the external storage and its unsaved work in place. Premises: asserted without the reporter (a probe started the way the
+# reporter is started: with the option the globs of the launcher directories stay literal while `ls -A` exits 0 and lists entries; without it they expand) and, in the reporter's own run, by a recording `ls` shim on its PATH
+# (the shell of each call has the option set, and the listing of `sdg-runs` of every enumerated holder ended with status 0). Not skipped for root: no mode is taken away.
 # Retired with the design: the child reader (status, stash, local roots), its failure and layout arms (a gitfile, a link at refs, objects or HEAD of the role clone), the ancestry controls against the holder's
 # advertised tip and against the role clone's own roots (falsifier 79), the dirty/local-commits verdicts of a role clone.
 # (A108 addendum 3, rules T and R) The reporter runs from a second checkout of the project's origin, with the fake hosting service answering that origin's URL (the clone it reports on must share the repository
@@ -319,6 +327,136 @@ if [ "$un_ok" = 1 ]; then
   done
 fi
 rr_unlock_tree "$W"
+
+# --- 6. noglob inherited through SHELLOPTS (Review round 19, cleanup-launcher-glob-skips-layout-entries, class code; A108 addendum 10 amendment 1, rule N1) --------------------------------------------------------------------
+# The reporter lists `sdg-runs` and each <issue> directory with the globs "$d"/*, "$d"/.[!.]* and "$d"/..?* after `ls -A` of the directory has exited 0. A bash that inherits `noglob` from SHELLOPTS in its environment expands none
+# of them: each is its own pattern, a pattern names an entry that is not there (a confirmed absence is no link, and not a directory), and so no entry below `sdg-runs` is visited. A link at <issue>, <run> or clone is never asked about
+# and the holder reads due, with every directory readable and every listing successful. The option is given to the REPORTER only: it runs through a case-local wrapper (RR_SCRIPT) that starts it with SHELLOPTS=noglob in its environment, as
+# a caller's environment would, so every report of the arm and every report of the cleaner's steps is such a run; this case, the fixture and the cleaner's own code run as before. Four holders with the readable launcher layout of section 4,
+# one link each (6a at the sdg-runs root: asked about before any listing, so it is kept today and stays a green control; 6b at <issue>; 6c at <run>; 6d at clone) and a link-free control (6 control, item 1417, a regular file beside the
+# directories of both enumerated levels and a run directory with no clone).
+NG_DIR="$W/noglob"; mkdir -p "$NG_DIR/bin"
+NG_WRAP="$NG_DIR/reporter-noglob.sh"
+# shellcheck disable=SC2016  # "$@" is for the wrapper's own shell, not this one
+printf '#!/bin/sh\nexec /usr/bin/env SHELLOPTS=noglob "%s" "$@"\n' "$RR_SCRIPT" > "$NG_WRAP"
+cat > "$NG_DIR/probe.sh" <<'PROBE'
+#!/usr/bin/env bash
+# What a bash that is started the way the reporter is started sees of one directory: whether noglob is set in it, the status of `ls -A`, whether it lists an entry, and whether the three globs of the reporter stay as they are written.
+d="$1"; f=no; case $- in *f*) f=yes ;; esac
+ls -A -- "$d" >/dev/null 2>&1; rc=$?
+l=no; [ -z "$(ls -A -- "$d" 2>/dev/null)" ] || l=yes
+g=literal; for e in "$d"/* "$d"/.[!.]* "$d"/..?*; do case "$e" in "$d/*"|"$d/.[!.]*"|"$d/..?*") ;; *) g=expanded ;; esac; done
+echo "option=$f ls=$rc listed=$l globs=$g"
+PROBE
+cat > "$NG_DIR/bin/ls" <<'SHIM'
+#!/usr/bin/env bash
+# A recording ls, put first on the reporter's PATH for this arm: whether noglob is set in the shell of this call (its own option and the SHELLOPTS that the reporter handed down), the status of the real ls, its arguments; then the real ls's answer.
+"${RR_REAL_LS:?}" "$@"; rc=$?
+f=no; case $- in *f*) f=yes ;; esac
+o=no; case ":${SHELLOPTS:-}:" in *:noglob:*) o=yes ;; esac
+printf '%s\t%s\t%s\t%s\n' "$f" "$o" "$rc" "$*" >> "$RR726_FIXTURE/ls-calls.txt"
+exit "$rc"
+SHIM
+chmod +x "$NG_WRAP" "$NG_DIR/probe.sh" "$NG_DIR/bin/ls"
+RR_REAL_LS="$(command -v ls)"; export RR_REAL_LS
+NG_TAG=(6a 6b 6c 6d)
+NG_POS=(root issue run clone)
+NG_WHAT=(
+  "a link at the sdg-runs root, asked about before any listing"
+  "a link at <issue>, an entry of sdg-runs that the glob of the reporter would visit"
+  "a link at <run>, an entry of an <issue> directory that the glob would visit"
+  "a link at clone, in a <run> directory that the glob would visit"
+)
+ng_probe() { # dir noglob|plain -> $ng_out: what a bash started the way the reporter is started (PATH of the reporter, the option in the environment or not) sees of the directory
+  if [ "$2" = noglob ]; then ng_out="$(env SHELLOPTS=noglob PATH="$RR_PATH" "$NG_DIR/probe.sh" "$1")"
+  else ng_out="$(env -u SHELLOPTS PATH="$RR_PATH" "$NG_DIR/probe.sh" "$1")"; fi
+}
+ng_ok=1; ng_p=(); ng_ext=(); ng_extcl=(); ng_lk=(); ng_dr=(); ng_rn=(); ng_id=(); ng_src=()
+mkv 1417 157 v-ng-ctl; ng_ctl="$p"
+g_clone="$r"; g_run="$(dirname "$g_clone")"; g_iss="$(dirname "$g_run")"; g_runs="$(dirname "$g_iss")"
+: > "$g_runs/stray-file"; : > "$g_iss/stray-file"; mkdir -p "$g_iss/2-Implementation-a1b2c3d4e5f8/inputs"
+{ [ -f "$g_runs/stray-file" ] && [ ! -L "$g_runs/stray-file" ] && [ -f "$g_iss/stray-file" ] && [ ! -L "$g_iss/stray-file" ] \
+  && [ "$(rr_state "$g_iss/2-Implementation-a1b2c3d4e5f8/clone")" = absent ] && [ -d "$g_clone/.git" ] && [ ! -L "$g_run" ] && [ ! -L "$g_iss" ] && [ ! -L "$g_runs" ]; } \
+  || { fail "S1114 premise (6 control) — the control holder's launcher layout is not as built (files beside the enumerated levels, a run directory without a clone, no link)"; ng_ok=0; }
+a9_premise "6 control holder" "$ng_ctl" '' || ng_ok=0
+for k in 0 1 2 3; do
+  ext_hold "${NG_POS[$k]}" "$((1418 + k))" "$((158 + k))" "v-ng-${NG_TAG[$k]}"
+  ng_p[k]="$p"; ng_ext[k]="$ext"; ng_extcl[k]="$extcl"
+  n_clone="$r"; n_run="$(dirname "$n_clone")"; n_iss="$(dirname "$n_run")"; n_runs="$(dirname "$n_iss")"; n_gd="$(dirname "$n_runs")"
+  ng_rn[k]="$n_runs"
+  [ "$n_gd" = "$(rr_phys "$p/.git")" ] || { fail "S1114 premise (${NG_TAG[$k]}) — the launcher's path of the role clone does not stand under the git directory of its holder: '$n_gd' ($(rr_phys "$p/.git"))"; ng_ok=0; }
+  case "${NG_POS[$k]}" in
+    root)  ng_lk[k]="$n_runs";  ng_dr[k]="$n_gd" ;;
+    issue) ng_lk[k]="$n_iss";   ng_dr[k]="$n_runs" ;;
+    run)   ng_lk[k]="$n_run";   ng_dr[k]="$n_iss" ;;
+    clone) ng_lk[k]="$n_clone"; ng_dr[k]="$n_run" ;;
+  esac
+  hp="$(rr_phys "$p")"
+  case "$ext/" in "$hp"/*) fail "S1114 premise (${NG_TAG[$k]}) — the external storage lies inside the holder: $ext"; ng_ok=0 ;; esac
+  [ "$(rr_phys "$r")" = "$extcl" ] || { fail "S1114 premise (${NG_TAG[$k]}) — the launcher's path of the role clone does not lead to the external role clone: '$(rr_phys "$r")' (expected $extcl)"; ng_ok=0; }
+  { [ -d "$extcl/.git" ] && [ -n "$("$G" -C "$extcl" status --porcelain 2>/dev/null)" ]; } || { fail "S1114 premise (${NG_TAG[$k]}) — the external role clone is missing or has no unsaved work"; ng_ok=0; }
+  a9_premise "6 ${NG_TAG[$k]} holder" "$p" '' || ng_ok=0
+done
+if [ "$ng_ok" = 1 ]; then
+  # the premises, without the reporter: every directory is readable and the link is seen and listed; started the way the reporter is started, with the option in the environment, the globs stay as written
+  # while `ls -A` of sdg-runs exits 0 and lists an entry; without the option the same directory is expanded
+  for k in 0 1 2 3; do
+    t="${NG_TAG[$k]}"
+    if [ ! -L "${ng_lk[$k]}" ] || ! un_lists "${ng_dr[$k]}" "$(basename "${ng_lk[$k]}")"; then fail "S1114 premise ($t) — the link $(basename "${ng_lk[$k]}") is not there, or the shell does not list it in ${ng_dr[$k]##*/}"; ng_ok=0; continue; fi
+    ng_probe "${ng_rn[$k]}" noglob; ng_a="$ng_out"
+    ng_probe "${ng_rn[$k]}" plain; ng_b="$ng_out"
+    if [ "$ng_a" = "option=yes ls=0 listed=yes globs=literal" ] && [ "$ng_b" = "option=no ls=0 listed=yes globs=expanded" ]; then
+      echo "S1114 premise ($t, ${NG_POS[$k]}): ${NG_WHAT[$k]}, every directory readable and the link seen and listed by the shell; a bash started as the reporter is, with SHELLOPTS=noglob: $ng_a; without it: $ng_b"
+    else
+      fail "S1114 premise ($t) — a bash started as the reporter is does not behave as the arm needs: with SHELLOPTS=noglob '$ng_a' (expected option=yes ls=0 listed=yes globs=literal), without it '$ng_b' (expected option=no ls=0 listed=yes globs=expanded): the arm shows nothing about the reporter"; ng_ok=0
+    fi
+  done
+fi
+if [ "$ng_ok" = 1 ]; then
+  # the control without the option (green now): the same five holders, the reporter as every other section runs it; the layout is read as section 4 reads it, so that the arm below differs by the option alone
+  rr_ctx_reset
+  rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1417 1418 1419 1420 1421
+  expect_rc 0 "S1114 section 6 control without the option"
+  expect_result complete "S1114 section 6 control without the option"
+  expect_due "$ng_ctl" "S1114 section 6 control without the option, green now: the link-free layout reads due"
+  for k in 0 1 2 3; do
+    expect_keep_only "${ng_p[$k]}" trash:not-movable-intact "S1114 section 6 control without the option, green now (${NG_TAG[$k]}): ${NG_WHAT[$k]}: the glob expands, the link is seen, the holder is kept"
+  done
+  NG_SAVE_SCRIPT="$RR_SCRIPT"; NG_SAVE_PATH="$RR_PATH"
+  RR_SCRIPT="$NG_WRAP"; RR_PATH="$NG_DIR/bin:$RR_PATH"   # the reporter, of this arm only, starts with the option and with the recording ls first on its PATH
+  rr_ctx_reset; : > "$FIX/ls-calls.txt"
+  rr_run --session "$RR_SESSION" --scan "$SCRATCH" 1417 1418 1419 1420 1421
+  expect_rc 0 "S1114 section 6"
+  expect_result complete "S1114 section 6 (a keep for a layout that is not intact adds no unverifiable: reason, no note and no incomplete run; the option makes no other check of the reporter fail)"
+  expect_no_unsupported "S1114 section 6"
+  # the premises in the reporter's own run: the shell of every ls call that it made has the option, and it listed sdg-runs of each enumerated holder with status 0
+  [ -s "$FIX/ls-calls.txt" ] || fail "S1114 premise (section 6) — the reporter made no ls call: the recording ls was not on its PATH, or nothing was listed"
+  ng_bad="$(grep -vc "$(printf '^yes\tyes\t')" "$FIX/ls-calls.txt")"
+  [ "$ng_bad" = 0 ] || fail "S1114 premise (section 6) — $ng_bad ls call(s) of the reporter ran in a shell without noglob (its own option, then the SHELLOPTS it handed down): $(grep -v "$(printf '^yes\tyes\t')" "$FIX/ls-calls.txt" | head -n 1 | tr '\t' ' ')"
+  for pth in "$ng_ctl" "${ng_p[1]}" "${ng_p[2]}" "${ng_p[3]}"; do
+    ng_want="$(printf 'yes\tyes\t0\t')-A -- $(rr_phys "$pth")/.git/sdg-runs"
+    grep -qxF -- "$ng_want" "$FIX/ls-calls.txt" || fail "S1114 premise (section 6) — no ls call of the reporter listed $(rr_phys "$pth")/.git/sdg-runs with noglob set and status 0 (the glob after that listing is the lookup under test)"
+  done
+  echo "S1114 premise (section 6): the reporter made $(grep -c . "$FIX/ls-calls.txt") ls calls, each in a shell with noglob set, and listed sdg-runs of the control and of 6b, 6c and 6d with status 0"
+  expect_due "$ng_ctl" "S1114 section 6 control, green now: a launcher layout that holds no link reads due under noglob too, whatever else stands in it"
+  for k in 0 1 2 3; do
+    expect_keep_only "${ng_p[$k]}" trash:not-movable-intact "S1114 section 6 (${NG_TAG[$k]}, $([ "$k" = 0 ] && echo 'green now: asked about before any listing' || echo 'red now: due')): ${NG_WHAT[$k]}: the glob of the reporter stays a pattern under noglob and visits nothing, the holder is kept trash:not-movable-intact, and for that reason alone"
+    ng_id[k]="$(rr_ident "${ng_p[$k]}")"; ng_src[k]="$(rr_phys "${ng_p[$k]}")"
+  done
+  ng_csrc="$(rr_phys "$ng_ctl")"
+  n0="$(rr_trash_n)"
+  rr_cleaner "$RR_SESSION" 1417 1418 1419 1420 1421
+  rr_one_since "$n0" "$ng_csrc" "S1114 section 6 (red now: the holders of 6b, 6c and 6d are due, so they are moved too): the cleaner moves the control holder, once, and nothing else, with the report and the recheck both run under noglob"
+  for k in 0 1 2 3; do
+    t="${NG_TAG[$k]}"
+    ! rr_called "${ng_src[$k]}" || fail "S1114 section 6 ($t, red now) — the cleaner called the Trash on a holder whose launcher storage lies outside it: ${NG_WHAT[$k]}"
+    { [ -d "${ng_p[$k]}" ] && [ "$(rr_ident "${ng_p[$k]}")" = "${ng_id[$k]}" ]; } || fail "S1114 section 6 ($t, red now: the move is made, and every check of its success holds) — the holder is not in place with its identity"
+    [ -z "$(rr_receipt "${ng_p[$k]}")" ] || fail "S1114 section 6 ($t, red now) — a success receipt names the holder: $(rr_receipt "${ng_p[$k]}" | head -n 1)"
+    { [ -d "${ng_ext[$k]}" ] && [ -n "$("$G" -C "${ng_extcl[$k]}" status --porcelain 2>/dev/null)" ]; } || fail "S1114 section 6 ($t) — the external storage or the unsaved work in it is gone"
+    [ -z "$(rr_git_into "${ng_src[$k]}" "${ng_ext[$k]}")" ] || fail "S1114 section 6 ($t) — git calls are aimed at the holder or at its external storage: the first $(rr_git_into "${ng_src[$k]}" "${ng_ext[$k]}" | head -n 1 | cut -f4 | cut -c1-100)"
+  done
+  RR_SCRIPT="$NG_SAVE_SCRIPT"; RR_PATH="$NG_SAVE_PATH"
+fi
 
 [ -z "$(rr_git_write_calls "$FIX/git-calls.txt")" ] || fail "S1114 — the reporter ran a git write or fetch: $(rr_git_write_calls "$FIX/git-calls.txt" | head -n 2 | tr '\n' '|')"
 expect_no_witness "S1114"
