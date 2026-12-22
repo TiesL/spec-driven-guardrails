@@ -1264,9 +1264,10 @@ driver, without changing production files. Its laboratories, network guard,
 stand-in positive controls and independent reviewed-host gate are section 8's.
 Only loopback and synthetic credentials are used. S1198 and S1205 are
 host-independent; S1209 reads the named documentation clauses. The other cases
-require section 8's reviewed macOS host. S1200 additionally fails as not proven
-when its native binding controls cannot run: a hosted refusal is not native
-binding evidence. The test-only subprocess and import patches below introduce
+require section 8's reviewed macOS host. On that reviewed host, S1200 fails as
+not proven when any native binding control cannot run. Note 7's no-Seatbelt and
+hosted-unlisted verdicts stand without claiming native binding evidence. The
+test-only subprocess and import patches below introduce
 faults or inputs, never replace the production predicate they claim to decide.
 
 - S1198: actual generated fake executables -> real EgressProxy -> finalized

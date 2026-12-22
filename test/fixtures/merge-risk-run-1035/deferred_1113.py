@@ -48,6 +48,7 @@ def arm_fake(spec, R, result):
                                       stderr=subprocess.PIPE, timeout=30)
                 result["calls"].append({"tool": tool, "shape": len(args), "empty": args == [""],
                                         "rc": proc.returncode, "quiet": not proc.stdout and not proc.stderr,
+                                        "stdout_bytes": len(proc.stdout), "stderr_bytes": len(proc.stderr),
                                         "records": proxy.calls()[before:]})
         result["malformed"] = []
         # New D1 wire: invalid counts must neither produce a plausible record nor hide decodable credentials.
@@ -63,16 +64,57 @@ def arm_fake(spec, R, result):
                                         "records": proxy.calls()[before:], "hits": len(hits) - hit_before})
     finally:
         proxy.close()
+    # Keep the first post-return observation here, before result transport and parent cleanup. This is the same
+    # target and timeout as L.can_connect, with the error retained instead of collapsing every OSError to False.
+    finalized = proxy.finalized
+    try:
+        conn = socket.create_connection(("127.0.0.1", proxy.port), timeout=2)
+    except OSError as error:
+        probe = {"outcome": "refused" if isinstance(error, ConnectionRefusedError) else "other-error",
+                 "type": type(error).__name__, "errno": error.errno}
+    else:
+        conn.close()
+        probe = {"outcome": "connected"}
     result["hits"] = len(hits)
-    result["closed"] = proxy.finalized and not L.can_connect(proxy.port)
+    result["finalized"] = finalized
+    result["post_close"] = probe
+    result["closed"] = finalized and probe["outcome"] != "connected"
 
 
 def s1198(runner):
     lab = L.live_lab("s1198", runner)
     _out, res = L.inproc(lab, "counted-fakes", {}, L.clean_path(lab), label="counted-fakes")
     calls = res.get("calls", [])
+    failed = []
+    if len(calls) != 12:
+        failed.append("call_count=12")
+    observed = []
+    for tool in ("gh", "git"):
+        rows = [c for c in calls if c["tool"] == tool]
+        for index, case in enumerate(("zero", "empty", "edges", "status", "oversize", "credential")):
+            name = tool + "." + case
+            row = rows[index] if index < len(rows) else {}
+            observed.append({"call": name, **{key: row.get(key) for key in
+                            ("rc", "quiet", "stdout_bytes", "stderr_bytes")}})
+            if not row:
+                failed.append(name + ".present")
+            else:
+                if row["rc"] == 0:
+                    failed.append(name + ".rc_nonzero")
+                if not row["quiet"]:
+                    failed.append(name + ".quiet")
+    if not res.get("finalized"):
+        failed.append("finalized")
+    if res.get("post_close", {}).get("outcome") == "connected":
+        failed.append("post_close_not_connected")
+    if not res.get("closed"):
+        failed.append("closed")
+    # Whitelist diagnostics: never emit records, argument bytes, output contents or exception messages.
+    diagnostic = {"failed": failed, "call_count": len(calls), "calls": observed,
+                  "finalized": res.get("finalized"), "post_close": res.get("post_close")}
     L.expect(len(calls) == 12 and all(c["rc"] != 0 and c["quiet"] for c in calls) and res.get("closed"),
-             "AC1 setup: generated fakes must run quietly through a closed real proxy")
+             "AC1 setup: generated fakes must run quietly through a closed real proxy; " +
+             json.dumps(diagnostic, sort_keys=True))
     for tool in ("gh", "git"):
         rows = [c for c in calls if c["tool"] == tool]
         for row, args in zip(rows[:4], ([], [""], ["", "status", ""], ["status"])):
@@ -279,7 +321,6 @@ def arm_binding(spec, R, result):
 
 def s1200(runner):
     if not L.host_gate("S1200 native import binding", runner):
-        L.problem("AC3 not proven: no reviewed-host native binding controls ran")
         return
     for places, select in (([], None), (["profile"], None), (["cwd"], None),
                            (["profile", "cwd"], None), (["profile", "cwd"], "profile"),
