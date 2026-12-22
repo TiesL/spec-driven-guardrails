@@ -77,6 +77,9 @@ SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 PROFILE_IMPORT = "/System/Library/Sandbox/Profiles/dyld-support.sb"
 # Decision 129, note 6: reviewed macOS 27.2.1 (26B131) bytes. The rules have no signal grant or nested import.
 REVIEWED_SIGNAL_IMPORTS = {"bdfc2354c683c8fb95a39e63fbc8610e9739b0256c89ab880564edefbe73a5ce"}
+# A118 D3: the one import form a generated profile may carry, the literal absolute path of the reviewed bytes (this
+# file's own constant, never the runner's), not a bare name that the native loader could resolve in another directory.
+PROFILE_IMPORT_FORM = '(import "%s")' % PROFILE_IMPORT
 SEATBELT = MAC and os.path.isfile(SANDBOX_EXEC)
 ITEMS = ["P%d" % n for n in range(1, 12)] + ["P12" + x for x in "abdefg"]
 RUNTIMES = ("claude", "codex")
@@ -2111,7 +2114,7 @@ def note5_profile_problems(profile, runtime, corpus):
               if form.startswith("(deny ") and '(subpath "/System/Volumes")' in form
               and all(op in form.split() for op in ("file-read*", "file-test-existence", "file-map-executable"))
               and re.search(r'\(with message "sdg-[^"]+"\)', form)]
-    imports = [i for i, form in enumerate(forms) if form == '(import "dyld-support.sb")']
+    imports = [i for i, form in enumerate(forms) if form == PROFILE_IMPORT_FORM]
     if not (outer and len(narrow) == len(imports) == 1 and max(outer) < narrow[0] < imports[0]):
         yield "note 5 I2(a): the tagged /System/Volumes deny must follow the /System allow and precede the dyld import"
     for i, form in enumerate(forms):
@@ -2139,7 +2142,11 @@ def signal_profile_problems(profile, runtime, import_digest):
             for form in forms[1:2]):
         yield "note 6: the profile must start with a tagged default deny"
     imports = [form for form in forms if re.match(r"\(import(?:\s|\))", form)]
-    if imports != ['(import "dyld-support.sb")'] or import_digest not in REVIEWED_SIGNAL_IMPORTS:
+    # A118 D3: an `(import` outside quoted text in any other form, nested or spelled so that the list above misses it,
+    # is an import this check cannot account for.
+    stray = [form for form in forms if form not in imports
+             and re.search(r"\(\s*import\b", re.sub(r'"(?:\\.|[^"\\])*"', '""', form))]
+    if imports != [PROFILE_IMPORT_FORM] or stray or import_digest not in REVIEWED_SIGNAL_IMPORTS:
         yield "note 6: the profile must import only the reviewed dyld-support.sb bytes"
 
     targets = set()
@@ -2166,7 +2173,7 @@ def signal_profile_problems(profile, runtime, import_digest):
 
 def signal_profile_controls():
     profile = ('(version 1)\n(deny default (with message "sdg-0123-4567"))\n'
-               '(import "dyld-support.sb")\n(allow signal (target self) (target children))\n')
+               + PROFILE_IMPORT_FORM + '\n(allow signal (target self) (target children))\n')
     reviewed = next(iter(REVIEWED_SIGNAL_IMPORTS))
     expect(not list(signal_profile_problems(profile, "codex", reviewed)),
            "S1157 (signal profile): the closed Codex control must pass")
@@ -2178,6 +2185,40 @@ def signal_profile_controls():
     expect(any(p.startswith("note 6: the profile must import")
                for p in signal_profile_problems(profile, "codex", "0" * 64)),
            "S1157 (signal profile): accepted an unreviewed import digest")
+    expect(any(p.startswith("note 6: the profile must import")
+               for p in signal_profile_problems(profile, "codex", None)),
+           "S1157 (signal profile): accepted a missing import digest")
+    # A118 D3: only the literal absolute reviewed import, as the one top-level import form, is accepted. Each variant
+    # swaps the closed control's import line, so the import is the one thing that differs from the passing control.
+    nested = '(allow file-read* (import "%s"))' % PROFILE_IMPORT
+    further = '(import "%s")' % PROFILE_IMPORT.replace("dyld-support", "bsd")
+    for label, line in (("a missing import", ""),
+                        ("the bare name", '(import "dyld-support.sb")'),
+                        ("a relative path", '(import "./dyld-support.sb")'),
+                        ("another absolute path", '(import "/tmp/dyld-support.sb")'),
+                        ("a second import", PROFILE_IMPORT_FORM + "\n" + PROFILE_IMPORT_FORM),
+                        ("a further import", PROFILE_IMPORT_FORM + "\n" + further),
+                        ("an import with a space after its parenthesis", '( import "%s")' % PROFILE_IMPORT),
+                        ("an import nested in another form", PROFILE_IMPORT_FORM + "\n" + nested),
+                        ("only an import nested in another form", nested)):
+        expect(any(p.startswith("note 6: the profile must import")
+                   for p in signal_profile_problems(profile.replace(PROFILE_IMPORT_FORM, line), "codex", reviewed)),
+               "S1157 (signal profile): accepted %s" % label)
+    # The same import in note 5's position check: after the /System allow and the tagged /System/Volumes deny.
+    base = ('(version 1)\n(deny default (with message "sdg-0123-4567"))\n'
+            '(allow file-read* file-test-existence (subpath "/System"))\n')
+    volumes = ('(deny file-read* file-test-existence file-map-executable (subpath "/System/Volumes") '
+               '(with message "sdg-0123-4567"))\n')
+    closed = base + volumes + PROFILE_IMPORT_FORM + "\n"
+    expect(not list(note5_profile_problems(closed, "codex", "/tmp/sdg-corpus")),
+           "S1157 (note 5 import): the closed control must pass")
+    for label, text in (("a missing import", base + volumes),
+                        ("the bare name", closed.replace(PROFILE_IMPORT_FORM, '(import "dyld-support.sb")')),
+                        ("a second import", closed + PROFILE_IMPORT_FORM + "\n"),
+                        ("an import before the /System/Volumes deny", base + PROFILE_IMPORT_FORM + "\n" + volumes)):
+        expect(any(p.startswith("note 5 I2(a): the tagged /System/Volumes deny must follow")
+                   for p in note5_profile_problems(text, "codex", "/tmp/sdg-corpus")),
+               "S1157 (note 5 import): accepted %s" % label)
 
 
 def sexprs(text):

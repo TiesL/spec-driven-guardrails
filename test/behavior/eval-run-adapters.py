@@ -258,7 +258,13 @@ class Runner(object):
 
     `run` returns whether the deadline ended the child. A launch the stop
     came before is not started: `attempt.started` stays None, and nothing
-    else of the attempt is set."""
+    else of the attempt is set.
+
+    A child `Popen` returned is unconfirmed ended (`attempt.processes["left"]`
+    above 0) until a tree end replaces that (A118 D2). A fault of the setup that
+    follows it (the active list, the captures, the selector, the feeder,
+    `on_start`) takes that tree end as its first end attempt before the
+    exception goes on, and never replaces the exception."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -270,24 +276,32 @@ class Runner(object):
         self.eof = set()
 
     def run(self, argv, env, cwd, stdin_bytes, deadline, attempt, on_start=None):
-        with self.lock:
-            if self.stop_time is not None:
-                return False
-            attempt.started = time.time()
-            proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE)
-            self.active.append(proc)
-        limit = time.monotonic() + deadline
-        out, err = Capture(STREAM_CAP, TAIL_WINDOW), Capture(STDERR_CAP, 0)
-        selector = selectors.DefaultSelector()
-        for stream, capture in ((proc.stdout, out), (proc.stderr, err)):
-            selector.register(stream.fileno(), selectors.EVENT_READ, capture)
-        ended = False
+        # A118 D2: every resource below is optional until acquired, and the `try` that releases them starts before the
+        # first of them, so a child that `Popen` returned is ended even when its setup faults before the active list,
+        # the captures, the selector, the feeder or `on_start`.
+        proc = selector = None
+        ended = fed = False
+        timed_out = False
         try:
+            with self.lock:
+                if self.stop_time is not None:
+                    return False
+                attempt.started = time.time()
+                proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE)
+                # A child that exists is unconfirmed ended until a tree end says otherwise (D2 rule 2); the initial
+                # zero is not a confirmation.
+                attempt.processes = {"ended": 0, "left": 1}
+                self.active.append(proc)
+            limit = time.monotonic() + deadline
+            out, err = Capture(STREAM_CAP, TAIL_WINDOW), Capture(STDERR_CAP, 0)
+            selector = selectors.DefaultSelector()
+            for stream, capture in ((proc.stdout, out), (proc.stderr, err)):
+                selector.register(stream.fileno(), selectors.EVENT_READ, capture)
             threading.Thread(target=self._feed, args=(proc, stdin_bytes), daemon=True).start()
+            fed = True
             if on_start:
                 on_start(proc.pid)
-            timed_out = False
             while True:
                 self._pump(selector, 0.05)
                 if proc.poll() is not None:
@@ -316,23 +330,33 @@ class Runner(object):
             while selector.get_map() and time.monotonic() < drain:
                 self._pump(selector, 0.1)
         finally:
-            if not ended:
-                try:
-                    with self.end_lock:
-                        attempt.processes = end_tree(proc.pid if proc.returncode is None else None)
-                except Exception:
-                    attempt.processes["left"] = 1  # Tree end was inconclusive.
-                    if proc.returncode is None:
-                        _signal(proc.pid, signal.SIGKILL)
-                self._forget(proc)
-                if not attempt.processes["left"]:
-                    proc.wait()
-            selector.close()
-            for stream in (proc.stdout, proc.stderr):
-                try:
-                    stream.close()
-                except OSError:
-                    pass
+            # A stop that came before the spawn, or a spawn that failed, acquired no child: nothing to end. Whatever
+            # was acquired is released here and never replaces the exception in flight (D2 rule 4).
+            if proc is not None:
+                if not ended:
+                    # The first end attempt of a setup fault, or the retry of an ordinary end that raised. A returned
+                    # positive `left`, or a raise, leaves the outcome unconfirmed (never an unbounded wait below).
+                    try:
+                        with self.end_lock:
+                            attempt.processes = end_tree(proc.pid if proc.returncode is None else None)
+                    except Exception:
+                        attempt.processes["left"] = 1  # Tree end was inconclusive.
+                        if proc.returncode is None:
+                            _signal(proc.pid, signal.SIGKILL)
+                    self._forget(proc)
+                    if not attempt.processes["left"]:
+                        proc.wait()
+                if selector is not None:
+                    try:
+                        selector.close()
+                    except Exception:
+                        pass
+                # The feeder closes stdin; with no feeder the pipe is still ours to close.
+                for stream in (proc.stdout, proc.stderr) if fed else (proc.stdin, proc.stdout, proc.stderr):
+                    try:
+                        stream.close()
+                    except (OSError, ValueError):
+                        pass
         attempt.ended = time.time()
         attempt.wall_ms = int((attempt.ended - attempt.started) * 1000)
         attempt.exit_status = proc.returncode

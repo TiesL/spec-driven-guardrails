@@ -1256,3 +1256,87 @@ runner: the runner gets no hook, flag or variable for it.
   runs it (so the session's records hold no denial of it), `denied-succeeds`
   reports it as completed, `no-read` makes no read. A stand-in never reports a
   read's bytes.
+
+## 9. Deferred-low deciding guards (#1113; A118)
+
+`deferred_1113.py` extends the existing live fixture's child-arm registry and
+driver, without changing production files. Its laboratories, network guard,
+stand-in positive controls and independent reviewed-host gate are section 8's.
+Only loopback and synthetic credentials are used. S1198 and S1205 are
+host-independent; S1209 reads the named documentation clauses. The other cases
+require section 8's reviewed macOS host. On that reviewed host, S1200 fails as
+not proven when any native binding control cannot run. Note 7's no-Seatbelt and
+hosted-unlisted verdicts stand without claiming native binding evidence. The
+test-only subprocess and import patches below introduce
+faults or inputs, never replace the production predicate they claim to decide.
+
+- S1198: actual generated fake executables -> real EgressProxy -> finalized
+  records. The private D1 wire is exercised directly only for malformed-input
+  guards; zero/empty/ordinary/oversize/credential records use generated fakes.
+  The proxy's return guarantee ("the port refuses once `close` returns") has its
+  own child arm, `close-return`, with no fakes: five fresh real proxies, each
+  having served one record line (the answer is the only synchronisation, no
+  sleep), are closed and the first loopback connection after `close()` returns
+  is the one observation (`refused` only; `connected` is the violation and
+  `other-error` is not a refusal). A sixth proxy whose `close` is replaced by a
+  no-op, run through the same `close_then_connect`, must read `connected`: that
+  control is the same on every host and shows the probe can see a live
+  listener. No wait, retry or host skip turns a connection into a pass. The
+  arm uses only `EgressProxy`'s constructor, `port` and `close`.
+- S1199: actual Popen, with a pre-stdin ready marker and retained child handle,
+  then a once-only selector construction/registration fault. Other selectors
+  remain real. Tree-end and credential-file presence/read/copy-back/removal
+  counters decide order, with confirmed refreshed-copy and positive-left
+  controls. The harness cleans only its own Popen handles after observation.
+  Only the session's own launch (the first sandbox-exec) is the owned child:
+  the denial fence that a confirmed close runs later is a second sandbox-exec,
+  and it neither waits for the marker nor writes the refreshed copy again. The
+  confirmed sweep looks for the copy twice (Y1/Z2: before its read and after its
+  removal), so the counters are `present` 2, `read` 1, `remove` 1, `copy_back`
+  1; the unconfirmed arms keep every counter at 0.
+- S1157's profile-text checks (note 5's import position, note 6's import list
+  and its text controls) accept only the literal absolute import
+  `(import "/System/Library/Sandbox/Profiles/dyld-support.sb")` (A118 D3), as
+  the one top-level import form, with a digest in `REVIEWED_SIGNAL_IMPORTS`.
+  The text controls refuse a missing, bare-name, relative, other-path, second,
+  further and nested import and a digest outside that set.
+- S1200: actual generated profile and native launch, with independent same-name
+  competitors in its directory and cwd. Each retains the reviewed bootstrap
+  bytes and grants only its own external synthetic sentinel. Selecting each
+  competitor by absolute path in a separate otherwise-equivalent native
+  profile proves that the controls distinguish the policies. Clean and system
+  selections must start and deny both sentinels. Missing native evidence is
+  not proven, including compilation/refusal or a failed positive control.
+- S1201/S1204: actual preflight and runtime stream parsers; isolated Claude
+  tool-use/model/inventory faults and each runtime's allowed-read failure or
+  missing report. Raw streams/reports and per-profile check files guard setup.
+  Recorded real denied-read evidence is required for S1204, not inferred.
+- S1202: actual preflight (probe and ordinary sessions), author and grade
+  operations. Adapter launch attempts are counted before Runner's general
+  latch. A probe script or stand-in sends a store value only to the actual
+  fake gh. Valid author/grader returns are fixture inputs read in the session
+  work directory and emitted in the normal stream format; production parses
+  them. The real author_checks/parse_grade calls are counted, not replaced.
+  Clean companions reach acceptance or a queued second grader. An offline run
+  supplies sealed grading inputs; its target grade and prior shown preflight
+  use the live Adapter. No fabricated hit or shown preflight is evidence.
+- S1203: an actual all-shown preflight and manifest bound to A; the import-read
+  seam supplies B and adds only B to that child's test-only reviewed set. The
+  real digest check remains, with observed returns; a Runner.run tripwire
+  decides admission before any later containment check. Matching A is a
+  separate control. No production reviewed identity or drift rule changes.
+- S1205/S1206/S1207: existing sweep/record Interface with a symlinked parent,
+  one ordinary tree-end exception followed by its real successful retry, and
+  counted live_sessions refusals after real probes but before check updates.
+  Distinct resolved-spelling, both-raise and normal-session controls rule out
+  vacuity. These decide S1158/S1159's existing three claims.
+- S1208: direct launch_session after successful Adapter construction, with an
+  absent root and unlisted import input; explicit root, injection, proxy,
+  Runner and credential-entry observations. S1209 checks note 7 rules 2/5
+  and note 8 U1(ii), retaining ordinary/T4 agreement and the two-attempt versus
+  confirmed-retry distinction. The runtime distinction is S1206.
+
+Behavior commands are the individual s1198 through s1209 case scripts. QA's
+report records exact scratch mutations and expected failures; those edits
+are never part of the committed evidence arms. Native results remain specific
+to the observed host/version and the existing system-path trust premise.
