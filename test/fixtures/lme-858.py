@@ -1493,10 +1493,12 @@ def s928_repository_binding(proj, url, foreign_red, foreign_green):
         check(h.rc == 2 and ran == ["verify 7"] and "record.digest" in h.err,
               "SDG's own PR as %s: exit %s, verify calls %s; expected `verify 7` and its blocked record.digest to "
               "block; stderr: %s" % (target, h.rc, ran, tail(h.err)))
-    # a /pull/ target in any other shape cannot be identified: guard.pr-number, no verify run
+    # a /pull/ target in any other shape cannot be identified: guard.pr-number, no verify run. A plain --merge,
+    # because since decision 104 any other form (a squash, a rebase or no method) stops earlier with
+    # release.base-unknown for a PR that cannot be resolved (A113 D24)
     for i, target in enumerate((path, "ftp://" + path, "ftp://" + sdg_path, "https://github.com/pull/7")):
         w = world("shape-%d" % i, [target], foreign_green)
-        h = hook(w, proj, tree=green_tree, cmd="gh pr merge " + target)
+        h = hook(w, proj, tree=green_tree, cmd="gh pr merge --merge " + target)
         ran = stub_calls(green_log)
         check(h.rc == 2 and "guard.pr-number" in h.err and not ran,
               "unidentifiable /pull/ target %s: exit %s, verify calls %s; expected exit 2 with guard.pr-number and "
