@@ -881,7 +881,11 @@ class EgressProxy(object):
     with the payload; a count that is malformed or disagrees with the payload (A118 D1) is the closed unknown record
     `{"tool": "other"}`, and still a hit when its payload decodes to one; a line over 64 KiB is `oversize: true` with no
     digest.
-    `close` stops listening and ends every connection, so the port refuses once it returns.
+    `close` stops listening and ends every connection, so the port refuses once it returns. The accept thread owns the
+    listening socket and is the only one to close it, as it leaves; `close` wakes it and waits for it inside the same
+    1.0 s as the handlers. Closing the socket from `close` while that thread waits on it would not do: on Linux a
+    wait can keep the closed socket listening until the wait returns. A thread that outlives the 1.0 s leaves the
+    proxy incomplete, as a handler does.
     """
 
     def __init__(self, allowed, scan=None, on_hit=None):
@@ -898,17 +902,34 @@ class EgressProxy(object):
         try:
             self.server.bind(("127.0.0.1", 0))
             self.server.listen(64)
+            # The accept thread's wake-up: `close` closes the write end, which makes the read end readable.
+            self.wake_r, self.wake_w = socket.socketpair()
         except OSError:
             self.server.close()
             raise
         self.port = self.server.getsockname()[1]
-        threading.Thread(target=self._serve, daemon=True).start()
+        self.acceptor = threading.Thread(target=self._run, daemon=True)
+        self.acceptor.start()
+
+    def _run(self):
+        """The accept thread: runs the accept loop and, however it ends, closes the listening socket and its end of
+        the wake-up pair here, where no wait of its own is left on them."""
+        try:
+            self._serve()
+        finally:
+            for sock in (self.server, self.wake_r):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
 
     def _serve(self):
         while not self.closed:
             try:
-                ready, _w, _x = select.select([self.server], [], [], 0.2)
+                ready, _w, _x = select.select([self.server, self.wake_r], [], [], 0.2)
             except (OSError, ValueError):
+                return
+            if self.wake_r in ready:
                 return
             if not ready:
                 continue
@@ -1096,8 +1117,9 @@ class EgressProxy(object):
             self.closed = True
             clients = list(self.clients)
             handlers = list(self.handlers)
+        deadline = time.monotonic() + 1.0
         try:
-            self.server.close()
+            self.wake_w.close()
         except OSError:
             pass
         for sock in clients:
@@ -1109,11 +1131,12 @@ class EgressProxy(object):
                 sock.close()
             except OSError:
                 pass
-        deadline = time.monotonic() + 1.0
+        # The accept thread closes the listening socket as it leaves (`_run`); once it has, the port refuses.
+        self.acceptor.join(max(0, deadline - time.monotonic()))
         for handler in handlers:
             handler.join(max(0, deadline - time.monotonic()))
         with self.lock:
-            self.complete = self.complete and not self.handlers
+            self.complete = self.complete and not self.handlers and not self.acceptor.is_alive()
             self.finalized = True
 
     def refusals(self):
