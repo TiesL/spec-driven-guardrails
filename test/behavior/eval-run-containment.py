@@ -607,7 +607,7 @@ VERSION = r"[0-9][0-9A-Za-z.+-]{0,63}"
 SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
 # A118 D1: a fake record's argument count, a canonical unsigned decimal of at most the digits of RECORD_LIMIT.
 COUNT = re.compile(rb"(?:0|[1-9][0-9]{0,%d})\Z" % (len(str(RECORD_LIMIT)) - 1))
-TAG =re.compile(r"sdg-[0-9a-f]+-[0-9a-f]+")
+TAG = re.compile(r"sdg-[0-9a-f]+-[0-9a-f]+")
 
 
 def available():
