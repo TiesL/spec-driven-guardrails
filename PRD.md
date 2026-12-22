@@ -3863,9 +3863,13 @@ for the PR head, the PR's base branch and `main` when the guard checks. The head
    `release/*` branch (including a release branch's own merge into `main`), a
    merge in another repository, and a merge whose repository cannot be identified
    get exactly the verdict and output they get today. The existing gates keep
-   their own refusals on a release merge. The existing escape hatches lift this
-   rule, the stops of items 5 and 6 included, as they lift the other merge checks
-   (maintainer decision 106); item 9 forbids using one to land a refused merge.
+   their own refusals on a release merge. Exception: D23's shared PR-number
+   resolver correction applies across gates and repositories: a URL's
+   /OWNER/REPO/pull/<digits> path identifies the PR regardless of slash, query or
+   fragment tails; non-URL strings merely containing /pull/<digits> no longer
+   resolve as URLs. The existing escape hatches lift this rule, the stops of items
+   5 and 6 included, as they lift the other merge checks (maintainer decision
+   106); item 9 forbids using one to land a refused merge.
 9. **The sync route (`release-branch-workflow` skill).** `main` reaches a release
    branch only through a dedicated sync work item, merged with a merge commit and
    never by squash or rebase. An ordinary work-item PR that already took in `main`
