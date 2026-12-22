@@ -461,6 +461,20 @@ unlistable() { # directory -> 0 when it cannot be listed, by the exit status of 
   ls -A -- "$1" >/dev/null 2>&1 && return 1
   return 0
 }
+# The reporter's only globs. A bash that inherits `noglob` (SHELLOPTS=noglob in the environment of a caller) leaves a glob as its own pattern, which names an entry that is not there, so nothing would be
+# visited (Review round 19, rule N1). Each expansion therefore runs with globbing on, and the option is put back as it was at once: the programs started by the reporter keep the environment they were given.
+list_entries() { # directory -> ENTRIES: what a glob names in it (every entry, a dot entry, a ..entry); an unmatched pattern stays as written, and is asked about like any path
+  local d="$1" nf=0; case $- in *f*) nf=1 ;; esac
+  set +f
+  ENTRIES=("$d"/* "$d"/.[!.]* "$d"/..?*)
+  [ "$nf" = 0 ] || set -f
+}
+list_subdirs() { # directory -> ENTRIES: its subdirectories, each with a trailing slash; an unmatched pattern stays as written
+  local d="$1" nf=0; case $- in *f*) nf=1 ;; esac
+  set +f
+  ENTRIES=("$d"/*/)
+  [ "$nf" = 0 ] || set -f
+}
 # Where the Git data of a clone lies, from the filesystem alone (rule N): what an intact move of the folder would leave behind.
 launcher_linked() { # git-dir -> 0 when a link stands at one of the four positions of the launcher's storage (<git dir>/sdg-runs, an <issue>, a <run>, a clone), or one cannot be told (A108 addendum 9 amendment 2, "Launcher storage"; rule N1)
   # The launcher makes <git dir>/sdg-runs/<issue>/<run>/clone with `mkdir -p`, which follows a link at each position, so a role clone can lie in storage OUTSIDE the holder, and a move of the
@@ -470,11 +484,13 @@ launcher_linked() { # git-dir -> 0 when a link stands at one of the four positio
   link_or_unknown "$r" && return 0
   [ -d "$r" ] || return 1
   unlistable "$r" && return 0
-  for i in "$r"/* "$r"/.[!.]* "$r"/..?*; do
+  list_entries "$r"
+  for i in "${ENTRIES[@]}"; do
     link_or_unknown "$i" && return 0
     [ -d "$i" ] || continue
     unlistable "$i" && return 0
-    for u in "$i"/* "$i"/.[!.]* "$i"/..?*; do
+    list_entries "$i"
+    for u in "${ENTRIES[@]}"; do
       link_or_unknown "$u" && return 0
       [ -d "$u" ] || continue
       link_or_unknown "$u/clone" && return 0
@@ -599,7 +615,8 @@ if [ "$log_failed" = 0 ]; then
   fi
   for s in ${scans[@]+"${scans[@]}"}; do
     [ -n "$s" ] && [ -d "$s" ] || continue
-    for sub in "$s"/*/; do
+    list_subdirs "$s"
+    for sub in "${ENTRIES[@]}"; do
       sub="${sub%/}"; [ -d "$sub" ] || continue
       k="$(scan_kind "$sub")"
       if has_ctl "$sub"; then   # not an exact path: dropped; only a clone of this repository ends the run incomplete, as before
