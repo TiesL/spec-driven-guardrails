@@ -459,8 +459,11 @@ def s1146():
                "skip" in lower and "merge" in lower and "check" in lower, "hook/-R-unknown",
                "-R %r is unknown: exit 0, the identity warning, no gh call; got %s" % (v, hook_got(r)))
     where = tree("s1146-green", GREEN)
+    # A plain --merge, because since decision 104 any other form (a squash, a rebase or no method) stops earlier
+    # with release.base-unknown for a PR URL that cannot be resolved (A113 D24); only a plain --merge reaches A88's
+    # guard.pr-number refusal asserted here.
     for t in sdg_malformed_pr_urls():
-        r = hook(sdg, "gh pr merge %s --squash" % shlex.quote(t), kind="pass", where=where)
+        r = hook(sdg, "gh pr merge --merge %s" % shlex.quote(t), kind="pass", where=where)
         expect(r.rc == 2 and "guard.pr-number" in r.err and not r.verify, "sdg/pr-url",
                "SDG, PR URL target %r cannot be identified: exit 2 with guard.pr-number, no verify run; got %s"
                % (t, hook_got(r)))
