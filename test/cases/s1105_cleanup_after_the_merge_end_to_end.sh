@@ -27,6 +27,10 @@
 # comment beyond its lines.
 # Review round 17 (#1065, `cleanup-reused-path-receipt-borrows-head`): next-b, the clone that two items register, holds two DIFFERENT heads (the follow-on item registers it after a commit), and the receipt under each
 # item must state the head of that item's own registration (head-source registry). S1134's arm `reuse` holds the same world in a quick run and proves, with an adapter that looks the head up by the path alone, that it can fail.
+# Review round 20 (#1065, `cleanup-real-trash-arm-assumes-home-trash`, class test): the real-command arm took "the native Trash" from $HOME/.Trash and $TEST_REAL_HOME/.Trash, but `/usr/bin/trash` takes it from the
+# account. The two agree only when the case runs with the account's own HOME; under A83's `env -i HOME=<empty directory>` the destination (the account's Trash) was in neither candidate and the arm failed every time.
+# The arm now derives the account's Trash from the account database (never from HOME, TEST_REAL_HOME or the command's report), checks both destinations and the volume guard against it, searches it for the restore,
+# and runs a second time with TEST_REAL_HOME isolated. The quick run `real-trash` takes the arm alone.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -76,18 +80,43 @@ sect() { echo "S1105 [${SECONDS}s] $1"; }               # a progress mark: where
 # Nothing outside this case's sandbox is named to the command, the Trash is never emptied, and only the two entries that these two calls
 # report (found again by their identity if the report is unusable) are moved back. A system without the command, a Trash on another volume
 # or a command that fails before it moves anything leaves this arm unrun, and the case says so.
+# The native Trash that the destinations must lie in is the ACCOUNT's (rt_account_home: bash's `~<name>` from the account database), because the command takes the Trash from the account and never from
+# HOME. The arm runs twice (real_trash_both): with the environment as it is, and with TEST_REAL_HOME at a directory of the case that is not the account's home (an isolated home, as A83's run has).
 # The arm is defined here, before the world, so that a quick run can take it alone (see below); the full case calls it last.
+rt_account_home() { # -> the home directory of the account that runs this case, as the account database gives it (bash's `~<name>`, never HOME); empty when it cannot be read
+  local a h; a="$(id -un 2>/dev/null)"
+  case "$a" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  h="$(eval "printf '%s' ~$a")"   # $a holds only letters, digits, dot, underscore and hyphen here; an account that the database does not know leaves `~<name>` as it is
+  case "$h" in /*) printf '%s' "$h" ;; esac
+}
+rt_in_trash() { # destination trash-directory -> status 0 when the destination lies directly in that directory (the parent directory and the Trash directory compared physically); false when either cannot be entered
+  local p t; p="$(cd -P "$(dirname "$1")" 2>/dev/null && pwd)"; t="$(cd -P "$2" 2>/dev/null && pwd)"
+  [ -n "$t" ] && [ "$p" = "$t" ]
+}
 real_trash() { # [tag] -> the arm; a tag gives the run a directory of its own (real-trash-<tag>) and its name, so that the case can run it twice
-  local RT="$W/real-trash${1:+-$1}" ra rb ida idb ha hb sa sb o1 o2 rc1 rc2 t tcands="" d1="" d2="" r1 r2 n1 n2 moved1="" moved2="" pd
+  local RT="$W/real-trash${1:+-$1}" ra rb ida idb ha hb sa sb o1 o2 rc1 rc2 t ahome ntrash d1="" d2="" r1 r2 n1 n2 moved1="" moved2=""
   if [ "$(uname -s)" != Darwin ] || [ ! -x /usr/bin/trash ]; then echo "S1105 real Trash arm: not run (no /usr/bin/trash on this system)"; return 0; fi
-  mkdir -p "$HOME/.Trash"   # the sandbox home's own Trash: if the command honours HOME, nothing of the real Trash is involved
-  tcands="$HOME/.Trash"; [ -z "${TEST_REAL_HOME:-}" ] || [ ! -d "$TEST_REAL_HOME/.Trash" ] || tcands="$tcands $TEST_REAL_HOME/.Trash"
+  # The expected native Trash is the ACCOUNT's, taken from the account database. `/usr/bin/trash` takes the Trash from the account, never from HOME, so neither HOME nor TEST_REAL_HOME is read here
+  # (an isolated HOME, as A83's `env -i HOME=<empty directory>` gives a run, must not change what the arm expects), and it is never taken from the command's own report (that would check nothing).
+  ahome="$(rt_account_home)"
+  [ -n "$ahome" ] && [ -d "$ahome" ] || { fail "S1105 real Trash arm — premise broken: the account database gives no home directory for the account that runs this case ('$ahome')"; return 0; }
+  [ "$(HOME=/nonexistent-1065 TEST_REAL_HOME=/nonexistent-1065 rt_account_home)" = "$ahome" ] || fail "S1105 real Trash arm — premise broken: the account's home depends on HOME or TEST_REAL_HOME"
+  ntrash="$ahome/.Trash"
+  [ "${1:-}" != isolated ] || [ "$(rr_ident "${TEST_REAL_HOME:-}")" != "$(rr_ident "$ahome")" ] || fail "S1105 real Trash arm — premise broken: the isolated run has the account's home as its real home"
+  echo "S1105 real Trash arm${1:+ ($1)}: the account's Trash is $ntrash (from the account database; HOME is $HOME, TEST_REAL_HOME is ${TEST_REAL_HOME:-unset}; neither is read)"
+  # controls of the destination check below (it must be able to fail): the sandbox home's own Trash (the old arm's candidate, a real directory here) and the account's home are not the account's Trash,
+  # and the account's Trash is itself
+  mkdir -p "$HOME/.Trash"
+  ! rt_in_trash "$HOME/.Trash/dup" "$ntrash" || fail "S1105 real Trash arm${1:+ ($1)} — control: a destination in the sandbox home's Trash counts as one in the account's Trash"
+  ! rt_in_trash "$ahome/dup" "$ntrash" || fail "S1105 real Trash arm${1:+ ($1)} — control: a destination in the account's home counts as one in its Trash"
+  [ ! -d "$ntrash" ] || rt_in_trash "$ntrash/dup" "$ntrash" || fail "S1105 real Trash arm${1:+ ($1)} — control: a destination in the account's Trash does not count as one"
   ra="$(rr_clone_in "$RT/one" dup)"; rb="$(rr_clone_in "$RT/two" dup)"
   [ "$ra" = "$RT/one/dup" ] && [ "$rb" = "$RT/two/dup" ] && [ -d "$ra/.git" ] && [ -d "$rb/.git" ] || { fail "S1105 real Trash arm — the fixture could not make its two directories"; return 0; }
   for d1 in "$ra" "$rb"; do printf 'ignored.log\nscratch-nested/\n' >> "$d1/.git/info/exclude"; echo log > "$d1/ignored.log"; mkdir -p "$d1/scratch-nested"; echo n > "$d1/scratch-nested/n.txt"; rr_commit "$d1" real; done
   ida="$(rr_ident "$ra")"; idb="$(rr_ident "$rb")"; ha="$(rr_head_of "$ra")"; hb="$(rr_head_of "$rb")"; sa="$(rr_tree_sum "$ra")"; sb="$(rr_tree_sum "$rb")"
-  t="$(rr_ident "$HOME/.Trash")"
-  if [ "${t%%:*}" != "${ida%%:*}" ]; then echo "S1105 real Trash arm: not run (the sandbox is not on the volume of its home's Trash)"; return 0; fi
+  if [ -d "$ntrash" ]; then t="$(rr_ident "$ntrash")"; else t="$(rr_ident "$ahome")"; fi   # the volume of the account's Trash (its home's, until the first move makes the directory)
+  [ -n "$t" ] || { fail "S1105 real Trash arm — premise broken: the account's Trash and home cannot be looked up ($ntrash)"; return 0; }
+  if [ "${t%%:*}" != "${ida%%:*}" ]; then echo "S1105 real Trash arm${1:+ ($1)}: not run (the sandbox is not on the volume of the account's Trash)"; return 0; fi
   # the exact command, one quoted path argument, a fixture-owned directory
   o1="$(/usr/bin/trash -s -v "$ra" 2>"$W/real-trash-err1")"; rc1=$?
   if [ "$rc1" != 0 ] && [ -d "$ra" ] && [ "$(rr_ident "$ra")" = "$ida" ]; then
@@ -104,16 +133,14 @@ real_trash() { # [tag] -> the arm; a tag gives the run a directory of its own (r
   [ -n "$d1" ] && [ "$d1" != "$d2" ] || fail "S1105 real Trash arm — two folders with one basename got one destination: $d1"
   [ -d "$d1" ] && [ ! -L "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || fail "S1105 real Trash arm — the first destination is not the original directory (a real directory, device:inode $ida): $d1"
   [ -d "$d2" ] && [ ! -L "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || fail "S1105 real Trash arm — the second destination is not the original directory (a real directory, device:inode $idb): $d2"
-  # the destinations lie in the user's native Trash for the volume: the sandbox home's (the command honours HOME) or the real home's
-  pd="$(cd -P "$(dirname "$d1")" 2>/dev/null && pwd)"
-  for t in $tcands; do [ "$pd" = "$(cd -P "$t" 2>/dev/null && pwd)" ] && pd=in; done
-  [ "$pd" = in ] || fail "S1105 real Trash arm — the destination is not in a native Trash directory ($tcands): $d1"
+  # both destinations lie in the user's native Trash for the volume: the account's own, derived above without HOME and not from the command's report
+  rt_in_trash "$d1" "$ntrash" || fail "S1105 real Trash arm${1:+ ($1)} — the first destination is not in the account's native Trash ($ntrash): $d1"
+  rt_in_trash "$d2" "$ntrash" || fail "S1105 real Trash arm${1:+ ($1)} — the second destination is not in the account's native Trash ($ntrash): $d2"
   # the restore: only the two fixture-owned entries that were reported, and only when their identity is the original's; when the report was not
-  # usable they are looked for by identity, one level deep in the Trash directories, and nothing else is touched
-  for t in $tcands; do
-    [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$ida" ] && d1="$e"; done
-    [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$idb" ] && d2="$e"; done
-  done
+  # usable they are looked for by identity, one level deep in the account's Trash, and nothing else is touched
+  t="$ntrash"
+  [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$ida" ] && d1="$e"; done
+  [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] || for e in "$t"/*; do [ -e "$e" ] && [ "$(rr_ident "$e")" = "$idb" ] && d2="$e"; done
   [ -n "$d1" ] && [ -d "$d1" ] && [ "$(rr_ident "$d1")" = "$ida" ] && [ ! -e "$ra" ] && mv "$d1" "$ra" && moved1=1
   [ -n "$d2" ] && [ -d "$d2" ] && [ "$(rr_ident "$d2")" = "$idb" ] && [ ! -e "$rb" ] && mv "$d2" "$rb" && moved2=1
   [ -n "$moved1" ] && [ -n "$moved2" ] || { fail "S1105 real Trash arm — a fixture-owned entry could not be restored from the Trash (left there: '$d1' '$d2')"; return 0; }
@@ -129,10 +156,9 @@ real_trash_both() { # the arm with the environment as it is, then with TEST_REAL
   sect "the real command with TEST_REAL_HOME isolated"
   TEST_REAL_HOME="$iso" real_trash isolated
 }
-# A quick run of the real command alone: `bash test/cases/s1105_cleanup_after_the_merge_end_to_end.sh real-trash` runs only the arm above, in its own sandbox (about a
-# second), and says so; it is NOT a run of the case. No runner, no `./check` and no other case passes an argument, so the full case below is what runs everywhere else.
-# It exists so that the arm can be run (and shown red or green) in an environment of its own, for instance under `env -i HOME=<empty directory>` (review finding
-# `cleanup-real-trash-arm-assumes-home-trash`).
+# A quick run of the real command alone: `bash test/cases/s1105_cleanup_after_the_merge_end_to_end.sh real-trash` runs only the arm above (both runs of it), in its own sandbox (a
+# few seconds), and says so; it is NOT a run of the case. No runner, no `./check` and no other case passes an argument, so the full case below is what runs everywhere else.
+# It exists so that the arm can be shown red or green on its own (review finding `cleanup-real-trash-arm-assumes-home-trash`), also under `env -i HOME=<empty directory>`.
 if [ "${1:-}" = real-trash ]; then
   sect "the real command, run alone (a quick run: this is not the case)"
   real_trash_both
