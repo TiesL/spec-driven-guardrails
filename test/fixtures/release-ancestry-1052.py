@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S1165-S1196, S1210-S1211: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15, D19, D20, D21; A115 D8).
+"""S1165-S1196, S1210-S1213: a release merge keeps main's ancestry (#1052; F93; A113 D13, D15, D19, D20, D21; A115 D8).
 
 Usage: python3 -I release-ancestry-1052.py <repo root> <scenario number>
        python3 -I release-ancestry-1052.py --fake-gh <args...>   (the fake gh itself)
@@ -1885,6 +1885,126 @@ def s1211():
                 expect_refuse(label, r, "base-unknown")
                 expect(len(release_base_reads(r)) == 1 and len(r.calls) == 1 and not r.verify,
                        label, "unknown base must stop after the canonical PR lookup; got %r" % r.calls)
+
+
+def url_target_reads(label, r, ids):
+    """D23: original URL arguments remain valid; numbered reads must stay on 41."""
+    numbered = []
+    for c in r.calls:
+        args = c["argv"]
+        if args[:1] == ["api"]:
+            m = re.fullmatch(r"repos/\{owner\}/\{repo\}/pulls/([0-9]+)(?:/commits)?", args[1])
+            if m:
+                numbered.append(m[1])
+            if "/compare/" in args[1]:
+                expect(args[1].endswith("..." + ids["H"]), label,
+                       "comparison used another PR's head: %r" % args)
+        elif args[:2] in (["pr", "view"], ["pr", "checks"]) and args[2].isdigit():
+            numbered.append(args[2])
+    expect(numbered and set(numbered) == {"41"}, label,
+           "numbered gh reads must identify only PR 41; got %r" % numbered)
+    expect(all(v == "verify 41" for v in r.verify), label,
+           "verifier judged another PR: %r" % r.verify)
+
+
+def s1212():
+    """D23: comment fragments have numbered/bare-URL ancestry parity, with a safe control."""
+    url = "https://github.com/TiesL/spec-driven-guardrails/pull/41"
+    targets = (("number", "41"), ("bare-url", url), ("files", url + "/files"),
+               ("query", url + "?tab=overview"), ("fragment", url + "#issuecomment-1"))
+    for name in ("G1", "P1"):
+        g = graph(name)
+        proj, ids, st = project(g), g.ids(), state_for(g)
+        baseline = preflight(proj, ["41", "--squash"], st)
+        if name == "G1":
+            expect_ancestry(name + "/preflight", baseline, "squash", ids, [g.c["M1"]])
+        else:
+            expect_pass(name + "/preflight", baseline, "squash", ids)
+        for mode in ("claude", "codex"):
+            for form, target in targets:
+                label = name + "/" + mode + "/" + form
+                before = len(failures)
+                r = hook(proj, merge_cmd("--squash", shlex.quote(target)), st, mode=mode)
+                if name == "G1":
+                    expect_ancestry(label, r, "squash", ids, [g.c["M1"]])
+                else:
+                    expect_pass(label, r, "squash", ids)
+                same(label, r, baseline, "numbered squash preflight for PR 41")
+                expect_canonical_release_reads(label, r)
+                url_target_reads(label, r, ids)
+                if form != "fragment":
+                    control_passed(label, before)
+
+
+def s1213():
+    """D23: suffix PR text cannot replace the URL path's PR, in either direction."""
+    g = graph("G1")
+    proj = project(g)
+    url = "https://github.com/TiesL/spec-driven-guardrails/pull/41"
+    tails = (("query", "?next=/pull/42"), ("fragment", "#see=/pull/42"),
+             ("path", "/files/pull/42"))
+    for reverse in (False, True):
+        ids = g.ids()
+        if reverse:
+            ids["H"] = g.c["w1"]  # real safe work commit before the main import
+        decoy = {"number": 42, "base": REL if reverse else "main",
+                 "head": g.ids()["H"] if reverse else g.c["F"], "head_ref": "decoy-42"}
+        st = state_for(g, head=ids["H"], other_prs=[decoy])
+        name = "safe41-unsafe42" if reverse else "unsafe41-main42"
+        before = len(failures)
+        binary = str(make_bin("default") / "gh")
+        for p in (st["pr"], decoy):
+            # Independent reads and real objects prevent missing-decoy/invalid-SHA reds.
+            direct = run(proj, [binary, "api", "repos/{owner}/{repo}/pulls/" + str(p["number"]),
+                                "--jq", '.base.ref + "\t" + .head.sha'], st)
+            if direct.rc != 0 or direct.out != p["base"] + "\t" + p["head"] + "\n" or \
+                    git("cat-file", "-t", p["head"], cwd=proj) != "commit":
+                raise FixtureError(name + ": PR %s is not independently readable with a real head" % p["number"])
+        baseline = preflight(proj, ["41", "--squash"], st)
+        if reverse:
+            expect_pass(name + "/preflight", baseline, "squash", ids)
+        else:
+            expect_ancestry(name + "/preflight", baseline, "squash", ids, [g.c["M1"]])
+        for mode in ("claude", "codex"):
+            decoy_result = hook(proj, merge_cmd("--squash", "42"), st, mode=mode)
+            if reverse:
+                expect_refuse(name + "/" + mode + "/decoy", decoy_result, "ancestry", "PR #42", decoy["head"])
+                expect(imported(decoy_result) == [g.c["M1"]], name + "/" + mode + "/decoy",
+                       "the unsafe decoy must independently expose M1")
+            else:
+                expect(decoy_result.rc == 0 and not pass_lines(decoy_result) and "release." not in decoy_result.err,
+                       name + "/" + mode + "/decoy", "the main-bound decoy must pass older gates: %r" % decoy_result)
+        control_passed(name + "/readable-decoys-and-numbered-verdicts", before)
+        for mode in ("claude", "codex"):
+            for form, suffix in tails:
+                label = name + "/" + mode + "/" + form
+                r = hook(proj, merge_cmd("--squash", shlex.quote(url + suffix)), st, mode=mode)
+                if reverse:
+                    expect_pass(label, r, "squash", ids)
+                else:
+                    expect_ancestry(label, r, "squash", ids, [g.c["M1"]])
+                same(label, r, baseline, "numbered squash preflight for PR 41")
+                expect_canonical_release_reads(label, r)
+                url_target_reads(label, r, ids)
+
+    # A first-substring repair would read owner pull / repository 42 as PR 42.
+    foreign = project(g, origin="https://github.com/pull/42.git")
+    st, ids = state_for(g), g.ids()
+    for mode in ("claude", "codex"):
+        before = len(failures)
+        r = hook(foreign, merge_cmd("--squash", "https://github.com/pull/42/pull/41/files"), st, mode=mode)
+        baseline = hook(foreign, merge_cmd("--squash"), st, mode=mode)
+        expect(r.rc == 0 and "release." not in r.err and not tip_lookups(r), mode + "/owner-pull",
+               "foreign owner-pull URL must pass without release judgment: %r" % r)
+        same(mode + "/owner-pull", r, baseline, "foreign numbered PR 41")
+        url_target_reads(mode + "/owner-pull", r, ids)
+        control_passed(mode + "/owner-pull-numeric-repository", before)
+        for name, target in (("partial-number", url.replace("/41", "/41x")),
+                             ("pseudo-url", "not-a-url/pull/41")):
+            r = hook(proj, merge_cmd("--squash", shlex.quote(target)), st, mode=mode)
+            expect_refuse(mode + "/" + name, r, "base-unknown")
+            expect(not r.calls and not r.verify, mode + "/" + name,
+                   "unresolved target must stop before any gh/verifier read; got %r, %r" % (r.calls, r.verify))
 
 
 def main():
