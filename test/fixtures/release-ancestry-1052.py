@@ -1783,14 +1783,15 @@ def s1196():
                "alternate config hid the actual rewrite")
 
 
-# No valued method options: D159 chose option B (no valued-method restriction, no S1212/S1213).
-# These are cancellation settings only.
+# D158 cancellation classification is separate from D159's plain-plus-valued method selection.
 CANCEL_AMBIGUOUS = (
     "--squash --disable-auto --disable-auto=false",
     "--squash --disable-auto", "--disable-auto --rebase", "-m --disable-auto",
     "--disable-auto=false --squash", "--disable-auto=true", "--disable-auto=false",
     "--disable-auto --disable-auto", "--disable-auto=false --disable-auto",
     "--disable-auto --disable-auto=true", "--disable-auto=true --disable-auto=false --merge",
+    # #1052 round 6: one bare cancellation with only a valued method, long and short.
+    "--disable-auto --squash=true", "--disable-auto -s=true",
 )
 CANCEL_AUTO = ("--disable-auto --auto --squash", "--auto=false --disable-auto",
                "--disable-auto=false --auto=true --merge")
