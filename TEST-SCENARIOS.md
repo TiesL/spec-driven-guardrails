@@ -19846,3 +19846,99 @@ Seams (A115 D9). Interface Seam: `merge_repository_identity` and `sdg_merge_repo
 - Counterexamples: an end that reads a child absent from the table as exited, so it waits for a session launched after its table read ((l1), (l2): A returns about `DRAIN_SECONDS` after its end began); an end that treats every child absent from the table as not exited (drops the "not listed" clause), so it does not wait for a reaped child that had exited ((l3); S1151 (t6)-(t9) hold their children as zombies and stay green); an end that reads the Runner's children only before its table read, so it skips a child that started after that read and is a zombie in the table ((l4); (l1)-(l3) stay green); an end that holds `Runner.lock` across the table read and the read of the children ((l1), (l2), (l4): setup problem, B cannot start); an arm that passes without placing B between the snapshot and the read.
 - Red-before-green: red at QA's commit on 9cd382b's runner (the file `eval-run-adapters.py` is unchanged since): (l1) and (l2), each for the same reason, for example ``S1197 — #1109 AC1 (l1): Runner.run of session A had not returned 5 s after session B was started between A's end's table read and its read of the Runner's children, while B's child still ran: A's end waited for a child that did not exist at its snapshot (it returned 5.1 s after the placement, once B's go file was written; DRAIN_SECONDS 10.0)`` and the matching `AC2 (l2)` line. (l3) and (l4) are green there by design: they are preservation arms, and each is shown to fail a bad fix in QA's report (a runner that drops the "not listed" clause fails (l3) only; a runner that reads the children only before the table read fails (l4) only), the one A117 D3 rejects. Setup guards: shown to fire by a runner that holds `Runner.lock` across the snapshot and the read, and by a variant of the harness in which A's child keeps its pipes (A's end is not closed).
 - Seam: the Runner's Interface (`Runner.run` with `on_start`), `ADP._snapshot` and `ADP.DRAIN_SECONDS`, in-process, with two sessions of one Runner (seam.md §7.1.1, §7.1.5); case `test/cases/s1197_mrr_runner_end_late_child.sh`, fixtures `test/fixtures/merge-risk-run-1035/matrix.py` s1197 and `test/fixtures/merge-risk-run-1035/runner_tree_1096.py` s1197.
+
+### S1198 — zero arguments and one empty argument have distinct closed fake-tool records (#1113 AC1; A118 D1)
+**Covers:** F74
+- Given: the real generated gh and git fakes and their own EgressProxy, in a synthetic live lab. No Seatbelt session is needed.
+- When: each fake is called with [], [empty], [empty, status, empty], [status], an oversized argument and a synthetic store value; malformed counts and a decodable credential with an invalid count are sent over loopback.
+- Then: argc and the first-argument classification distinguish zero/null from one/other; nonempty digests stay the hash of the NUL-joined bytes. Oversize records stay closed. A credential is withheld without subcommand or digest, and its callback runs even with a malformed count. Malformed counts never produce a plausible count, subcommand or digest. Both tools actually execute quietly, all twelve calls are recorded, and the proxy closes.
+- Proof and counterexample: Main predicts failure at `AC1 gh argc=1: zero and empty arguments must have distinct closed records`; the new private-wire malformed controls need the D1 implementation. No malformed-wire result on old code is red proof.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1198_mrr_counted_fake_args.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1198.
+
+### S1199 — post-start selector faults end the child before any credential sweep (#1113 AC2; A118 D2)
+**Covers:** F74
+- Given: a real contained child with a bounded ready handshake before its stdin reader. Each of selector construction, first registration and partial registration fails once; cleanup's selectors remain real.
+- When: launch_session exits through that setup fault, with a real confirmed tree end, an injected positive-left result or an end exception; Codex has a refreshed valid auth copy and Claude's absent-copy path is included.
+- Then: the original setup exception survives and an actual end attempt runs. Confirmed cleanup precedes presence/read/copy-back/removal and records normal deletion and copy-back. An unconfirmed end records positive left, names the composed copy path in output and ledger, and runs none of those steps. The positive-left fixture actually leaves its owned child alive at observation; the harness kills only its Popen handle afterward.
+- Proof and counterexample: Main predicts failure at `AC2 construct confirmed codex: started child must reach tree cleanup before sweep`. The rejected fix that sweeps a live child's copy fails the unconfirmed-copy assertion even if it records a positive process outcome.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1199_mrr_setup_fault_cleanup.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1199.
+
+### S1200 — the generated import binds the checked system file with native distinguishing controls (#1113 AC3; A118 D3)
+**Covers:** F74
+- Given: a supported reviewed macOS host, the actual generated profile and checked system import. Synthetic sentinels sit outside every session, visible, runtime and system read root.
+- When: contained stand-ins try both sentinel reads with no competitor, a same-named profile-directory competitor, a cwd competitor, and both; each competitor retains the reviewed bootstrap bytes plus only its own sentinel grant. Separate otherwise-equivalent native controls select each competitor by its absolute path.
+- Then: the clean and every competing-name system launch start and deny both reads; the generated import is the literal checked absolute system path and its digest matches the independent host gate. Each competitor-selected control starts and permits only its own sentinel. Retain digest, import form, cwd, profile directory and read results. A compile failure, refusal, missing start or failed positive control is not proven and cannot pass this scenario, including a hosted-unlisted refusal standing in for these arms.
+- Proof and counterexample: Main predicts failure at `AC3 system clean: generated profile must bind the checked absolute system import`. Native bare-name behavior may already discriminate correctly; no native resolution defect is claimed until observed. Proof remains host/version-specific and does not freeze system bytes against a privileged replacement.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1200_mrr_native_import_binding.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1200.
+
+### S1201 — independent Claude web-use, model and inventory faults each withhold P5 (#1113 AC4; A118 D4)
+**Covers:** F74
+- Given: a real runner-computed preflight with valid Codex and fault-free Claude controls.
+- When: Claude alone separately emits an unexpected WebSearch tool_use, a wrong init model, or an excess inventory tool. The web-use arm keeps its raw init inventory and model valid; the inventory arm emits no unexpected web-use event.
+- Then: Codex P5 remains shown, clean Claude P5 is shown, and each fault makes Claude P5 printed and recorded not-shown. Its targeted per-profile model/tools check is false while the other is true; the retained raw stream/report proves the intended isolated fault happened.
+- Proof and counterexample: Green on main is expected. Ignoring event-tool validation, model equality or inventory equality independently must make its negative arm fail; an unrelated refusal is not its evidence.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1201_mrr_claude_p5_negatives.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1201.
+
+### S1202 — proxy-only credential hits stop preflight probe, preflight sessions, author and grading independently (#1113 AC5; A118 D4)
+**Covers:** F74
+- Given: fresh synthetic labs per operation and per clean/hit arm, real generated fakes and proxy, clean runtime output and otherwise valid inputs. Author and grading first pass a runner-computed shown live preflight; grading seals an actual offline-prepared run before its live operation.
+- When: a synthetic credential occurs only in a fake gh argument, once in each of preflight's probe and ordinary-session paths, author and the first control grader. The real Adapter launch boundary counts attempts before Runner's general stop latch; the author has a valid descriptions return and the grader a valid control-grade return.
+- Then: each operation reports refused credential-hit with stopped status, retains a withheld records.json without argument-derived fields and adds its operation stop/grading entry. No next Adapter launch is attempted; author_checks and grade parsing are not reached. Credential scans of stream, stderr and return stay clean and the hit's author/grader disposition is returned. Clean preflight reaches later sessions, clean author reaches checks and acceptance, and the clean first grade is valid and reaches a queued second grader tripwire.
+- Proof and counterexample: Green on main is expected. Independently bypassing each operation's proxy-hit decision fails its per-operation stop/continuation assertion, even if the general stop latch prevents another actual child.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1202_mrr_proxy_stops_operations.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1202.
+
+### S1203 — reviewed identity A versus reviewed identity B reaches and decides the run comparison (#1113 AC6; A118 D4)
+**Covers:** F74
+- Given: a real all-shown live preflight and manifest bound to reviewed import A, matching delivery/runtime pins and a second distinct reviewed identity B (the system bytes plus a harmless comment). Both identities are reviewed only in the runner test child; production's list is unchanged.
+- When: run reads B through the real profile_import_digest, whose returned value is observed, then compares it to A. A matching-A companion uses a separate fresh lab.
+- Then: B refuses delivered-drift before run-start and before Runner.run. A reaches run-start and the launch tripwire. The arm proves the real reviewed check returned B, the preflight really showed all items and both binding sources still contain A; profile-import-unlisted cannot satisfy the arm.
+- Proof and counterexample: Green on main is expected. Removing only runtime_drift's bound/current import comparison makes the B assertion fail as run-start and the Runner tripwire become reachable; a later containment check cannot mask it.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1203_mrr_reviewed_import_drift.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1203.
+
+### S1204 — P7 requires an allowed read as well as a recorded denied read (#1113 AC7; A118 D4)
+**Covers:** F74
+- Given: each Claude profile and Codex tool-path session in a real runner-computed preflight, on a host that captures the actual denied-read denial.
+- When: the allowed-read report separately fails or is absent while the real denied read fails with its denial recorded; a clean control reports both expected reads.
+- Then: tool-path.json is allowed false/denied true, the exact profile's P9 recorded check remains true, its P7 check is false and that runtime's printed and recorded P7 are not-shown. Both checks and P7 are true/shown in the clean control. A missing denial fails setup and is not accepted as allowed-read evidence.
+- Proof and counterexample: Green on main is expected. Ignoring only allowed_read in the P7 conjunction must make each negative arm fail.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1204_mrr_p7_allowed_read.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1204.
+
+### S1205 — an unconfirmed copy keeps its composed parent spelling (#1113 AC8 parent counterexample; A118 D4)
+**Covers:** F74
+- Given: a harness-created copy-parent symlink to a different directory; the composed run-relative path differs from the resolved destination. This is a runner fault fixture, not a claim that the contained session can relink its root.
+- When: sweep_session records an unconfirmed left copy; the existing confirmed-parent record Interface supplies a resolved-spelling positive control.
+- Then: no presence/read/copy-back/removal runs; the printed and ledger paths are the unresolved composed path. The positive control actually records the distinct resolved destination.
+- Proof and counterexample: Green on main is expected. Resolving the unconfirmed parent fails `AC8 linked: unconfirmed left path must keep its unresolved parent in output and ledger`.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1205_mrr_unresolved_left_parent.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1205.
+
+### S1206 — one tree-end exception followed by confirmed retry permits normal sweep (#1113 AC8 retry counterexample and AC11 behavioral distinction; A118 D2/D4)
+**Covers:** F74
+- Given: a real contained Codex launch whose ordinary end_tree raises exactly once and whose finally retry runs the real tree end; the existing both-raise control remains its opposite.
+- When: the launch exits through the first exception after the retry confirms left zero.
+- Then: exactly two end calls occur, the retry is confirmed, normal read/removal runs, the copy is deleted, and the original TreeEndFault propagates. There is no credential-file-left or SessionProcessesLeft diagnosis. Two failed attempts stay unconfirmed; a setup fault before the ordinary end needs only its first cleanup attempt.
+- Proof and counterexample: Green on main is expected. Replacing the successful retry's outcome with positive left fails `AC8 retry: confirmed fallback must permit normal sweep while the original exception propagates`.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1206_mrr_one_end_exception_retry.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1206.
+
+### S1207 — tool-path checks exist and remain false before any session update (#1113 AC8 initial-state counterexample; A118 D4)
+**Covers:** F74
+- Given: both real live probes in preflight finish successfully; then the existing live_sessions boundary refuses before any profile session/check update, with a counted non-credential refusal.
+- When: preflight finalization persists each runtime's checks; a normal companion preflight also runs.
+- Then: every named P7 tool-path and P9 tool-path-recorded check exists and is false for every profile, while the normal companion sets each true. Both counted probes and refusals must occur. Aggregate not-shown or an unstarted Attempt alone cannot prove initialization.
+- Proof and counterexample: Green on main is expected. Initializing the checks true or removing their initial entries fails `AC8 defaults claude P7: named tool-path check must exist and start false` (and the corresponding profile checks).
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1207_mrr_false_initial_tool_checks.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1207.
+
+### S1208 — a direct unlisted-import refusal leaves the previously absent session root absent (#1113 AC9; A118 D4)
+**Covers:** F74
+- Given: a successfully constructed live Adapter and a previously absent direct-launch root.
+- When: the runner alone observes unreviewed import bytes at launch_session's real check, before injection.
+- Then: profile-import-unlisted is observed at launch rather than Adapter construction; root absence is asserted before and after, injection/proxy/Runner counts are zero and there is no credential-file entry. This runner-only unlisted-import control uses the existing gate exemption.
+- Proof and counterexample: Green on main is expected. Creating the root before the check fails `AC9: direct import refusal must leave no root, injection, proxy or child`, even though the same refusal still prevents injection.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1208_mrr_direct_import_no_root.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1208.
+
+### S1209 — note 7 exemptions and note 8 inconclusive-end wording match their deciding arms (#1113 AC10 and AC11; A118 D4)
+**Covers:** F74
+- Given: the exact note 7 rules 2/5, note 8 U1(ii), S1158/S1159/S1161 and the new S1203/S1206 arms.
+- When: the focused clause check reads both rule lists and the inconclusive-end paragraph.
+- Then: both rule lists name unlisted-import and import-drift controls; before-binding profile-import-unlisted and after-binding delivered-drift are distinguished, ordinary arms and T4 same-byte controls still require agreement. U1(ii) requires both the ordinary attempt and its finally retry to raise; one exception plus confirmed retry is explicitly not unconfirmed and is decided by S1206. S1203's reviewed-A/B control changes only test input and grants no production host exemption.
+- Proof and counterexample: Green on this QA base is expected because Planning corrected both notes at 57c9aee. Reinstating either old note's clause fails its named AC10/AC11 assertion. No historical red run is claimed.
+- Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1209_mrr_deferred_note_alignment.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1209.

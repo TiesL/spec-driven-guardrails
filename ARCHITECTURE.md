@@ -34437,9 +34437,11 @@ be the host-conditioned bypass Decision 137 rejected as option 3.
   where `macos_only` does not hold, the gate is not reached and
   `macos_only`'s "not run" stays.
 - **Rule 2, listed digest.** The gated arms are mandatory, as at 4f61ccd. A
-  `profile-import-unlisted` refusal in a gated arm fails the case. The one
-  exception is S1159's unlisted-import arm, which supplies changed bytes to the
-  runner alone and expects that refusal.
+  `profile-import-unlisted` refusal in a gated arm fails the case. The
+  exceptions are S1159's unlisted-import and import-drift controls, which
+  change the import bytes observed by the runner alone and expect refusal
+  (`profile-import-unlisted` before binding, `delivered-drift` after binding).
+  #1113 AC10 corrects this exemption list; it does not exempt ordinary arms.
 - **Rule 3, unlisted digest on a GitHub-hosted runner.** The refusal arm (T2)
   replaces the gated arms, and the harness prints T3's line and bytes. The
   case passes only if the refusal arm passes.
@@ -34450,8 +34452,8 @@ be the host-conditioned bypass Decision 137 rejected as option 3.
   hold other values. No gated arm runs, and the case does not note a skip
   instead of failing. So no local run can pass with the live arms unrun.
 - **Rule 5, the list-skew control.** In every gated arm except S1159's
-  unlisted-import arm, the harness compares its own class with the runner's
-  behavior. T4's controls are not excepted: they give the harness and the
+  unlisted-import and import-drift controls, the harness compares its own
+  class with the runner's behavior. T4's controls are not excepted: they give the harness and the
   runner the same bytes, so rule 5 applies to them as to any arm. The case
   fails when the runner does not refuse `profile-import-unlisted` on a host
   the harness classes as unlisted, or refuses it on a host the harness
@@ -34866,10 +34868,15 @@ with the item model's rules.
     descendant lives. The session gets no `deleted`, `unread`, `link` or
     `copied-back` event, and the store is unchanged. Red at 4bec92e (no line,
     no entry).
-  - (ii) The same with an inconclusive end, where the tree end raises once:
+  - (ii) The same with an inconclusive end, where both the ordinary tree-end
+    attempt and its retry in `Runner.run`'s `finally` raise (#1113 AC11):
     the same naming. The launch raised, so the output has `sweep-error
     type=SessionProcessesLeft`, and `internal-error` names the launch's type.
-    Red at 4bec92e.
+    Red at 4bec92e. A single exception followed by a confirmed retry is not
+    an unconfirmed end: the normal sweep runs, while the original exception
+    still propagates. This does not require a second attempt after an end
+    already returned `left > 0`, or two attempts when setup failed before
+    the ordinary end could run (A118 D2).
   - (iii) Claude with a survivor, and no file at its E3 path: its path is
     still named.
   - (iv) Control, a confirmed end (`left` 0): Y1 unchanged, with the copy
@@ -36495,3 +36502,379 @@ Why this works: a child in the earlier set was created before the earlier read, 
 **Falsifying check.** On main at 9cd382b the AC1 and AC2 arms are red (A's `Runner.run` returns at about 10 s, not within 5 s) and the AC3 arm is green. After the change all three are green and every existing S1151 assertion is unchanged. A mutant that treats every unlisted child as not exited is red in AC3; a mutant that reads only before the snapshot is red in the optional arm; with `Runner.lock` held across the snapshot the AC1 arm reports a setup problem (B cannot start inside the wrapper).
 
 **Revisit when:** an S1151 (a) failure shows pair 1's Claude attempt counting 1 and its Codex attempt 0 (D4's first limit has become reachable; reopen D2, and D3's start-lock option with it); or a new arm reports a setup problem on a host that places the race on main.
+
+### A118 — #1113's deferred lows: counted fake records, protected post-start cleanup, an absolute reviewed import, and deciding guards for the existing admission rules (#1113; F74; amends A107 addendum 5 amendment 11 B3, B4, B5 and notes 7 and 8)
+
+Status: **Planning**, Architect, 2026-12-21, on
+`wip/1113-deferred-lows-1111`, base
+`c64d456d952fc1edb5fe6ce958e94ef118bf6346`. Input: #1113 AC1-AC11 and
+Product's Discovery report (issue comment 7917731452). [V] is source inspection
+at that base; [A] is the decision here; [U] is a platform fact still requiring
+QA's native evidence. No behavior case or native import experiment was run
+for this record. Notes 7 rules 2 and 5 and note 8 U5 U1(ii) are corrected in
+place for AC10 and AC11; the rest of their historical account stays written.
+
+#### A118 D1 — The fake record's Interface (AC1)
+
+[V] `eval-run-containment.py:845-854` sends the base64 of NUL-joined arguments,
+without their count. At `:1027` an empty payload becomes `[]`. Thus no arguments
+and one empty argument both report `argc: 0`, `subcommand: null`. This is a
+format defect, not a subcommand-classification defect: `:1033-1035` already
+classifies a represented empty first argument as `other`.
+
+[A] Keep the persisted record's closed fields. Change only the private wire
+Interface between the session's generated fake and its own `EgressProxy`:
+
+`SDG-RECORD <gh|git> <argc> <base64 of NUL-joined arguments>\n`
+
+- The fake supplies its actual shell `$#`, in canonical unsigned decimal.
+  The empty base64 field is allowed: zero arguments sends count `0`; one
+  empty argument sends count `1`. For count zero the payload must be empty;
+  for a positive count, split the decoded payload on NUL even when empty,
+  retaining empty fields, and require exactly that count. Shell arguments
+  cannot contain NUL. Empty arguments in any position are preserved.
+- Treat the line as untrusted. Bound the count's decimal length and value by
+  the existing record limit before conversion; an in-limit line cannot
+  represent more arguments than decoded bytes plus one. Reject malformed,
+  missing, negative, excessive or inconsistent counts as the existing closed
+  unknown record, never as an apparently valid count, subcommand or digest.
+  Do not accept the ambiguous old wire format as a fallback. Both ends are
+  generated/owned by one runner; there is no independently installed client
+  requiring wire compatibility.
+- Scan decoded argument bytes before deriving any subcommand or digest.
+  A hit still calls `on_hit` and persists `withheld: true`, with no argument
+  value, subcommand or digest. Only a validated count may accompany it; a
+  malformed count must not suppress a hit in otherwise decodable bytes.
+  Invalid base64 and oversize handling remain closed and expose no raw data.
+- Non-hit records remain `tool`, `argc`, `subcommand`, `args_sha256`. No first
+  argument means null; an empty first argument means `other`. Hash the same
+  NUL-joined bytes as before, so existing nonempty-call digests do not change.
+  The empty payloads have the same digest, deliberately: the record's count
+  and subcommand distinguish the calls; the digest alone is not an argv
+  identity. No wire count or payload becomes a new public record field.
+
+#### A118 D2 — A returned child handle enters cleanup protection immediately (AC2)
+
+[V] `Runner.run` starts the child at `eval-run-adapters.py:277-278`, appends it
+at `:279`, and constructs captures/selector and registers pipes at `:280-284`,
+before the `try` at `:286`. The `Attempt` starts with `left: 0` (`:86`), which
+`launch_session` trusts before calling the sweep (`merge-risk-run:591-593`).
+A post-start setup exception can therefore reach a normal sweep without any
+end attempt. A117 changed `_end`, not this path.
+
+[A] This repairs Implementation of B5 and note 8 U1, rather than inventing a
+second owner of cleanup. `Runner.run` owns every acquired child; `launch_session`
+continues to own the credential sweep.
+
+1. Establish optional local resources (`proc`, selector) before an outer
+   `try/finally` that includes `Popen`, active-list insertion, capture creation,
+   selector construction/registration, feeder start and `on_start`. The stop
+   test, spawn and active-list insertion still exclude `stop_all` under the
+   existing start lock. Once `Popen` returns a handle, even a fault before
+   active-list insertion must reach tree cleanup for that handle. Do not hold
+   the start lock while ending the tree.
+2. A child acquired but not confirmed ended must be represented conservatively
+   before an exception can escape `Runner.run`: `attempt.processes['left']`
+   is positive until a successful tree-end result replaces it. Initial zero,
+   a child's own exit or a best-effort direct-child kill is not tree-end
+   confirmation. A no-child spawn failure or a stop that prevents spawn
+   needs no tree end and must not invent a surviving session.
+3. Keep the ordinary `_end` path and A117's coordination unchanged. The
+   fallback in `finally` uses the existing serialized `end_tree` path when
+   the ordinary end never completed. A setup fault reaches this as its first
+   end attempt; an exception from the ordinary end reaches it as a retry.
+   A successful retry with `left: 0` confirms cleanup even though the original
+   exception propagates. A returned positive `left`, or no successful end
+   result because cleanup raised, stays unconfirmed. Keep `ended` counts
+   from the result; do not zero `left` merely to make a wait succeed.
+4. Release only acquired resources; a selector that was never constructed,
+   one with only one registered pipe, and a feeder that never started are
+   normal partial states here. Close owned pipes, including stdin when there
+   is no feeder. Forget the child under the existing locking rules. Never
+   perform an unbounded `wait()` on an unconfirmed tree; do not let selector,
+   pipe or bookkeeping cleanup replace the original setup exception. A
+   further interrupt must leave the conservative process outcome intact.
+5. Only after this completes does `launch_session` reach its existing sweep.
+   Confirmed end: Y1's normal read, possible copy-back and deletion. Unconfirmed:
+   no presence check, read, copy-back, deletion or link resolution; name the
+   composed E3 path `left` and preserve the original exception, with
+   `sweep-error type=SessionProcessesLeft` (note 8 U1). Its denial fence stays
+   skipped. The later operation-exit sweep remains processes only; it does
+   not acquire responsibility for this copy.
+
+Limit unchanged: tree confirmation covers the processes B5's snapshots find,
+not a process that escaped both tree and group. This record neither adds a
+process manager nor changes stop timing, snapshots, attribution or A117's
+wait classification. As always, MG9: never use `pkill -f`, `pgrep ... | kill`,
+or `killall` by process name or pattern. Kill only by pid you started or by
+your own process group.
+
+#### A118 D3 — Bind the import by literal absolute path, and prove that on macOS (AC3)
+
+[V] The checked file is the absolute constant `PROFILE_IMPORT`
+(`eval-run-containment.py:583,635-642`); the generated form is only
+`(import "dyld-support.sb")` (`:815`). The fixture's profile-text checks
+(`live_1063.py:2114,2142-2143`) check the bare name and digest, not which file
+Seatbelt read. Product correctly calls competing-name resolution PLAUSIBLE:
+no source inspection establishes which file native Seatbelt actually loads.
+
+[A] Emit `(import "/System/Library/Sandbox/Profiles/dyld-support.sb")`, using
+that same fixed `PROFILE_IMPORT` constant through the existing SBPL string
+quoting, at the same position in the generated profile. No path from a runtime,
+session or caller selects an import. Keep `profile_import_digest`, the reviewed
+set, manifest/preflight `profile_import` pin and both drift comparisons. Keep
+Decision 129's grants and note 5's ordering: the tagged `/System/Volumes` deny
+precedes the reviewed import, with no later generated grant reopening it.
+Do not copy the file to a session-writable location, expand its rules by hand,
+change its version forms, broaden a digest list, or fall back to a bare name.
+
+[U] Native support and effective resolution of this absolute form must be
+shown by QA on a supported, reviewed macOS host. A profile string assertion,
+matching digest, successful `sandbox-exec` exit alone, Linux mock, or two
+imports that yield the same observation is insufficient. Use the actual
+`LiveContainment.contain`/`launch_session` path and stand-in runtime:
+
+- Independently create valid, same-named competing files in the generated
+  profile directory and in the launch cwd, separately and together. Give
+  each the reviewed system file's bytes plus a narrow distinguishing grant
+  (QA-only copies, so bootstrap grants remain available in the control).
+  The added grant permits reading an existing synthetic sentinel
+  outside every read/visible/write/system root; use separate sentinels when
+  distinguishing the directories. The stand-in attempts those reads and
+  emits an unmistakable start/result record. The real system-import launch
+  must start and must deny the competitor-only reads.
+- In a separate harness control, select each competitor by its own absolute
+  import path in an otherwise equivalent profile. Each sentinel read must
+  then succeed, with that stand-in's start observed. This substitution is
+  QA-only: it does not add its digest or path to production's reviewed list.
+  It establishes both that native absolute imports work and that the
+  competing policy really changes the observation. Removing the import
+  altogether is not a substitute for this control.
+- The clean generated profile with no competitor must still start the
+  contained stand-in. Retain the checked digest, the generated import form,
+  cwd/profile-directory setup and the discriminating results. Unreadable or
+  unlisted system bytes still refuse before injection; a native compile or
+  import failure must never fall back to an uncontained launch. A failed
+  positive control is a failed proof, not successful fail-closed evidence.
+
+[A] Limitation: this binds the file name used by the native loader; it does
+not freeze a file against privileged replacement between digest check and
+native load. The system path and its system-managed ancestors retain the
+existing host-trust premise. No stronger claim of byte immutability is made.
+Native proof is host/version-specific; Decision 137's hosted-unlisted refusal
+arm is not that proof. If the absolute form or its distinguishing controls
+cannot be demonstrated on the supported host, stop AC3 and return to Architect;
+do not ship an assumed resolution rule or substitute a refusal-only clean
+control. This chooses a verifiable binding, rather than a new production
+resolution probe or a new host exception.
+
+#### A118 D4 — Classification and QA Seams, one AC at a time
+
+[A] QA owns scenario IDs, cases, the fixture and its `seam.md`. Extend existing
+S1156-S1159/S1161 where appropriate and update `Covers:` as required; this
+record assigns no new S-number. Main below means the base SHA above. Red is
+an expected falsifying result to be recorded by QA, not an experiment claimed
+by this Planning pass. For missing-test criteria, correct production on main
+can and should stay green: the new guard is demonstrated by its named
+counterexample, never by breaking a valid control to manufacture red evidence.
+
+- **AC1 — design decision, D1 (format).** Run the actual generated `gh` and
+  `git` fakes through their own real `EgressProxy` (`write_live_fakes`,
+  `proxy.calls()`; existing S1157 `fake_problems`). For each tool, assert
+  zero args -> count 0/null, one empty -> count 1/other, and empty fields
+  among other arguments -> the exact count. Keep the synthetic credential
+  arm: withheld, no digest or subcommand, hit callback observed; retain
+  normal/oversize controls. The new one-empty assertion is red on main,
+  since `:1027` returns `[]`; malformed counts exercise the new private wire
+  guard and cannot be red through a wire field main does not yet have.
+- **AC2 — code repair inside B5/U1; D2 fixes its ordering explicitly.** Use
+  the in-process `Runner.run` and `launch_session` Seams of S1158/S1097.
+  Wrap real `Popen` to keep its returned handle and wait, bounded, for a
+  child-ready handshake, then fault selector construction or registration
+  (including a partial registration). Assert the fault was after an actual
+  live child; replacing `Popen` with an immediate exception proves nothing.
+  Pair each fault with real confirmed cleanup and with an injected failed
+  tree end/positive-left outcome while a bounded child is observed alive.
+  Wrap `_read_session_copy`, `copy_back`, `_remove_session_file` as in
+  `arm_survivor`; assert the process outcome before the first sweep step,
+  no step while alive, exact `left` path/ledger/exception on unconfirmed,
+  and read/removal on confirmed. A refreshed valid auth copy controls the
+  copy-back counter; Claude's absent-file path stays covered. Main is red:
+  the real child survives setup and no tree end is called. Isolate faults
+  to session setup so they cannot disable the harness's own cleanup;
+  observe/clean only its owned pids/group and count all injected calls.
+- **AC3 — implementation binding choice, D3; existing pin design stands.**
+  S1157 profile construction plus native S1156/S1157 launch Seams and the
+  distinguishing controls above. The literal-absolute profile assertion is
+  red on main. The native behavioral arm may already be green on main if
+  bare imports already prefer the system file; do not claim red native
+  resolution without observing it. This is a new binding guard over an
+  unverified platform fact, not a demonstrated exploit of main. Both clean
+  start and the competitor-selected positive control are mandatory.
+- **AC4 — test matter, no new P5 rule.** S1159 runner-computed preflight,
+  `install_report_standin` and retained `stream.jsonl`/`attempt.json`, printed
+  P5 lines, record items and runtime checks. Exercise Claude-only, separately:
+  an unexpected assistant `tool_use` for web search, a wrong `system/init`
+  model, and an excess tool in the init inventory. Keep model/inventory
+  valid in the web-use arm, and do not emit a web-use fault in the inventory
+  arm. The Claude parser (`eval-run-adapters.py:909-943`) and P5 predicates
+  (`merge-risk-run:1722-1732`) already enforce these. Valid Codex stays shown
+  and the fault-free Claude control shows P5. Assert each fault actually
+  appeared and its relevant predicate failed, so wrong-model disposition or
+  another simultaneous fault cannot decide the arm instead. New test guards
+  are green on main; independently bypassing event-tool validation, model
+  equality or inventory-tool equality must make its own negative arm red.
+- **AC5 — test matter; operation stop rules already exist.** Exercise actual
+  `preflight`, `author` and `grade` entry paths with a fresh lab per operation,
+  synthetic store values, real fake/proxy recording, and clean output. Use
+  `child_launch`/`inproc`, existing live labs and launch-count wrappers, not
+  hand-built hit records. Target preflight's probe and ordinary-session
+  stop call sites separately (`:1577`, `:1697`); author (`:1855-1872`);
+  grading (`:3019-3033`, `:3149-3152`). Keep all earlier gates/pins valid.
+  Require the hit call's retained `records.json` to contain `withheld: true`
+  with no digest; scan the stream/return to establish the value occurred
+  only in the fake argument. Assert `credential-hit`, stopped status and
+  appropriate stop/grading ledger entry, and no next Adapter launch.
+  Count attempted Adapter launches as well as started children: the proxy's
+  general `runner.stop_all()` latch (`:408-410`) must not mask bypass of an
+  operation-specific stop. For author, which normally launches only once,
+  also observe that `author_checks`/acceptance is never reached. For grading,
+  supply a valid control grade and a queued next grader; for preflight use
+  otherwise valid session results. Bypassing each operation-specific stop
+  independently must fail its reason/continuation assertion, even if the
+  general latch prevents another actual child. Main should pass these new
+  guards; output scanning or a later invalid-return rejection is not their
+  evidence. Clean companion operations must reach the observed next work.
+- **AC6 — test matter; preserve `runtime_drift`'s comparison.** S1159's real
+  `run` entry and `runtime_drift` (`:498-515`), with otherwise matching pins,
+  unchanged delivery and a genuinely runner-computed shown preflight bound
+  to identity A; the manifest's `runtimes` also bind A. Supply distinct
+  reviewed identities A and B to the runner's import-read Seam only, in the
+  test child: A is the real reviewed bytes, B those bytes plus a harmless
+  comment, with both digests in that child's test-only reviewed set. Keep
+  the real `profile_import_digest` check, wrap it only to count/observe,
+  and prove it returned B, not an unlisted-import exception. Do not patch
+  `runtime_drift` or forge a shown preflight record in the evidence arm.
+  The test's reviewed identities never enter the production list. Assert
+  `delivered-drift`, no `run-start`, no launch. In the counterexample arm
+  bypass only the bound/current import comparison in `runtime_drift`,
+  retaining runtime/delivery gates; require `run-start` and a launch
+  tripwire at `Runner.run`, before containment's later drift check can
+  mask the bypass. The matching-A companion reaches that tripwire too.
+  Main is green; removing the comparison makes the new guard red. Keep
+  the existing unlisted-byte arm as separate pin-refusal coverage.
+- **AC7 — test matter; U2 already requires both reads.** S1159 tool-path
+  sessions for every Claude profile and Codex, with actual denied-read
+  failure and its recorded denial, and separately an allowed-read failure
+  or missing allowed-read report. Use each runtime's normal stream format,
+  keeping return/model/report and denied-read evidence valid. Assert
+  `tool-path.json` has allowed false/denied true, the exact profile's P7
+  check is false, and P7 is printed/recorded not-shown. The clean control
+  has both true and P7 shown. Need a host with denial capture for the
+  recorded-denial premise; an unrecorded denial cannot pass this setup.
+  Main is green. Ignoring just `allowed_read` at `:1708`, with all other
+  checks intact, must make the negative arm fail; existing no-read or
+  denied-success arms do not decide this conjunct.
+- **AC8 — test matter; retain and decide all three claims.** (1) Call
+  `sweep_session`/`record_sweep` through their existing Interface with an
+  unconfirmed E3 path whose parent is a harness-created symlink to a
+  different directory. Assert the printed and ledger paths are the
+  composed, run-relative path, not the resolved destination, with no
+  credential-file access; a confirmed-parent control shows the distinct
+  spelling. This is a runner-owned fault fixture, not a claim that the
+  profile lets a session relink its root. (2) In `launch_session` inject
+  exactly one exception into the ordinary `end_tree` call, then run its
+  real successful fallback. Count both calls and observe a confirmed
+  process outcome before normal sweep; the original TreeEndFault must
+  propagate, with no `left` or SessionProcessesLeft diagnosis. Keep the
+  existing both-raise case as its opposite. (3) In a real `preflight_live`,
+  let the probe finish, then replace the existing `live_sessions` call
+  with a counted non-credential `Refused` before any session/check update.
+  Its existing catch/finalization persists `<runtime>-checks.json`:
+  assert all named P7/P9 defaults exist and are false for each profile,
+  not merely the aggregate not-shown or `started: false`. A normal live
+  session control sets them true. Main is green; respectively resolving
+  the unconfirmed parent, treating the successful retry as unconfirmed,
+  or initializing the checks true/removing them makes each guard red.
+  The old skipped-Adapter-launch arm is retained for its own outcome, not
+  called proof of the initial state.
+- **AC9 — test matter; current ordering already correct.** Extend S1161 T2's
+  direct `arm_import_launch` at `live_1063.py:714-740,2531-2543`. Start with
+  an absent root and an Adapter that was constructed successfully, then
+  supply unreviewed bytes to its import check; explicitly observe root
+  absence after `launch_session` refuses. Count injection as well as
+  proxy/Runner calls; all zero, no credential entry. Do not accept refusal
+  at Adapter construction or a pre-existing directory. Main is green
+  (`merge-risk-run:568-570`); moving creation before `check` makes this
+  new guard red even if injection remains prevented.
+- **AC10 — design-note alignment, no runtime policy change.** The amended
+  note 7 rules 2 and 5 cover the two S1159 runner-only byte controls, as
+  S1159 already says (`TEST-SCENARIOS.md:19194`) and the fixture already
+  implements (`live_1063.py:2426-2428`). A focused clause review/check is
+  red on main because both lists omit import drift. Require both named
+  exemptions and expected refusal phases, while T4's same-input controls
+  and every ordinary arm still require agreement. AC6's separate
+  reviewed-A/B control may likewise skew the runner's test input only;
+  it gains no production host exemption and cannot enlarge these two
+  documented control families.
+- **AC11 — design-note alignment, no retry-policy change.** Compare amended
+  note 8 U5 U1(ii) with S1158 (`:19180`) and its counted both-raise arm
+  (`live_1063.py:569-575,2328-2331`). Main's note says one raise and fails
+  this clause review. The one-raise confirmed-retry guard under AC8
+  supplies the positive distinction; neither original exception
+  propagation nor a failed setup's first cleanup attempt is mislabeled.
+
+#### A118 D5 — Ownership, scope, cost and limits
+
+[A] Keep the existing Modules and Interfaces: containment owns the generated
+fake/proxy wire and the profile; Runner owns child lifecycle; `launch_session`
+owns the credential sweep; preflight/author/grading own their stop decisions.
+This preserves Depth: a caller still requests one launch, not a sequence of
+resource transitions. Deletion test: removing those owners would spread
+process/credential rules across each operation, so the complexity would
+resurface in callers. Extending them concentrates Locality and gives every
+operation the same Leverage. No extra production Module or public Seam is
+needed. The two-adapters rule is already met by live/offline containment and
+real/stand-in runtimes; internal Python patch Seams for selectors, native
+launches and import reads do not become CLI flags, env vars or configuration.
+Process/selector/filesystem dependencies are local-substitutable; Seatbelt
+resolution requires the true native dependency for D3's proof, not a mock.
+
+[V] Product's other scope judgments hold: note 7 T6 records the Decision 137
+change, not a ban on all later runner repairs; S1161 already states its
+gate-specific diagnostic controls; S1159's Not asserted clause explicitly
+limits non-administrator P9; and tool-path denied reads target the probe
+corpus, not the removed-key-denial target (`merge-risk-run:1633,1675-1677`;
+`live_1063.py:767-775,2619-2643`). None justifies extending this item. No new
+finding against Product's scope, and no AC contradicted or narrowed. Selecting
+D3's absolute import is a technical implementation choice within AC3, with
+native proof outstanding, not a new grant or a relaxation of host trust.
+
+Estimated design share: small; Implementation: small to medium (D1/D2/D3,
+with D2's fault handling the main risk); QA: medium, dominated by independent
+stop arms, native controls and counterexample evidence. Existing test-only
+rules should require no production predicate changes. QA should report a
+failing clean control as a finding at its owning class, not alter its oracle
+or broaden this record. No provider session, real credential, added reviewed
+system digest, CI/host-policy change or new dependency is authorized here.
+
+Focused proof for Implementation: the affected S1156-S1159 and S1161 cases,
+plus S1097's launch/sweep error controls and S1151's Runner coordination after
+D2; static `./check --no-tests`. QA may assign additional focused case names
+for these ACs and records exact red/green/mutation commands in its brief.
+A hosted-unlisted refusal result does not replace reviewed-host native proof.
+This Planning commit itself runs only `./check --no-tests`, as dispatched.
+
+**Violated when:** zero and one empty argument still have the same count;
+a post-start setup exception escapes before the process outcome is set;
+a sweep step runs without tree-end confirmation; an unconfirmed copy is
+unnamed or resolved; a bare or caller-selected import survives; AC3 passes
+without a starting clean control and a distinguishing competitor control;
+a new test's unrelated gate decides its purported counterexample; or
+note 7's exemptions silently extend to ordinary arms.
+
+**Revisit when:** native absolute-import proof fails on the supported reviewed
+host; Decision 129's reviewed bytes or host-trust premise changes; or an
+owned post-start resource cannot be cleaned/left conservatively through the
+existing Runner Interface. Return that affected design to Architect before
+changing grants, adding a launch probe, or widening this item.
