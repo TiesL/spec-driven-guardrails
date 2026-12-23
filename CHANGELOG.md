@@ -80,6 +80,28 @@ point.
   even when the launching session holds it; it belongs in the shell profile or
   the project's settings file. Needs a Claude Code version that accepts
   `--setting-sources` (2.1.334 or later); an older one fails the run.
+- #1052: in spec-driven-guardrails itself, the merge guard now refuses a
+  `gh pr merge` into a `release/*` branch by squash or rebase when the PR head
+  holds commits of `main` that the release branch lacks: such a merge keeps the
+  files and drops `main`'s history (PR #1048). The refusal names those commits
+  and the sync route. A merge into a release branch must name exactly one
+  method, must not use `--auto`, and a `--match-head-commit` value must be the
+  PR's current head. Two stops replace "when in doubt, allow" there (maintainer
+  decisions 104 and 105): a squash, rebase, method-less or `--auto` merge stops
+  while the PR's base cannot be established, also for a PR into `main`; and a
+  squash or rebase into a release branch stops when the local history is
+  shallow or incomplete or GitHub does not give the branch tips. The remedy is
+  a `git fetch`, which the guard never runs. A plain `--merge`, the escape
+  hatches and every adopted project behave as before. A release merge that
+  passes the rule prints one line with the PR, the method and the head, base
+  and `main` commit IDs. `merge-preflight.sh` takes the method and the expected
+  head, `merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]`;
+  the number alone stays valid for every merge that is not into a release
+  branch, and any other argument is a usage error. The
+  `release-branch-workflow` skill states the sync route (`main` reaches a
+  release branch only through a dedicated sync item merged with a merge
+  commit), the orchestrator follows it (OR49), and the Codex instructions show
+  the new preflight call. Guard-bundle file changed: `hooks/git-guardrails`.
 
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-11)
 

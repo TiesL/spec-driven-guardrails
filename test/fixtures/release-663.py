@@ -47,6 +47,9 @@ def exercise_problems(text):
 
 
 def release_meaning_problems(text):
+    # #1052 (D108; A113 D12) moved the entry from Meaning version 2 to 3. The field carries the v3 reason; the
+    # #663/#651 obligations that v2 announced (late Epic-field children are members, the ledger is evidenced from
+    # the children) stay in the entry's Yes means and are pinned there.
     entries = re.findall(r'^## release-branch-workflow\n(.*?)(?=^## |\Z)', text, re.M | re.S)
     if len(entries) != 1:
         return ['expected exactly one release-branch-workflow entry']
@@ -55,20 +58,44 @@ def release_meaning_problems(text):
         return ['expected one explicit Meaning version field']
     field = re.sub(r'\s+', ' ', fields[0]).strip()
     clauses = {
-        'Meaning version 2': r'^2 — ',
-        'membership no longer frozen at opening': r'membership.{0,40}no longer.{0,20}frozen.{0,40}opening',
-        'late Epic-field children need coverage': r'issues.{0,30}gain.{0,20}epic field.{0,25}later.{0,25}count.{0,25}children.{0,25}must be covered',
-        '#651 maintainer decision 2': r'#651 maintainer decision 2',
-        'gate derives epic release stages from children': r'gate.{0,20}derives.{0,20}epic release stage status.{0,20}from.{0,20}children',
+        'Meaning version 3': r'^3 — ',
+        '#1052 reason': r'^3 — #1052:',
+        'main reaches a release branch only through a dedicated sync work item':
+            r'`main` reaches a release branch only through a dedicated sync work item merged with a merge commit',
+        'ordinary work-item PR merges by squash after a preflight with the method and the reviewed head':
+            r'an ordinary work-item PR merges by squash, after a preflight with the method and the reviewed head',
+        'guard enforces it in spec-driven-guardrails only': r'the guard enforces this in spec-driven-guardrails only',
+        'projects answered under v2 re-confirm': r'projects answered under v2 re-confirm these obligations \(#254\)',
     }
-    return [name for name, pattern in clauses.items() if not re.search(pattern, field, re.I)]
+    problems = [name for name, pattern in clauses.items() if not re.search(pattern, field, re.I)]
+    means = re.findall(r'^- \*\*Yes means:\*\* (.*?)(?=^- \*\*|\Z)', entries[0], re.M | re.S)
+    if len(means) != 1:
+        return problems + ['expected one Yes means field']
+    yes = re.sub(r'\s+', ' ', means[0]).strip()
+    retained = {
+        'Yes means: a work-item PR merges by squash and main reaches the release branch only through a sync item':
+            r'a work-item PR merges by squash, and `main` reaches the release branch only through a dedicated sync '
+            r'work item merged with a merge commit\.',
+        # Moved from the v2 reason (membership no longer frozen at opening; late Epic-field children must be covered).
+        'Yes means: issues that gain the Epic field after opening are members':
+            r'membership includes issues that gain the epic field after branch opening\.',
+        # Moved from the v2 reason (the gate derives epic release stage status from the children).
+        'Yes means: the ledger is reconciled from the fields, Work items list and merged release PRs':
+            r'reconcile the fields, work items list and merged release prs',
+        'Yes means: yes requires closed children, complete evidence and merged closing PRs':
+            r'yes requires closed children, complete evidence and merged closing prs',
+    }
+    return problems + [name for name, pattern in retained.items() if not re.search(pattern, yes, re.I)]
 
 
-def release_pending(t, workflow, text, label, expect_notice):
+def release_pending(t, workflow, text, label, now):
+    """Run the real pending-changes.sh against `text`. `now` is the entry's Meaning version (None: the field is
+    absent or at 1, so no answer can resurface). An answer recorded under an older meaning resurfaces once, as
+    `answered under meaning v<old>, now v<now>`; an answer at the current version stays quiet."""
     (workflow / 'CHANGES.md').write_text(text)
     project = t.sandbox / 'release-adopter'
     project.mkdir(exist_ok=True)  # A plain fixture directory: no git writes needed.
-    for version in ('implicit', 'v1', 'v2'):
+    for version, old in (('implicit', 1), ('v1', 1), ('v2', 2), ('v3', 3)):
         notes = 'original answer' if version == 'implicit' else f're-confirmed (meaning {version})'
         (project / 'WORKFLOW-ADOPTION.md').write_text(
             '| Change | Answer | Date | Notes |\n|---|---|---|---|\n'
@@ -77,14 +104,15 @@ def release_pending(t, workflow, text, label, expect_notice):
                                 env=t.env, capture_output=True, text=True, timeout=30)
         t.arms += 1
         lines = [line for line in result.stdout.splitlines() if line.startswith('  - release-branch-workflow ')]
-        want = expect_notice and version != 'v2'
-        notice = '  - release-branch-workflow — answered under meaning v1, now v2 — '
+        want = now is not None and now > old
+        notice = f'  - release-branch-workflow — answered under meaning v{old}, now v{now} — '
         if result.returncode or result.stderr:
             t.failures.append(f'{label}/{version}: pending command failed: {result.stderr}')
         if (want and (len(lines) != 1 or not lines[0].startswith(notice)
                       or 'Answered, but the meaning has changed since' not in result.stdout)
                 or not want and lines):
-            t.failures.append(f'{label}/{version}: expected resurfaced={want}, got {lines!r}')
+            t.failures.append(f'{label}/{version}: expected resurfaced={want}'
+                              + (f' as v{old} to v{now}' if want else '') + f', got {lines!r}')
 
 
 def deadline_problems(text):
@@ -294,23 +322,27 @@ def scenario(n, t, e):
             assert 'stage-selection' in section and 'epic stage-inheritance obligations' in section
             t.failures += [f'{label} release entry: ' + x for x in release_meaning_problems(text)]
         if baseline != current:
-            t.failures.append('CHANGES.md must match approved process v4 / release v2 snapshot')
+            t.failures.append('CHANGES.md must match approved process v4 / release v3 snapshot')
         # Only the release entry is varied. The shared parser and real CLI run
         # unchanged in an isolated workflow, never editing production files.
         workflow = t.sandbox / 'release-workflow'; workflow.mkdir()
         shutil.copyfile(t.root / 'pending-changes.sh', workflow / 'pending-changes.sh')
         (workflow / 'lib').symlink_to(t.root / 'lib', target_is_directory=True)
-        release_pending(t, workflow, baseline, 'approved snapshot control', True)
+        release_pending(t, workflow, baseline, 'approved snapshot control', 3)
         prefix, entry = baseline.split('## release-branch-workflow\n', 1)
         entry, suffix = entry.split('\n## ', 1)
         field = re.search(r'^- \*\*Meaning version:\*\* .*?(?=^- \*\*)', entry, re.M | re.S).group()
+        # (mutant entry, the Meaning version pending-changes.sh then reads: None = at 1 or absent, nothing resurfaces)
         mutants = {
-            'field removed': (entry.replace(field, ''), False),
-            'version left at 1': (entry.replace('**Meaning version:** 2', '**Meaning version:** 1'), False),
-            'reason missing': (entry.replace(field, '- **Meaning version:** 2\n'), True),
+            'field removed': (entry.replace(field, ''), None),
+            'version left at 2': (re.sub(r'(\*\*Meaning version:\*\* )\d+', r'\g<1>2', entry, count=1), 2),
+            'version left at 1': (re.sub(r'(\*\*Meaning version:\*\* )\d+', r'\g<1>1', entry, count=1), None),
+            'reason missing': (entry.replace(field, '- **Meaning version:** 3\n'), 3),
+            'sync sentence missing from Yes means': (
+                re.sub(r'A work-item PR merges by squash,.*?merge commit\.\s*', '', entry, flags=re.S), 3),
         }
-        for label, (mutant, notice) in mutants.items():
+        for label, (mutant, now) in mutants.items():
             text = prefix + '## release-branch-workflow\n' + mutant + '\n## ' + suffix
             assert release_meaning_problems(text), label + ' escaped entry oracle'
-            release_pending(t, workflow, text, 'mutation: ' + label, notice)
-        release_pending(t, workflow, current, 'current CHANGES.md', True)
+            release_pending(t, workflow, text, 'mutation: ' + label, now)
+        release_pending(t, workflow, current, 'current CHANGES.md', 3)

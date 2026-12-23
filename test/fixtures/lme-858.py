@@ -1392,7 +1392,7 @@ def s928():
           "no verifier next to the hook: exit %s, expected 2 with guard.verifier-missing: %s" % (h.rc, tail(h.err)))
     w = valid_world("s928-w-nopr")
     w.s["prs"]["7"]["head"]["ref"] = "another-branch"
-    h = hook(w, proj, cmd="gh pr merge")
+    h = hook(w, proj, cmd="gh pr merge --merge")  # #1052 (A113 D17): a plain --merge keeps A88's refusal
     check(h.rc == 2 and "guard.pr-number" in h.err,
           "the PR number cannot be resolved: exit %s, expected 2 with guard.pr-number: %s" % (h.rc, tail(h.err)))
     # a URL target names another repository's PR: its CI is judged there (or the merge is refused), never on
@@ -1493,10 +1493,12 @@ def s928_repository_binding(proj, url, foreign_red, foreign_green):
         check(h.rc == 2 and ran == ["verify 7"] and "record.digest" in h.err,
               "SDG's own PR as %s: exit %s, verify calls %s; expected `verify 7` and its blocked record.digest to "
               "block; stderr: %s" % (target, h.rc, ran, tail(h.err)))
-    # a /pull/ target in any other shape cannot be identified: guard.pr-number, no verify run
+    # a /pull/ target in any other shape cannot be identified: guard.pr-number, no verify run. A plain --merge,
+    # because since decision 104 any other form (a squash, a rebase or no method) stops earlier with
+    # release.base-unknown for a PR that cannot be resolved (A113 D24)
     for i, target in enumerate((path, "ftp://" + path, "ftp://" + sdg_path, "https://github.com/pull/7")):
         w = world("shape-%d" % i, [target], foreign_green)
-        h = hook(w, proj, tree=green_tree, cmd="gh pr merge " + target)
+        h = hook(w, proj, tree=green_tree, cmd="gh pr merge --merge " + target)
         ran = stub_calls(green_log)
         check(h.rc == 2 and "guard.pr-number" in h.err and not ran,
               "unidentifiable /pull/ target %s: exit %s, verify calls %s; expected exit 2 with guard.pr-number and "

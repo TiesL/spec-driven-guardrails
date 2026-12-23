@@ -69,6 +69,28 @@ deliberately lower-ceremony than the release branch's own merge into `main`
 (below). The existing merge guard (review marker + CI status) still applies the
 same way it does for any other PR.
 
+**Method.** An ordinary work-item PR merges into the release branch by squash
+(`gh pr merge <pr> --squash`). The one exception is the dedicated sync item of
+"Bringing `main` into a release branch" below, which merges with a merge commit.
+
+**Preflight.** Before a merge into a release branch, the merger runs the
+release preflight immediately before the merge, with the method and the
+reviewed head, and merges with the same method and
+`--match-head-commit <that head>`:
+
+```bash
+"$SPEC_DRIVEN_GUARDRAILS_DIR/merge-preflight.sh" <pr> --squash --match-head-commit <reviewed-head-sha>
+gh pr merge <pr> --squash --match-head-commit <reviewed-head-sha>
+```
+
+The sync item uses `--merge` in both commands. In spec-driven-guardrails a
+preflight that passes the ancestry rule prints one line that starts with
+`merge-guard: release ancestry rule passes:` and names the PR, the method and
+the commit IDs of the head, the base and `main` that it judged. The merger
+records that line; in the multi-agent pipeline it goes in the Pipeline log.
+If the base branch or `main` has moved since that line, the merger runs the
+preflight again before merging.
+
 **Release branches stay unprotected** — no GitHub branch-protection rules. This
 matches the low-ceremony merge path above: protection (required reviews,
 required status checks blocking even a merge attempt) is the opposite of what a
@@ -80,7 +102,71 @@ exception — public, with real protection — because it's a public repository;
 that reasoning doesn't carry over to a typical private adopted project, but the
 practical outcome — nothing to configure here — is the same either way.)
 
+## Bringing `main` into a release branch
+
+`main` reaches a release branch only through a dedicated sync work item with
+its own issue, branch and PR, merged with a merge commit
+(`gh pr merge <pr> --merge`), never by squash or rebase. A squash or a rebase
+keeps the files and drops the history: `main` is then not an ancestor of the
+release branch, and the release PR conflicts with `main` again (PR #1048,
+repaired by #1050).
+
+The sync item:
+
+1. Whoever merges into the release branch opens it; in the multi-agent
+   pipeline the orchestrator opens it without asking, and it runs through the
+   pipeline like any other work item. Its issue names the `main` commit it
+   brings in.
+2. On the item's WIP branch, forked from the release branch, that commit is
+   merged in: `git merge --no-ff <main-sha>`. If the merge conflicts, it is
+   committed with the conflict markers unedited, as a checkpoint, and each
+   conflicted file is then resolved by the role that owns it, in a commit of
+   its own. The merger resolves nothing.
+3. The reviewed PR merges with a merge commit, after the preflight above with
+   `--merge`.
+4. After the sync merge and before the sync item is closed, the merger
+   verifies that the intended `main` commit is an ancestor of the new release
+   tip:
+
+   ```bash
+   git fetch origin
+   git merge-base --is-ancestor <main-sha> origin/release/<n>-<slug>; echo $?
+   ```
+
+   `0` means it is. If it is not, the item stays open and the merger reports
+   it.
+
+An ordinary work-item PR merges by squash. If it already took in `main`, it
+waits: the sync item lands first, the PR is then updated from the release base
+(`gh pr update-branch <pr>`), its D6 evidence and its Review are refreshed for
+the new head, and it then merges by squash. It is never switched to `--merge`
+to get past the guard.
+
+An escape hatch (`CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1` or
+`CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`) is never used to land a merge that the
+ancestry rule refused.
+
+The guard enforces the rule in spec-driven-guardrails only (F93). There it
+refuses a squash or rebase into a `release/*` branch whose head holds commits
+of `main` that the release branch lacks, a release merge that names no single
+method or uses `--auto`, and a squash or rebase whose base or ancestry it
+cannot establish. Elsewhere the route is guidance. A merge in the GitHub web
+UI, a skipped preflight and the escape hatches bypass the guard, and release
+branches stay unprotected.
+
 ## Completing a release branch
+
+**Readiness check.** Before the holistic review starts, and again before the
+confirmation request for the release PR, the merger verifies that the release
+branch contains current `main`:
+
+```bash
+git fetch origin
+git merge-base --is-ancestor origin/main origin/release/<n>-<slug>; echo $?
+```
+
+`0` means it does. If it does not, a sync item comes first ("Bringing `main`
+into a release branch" above).
 
 Once every issue in the current membership set (above) is merged into the
 release branch:
@@ -168,9 +254,12 @@ moment they'd otherwise have relied on GitHub to do it automatically.
 
 ## What this skill does not cover
 
-This skill is procedural guidance, not a script — nothing here is
-mechanically enforced beyond the existing merge guard (CI + review marker),
-which already applies to every PR regardless of its base branch. If your
+This skill is procedural guidance, not a script. The existing merge guard
+(up-to-date check, review marker and CI) applies to every PR regardless of
+its base branch. Beyond it, one rule of this skill is mechanically enforced,
+and in spec-driven-guardrails only: the ancestry rule for merges into a
+release branch ("Bringing `main` into a release branch" above). Everything
+else here is guidance. If your
 project's own merge guard still treats an already-closed issue as "stray"
 when referenced from a release-branch-base PR's commits, that's a defect in
 the guard itself, not something this skill works around — see

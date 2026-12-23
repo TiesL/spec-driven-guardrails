@@ -171,7 +171,13 @@ and static checks cannot prove live autonomy, session freshness or obedience.
 Run `.guardrails/source/merge-preflight.sh <n>` from the project checkout before
 `gh pr merge`, with the PR number as `<n>`, and do not merge on a non-zero exit. It feeds the same
 `hooks/git-guardrails` that Claude's hook runs (up-to-date, review marker, CI,
-role-play checks). This is instruction-driven, not interception: the preflight
+role-play checks). For a merge into a `release/*` branch, add the method and the
+reviewed head:
+`.guardrails/source/merge-preflight.sh <n> --squash|--rebase|--merge --match-head-commit <head-sha>`,
+then merge with the same method and the same `--match-head-commit`; the
+number-only call stays valid for every other merge. The guard enforces the
+release rule in spec-driven-guardrails only; elsewhere the two extra arguments
+change nothing. This is instruction-driven, not interception: the preflight
 is not a hook and nothing makes a session run it. Without explicit --hooks
 opt-in, runtime-hooks stays not-installed; the optional hook intercepts Bash
 merge attempts only and does not replace this preflight requirement.
