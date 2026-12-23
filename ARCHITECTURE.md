@@ -31761,3 +31761,70 @@ Claude Code version changes how a `Bash(...)` rule or a deny item matches.
 Effort: design share S (this entry, no change to A119's estimate), plus one small
 post-probe Architect step. QA M, plus the S849 link. Developer XS to S. Orchestrator:
 the differential is about USD 8 and one long block; the probe S, light.
+
+#### A119 addendum 3 (Architect, Planning, 2026-12-23) — correction of E10 item 6: S753 is amended, not re-run unchanged, and its rebuild pin is accepted (#1076, #1072; finding of QA's Test report, class design per OR18; reserved A120 stays unused)
+
+Label: "addendum 2" stays reserved for the P1 probe result lines (E16 item 3, written
+after the probe); this correction takes the next free label, 3, and is placed
+here, so the file order is 1, 3, then 2 when the probe is recorded. Input: QA's
+Test report on #1076 (issue comment 7989364110, Findings item 1) as relayed in
+the dispatch, `git show 415a6d5`, `test/cases/s753_role_process_marker_block.sh`
+at that head, `role-process.sh:36-59` (`profile_args`), A119 E1, E10 and E14,
+and S748's fixture and case. Tags as in A119. [V] read at 415a6d5.
+
+[V] **The defect.** E10 item 6 lists S753 under "Re-run, unchanged". S753 pins
+the sha256 of the whole of `process-profiles.tsv` (D16), so every D179 row and
+every word D179 adds to the comment header turns `S753/profile-unchanged` red.
+E10 item 6 was wrong when written.
+
+[A] **Class: design.** The error is a recorded design decision about which
+existing Seams a new row set touches, and E1 (nine rows) and E14 (header
+wording) already imply the red. A correct code or test fix leaves the false
+sentence in `ARCHITECTURE.md`, where the Developer and the Reviewer read it as
+the oracle for "what stays green". The shipped design (rows, header, docs,
+S748 and S752 seams) is unchanged; only E10 item 6 is corrected.
+
+[A] **Correction.** E10 item 6 reads: "Re-run, unchanged: S743, S746, S1115,
+S1117, S700 and S709 (...)". S753 is moved out of it: S753 is amended by QA
+(the D16 pin applied to a rebuild, below) and re-run. Item 6's parenthetical on
+the `/model-record-emit.sh *)` row stays true: the amended S753 still counts and
+reads that row.
+
+[A] **QA's rebuild pin keeps the guarantee of the D16 pin.** The pin
+`03faedbe...` is unchanged. `d16_rebuilt` hashes the six literal D16 comment
+lines followed by every line that is neither a `#` line nor one of the nine
+D179 rows, so on the D16 file it equals the file's own hash. It admits nothing
+the D16 pin refused, beyond what D179 itself approves:
+1. Every non-comment byte of the D16 file stays pinned: data rows, their
+   order, the `role` header row, blank lines, a missing final newline and a
+   one-byte change are all kept in the hash. No row can be added, removed,
+   edited or moved except the nine.
+2. `#` lines are the only bytes dropped, and `profile_args` skips exactly the
+   lines whose first field starts with `#` (`role-process.sh:40`), so a `#` line
+   changes no argument. The pin is stricter than the parser: a row whose first
+   field is `role`, and a blank line, are skipped by the parser but kept by the
+   pin. Comment wording is not S753's: S748 pins it (header check, AC8).
+3. The nine rows are removed by exact line, Claude only, Developer and QA
+   only, so a Reviewer, Codex, `Bash(shasum -a 256 *)` or Developer `shasum`
+   row stays in the hash and turns the pin red (the controls in the case).
+   The count must be 9 or 0. A duplicate of a D179 row makes it 10; a missing
+   row plus a duplicate makes 9 and is caught by S748's row comparison, which
+   fails on duplicates and on a missing row (`role-process-profile.py`
+   lines 133-137). Jointly the two cases leave no row set admitted that D179
+   does not list.
+4. The position of the nine rows and of the comment lines is free, which
+   matches E1 ("after the role's last allow row") without making the pin
+   depend on it; the docs mirror's order is S752's.
+
+[A] **Required change to QA's pin: none.**
+
+[A] **AC consistency:** none contradicted or narrowed. AC8 ("header comment
+names D179 and changes nothing else") stays S748's.
+
+**Violated when:** `ARCHITECTURE.md` lists S753 as run unchanged; S753 hashes
+the file with its comment lines or the D179 rows included (it would break on
+the first D179 row or header word); or it admits any non-comment line outside
+the D16 data rows and the nine rows.
+
+**Revisit when:** list B ships instead of list A (five rows: S753's count then
+becomes 5 or 0 and QA re-pins).
