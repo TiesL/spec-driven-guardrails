@@ -488,6 +488,19 @@ without it. The Codex sandbox is a real boundary for the network, but inside its
 role clone a Codex child may run any command; the Reviewer's no-edit property is
 checked from outside, by the tree check of `wait`.
 
+The Claude Reviewer may call the `security-review` skill, through the one row
+`Skill(security-review)` (#1129, Decision 193).
+`code-review` already runs without a row, so it gets none.
+A Codex Reviewer gets neither skill.
+A project skill named `security-review` replaces the built-in one and gains
+the `Bash` it declares.
+Only the deny rows limit it then, so outward commands such as `curl` are not
+denied.
+Nothing mechanical blocks `code-review ultra`, a billed cloud review that
+uploads the code.
+Each skill review costs more tokens.
+The grant is a stopgap for Claude only; better security testing belongs to #748.
+
 <!-- BEGIN process-profiles -->
 ```
 Product	claude	mode	dontAsk
@@ -781,6 +794,7 @@ Reviewer	claude	allow	Bash(./check)
 Reviewer	claude	allow	Bash(./check *)
 Reviewer	claude	allow	Bash(bash test/*)
 Reviewer	claude	allow	Bash(shellcheck *)
+Reviewer	claude	allow	Skill(security-review)
 Reviewer	claude	deny	Bash(gh api)
 Reviewer	claude	deny	Bash(gh api *)
 Reviewer	claude	deny	Bash(gh issue create *)

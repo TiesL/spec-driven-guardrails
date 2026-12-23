@@ -13,6 +13,10 @@ point.
 
 ## Unreleased
 
+- #1129: A process-launched Claude Reviewer may now call the `security-review`
+  skill, through one new row in its permission profile. `code-review` already
+  ran without a row, and a Codex Reviewer gets neither skill. A stopgap; limits
+  in `docs/model-routing.md`, "Permission profile".
 - #1124: The score table `policy/MODEL-SCORES.md` now lists `Claude Opus 5.6`,
   `Claude Sonnet 5.6` and `GPT-6.3 Astra`, and `policy/model-ids.tsv` maps the
   runtime ids `claude-opus-5-6`, `claude-sonnet-5-6` and `gpt-6.3-astra` to
