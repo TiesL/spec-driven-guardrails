@@ -118,6 +118,13 @@ if [ -n "${STUB_HOLD:-}" ]; then
 fi
 [ -z "${STUB_TOUCH:-}" ] || echo changed >"$PWD/$STUB_TOUCH"
 [ -z "${STUB_COMMIT:-}" ] || "$GIT_REAL" commit -q --allow-empty -m "stub commit"
+# #1065: what a role does through the temporary-directory facility: one directory made with mktemp, with a file in
+# it, recorded in claude.<n>.mktemp. The template names $TMPDIR explicitly (BSD mktemp -d without a template ignores
+# TMPDIR and writes into the system directory), and nothing is made when TMPDIR is unset or not a directory, so the
+# stub can never write outside the directory the launcher gave the child.
+if [ -n "${STUB_TMPWRITE:-}" ] && [ -n "${TMPDIR:-}" ]; then
+  t="$(mktemp -d "${TMPDIR%/}/tmp.XXXXXX")" && echo scratch >"$t/scratch.txt" && printf '%s\n' "$t" >"$d/claude.$n.mktemp"
+fi
 [ -z "${STUB_STDERR:-}" ] || printf '%b' "$STUB_STDERR" >&2
 if [ -z "${STUB_NOSTREAM:-}" ]; then
   python3 -I - "$@" <<'PY'

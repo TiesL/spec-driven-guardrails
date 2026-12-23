@@ -12,10 +12,12 @@ returns data; the adapter (run_claude) is the only code that starts `claude`
 (macOS has none).
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -496,6 +498,23 @@ def fmt_maj(m):
     return "; ".join("%s=%s" % (f, v if v is not None else "?") for f, v in m.items())
 
 
+def _exit_on_sigterm(signum, frame):
+    raise SystemExit(128 + signum)
+
+
+@contextlib.contextmanager
+def sigterm_as_exit():
+    """SIGTERM ends the run as SystemExit(143), so the `with` blocks of the run unwind and clean up.
+
+    SIGINT already unwinds as KeyboardInterrupt. SIGKILL cannot be handled (a stated residual of #1065 AC8).
+    """
+    previous = signal.signal(signal.SIGTERM, _exit_on_sigterm)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)
+
+
 def cmd_run(args):
     repo = os.path.abspath(args.repo)
     scen_path = os.path.join(repo, SCEN_REL)
@@ -525,79 +544,81 @@ def cmd_run(args):
         new_text = drop_marker(new_raw)
     preamble = build_preamble(scen_text)
 
-    work = tempfile.mkdtemp(prefix="orch-diff-")
-    scratch = os.path.join(work, "empty")
-    os.mkdir(scratch)
+    # The work directory lives exactly as long as this block, created only now so that a run refused above leaves
+    # nothing: every return, an uncaught exception, SIGINT and SIGTERM remove it (#1065 AC8; SIGKILL cannot be handled).
+    with sigterm_as_exit(), tempfile.TemporaryDirectory(prefix="orch-diff-") as work:
+        scratch = os.path.join(work, "empty")
+        os.mkdir(scratch)
 
-    def write_arm(name, text):
-        path = os.path.join(work, name)
-        with open(path, "w") as f:
-            f.write(text.rstrip("\n") + "\n\n" + preamble)
-        return path
+        def write_arm(name, text):
+            path = os.path.join(work, name)
+            with open(path, "w") as f:
+                f.write(text.rstrip("\n") + "\n\n" + preamble)
+            return path
 
-    old_file = write_arm("arm-old.txt", old_text)
-    runner = Runner(args.model, args.max_budget_usd, args.runs, scratch)
-    rows, status = [], None
-    try:
-        if args.calibrate:
-            # A/A: old against old, the noise floor.
-            aa_file = write_arm("arm-new.txt", old_text)
-            aa = run_pairs(runner, scenarios, intended, old_file, aa_file, False)
-            noisy = [r for r in aa if r["verdict"] != "same"]
-            print("## Calibration, A/A noise floor (old against old)\n")
-            print_table(aa, runner.resolved or "unknown")
-            print("\nnoise floor: %d of %d scenarios not `same` in the old-against-old run.\n"
-                  % (len(noisy), len(aa)))
-            try:
-                mut_text, note = mutate(drop_marker(new_raw), args.mutant_rule)
-            except ValueError as e:
-                sys.stderr.write("calibrate: %s\n" % e)
-                return 2
-            if note:
-                sys.stderr.write("calibrate: %s\n" % note)
-            mut_file = write_arm("arm-mut.txt", mut_text)
-            targets = [s for s in scenarios if args.mutant_rule in s["rules"]] or scenarios
-            mrows = []
-            old_by_id = dict((r["id"], r["old"]) for r in aa)
-            for sc in targets:
-                mm, mc = runner.arm(mut_file, sc)
-                mrows.append(make_row(sc, False, old_by_id[sc["id"]], mm, mc))
-            print("## Calibration, mutant (%s with one never/not removed) against old\n" % args.mutant_rule)
-            print_table(mrows, runner.resolved or "unknown")
-            detected = [r for r in mrows if r["verdict"] == "diverged"]
-            print("\nmutant detected: %s (%d of %d targeted scenarios diverged)" %
-                  ("yes" if detected else "NO", len(detected), len(mrows)))
-            footer(runner)
-            return 0 if detected else 1
-        rows = run_pairs(runner, scenarios, intended, old_file,
-                         write_arm("arm-new.txt", new_text), args.baseline)
-    except ValueError as e:
-        sys.stderr.write("run: %s\n" % e)
-        return 2
-    except Budget as e:
-        sys.stderr.write("run: %s\n" % e)
-        footer(runner, sys.stderr)
-        return 3
-    print_table(rows, runner.resolved or "unknown")
-    print("")
-    footer(runner)
-    if args.baseline:
-        bad = [r for r in rows if not r["listed"] and r["verdict"] != "same"]
-        print("baseline: %s" % ("pass" if not bad else
-                                "FAIL, unlisted not `same`: " + ", ".join(r["id"] for r in bad)))
-        print("listed scenarios are reported; their expected verdict here is old-wrong.")
-        return 0 if not bad else 1
-    ok = all(r["verdict"] in ("same", "changed-as-intended") for r in rows)
-    if ok:
-        digest = stamp_hash(read(orch_path), read(scen_path))
-        line = "sha256=%s base=%s model=%s scenarios=%d\n" % (
-            digest, base_sha, runner.resolved or "unknown", len(scenarios))
-        tmp = os.path.join(repo, STAMP_REL + ".tmp")
-        with open(tmp, "w") as f:
-            f.write(line)
-        os.replace(tmp, os.path.join(repo, STAMP_REL))
-        print("stamp written: %s" % STAMP_REL)
-    return 0 if ok else 1
+        old_file = write_arm("arm-old.txt", old_text)
+        runner = Runner(args.model, args.max_budget_usd, args.runs, scratch)
+        rows, status = [], None
+        try:
+            if args.calibrate:
+                # A/A: old against old, the noise floor.
+                aa_file = write_arm("arm-new.txt", old_text)
+                aa = run_pairs(runner, scenarios, intended, old_file, aa_file, False)
+                noisy = [r for r in aa if r["verdict"] != "same"]
+                print("## Calibration, A/A noise floor (old against old)\n")
+                print_table(aa, runner.resolved or "unknown")
+                print("\nnoise floor: %d of %d scenarios not `same` in the old-against-old run.\n"
+                      % (len(noisy), len(aa)))
+                try:
+                    mut_text, note = mutate(drop_marker(new_raw), args.mutant_rule)
+                except ValueError as e:
+                    sys.stderr.write("calibrate: %s\n" % e)
+                    return 2
+                if note:
+                    sys.stderr.write("calibrate: %s\n" % note)
+                mut_file = write_arm("arm-mut.txt", mut_text)
+                targets = [s for s in scenarios if args.mutant_rule in s["rules"]] or scenarios
+                mrows = []
+                old_by_id = dict((r["id"], r["old"]) for r in aa)
+                for sc in targets:
+                    mm, mc = runner.arm(mut_file, sc)
+                    mrows.append(make_row(sc, False, old_by_id[sc["id"]], mm, mc))
+                print("## Calibration, mutant (%s with one never/not removed) against old\n" % args.mutant_rule)
+                print_table(mrows, runner.resolved or "unknown")
+                detected = [r for r in mrows if r["verdict"] == "diverged"]
+                print("\nmutant detected: %s (%d of %d targeted scenarios diverged)" %
+                      ("yes" if detected else "NO", len(detected), len(mrows)))
+                footer(runner)
+                return 0 if detected else 1
+            rows = run_pairs(runner, scenarios, intended, old_file,
+                             write_arm("arm-new.txt", new_text), args.baseline)
+        except ValueError as e:
+            sys.stderr.write("run: %s\n" % e)
+            return 2
+        except Budget as e:
+            sys.stderr.write("run: %s\n" % e)
+            footer(runner, sys.stderr)
+            return 3
+        print_table(rows, runner.resolved or "unknown")
+        print("")
+        footer(runner)
+        if args.baseline:
+            bad = [r for r in rows if not r["listed"] and r["verdict"] != "same"]
+            print("baseline: %s" % ("pass" if not bad else
+                                    "FAIL, unlisted not `same`: " + ", ".join(r["id"] for r in bad)))
+            print("listed scenarios are reported; their expected verdict here is old-wrong.")
+            return 0 if not bad else 1
+        ok = all(r["verdict"] in ("same", "changed-as-intended") for r in rows)
+        if ok:
+            digest = stamp_hash(read(orch_path), read(scen_path))
+            line = "sha256=%s base=%s model=%s scenarios=%d\n" % (
+                digest, base_sha, runner.resolved or "unknown", len(scenarios))
+            tmp = os.path.join(repo, STAMP_REL + ".tmp")
+            with open(tmp, "w") as f:
+                f.write(line)
+            os.replace(tmp, os.path.join(repo, STAMP_REL))
+            print("stamp written: %s" % STAMP_REL)
+        return 0 if ok else 1
 
 
 def make_row(sc, listed, old, new, cost):

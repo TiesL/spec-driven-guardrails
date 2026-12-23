@@ -23,6 +23,62 @@ point.
   Index column. A project with the optional Codex guard bundle gets the rows
   only after the bundle's explicit `--hooks` refresh; until then `--status`
   reports it `stale` (existing behaviour, `adapters/codex/permission-baseline.md`).
+- #1065: Temporary role resources, iteration 2. A finished pipeline's resources
+  are cleaned up by a session that works outside the pipeline's clone and moves
+  a folder to the macOS Trash, and the evidence report it relies on
+  (`role-resources.sh`, still read-only and advisory, exit 0) now asks two
+  questions of a recorded folder and nothing else (Decision 143, "the simple
+  bar"; Decision 149 accepted the rule text): is the owning pull request merged
+  or closed, and does no session work in the folder? When both hold, the folder
+  is `due`. The owning pull request is the one whose head branch names the item
+  and lies in this repository (`feature/<n>-` or `fix/<n>-`; `release/<n>-` for
+  `scope=release`; a fork's pull request with that branch name is none of the
+  item's), whatever its base: an open one reads `not-due`, none reads `no-pr`,
+  and one that more than one head branch could own reads `ambiguous-pr`; a
+  pull-request list that cannot be read is `unverifiable:pulls`. A session works
+  in the folder when the new `--sessions <file>` option (one absolute working
+  directory per line, from a successful current read of the live sessions; an
+  empty file is a valid list of no session) names the folder or a place below
+  it, under any spelling of it, a link to a place below it included (device and
+  inode): `active:session`. An omitted, unreadable or malformed file, or a
+  working directory that cannot be resolved (a link that leads nowhere), is
+  `unverifiable:sessions`. `--session <id>` stays on the
+  command line and decides no verdict. No Git runs inside a candidate folder:
+  its uncommitted, ignored and local-only contents, its commits, stashes and
+  refs travel with it into the Trash, and the report no longer judges them. The
+  checks and lines of the earlier design that did judge them are gone: the
+  entry-by-entry preservation proof, the `git status` read, the lock and
+  process scan, the owner clause of check 6 and the dispositions that lifted
+  it, the git-directory list, the startup inventory of git's variables, the
+  `at-stake` and `suggest` lines and the reasons they produced. What stays is
+  the record, identity and containment side: an authenticated record (the
+  login's Pipeline log comments), exact and physical paths, two paths that are
+  one directory by device and inode and so get one strictest verdict, a run
+  that reads one repository (the hosting service and the checkout's origin must
+  agree; `git` runs only in the reporting checkout, with the repository-local
+  Git variables cleared first), the unread-registry hold
+  (`unverifiable:registry`) and the rule that an incomplete run prints no
+  `due` line. A linked worktree, a standalone stash SHA and a clone whose Git
+  data lies outside the folder (a gitfile, readable or not, or a link at `.git`,
+  launcher storage behind a link) are kept as `trash:not-movable-intact`, because a move
+  cannot carry that data. So is a clone whose layout the report cannot look at,
+  such as a `.git` or a launcher directory it cannot search or list: unknown is
+  not intact, and only a lookup that answers "not a link" at every position lets
+  a folder read as intact. A missing path is explained only by a receipt for its
+  own item and exact path, for a confirmed absence, a named physical `source=`
+  included. The move belongs to the cleanup session
+  (`skills/role-contracts/SKILL.md`, "Temporary role resources", rewritten to
+  the accepted text of Decision 149): `/usr/bin/trash -s -v` on the folder,
+  after a fresh report that shows a complete `due` for the same physical
+  directory, success proved by exit 0, the source gone and the same device and
+  inode at the destination, a keep otherwise, and a receipt
+  `resource-removed: path= head=<40-hex|unknown|none> head-source= moved=
+  trash= identity= [source=]` in a new `Pipeline log (cleanup, session <id>)`
+  comment (an unavailable last-known SHA does not block the move; the older
+  receipt forms stay readable). `role-process.sh` gives a Claude role a private
+  `TMPDIR` inside its run directory, which a dropped settings source cannot
+  remove, and `test/behavior/orchestrator_diff.py` removes its work directory
+  on every exit path it can handle (S1100-S1114, S1130-S1134).
 - #1069: Claude role processes that `role-process.sh` launches or resumes now
   start with `--setting-sources project`, so user-level settings and
   `.claude/settings.local.json` no longer reach them; the project's settings

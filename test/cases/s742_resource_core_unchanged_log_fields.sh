@@ -55,6 +55,15 @@ case "$out" in *"missing"*) ;; *) fail "S742 control — a resource line with mo
 # the record format in the role-contracts text carries no model=
 sub="$(awk '/^### Temporary role resources[[:space:]]*$/{f=1;next} f && /^#{1,3} /{exit} f' "$R/skills/role-contracts/SKILL.md")"
 [ -n "$sub" ] || fail "S742 — no 'Temporary role resources' subsection to read the record format from"
-grep -q 'model=' <<< "$(grep -E '^resource: ' <<< "$sub")" && fail "S742 — the documented resource: line carries model="
+# the record line is a code line that opens with `resource: kind=` (a code fence before Decision 149, one inline code span after it);
+# it must be found, so that a changed layout cannot turn the model= check below into one that reads nothing
+recline="$(grep -E '^`?resource: kind=' <<< "$sub")"
+[ -n "$recline" ] || fail "S742 — the subsection has no resource: record line to read the format from"
+grep -q 'model=' <<< "$recline" && fail "S742 — the documented resource: line carries model="
+# the same holds for the accepted text of Decision 149 (the oracle of S1111), so the check is satisfiable on any head
+acc="$R/test/fixtures/temporary-role-resources-149.txt"
+accline="$([ -f "$acc" ] && grep -E '^`?resource: kind=' "$acc")"
+[ -n "$accline" ] || fail "S742 control — the accepted text of Decision 149 has no resource: record line"
+grep -q 'model=' <<< "$accline" && fail "S742 control — the accepted resource: line carries model="
 
 test_done
