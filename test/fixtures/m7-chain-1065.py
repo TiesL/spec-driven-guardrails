@@ -21,7 +21,9 @@ pairs and the seven addendum 9 pairs that edited the old text are retired: the a
 later pair that holds the whole old subsection cannot follow pairs that rewrite it (the omission control of the chain applies every
 pair but one). The real SKILL.md must carry the new text exactly once and no old text outside it; until the Developer writes the
 accepted text that is the red part. The whole-file freezes of SKILL.md (S725, S626, S659, S819 and S849) move with the pair: the
-chain holds #1065 directly before #981. The whole file is the historical base of the chain, the composed table and then #767's
+chain lists #1065 once, as the pair file, before #981's link (which stays last), with no entry between them that carries a pair
+for SKILL.md (A108 addendum 10 amendment 2, Decision 177: the place is a property, and no neighbour is named). The whole file is
+the historical base of the chain, the composed table and then #767's
 Link 2 pair, the same bytes S725 and S849 expect; `apply` writes exactly that file into the copy it makes.
 """
 import copy
@@ -104,10 +106,21 @@ def registration(root, doc):
     numbers = [n for n, _ in entries]
     if 1065 not in numbers:
         return ["chain-registration: #1065 is not in AMENDMENT_CHAIN (chain: %s)" % numbers]
+    # The place is a property (A108 addendum 10 amendment 2, rule C1(c), Decision 177), never adjacency: #1065 is listed once,
+    # before #981's link, with no entry between them that carries a pair for SKILL.md. No neighbour is named, because only
+    # one link can stand directly before #981 (#1052's S1189 holds that slot in the chain as merged).
+    if numbers.count(1065) != 1:
+        out.append("chain-registration: #1065 is listed %d times in AMENDMENT_CHAIN, expected once (chain: %s)"
+                   % (numbers.count(1065), numbers))
     i = numbers.index(1065)
-    if i == 0 or i + 1 >= len(numbers) or numbers[i - 1] != 1047 or numbers[i + 1] != 981:
-        out.append("chain-registration: #1065 must sit directly after #1047 and directly before #981 (chain: %s)"
-                   % numbers)
+    j = numbers.index(981) if 981 in numbers else None
+    if j is None or j < i:
+        out.append("chain-registration: #1065 must be listed before #981 (chain: %s)" % numbers)
+    else:
+        for n, amendments in entries[i + 1:j]:
+            if amendments.get(SK):
+                out.append("chain-registration: the entry of #%s between #1065 and #981 carries a pair for %s (chain: %s)"
+                           % (n, SK, numbers))
     if entries[i][1] != doc["changes"]:
         out.append("chain-registration: the #1065 entry of AMENDMENT_CHAIN is not the pair file")
     try:

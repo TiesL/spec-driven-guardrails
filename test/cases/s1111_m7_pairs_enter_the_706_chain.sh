@@ -12,7 +12,9 @@
 # the maintainer's "156: 1", makes the **Report.** paragraph run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh`, not the bare
 # name, because S162 found that the bare name does not resolve in an adopter installation; the pair file and the oracle carry it
 # together, and SKILL.md is red here until the Developer applies it). No new text names after-merge:,
-# pipeline-done:, scope=pipeline or active:pipeline-open. The chain lists #1065 directly after #1047 and directly before #981;
+# pipeline-done:, scope=pipeline or active:pipeline-open. The chain lists #1065 once, as the pair file, before #981's link, which
+# stays last, with no entry between them that carries a pair for SKILL.md (A108 addendum 10 amendment 2, Decision 177: the place is
+# a property; no neighbour is named, because #1052's S1189 holds the slot directly before #981);
 # the composed table and #767's Link 2 pair apply to the historical base and the result is the real file. The real file carries the
 # new text once and no old text outside it: that is the red part until the Developer writes the accepted text. S725, S626, S659,
 # S819 and S849, the whole-file freezes of SKILL.md, move with the pair (S849 holds the #1065 link, with one pair now).
@@ -114,11 +116,19 @@ mutate oracle-reworded "pair-literal/D149: new differs from the accepted text" "
   't = t.replace("They stay in place.", "They stay put.", 1)'
 mutate old-reworded-in-pair-file "chain-controls: the composed table and Link 2 do not apply to the historical base" "$PF" \
   't = t.replace("Only the orchestrator removes a temporary role resource", "Only the manager removes a temporary role resource", 1)'
-# The registration: the chain lists #1065 directly before #981, and its entry is the pair file.
+# The registration (rule C1(c)): the chain lists #1065 once, as the pair file, before #981's link, and no entry between them
+# carries a pair for SKILL.md. No plant names a neighbour of #1065: each searches #1065's own line, or the end of the tuple
+# (#981 stays last).
 mutate chain-without-1065 "chain-registration: #1065 is not in AMENDMENT_CHAIN" "$CH" \
   't = t.replace("                   (1065, AMENDMENTS_1065),\n", "", 1)'
-mutate chain-1065-after-981 "chain-registration: #1065 must sit directly after #1047 and directly before #981" "$CH" \
-  't = t.replace("(1065, AMENDMENTS_1065),\n                   (981, AMENDMENTS_981))", "(981, AMENDMENTS_981),\n                   (1065, AMENDMENTS_1065))", 1)'
+mutate chain-1065-twice "chain-registration: #1065 is listed 2 times in AMENDMENT_CHAIN, expected once" "$CH" \
+  't = t.replace("                   (1065, AMENDMENTS_1065),\n", "                   (1065, AMENDMENTS_1065),\n                   (1065, AMENDMENTS_1065),\n", 1)'
+mutate chain-1065-after-981 "chain-registration: #1065 must be listed before #981" "$CH" \
+  't = t.replace("                   (1065, AMENDMENTS_1065),\n", "", 1).replace("(981, AMENDMENTS_981))", "(981, AMENDMENTS_981),\n                   (1065, AMENDMENTS_1065))", 1)'
+# A link of another work item, with a pair for SKILL.md, planted directly after #1065's own line: the pair of such a link
+# would apply to SKILL.md between #1065 and #981. Its old text is held by no pair of the chain, so the chain still loads.
+mutate chain-skill-pair-between "chain-registration: the entry of #1999 between #1065 and #981 carries a pair for skills/role-contracts/SKILL.md" "$CH" \
+  "t = t.replace('(1065, AMENDMENTS_1065),\n', '(1065, AMENDMENTS_1065),\n                   (1999, {\'skills/role-contracts/SKILL.md\': [[\'a line that no pair of the chain holds\', \'a line that no pair of the chain holds, changed\']]}),\n', 1)"
 mutate chain-entry-not-the-pair-file "the #1065 entry of AMENDMENT_CHAIN is not the pair file" "$CH" \
   't = t.replace("(1065, AMENDMENTS_1065)", "(1065, {})", 1)'
 
