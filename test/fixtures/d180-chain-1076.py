@@ -11,9 +11,11 @@ Problem lines start with the name of the check that raised them.
 The pair file holds four literal count-1 pairs: OR11's two words (ORCHESTRATOR.md, one) and the two A4
 clauses and the A12 sentence (SKILL.md, three), written out here from E13's JSON (never read from the pair
 file or the candidate). It is `json.dumps(..., indent=2)` plus one LF, the format of its neighbours. The
-chain lists #1076 directly before #981, which stays last; `compose`'s prefix tuple is not extended (S1050
-plants on its anchors); the QA and Developer anchors fold into the #684 and #706-base pairs of the composed
-table and the OR11 and A12 anchors enter as pairs of their own. Exit 0, except 2 for a usage error.
+chain lists #1076 once, as the pair file, before #1065 and so before #981, which stays last, with no entry
+that carries a SKILL.md pair between #1065 and #981 (A119 addendum 3 part 2: a property, no neighbour named);
+`compose`'s prefix tuple is not extended (S1050 plants on its anchors); the QA and Developer anchors fold into
+the #684 and #706-base pairs of the composed table and the OR11 and A12 anchors enter as pairs of their own.
+Exit 0, except 2 for a usage error.
 """
 import copy
 import json
@@ -46,7 +48,7 @@ CHANGES = {OR: 1, SK: 3}
 # the composed table adds one pair for OR11 and one for A12; the QA and Developer clauses fold into earlier pairs
 ADDED = {OR: [WANT[OR][0]], SK: [WANT[SK][2]]}
 FOLDED = {OR: 0, SK: 2}
-COMPOSE_TUPLE = "assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981), "
+COMPOSE_TUPLE = "assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981) + (1065,), "
 
 
 def load(root, pairfile=None):
@@ -96,8 +98,22 @@ def registration(root, doc):
         return ["chain-registration: wip-706-substitutions.py does not load (%s: %s)" % (type(e).__name__, e)]
     chain = g["AMENDMENT_CHAIN"]
     nums = [n for n, _ in chain]
-    if nums[-4:] != [1047, 1052, 1076, 981]:
-        out.append("chain-registration: AMENDMENT_CHAIN ends %s, expected 1047, 1052, 1076, 981 (#1076 directly before #981, which stays last)" % (nums[-4:],))
+    # The place is a property (A119 addendum 3 part 2; rule C1 of A108 addendum 10 amendment 2), never adjacency: #1076 is
+    # listed once, as the pair file, before #1065 and so before #981, which stays last, and no entry between #1065 and #981
+    # carries a pair for SKILL.md. No neighbour is named, because only one link can stand directly before #981.
+    if nums.count(1076) == 1 and nums.count(1065) == 1 and nums.count(981) == 1:
+        at76, at65, at981 = nums.index(1076), nums.index(1065), nums.index(981)
+        if not at76 < at65:
+            out.append("chain-registration: #1076 must be listed before #1065 (chain: %s)" % (nums,))
+        if at981 != len(nums) - 1:
+            out.append("chain-registration: #981 must stay last in AMENDMENT_CHAIN (chain: %s)" % (nums,))
+        if at65 < at981:
+            for n, amendments in chain[at65 + 1:at981]:
+                if amendments.get(SK):
+                    out.append("chain-registration: the entry of #%s between #1065 and #981 carries a pair for %s (chain: %s)"
+                               % (n, SK, nums))
+    else:
+        out.append("chain-registration: AMENDMENT_CHAIN must list #1076, #1065 and #981 once each (chain: %s)" % (nums,))
     entries = [a for n, a in chain if n == 1076]
     if len(entries) != 1:
         out.append("chain-registration: AMENDMENT_CHAIN holds %d #1076 entries, expected 1" % len(entries))
@@ -108,7 +124,7 @@ def registration(root, doc):
     with open(path, encoding="utf-8") as f:
         src = f.read()
     if COMPOSE_TUPLE not in src:
-        out.append("chain-registration/compose-tuple: compose's prefix tuple is not the one of #981 (E13 item 2: leave it alone)")
+        out.append("chain-registration/compose-tuple: compose's prefix tuple is not the one of #981 and #1065 (E13 item 2: leave it alone)")
     compose = g["compose"]
     try:
         compose(SK, 1076)
@@ -134,11 +150,17 @@ def registration(root, doc):
             for pair in ADDED[p]:
                 if [list(x) for x in with_].count(list(pair)) != 1:
                     out.append("chain-effect: %s lacks the pair of its own: %s" % (p, pair[0][:50]))
-            changed = [i for i in range(len(without)) if with_[i] != without[i]]
+            # #1076 registers before #1065 and #1052 (A119 addendum 3 part 2), so the pairs of its own stand before theirs in the
+            # composed table: leave them out by value, then compare the rest with the table without #1076 position by position.
+            own = [list(x) for x in ADDED[p]]
+            rest = [x for x in with_ if list(x) not in own]
+            if len(rest) != len(without):
+                continue  # a pair of its own is missing or doubled: reported above
+            changed = [i for i in range(len(without)) if rest[i] != without[i]]
             if len(changed) != FOLDED[p]:
                 out.append("chain-effect: %s has %d earlier pairs that took #1076 text in, expected %d" % (p, len(changed), FOLDED[p]))
             for i in changed:
-                if with_[i][0] != without[i][0] or with_[i][1].count(CLAUSE) != 1 or without[i][1].count(CLAUSE) != 0:
+                if rest[i][0] != without[i][0] or rest[i][1].count(CLAUSE) != 1 or without[i][1].count(CLAUSE) != 0:
                     out.append("chain-effect: %s pair %d did not fold the clause into its new side" % (p, i + 1))
     except AssertionError as e:
         out.append("chain-registration: compose does not accept the #1076 pairs (%s)" % e)

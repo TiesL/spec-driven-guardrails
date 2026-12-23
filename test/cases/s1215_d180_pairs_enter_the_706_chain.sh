@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1215 — D180's four literal pairs enter the S725 chain as one link, #1076, directly before #981 (#1076 AC10, AC16; A119 addendum 1 E13)
+# S1215 — D180's four literal pairs enter the S725 chain as one link, #1076, before #1065 and so before #981 (#1076 AC10, AC16; A119 addendum 1 E13, addendum 3 part 2)
 # Covers: F94
 #
 # Seam: test/fixtures/backlog-1076-substitutions.json, the AMENDMENT_CHAIN of
@@ -8,7 +8,9 @@
 # words) and 3 pairs (the QA and Developer A4 clauses, the A12 sentence). The four pairs are written
 # out in the seam from E13's JSON (never read from the pair file, the files or S849, which writes them
 # out a second time), the file is `json.dumps(..., indent=2)` plus one LF like its neighbours, the
-# chain ends 1047, 1052, 1076, 981 with the entry equal to the pair file, `compose`'s prefix tuple is
+# chain lists #1076 once, as the pair file, before #1065 and so before #981 (which stays last), with no
+# SKILL.md pair between #1065 and #981 (a property of the place, never a neighbour: rule C1 of A108
+# addendum 10 amendment 2, A119 addendum 3 part 2), `compose`'s prefix tuple is
 # not extended (S1050 plants on its anchors), the composed table gains one pair for OR11 and one for
 # A12 while the QA and Developer clauses fold into earlier pairs, and each real file carries its new
 # text once and the replaced text nowhere. S725, S626, S659, S627, S764, S548, S709 and S849 keep their
@@ -126,10 +128,15 @@ mutate or11-pair-unapplied "file-carries: $OR holds the #1076 text 0 times" $OR 
 mutate qa-clause-gone "file-carries: $SK holds the #1076 text 0 times" $SK 't = t.replace("report, and the integration branch merged into the shared WIP branch, as the profile permits;", "report;", 1)'
 mutate dev-old-back "file-carries: $SK still holds the replaced text" $SK 't = t + "\nas the vehicle for the other three.\n"'
 mutate a12-twice "file-carries: $SK holds the #1076 text 2 times" $SK 'k = t.index("nothing in scope can settle.\nA base merge"); t = t + "\n" + t[k:k + 160]'
-# The registration: #1076 directly before #981, #981 last, compose's tuple and the pair file untouched.
+# The registration, as properties (A119 addendum 3 part 2): #1076 listed once, as the pair file, before #1065 and so before
+# #981 (which stays last), no SKILL.md pair between #1065 and #981, compose's tuple and the pair file untouched. The three
+# planted places are the ones A119 addendum 3 part 2 lists, each held by a merged pin there as well (the addendum's claim, not
+# re-run here): #1076 after #1065 (S1111 chain-registration), #1076 between #1052 and #981 (S1189's chain-place text and
+# S1111), #1076 after #981 (S1050). This case catches each on its own seam.
 mutate chain-without-1076 "chain-registration" $CH 't = t.replace("                   (1076, AMENDMENTS_1076),\n", "", 1)'
-mutate chain-1076-after-981 "chain-registration" $CH 't = t.replace("                   (1076, AMENDMENTS_1076),\n                   (981, AMENDMENTS_981))", "                   (981, AMENDMENTS_981),\n                   (1076, AMENDMENTS_1076))", 1)'
-mutate chain-1076-before-1052 "chain-registration" $CH 't = t.replace("                   (1052, AMENDMENTS_1052),\n                   (1076, AMENDMENTS_1076),\n", "                   (1076, AMENDMENTS_1076),\n                   (1052, AMENDMENTS_1052),\n", 1)'
+mutate chain-1076-after-1065 "chain-registration: #1076 must be listed before #1065" $CH 't = t.replace("                   (1076, AMENDMENTS_1076),\n                   (1065, AMENDMENTS_1065),\n", "                   (1065, AMENDMENTS_1065),\n                   (1076, AMENDMENTS_1076),\n", 1)'
+mutate chain-1076-between-1052-and-981 "chain-registration: #1076 must be listed before #1065" $CH 't = t.replace("                   (1076, AMENDMENTS_1076),\n                   (1065, AMENDMENTS_1065),\n                   (1052, AMENDMENTS_1052),\n", "                   (1065, AMENDMENTS_1065),\n                   (1052, AMENDMENTS_1052),\n                   (1076, AMENDMENTS_1076),\n", 1)'
+mutate chain-1076-after-981 "chain-registration: #981 must stay last" $CH 't = t.replace("                   (1076, AMENDMENTS_1076),\n                   (1065, AMENDMENTS_1065),\n                   (1052, AMENDMENTS_1052),\n                   (981, AMENDMENTS_981))", "                   (1065, AMENDMENTS_1065),\n                   (1052, AMENDMENTS_1052),\n                   (981, AMENDMENTS_981),\n                   (1076, AMENDMENTS_1076))", 1)'
 mutate compose-tuple-extended "chain-registration/compose-tuple" $CH 't = t.replace("988, 762, 981)", "988, 762, 1076, 981)", 1)'
 mutate chain-loads-another-file "chain-registration" $CH 't = t.replace("backlog-1076-substitutions.json", "backlog-1052-substitutions.json", 1)'
 mutate chain-entry-another-dict "chain-registration: the #1076 entry" $CH 't = t.replace("(1076, AMENDMENTS_1076)", "(1076, AMENDMENTS_1052)", 1)'
