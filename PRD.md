@@ -3896,6 +3896,104 @@ adopted projects get the skill's sync route as guidance and no new refusal.
 projects, any change to how a release branch merges into `main`, and repair of a
 release branch that already lost ancestry (the sync route covers it).
 
+### F94 — A Developer or QA role child runs its own base merge, under bounded profile rows and three matching contract sentences (issue #1076)
+
+**Covered by:** pending (#1076)
+
+**Serves:** #1076 AC1-AC5 and AC7-AC16; maintainer decisions D179 and D180
+(#1076 Pipeline log, "179: 1, 180: 1"); #716 D4 (the maintainer approves each
+profile row).
+**Status: PROPOSED, not built.**
+
+When the base moves, WORKFLOW.md requires the integration branch to be merged
+into the WIP branch before promotion. A Claude role child runs under the
+permission profile in `skills/role-contracts/process-profiles.tsv` in `dontAsk`
+mode, and Developer and QA hold `git add`, `git commit` and `git push origin *`
+but no `git fetch` and no `git merge`. The role could not do its own base merge,
+so the orchestrator ran the merge with the conflicts left in the tree each time
+(2026-12-14: #1065 / PR #1071 and #1059 / PR #1067), allowed only as a one-off
+(Decision 92).
+
+1. **Who.** A Claude **Developer** or **QA** child does the whole base merge
+   itself: it fetches `origin`, merges the integration branch (`main`, or the
+   epic's `release/<epic-number>-<slug>`) into the WIP branch, resolves
+   conflicts in the files it may edit, and commits. No orchestrator step and no
+   per-merge maintainer decision is needed. Product, Architect, Reviewer and
+   every Codex row stay as they are.
+2. **The rows (D179, list A: option (a)).** For Developer and QA each,
+   `allow Bash(git fetch origin)`, `allow Bash(git merge origin/main)`,
+   `allow Bash(git merge origin/release/*)` and `deny Bash(git merge * *)`,
+   Claude runtime only. The profile table gains no other row.
+3. **The bounds.** Every other fetch or merge form stays refused: a bare
+   `git fetch`, a refspec fetch, `git pull`, `git merge` with a second argument
+   or an option, `git merge --abort`, `FETCH_HEAD`, and `origin/wip/*`,
+   `origin/feature/*` and `origin/fix/*`. No `refs/heads/*` ref changes and no
+   existing tag moves; `git fetch origin` may add tags that point into the
+   fetched history. Nothing new can be pushed, and no row of any other role
+   changes.
+4. **The pre-approved fallback (list B).** If the live probe on the shipping
+   head shows that a second ref or an option after the release branch runs
+   despite the deny row (T1), or that a real release branch name is refused
+   (T2), list B ships instead: `git fetch origin` and `git merge origin/main`
+   for Developer and QA only, the release-branch forms joining the refused set.
+   If an exact row admits an extended form, neither list ships and the item
+   returns to the Architect.
+5. **Contract wording (D180, option (a)).** Three sentences under `skills/` say
+   what is now true: `ORCHESTRATOR.md` OR11 reads "Dispatched roles never merge a
+   PR."; the Developer and QA "Write/action scope (A4)" each gain "and the
+   integration branch merged into the shared WIP branch, as the profile
+   permits"; and one sentence in the shared A12 paragraph says that a base merge
+   that stops on a conflict stays in progress for the owning role to finish and
+   that a role has no `git merge --abort`. No other contract text changes.
+6. **Documentation and notice.** `docs/model-routing.md` mirrors the table and
+   its "Permission profile" prose names the allowed forms, what stays refused,
+   that the profile prevents accidents and is not a security boundary, and why a
+   Codex child cannot do a live base merge (no network; its `origin` is the
+   invoking clone). One `CHANGELOG.md` bullet tells adopters. The version or
+   meaning-version bump is the maintainer's (OR43).
+
+**Out of scope for F94:** Product and Architect fetch or merge, Reviewer,
+Codex rows and the Codex launcher, merging the work item's own PR head into
+WIP, which integration branch a role merges (the brief names it, OR47),
+`git pull`, bare `git fetch`, refspec fetches and any merge option, any change
+to WORKFLOW.md, OR46, OR49, `release-branch-workflow`, push rows or the merge
+guard, and the version bump.
+
+### F95 — A QA role child computes its own test-provenance hashes with `shasum` (issue #1072, closed by the work item of #1076)
+
+**Covered by:** pending (#1076)
+
+**Serves:** #1072; #1076 AC1, AC2, AC6, AC7 and AC12; maintainer decision D179
+(`allow Bash(shasum *)` for QA).
+**Status: PROPOSED, not built.**
+
+QA's report carries two hash lines for the QA test-provenance check:
+`base_sha256` and `result_sha256` (the QA entry in `role-contracts`). QA's
+profile refused `shasum`, so on 2026-12-14 (#1065) QA wrote `unavailable` and
+the orchestrator filled both lines itself. Hashes are command output, not
+judgment, but a role writes its own report.
+
+1. **Who and what.** A Claude **QA** child runs `shasum` to compute the hashes
+   for its own report, through one row: `allow Bash(shasum *)`. No other role
+   holds a `shasum` row, and no other hash tool is added.
+2. **`result_sha256`.** `shasum -a 256 TEST-SCENARIOS.md` runs and prints the
+   digest of the file's bytes, so the QA report no longer needs `unavailable`
+   for `result_sha256`.
+3. **`base_sha256`, conditional.** `git show <sha>:TEST-SCENARIOS.md | shasum
+   -a 256` runs only if Claude Code judges each side of a pipe by its own rule,
+   which the live probe settles. If it does, the report no longer needs
+   `unavailable` for `base_sha256` either. If the pipe is refused, the approved
+   rows ship unchanged and the orchestrator puts one question to the maintainer
+   (OR43): keep `base_sha256` an orchestrator step (OR46 (c)) with the PR saying
+   `Refs #1072`, or add one more row. Product recommends the first.
+4. **Why no wider capability.** `shasum` only reads files or standard input and
+   prints digests, and every writing role already holds unscoped `Read`, `Edit`
+   and `Write`.
+
+**Out of scope for F95:** hash needs of any other role, other hash tools
+(`sha256sum`, `openssl`, `python3`), and QA's comparison script, which uses
+`gh api` (every profile denies it) and stays an orchestrator step (OR46 (c)).
+
 ## Non-functional characteristics
 
 ### Security
