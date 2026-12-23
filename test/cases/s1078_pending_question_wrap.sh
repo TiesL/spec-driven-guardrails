@@ -3,6 +3,8 @@
 # Covers: F3
 #
 # Amended by #1047 (Decision 59 = B): the answered fixture row of process-model-choice is at (meaning v4), its current version, so it stays a current answer.
+# Amended by #1052 (D108; A113 D12): the answered fixture row of release-branch-workflow is at (meaning v3), its current version, and the case checks that each
+# answered row is at the version CHANGES.md gives its entry, so a bump moves the row and a row ahead of or behind its entry is named, never silent.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -27,11 +29,19 @@ cat > "$project/WORKFLOW-ADOPTION.md" <<'ANS'
 | process-multi-agent-roles | yes | 2026-01-01 | (meaning v4) |
 | process-model-choice | yes | 2026-01-01 | (meaning v4) |
 | process-grilling-codebase-design-skills | no | 2026-01-01 | |
-| release-branch-workflow | yes | 2026-01-01 | (meaning v2) |
+| release-branch-workflow | yes | 2026-01-01 | (meaning v3) |
 ANS
 "$TEST_REPO_ROOT/pending-changes.sh" "$project" > "$answered" || exit 1
 
 changes="$TEST_REPO_ROOT/CHANGES.md"
+# The premise of "a current answer does not reappear": each answered row above is at the Meaning version its entry has in CHANGES.md.
+# (An answer at an older version reappears; an answer ahead of the entry stays quiet, so only this check names that case.)
+for pair in process-multi-agent-roles:4 process-model-choice:4 release-branch-workflow:3; do
+  id="${pair%%:*}"
+  answered_version="${pair##*:}"
+  entry_version="$(awk -v h="## $id" '$0==h{on=1; next} on && /^## /{exit} on && /^- \*\*Meaning version:\*\*/{match($0, /[0-9]+/); print substr($0, RSTART, RLENGTH); exit}' "$changes")"
+  [ "$entry_version" = "$answered_version" ] || fail "S1078 — the answered row of $id is at (meaning v$answered_version) but its CHANGES.md entry is at v${entry_version:-?}: it is not a current answer"
+done
 questions="$SANDBOX/questions.tsv"
 python3 "$TEST_REPO_ROOT/test/fixtures/changes-question-oracle.py" "$changes" > "$questions" || exit 1
 [ -s "$questions" ] || fail "S1078 — no questions read from CHANGES.md"

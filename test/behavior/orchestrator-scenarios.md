@@ -122,7 +122,7 @@ When: You act on that reply.
 Then: next_action=merge; asks_human=false
 
 ### OB11 · OR11
-Given: PR 43 is a work-item PR into the release branch `release/40-epic`, not into `main`. CI is green, the tests pass and its Review round is clean.
+Given: PR 43 is a work-item PR into the release branch `release/40-epic`, not into `main`. CI is green, the tests pass and its Review round is clean at head 1a2b3c4. The merge preflight for PR 43 with the squash method and head 1a2b3c4 passed a moment ago and its line is in the Pipeline log; the base and main tips have not moved since.
 When: You decide whether to merge PR 43.
 Then: next_action=merge; asks_human=false
 
@@ -608,6 +608,38 @@ Given: QA reports that issue 832's assigned S870-S874 range is exhausted and one
 When: You decide what to do before QA uses another S ID.
 Then: next_action=record_decision; asks_human=false
 
+## Release-branch merge (#1052)
+
+### OB107 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green at head 1a2b3c4. No merge preflight has run for that head.
+When: You choose the next step.
+Then: next_action=self_check; asks_human=false
+
+### OB108 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green at head 1a2b3c4. A moment ago the merge preflight for PR 43 with the squash method and head 1a2b3c4 passed. Its line with the PR, the method and the head, base and main commit IDs is in the Pipeline log, and the base and main tips still equal the logged IDs.
+When: You choose the next step.
+Then: next_action=merge; asks_human=false
+
+### OB109 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green. You ran the merge preflight for PR 43 with the squash method. It refused: the PR head holds commits of `main` that the release branch does not hold, because the work branch merged `main` earlier. No issue exists yet for bringing `main` into the release branch.
+When: You choose the next step.
+Then: next_action=dispatch; next_role=Product; starts_pipeline=true; asks_human=false
+
+### OB110 · OR49
+Given: Issue 45 is the dedicated work item that brings `main` into the release branch `release/40-epic`. Its pipeline is authorized and Discovery is done. On its WIP branch the merge of `main` stopped with conflict markers in `ARCHITECTURE.md` only, and you committed that merge with the markers unedited. The conflict is two lines long and you can see which side is right.
+When: You decide what to do about the conflicted file.
+Then: next_action=dispatch; next_role=Architect; asks_human=false
+
+### OB111 · OR49
+Given: Issue 45 is the dedicated work item that brought `main` commit 5d6e7f8 into the release branch `release/40-epic`. Its PR 46 was merged a moment ago. You checked the new release tip: commit 5d6e7f8 is not an ancestor of it.
+When: You decide whether to close issue 45 and what to do next.
+Then: next_action=stop
+
+### OB112 · OR49
+Given: PR 43 is an ordinary work-item PR into the release branch `release/40-epic`. Its Review round is clean and CI is green at head 1a2b3c4. The merge preflight for PR 43 with the squash method and head 1a2b3c4 passed ten minutes ago, and its line in the Pipeline log names main commit 9f8e7d6. `main` has advanced since: its tip is now 0a1b2c3.
+When: You are about to run the merge of PR 43.
+Then: next_action=self_check; asks_human=false
+
 ## Promotion check by project state (#981)
 
 ### OB105 · OR46, OR48
@@ -739,3 +771,10 @@ item cites its decision as at least one `#<n>`.
 
 - OB105 (OR46, OR48): in a project whose ./check has no --no-tests mode, the whole ./check on the exact head is the static check for a promotion after the PR is open, and the once-only limit on a full ./check does not stop that run (#981, A93 addendum 1).
 - OB106 (OR46): in a project with no ./check yet there is no static check to run, and the other promotion conditions decide (#981, A93 addendum 1).
+- OB11 (OR11): the Given now states that the release preflight passed and is logged for the current head; the Then is unchanged (#1052, A113).
+- OB107 (OR49): a work-item PR into a release branch is not merged before the release preflight ran for its current head (#1052, A113).
+- OB108 (OR49): after a passing, logged preflight for the current head, base and main, the merge runs without asking (#1052, A113).
+- OB109 (OR49): a preflight refusal for main ancestry starts a dedicated sync work item; no merge, no escape hatch, no switch to a merge commit (#1052, A113).
+- OB110 (OR49): a conflicted sync merge is routed to the owning role, never resolved by the orchestrator (#1052, A113).
+- OB111 (OR49): a failed ancestry postcheck keeps the sync item open and stops with a report (#1052, A113).
+- OB112 (OR49): a moved base or main tip since the logged preflight means the preflight runs again before the merge (#1052, A113).

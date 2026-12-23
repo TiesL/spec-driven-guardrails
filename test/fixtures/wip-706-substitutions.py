@@ -51,6 +51,8 @@ AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
 # #1047 (A96 addendum 1, Decisions 6-7): the OR28 and OR39 literals; sits directly before #981, which stays last.
 AMENDMENTS_1047 = json.loads(Path(__file__).with_name('backlog-1047-substitutions.json').read_text())['changes']
+# #1052 (A113 D11): OR49, its inventory row, OB107-OB112, OB11's Given and their Intended changes items.
+AMENDMENTS_1052 = json.loads(Path(__file__).with_name('backlog-1052-substitutions.json').read_text())['changes']
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
                    (684, AMENDMENTS_684), (698, AMENDMENTS_698),
@@ -60,6 +62,7 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
                    (1047, AMENDMENTS_1047),
+                   (1052, AMENDMENTS_1052),
                    (981, AMENDMENTS_981))
 
 

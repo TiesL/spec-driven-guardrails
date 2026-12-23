@@ -631,15 +631,17 @@ the shared parser warns if it has no `Applies if`.
   branches and `main` for epics whose work items ship together?
 - **Default:** question
 - **Applies if:** always
-- **Meaning version:** 2 — #651 maintainer decision 2: membership is no longer
-  frozen at release-branch opening; issues that gain the Epic field later count
-  as children and must be covered. The gate now derives epic release stage
-  status from the children (#663). Projects answered under v1 re-confirm
-  these obligations (#254).
+- **Meaning version:** 3 — #1052: `main` reaches a release branch only through
+  a dedicated sync work item merged with a merge commit; an ordinary work-item
+  PR merges by squash, after a preflight with the method and the reviewed head.
+  The guard enforces this in spec-driven-guardrails only. Projects answered
+  under v2 re-confirm these obligations (#254).
 - **Yes means:** an epic that Product+Architect explicitly judge to warrant
   it (recorded on the epic issue, no numeric threshold) gets a
   `release/<epic#>-<slug>` branch forked from `main`. Work-item PRs merge
   into it on CI-green + tests-pass, same low-ceremony path as any other PR.
+  A work-item PR merges by squash, and `main` reaches the release branch only
+  through a dedicated sync work item merged with a merge commit.
   Membership includes issues that gain the Epic field after branch opening.
   Before release approval, reconcile the fields, Work items list and merged
   release PRs; record the child count and epic ledger complete: yes|no in the
