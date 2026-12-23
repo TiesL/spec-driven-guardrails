@@ -160,9 +160,13 @@ def problems(tree):
                 out.append("skill/a12-fragment: the A12 paragraph lacks the fragment %r" % frag)
         if m.group(0) != A12_BASE + "\n" + A12_SENT:
             out.append("skill/a12-paragraph: the A12 paragraph is not exactly its base text plus the one new sentence")
-    flat = re.sub(r"\s+", " ", sk)
+    # The A28 paragraph only: "byte-identical at detection" also stands in the Developer's section, so the whole file holds it twice.
+    m28 = re.search(re.escape(A12_NEXT) + r".*?(?=\n\n)", sk, re.S)
+    flat = re.sub(r"\s+", " ", m28.group(0)) if m28 else ""
+    if not m28:
+        out.append("skill/a28: the A28 paragraph was not found")
     for phrase in ("byte-identical at detection", "Disclosure does not authorize an oracle edit"):
-        if flat.count(phrase) != 1:
+        if m28 and flat.count(phrase) != 1:
             out.append("skill/a28: the A28 paragraph no longer holds %r exactly once" % phrase)
     return out
 
