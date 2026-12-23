@@ -1,6 +1,6 @@
 # Claude role child base merge and `shasum`, live check (#1076, AC3-AC6, S1217)
 
-Status: **UNRUN**
+Status: **PASS**
 
 This protocol starts real Claude role children through the real
 `role-process.sh launch`, so it uses subscription usage and the machine's
@@ -161,11 +161,11 @@ Probe record are those of the P1 run on the head named; List shipped is `A` or
 `not fired`, Scratch is `$P` and Probe record is the URL of the orchestrator's
 issue comment.
 
-- Date: none
-- Head SHA: none
-- Claude Code version: none
-- List shipped: none
-- T1: none
-- T2: none
-- Scratch: none
-- Probe record: none
+- Date: 2026-12-23
+- Head SHA: 516454c85bbeac94735a5da3c15f89af2d354f32
+- Claude Code version: 2.1.357
+- List shipped: A
+- T1: not fired
+- T2: not fired
+- Scratch: /private/tmp/sdg1076-probe-J5o22t
+- Probe record: https://github.com/TiesL/spec-driven-guardrails/issues/1076#issuecomment-7999562980
