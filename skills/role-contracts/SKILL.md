@@ -310,85 +310,29 @@ repo, need `gh`, and never write. In a checkout with several git remotes, run
 
 ### Temporary role resources
 
-A temporary role resource is a clone, a worktree, a scratch directory or a stash that a role or the
-orchestrator creates. Shared work-item refs (`wip/<issue>-<slug>`, the PR branch) keep their own
-lifecycle in the workflow policy, Wrapping up step 6. This subsection adds no branch and no
-resource per role or stage. Only the orchestrator removes a temporary role resource, report first;
-a dispatched role never does.
+A temporary role resource is a clone, worktree, scratch directory or stash created by a role or the orchestrator. Register it before first use, including the pipeline clone before first dispatch. The orchestrator records the creator's facts in the work item's Pipeline log. A role reports resources it creates. Launcher-provided `TMPDIR` is inside the registered clone and its contents are covered by that record.
 
-**Ownership record.** When the orchestrator creates a resource at dispatch, or copies the entry from
-a role's stage report, it writes one line in the work item's Pipeline log comment (OR22):
+`resource: kind=<clone|worktree|scratch|stash> path=<absolute-path-or-stash-SHA> session=<creator-id> [agent=<agent-id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex> created=<UTC-RFC3339>`
 
-```
-resource: kind=<clone|worktree|scratch|stash> path=<absolute path | stash commit SHA> session=<creating session id> [agent=<agent id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex SHA> created=<YYYY-MM-DDThh:mm:ssZ>
-```
+Read records and receipts from recognized Pipeline log comments by the authenticated GitHub account. Each comment has one writer. The cleanup session creates separate comments. Validate the record, exact path, physical identity and containment before assigning move authority. Protect the reporting checkout and its worktrees. Report unrecorded resources by kind and group with available evidence. They stay in place.
 
-`scope=release` marks a resource serving the release as a whole (holistic QA or Review clone,
-release-head clone); `item=` then names the epic. The line has no `model=`, so the
-`pipeline-log-fields.sh` field check (in the guardrails clone, `$SPEC_DRIVEN_GUARDRAILS_DIR`) does
-not read it as a dispatch line. Follow-up lines in the same comment:
-`resource-kept: path=<…> reason=<reporter reasons>`,
-`resource-removed: path=<…> head=<SHA> report=<reporter line>` and
-`resource-disposition: path=<…> disposition=<archive:<ref>|patch:<path>|discard> decision=<URL>`.
-`discard` requires the URL of the maintainer's explicit words. A resource found but not named by a
-`resource:` line of the read issues is `unrecorded`: reported, never removed by this rule.
-Records, follow-up lines and dispatch: lines are read only from Pipeline log comments by the
-authenticated gh account (`gh api user`); any other comment counts for nothing.
-Every field is one `key=value` word with no space. The reporter rejects a record that does not
-validate and lists it with the reason as `result=incomplete`, never as removable: `path=` is
-absolute, without `.` or `..` segments, in the characters `A-Za-z0-9._/+@-`, and not the home
-directory or an ancestor of it (a path under it may be); a clone or scratch directory lies under the
-temporary directory or a `--scan` directory and is not, does not contain and does not lie inside the
-checkout or any of its worktrees; a worktree is a linked worktree of this checkout, not the main one
-and not the current one; a stash is a 40-hex SHA; `item=` is `#` and digits; `agent=` is in
-`A-Za-z0-9._-`. A follow-up line that does not validate counts for nothing.
+**Due.** A valid recorded folder is due when its owning PR is merged or closed on GitHub and the current session list shows no session working in the folder or any descendant. Open PRs, active sessions, and missing, ambiguous or unavailable evidence yield a named keep. Issue closure alone is insufficient. A child item's folder follows the child's PR, including a release-branch merge. A shared release resource follows its own associated release PR. Creator identity, disposition and end markers are unnecessary. Git runs nowhere inside a candidate folder. Uncommitted, ignored and local-only contents travel with a due folder.
 
-**Due events.** `scope=item`: the item's PR merged into its base (the release branch or `main`).
-`scope=release`: the release PR merged into `main`, not before. Work closed without a merge, or an
-issue closed with no PR: the resource is kept (`closed-unmerged`) until a `resource-disposition:`
-line exists. A disposition never waives the checks below. Anything else is `not-due`.
+**Report.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <id> [--sessions <file>] [--scan <dir>]... <issue>...` from an outside reporting checkout. Supply one absolute working directory per line from a successful current session-list read covering the folders in scope. A successfully read empty list is valid. An unavailable or malformed list leaves session use unknown. The reporter writes no resource, ref or comment. It gives `due`, `keep` or `unrecorded` verdicts, with evidence and a `result=complete` or `result=incomplete` line. An incomplete report has no due paths.
 
-**Checks.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <current session id> [--scan <dir>]... <issue>...`
-from the main checkout (the script lives in the guardrails clone). It is read-only: no fetch, no ref update, no removal, no log write. It
-prints one line per resource, `due <path> item=#n`, `keep <path> item=#n reason=<r1,r2,…>` or
-`unrecorded <path>`, then `result=complete|incomplete`. It exits 0 (advisory), 2 on a usage error,
-1 on an internal error. Any failed or unreadable check adds a reason and keeps the resource:
+**Cleanup.** The manager runs cleanup after merges, whoever merged, and includes closed PRs when cleanup runs. In a managerless project, an outside session acts. A dispatched role cannot remove resources. Main merge still means pipeline completion. Autonomous cleanup takes place outside the executor and merge-command path after completion. Remote-ref cleanup follows the workflow's separate rules.
 
-1. `no-record`: no `resource:` line.
-2. `dirty`: `git status --porcelain` is not empty.
-3. `local-commits`: a local commit is on no `git ls-remote origin` tip (heads and `archive/` refs)
-   that exists locally. The reporter does not fetch, so a tip absent locally excludes nothing.
-4. `open-pr`: an open PR whose head is a local branch of the resource or `feature|fix/<issue>-*`.
-5. `stash`: a stash entry whose SHA has no `resource-disposition:` line (a stash may be dropped by
-   its verified SHA after a patch or archive disposition).
-6. `active`: active-session evidence. A process whose working directory is at or under the path
-   (`lsof -a -d cwd`); an `index.lock`, `HEAD.lock` or other `*.lock` under the git directory; or a
-   `session=` that is not the current session while no dispatch line for the recorded `agent=` carries the reported size
-   (`tokens=` and `tools=`), which exists only after the agent returned (`owner-unverified`). An unreadable source counts as in use. There is no
-   modification-time window: it would guess at inactivity, and absence of evidence is not proof.
-   Removing a foreign session's resource needs the maintainer's word that the session ended,
-   logged as an OR44-style line.
-7. `unverifiable:<check>`: gh, the network, git or lsof failed or is absent.
+Report before acting. Immediately before each move, run the reporter again with fresh GitHub and session-list evidence for all issues naming the folder or its separately registered descendants. Require a complete due verdict for the same physical directory. A keep under any spelling or on a registered descendant blocks the move. Keep resources that cannot move intact, including external-gitdir worktrees and standalone stash SHAs.
 
-Scratch directories get checks 1, 6 and 7 and the due event; stashes get 1, 5 and 7.
+Move the whole directory once with `/usr/bin/trash -s -v "$source"` on its verified absolute physical path. Record success only after exit zero, confirmed absence at the source and a verified native Trash destination with the same directory identity. A failed, unavailable or uncertain move is a keep. Preserve all surviving copies and report their observed locations. Cleanup uses no permanent deletion, force or destructive Git fallback.
 
-**Removal.** Only for a `due` line, and only after re-running the reporter for that issue
-immediately before removing:
+**Log.** Create a new `Pipeline log (cleanup, session <id>)` comment with the PR and state, merge commit when applicable, before and after reports, and a line for every confirmed move or keep. Use the actual verified Trash location, including any collision rename. Record the last known SHA from the registry, `unknown` when unavailable, or `none` for non-Git scratch. An unavailable SHA does not block the move.
 
-- worktree: `git worktree remove <path>`, never `--force`; git refuses a dirty tree;
-- clone or scratch directory: `rm -r <path>`, no `-f`;
-- stash: `git stash drop stash@{k}` only after confirming its SHA equals the recorded one.
+`resource-removed: path=<original-absolute-path> head=<40-hex|unknown|none> head-source=<registry|unknown|none> moved=<UTC-RFC3339> trash=<encoded-absolute-destination> identity=<device>:<inode> [source=<encoded-physical-source>]`
 
-Then write `resource-removed:`. For each `keep`, write `resource-kept:` with the reasons.
+`resource-kept: path=<original-absolute-path> reason=<reason-words>`
 
-**Order at a child's merge.** (1) The reporter and the removals for that item's `scope=item`
-resources; (2) the unchanged WIP ref deletion of Wrapping up step 6. Running first lets check 3 see
-the clone's commits on `origin/wip/...`. The WIP ref deletion does not wait on a kept resource: a
-kept clone still holds its commits.
-
-**Leftover report.** On request, for example after a finished bundle, run the reporter with the
-bundle's issues and its scratchpad parent as `--scan`. It is not a hook, check or session-start
-step.
+Match each receipt to its exact registration. A receipt can explain confirmed absence, including absence of a named physical source. Judge a recreated directory on current evidence. A missing path alone is a keep. If posting fails after a verified move, retry the receipt. Report the outcomes to the maintainer, who retains the Trash contents for at least seven days or uses Finder's 30-day auto-empty. Cleanup never empties Trash.
 
 ---
 
