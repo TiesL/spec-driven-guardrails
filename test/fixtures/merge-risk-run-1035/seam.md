@@ -290,6 +290,14 @@ rewrite it between operations.
 }
 ```
 
+- **by_corpus** (#1120, A124 D3): the entry at index j of
+  `by_corpus[<corpus>][<slot>]` is the behavior of the j-th reviewer launch of
+  that corpus in that slot, counted from 0 by launch and not by pair; a launch
+  past the list's end takes the default. A transport-zero attempt is two
+  launches (the runner dispatches that slot once more), so its redispatch takes
+  the next entry. The lab's `plant_at(position, slot, behavior)` puts a
+  position's behavior at the index of that position's first launch.
+
 - **launch_fault** (optional; #1074, A107 addendum 5 amendment 9 Y6): every
   launch whose kind (`reviewer`, `grader`, `author`, `preflight`,
   `availability`) and runtime match an entry raises `OfflineLaunchFault` from

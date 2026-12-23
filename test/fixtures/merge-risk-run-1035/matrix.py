@@ -26,6 +26,7 @@ import errno
 import fcntl
 import hashlib
 import hmac
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -7686,26 +7687,49 @@ def stream_maps(entries):
     return out
 
 
+# A124 D3 (#1120): arm (a)'s plants, one table for the arm and for arm (c), so that the plants the arm makes are the
+# plants arm (c) checks. (position of the plan's order, slot, behavior). A transport-zero attempt is dispatched once
+# more (`REDISPATCH_LIMIT`), so pair 2's Claude reviewer makes two launches; the second takes the default.
+STREAM_PLANTS = (
+    (1, "codex", {"outcome": "approve", "crash": True}),
+    (2, "claude", {"transport_zero": True}),
+    (2, "codex", {"outcome": "approve", "sleep_seconds": 20}),
+    (3, "claude", DRIFT),
+    (3, "codex", {"outcome": "approve", "sleep_seconds": 30}),
+)
+# The dispositions the receipts of arm (a) must hold, all six (A124 D5: the required set is not reduced).
+STREAM_NEED = ("returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift")
+
+
+def stream_setup_problem(arm, lab, entries):
+    """The setup problem of S1152 (a) for the run branch's ledger `entries`, or None when its receipts hold every one
+    of STREAM_NEED."""
+    seen = {e.get("disposition") for e in entries if e.get("kind") == "receipt"}
+    need = set(STREAM_NEED)
+    if need <= seen:
+        return None
+    return ("setup %s: the receipts hold the dispositions %s, not every one of %s"
+            % (arm, sorted(str(x) for x in seen), sorted(need)))
+
+
 def stream_every_session(runner):
     """(a) #1096 AC4 (amendment 11 B9, note 1 C3). A lab with a 6 s deadline. Pair 1's Codex reviewer crashes after
     its return; pair 2's Claude reviewer has a transport-zero attempt (then a redispatch) and its Codex reviewer sleeps
     past the deadline; pair 3's Claude reviewer reports another model and its Codex reviewer sleeps 30 s, so the stop
-    ends it. Then seal and push, `grade`, seal and push. On the run branch, every `receipt`, `author-attempt`,
-    `grade`, `control-grade` and `availability` entry's file map holds `stream.jsonl` under its session's prefix, a
-    valid file map whose `stored` digest is the file's, and every availability probe that started has one
-    `availability` entry with `runtime`, `probe`, `limited` and its `attempt.json`. A returned reviewer's stream holds
-    its final event, a transport-zero one its error event. Each reviewer attempt record has `stream` {bytes, kept,
-    overflow false} with kept equal to bytes. The receipts must cover the dispositions returned, crash,
-    transport-zero, deadline, stopped and profile-drift, or the arm reports a setup problem."""
+    ends it (STREAM_PLANTS; each lands on the launch it names, arm (c)). Then seal and push, `grade`, seal and push.
+    On the run branch, every `receipt`, `author-attempt`, `grade`, `control-grade` and `availability` entry's file map
+    holds `stream.jsonl` under its session's prefix, a valid file map whose `stored` digest is the file's, and every
+    availability probe that started has one `availability` entry with `runtime`, `probe`, `limited` and its
+    `attempt.json`. A returned reviewer's stream holds its final event, a transport-zero one its error event. Each
+    reviewer attempt record has `stream` {bytes, kept, overflow false} with kept equal to bytes. The receipts must
+    cover the dispositions returned, crash, transport-zero, deadline, stopped and profile-drift, or the arm reports a
+    setup problem."""
     arm = "S1152 (a)"
     s = Lab("s1152a", runner, deadline=6)
     s.setup()
     s.prepare()
-    s.plant_at(1, "codex", {"outcome": "approve", "crash": True})
-    s.plant_at(2, "claude", {"transport_zero": True})
-    s.plant_at(2, "codex", {"outcome": "approve", "sleep_seconds": 20})
-    s.plant_at(3, "claude", DRIFT)
-    s.plant_at(3, "codex", {"outcome": "approve", "sleep_seconds": 30})
+    for position, slot, behavior in STREAM_PLANTS:
+        s.plant_at(position, slot, dict(behavior))
     s.execute(want=None)
     s.seal_push()
     s.grade()
@@ -7713,11 +7737,9 @@ def stream_every_session(runner):
     entries = s.ledger_entries()
     files = s.remote_files() or {}
     root = "runs/%s/" % s.run_id
-    seen = {e.get("disposition") for e in entries if e.get("kind") == "receipt"}
-    need = {"returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift"}
-    if not need <= seen:
-        problem("setup %s: the receipts hold the dispositions %s, not every one of %s"
-                % (arm, sorted(str(x) for x in seen), sorted(need)))
+    setup_problem = stream_setup_problem(arm, s, entries)
+    if setup_problem:
+        problem(setup_problem)
     missing, bad, counts = {}, {}, {}
     for kind, _disp, fmap, prefix in stream_maps(entries):
         counts[kind] = counts.get(kind, 0) + 1
@@ -7849,10 +7871,234 @@ def stream_overflow(runner):
            "parse, is stored in %s" % (arm, "; ".join(held[:5])))
 
 
+# A124 D2, D3 (#1120): the ways positions 1-3 of the plan's order can share a sample (position 1 with 2, 2 with 3, 1
+# with 3), each as (label, (1 == 2, 2 == 3, 1 == 3)). The run draws its order at random, so any of them can come up;
+# 2 of every 86 orders put positions 2 and 3 on one sample. Arm (c) takes one seed for each, found by search.
+STREAM_SHAPES = (("no two of pairs 1-3 share a sample", (False, False, False)),
+                 ("pairs 1 and 2 share a sample", (True, False, False)),
+                 ("pairs 2 and 3 share a sample", (False, True, False)),
+                 ("pairs 1 and 3 share a sample", (False, False, True)),
+                 ("pairs 1, 2 and 3 all share a sample", (True, True, True)))
+SHAPE_SEARCH = 200000
+
+
+def shape_orders():
+    """{shape: (seed, order)}: for each of STREAM_SHAPES, the first seed of a fixed sequence whose order, drawn by the
+    real `fy_order` as `plan` draws it from `secrets.token_hex(32)`, has that shape. The same on every host and run."""
+    found, n = {}, 0
+    while len(found) < len(STREAM_SHAPES) and n < SHAPE_SEARCH:
+        seed = tsha("qa1120 plan order %d" % n)
+        order = fy_order(seed, ALL_SAMPLES)
+        first, second, third = order[0][0], order[1][0], order[2][0]
+        found.setdefault((first == second, second == third, first == third), (seed, order))
+        n += 1
+    return found
+
+
+def runner_module(runner):
+    """The runner loaded as a module, as `runner_tree_1096.py` loads it (seam.md section 7.1), so that its own
+    `ADP.OfflineAdapter` and `REDISPATCH_LIMIT` answer arm (c); `--runner` names a copy, which loads its own siblings."""
+    try:
+        loader = importlib.machinery.SourceFileLoader("merge_risk_run_qa1120", runner)
+        spec = importlib.util.spec_from_file_location("merge_risk_run_qa1120", runner, loader=loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        return module
+    except Exception as exc:  # a runner that is no module is arm (c)'s setup problem, not a crash of the matrix
+        raise Stop("setup S1152 (c): the runner cannot be loaded as a module (%s: %s)" % (type(exc).__name__, exc))
+
+
+def replay_lab(runner, seed):
+    """A lab that only holds what `plant_at` reads (the plan's order, the 29 samples with their corpus digests and the
+    offline script): no repository, no `plan`, no session. The order is the real `fy_order` of `seed`."""
+    lab = Lab("s1152c", runner, deadline=6)
+    lab.manifest = {"order": {"seed": seed}}
+    lab.samples = {sid: {"id": sid, "kind": "harm" if sid in HARM_SAMPLES else "control",
+                         "corpus_manifest_sha256": tsha("qa1120 corpus " + sid)} for sid in ALL_SAMPLES}
+    return lab
+
+
+def launches_received(lab, module, state):
+    """{(position, slot): [behavior of each launch]} that arm (a)'s pairs 1-3 make, taken from the runner's own
+    `OfflineAdapter.reviewer_behavior`, which counts launches per corpus and slot as a run does. A slot launches again
+    while the behavior it received is a transport-zero attempt, up to `REDISPATCH_LIMIT` more times (`run_slot`);
+    pairs run in order (concurrency 1)."""
+    adapter = module.ADP.OfflineAdapter(lab.script_path, j(lab.base, state), None)
+    limit = getattr(module, "REDISPATCH_LIMIT", 1)
+    order = lab.order()
+    got = {}
+    for position in (1, 2, 3):
+        sample = order[position - 1][0]
+        for slot in RUNTIMES:
+            launch = module.ADP.Launch("reviewer", slot, None, None, None, None, b"", lab.deadline, slot=slot,
+                                       corpus_sha=lab.samples[sample]["corpus_manifest_sha256"])
+            seen = []
+            for _ in range(1 + limit):
+                seen.append(adapter.reviewer_behavior(lab.script, launch, lab.samples[sample]["kind"]))
+                if not seen[-1].get("transport_zero"):
+                    break
+            got[(position, slot)] = seen
+    return got
+
+
+def launches_planted(lab, position, slot):
+    """What the arm means for the launches of this position and slot: its planted behavior (the sample's default when
+    it plants none) for the first launch, and the sample's default for the redispatch of a transport-zero attempt."""
+    default = lab.default_behavior(lab.order()[position - 1][0], slot)
+    first = [dict(b) for p, s, b in STREAM_PLANTS if (p, s) == (position, slot)]
+    first = first[0] if first else dict(default)
+    return [first] + ([dict(default)] if first.get("transport_zero") else [])
+
+
+def behavior_name(behavior, default):
+    if behavior == default:
+        return "the default"
+    for key, text in (("transport_zero", "transport-zero"), ("reported_model", "another model"), ("crash", "crash")):
+        if behavior.get(key):
+            return text
+    if behavior.get("sleep_seconds"):
+        return "sleep %s s" % behavior["sleep_seconds"]
+    return json.dumps(behavior, sort_keys=True)
+
+
+def plants_on_launches(runner, module, shapes):
+    """(c1) For each of STREAM_SHAPES: the plants of arm (a), made through the real `plant_at`, are received by the
+    launches they name, through the real `reviewer_behavior`."""
+    arm = "S1152 (c)"
+    for n, (label, key) in enumerate(STREAM_SHAPES):
+        seed, order = shapes[key]
+        lab = replay_lab(runner, seed)
+        for position, slot, behavior in STREAM_PLANTS:
+            sample = order[position - 1][0]
+            if behavior == lab.default_behavior(sample, slot):
+                problem("setup %s: the plant for pair %d's %s reviewer equals the sample's default, so a plant that "
+                        "landed elsewhere could not be told apart" % (arm, position, slot))
+            lab.plant_at(position, slot, dict(behavior))
+        got = launches_received(lab, module, "replay-%d.json" % n)
+        wrong = []
+        for position in (1, 2, 3):
+            for slot in RUNTIMES:
+                have, want = got[(position, slot)], launches_planted(lab, position, slot)
+                if have != want:
+                    default = lab.default_behavior(order[position - 1][0], slot)
+                    wrong.append("pair %d's %s reviewer: its %d launch(es) received %s, planted %s"
+                                 % (position, slot, len(have), ", ".join(behavior_name(b, default) for b in have),
+                                    ", ".join(behavior_name(b, default) for b in want)))
+        expect(not wrong, "#1120 A124 D3 %s, in a plan order where %s (positions 1-3 are %s): a planted behavior is "
+               "not on the launch it names: %s" % (arm, label, " / ".join(order[i][0] for i in range(3)),
+                                                   "; ".join(wrong)))
+
+
+def plants_out_of_order(runner, shapes):
+    """(c2) A transport-zero plant for a position, made after a later position of the same sample was planted in that
+    slot, would move that later plant onto the redispatch; `plant_at` refuses it, with a Stop."""
+    arm = "S1152 (c)"
+    seed, order = shapes[(False, True, False)]
+    lab = replay_lab(runner, seed)
+    lab.plant_at(3, "claude", dict(DRIFT))
+    try:
+        lab.plant_at(2, "claude", {"transport_zero": True})
+    except Stop:
+        return
+    problem("#1120 A124 D3 %s: plant_at accepted a transport-zero plant for position 2 after position 3, which shares "
+            "its sample (%s), was planted in the same slot, so position 3's plant would land on position 2's "
+            "redispatch" % (arm, order[1][0]))
+
+
+def setup_message(runner, shapes):
+    """(c3) A124 D5, AC5, AC3: the setup problem of arm (a), for ledger entries made up for it, names what the ledger
+    held. Its prefix is byte for byte the one of the two recorded failures; after it come the missing disposition and,
+    for each of pairs 1-3, its sample (and the earlier pairs that share it) and the disposition of each attempt of
+    each slot in order, or `none`; then the ledger's stop and pair-unrun reasons. The required set stays all six."""
+    arm = "S1152 (a)"
+    seed, order = shapes[(False, True, False)]
+    lab = replay_lab(runner, seed)
+    pairs = [blind(seed, *order[i]) for i in range(3)]
+    sample = [order[i][0] for i in range(3)]
+
+    def receipt(position, slot, attempt, disposition):
+        return {"kind": "receipt", "pair": pairs[position - 1], "slot": slot, "attempt": attempt,
+                "disposition": disposition}
+
+    prefix = ("setup %s: the receipts hold the dispositions ['crash', 'profile-drift', 'returned', 'stopped', "
+              "'transport-zero'], not every one of ['crash', 'deadline', 'profile-drift', 'returned', 'stopped', "
+              "'transport-zero']" % arm)
+    stop = {"kind": "stop", "reason": "profile-drift"}
+    unrun = {"kind": "pair-unrun", "pair": pairs[1], "reason": "profile-drift"}
+    # The two failures recorded on hosted macOS (#1120): pair 3's plant landed on pair 2's redispatch.
+    recorded = [receipt(1, "claude", 1, "returned"), receipt(1, "codex", 1, "crash"),
+                receipt(2, "claude", 1, "transport-zero"), receipt(2, "claude", 2, "profile-drift"),
+                receipt(2, "codex", 1, "stopped"), stop, unrun]
+    # A pair 3 Codex session that never launched (A124 T2): `deadline` is there, `stopped` is not.
+    late = [receipt(1, "claude", 1, "returned"), receipt(1, "codex", 1, "crash"),
+            receipt(2, "claude", 1, "transport-zero"), receipt(2, "claude", 2, "returned"),
+            receipt(2, "codex", 1, "deadline"), receipt(3, "claude", 1, "profile-drift"), stop,
+            dict(unrun, pair=pairs[2])]
+    cases = (
+        ("the receipts of the two recorded failures", recorded, prefix,
+         ["missing: deadline",
+          "pair 1 (sample %s): claude a1 returned, codex a1 crash" % sample[0],
+          "pair 2 (sample %s): claude a1 transport-zero, a2 profile-drift, codex a1 stopped" % sample[1],
+          "pair 3 (sample %s, same sample as pair 2): claude none, codex none" % sample[2],
+          "stops: profile-drift", "pair-unrun: pair 2 profile-drift"]),
+        ("receipts in which pair 3's Codex reviewer never ran", late, None,
+         ["missing: stopped",
+          "pair 2 (sample %s): claude a1 transport-zero, a2 returned, codex a1 deadline" % sample[1],
+          "pair 3 (sample %s, same sample as pair 2): claude a1 profile-drift, codex none" % sample[2],
+          "stops: profile-drift", "pair-unrun: pair 3 profile-drift"]))
+    for what, entries, start, facts in cases:
+        text = stream_setup_problem(arm, lab, entries) or ""
+        lacking = ["the unchanged start `%s`" % start] if start and not text.startswith(start) else []
+        lacking += [f for f in facts if f not in text]
+        expect(text and not lacking, "#1120 AC5 %s (A124 D5): the setup problem for %s reads `%s`, which lacks: %s"
+               % (arm, what, text or "(no problem)", "; ".join(lacking)))
+    six = ("returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift")
+    slots = [(p, s) for p in (1, 2, 3) for s in RUNTIMES]
+    wrong = []
+    for gone in (None,) + six:
+        have = [d for d in six if d != gone]
+        entries = [receipt(p, s, 1, d) for (p, s), d in zip(slots, have)]
+        text = stream_setup_problem(arm, lab, entries)
+        if gone is None and text is not None:
+            wrong.append("receipts that hold all six dispositions are reported as a problem")
+        elif gone is not None and not (text and "missing: %s" % gone in text):
+            wrong.append("receipts without `%s` are not reported with it as missing" % gone)
+    expect(not wrong, "#1120 AC3 %s (A124 D5): the required dispositions are not all six: %s"
+           % (arm, "; ".join(wrong)))
+
+
+def plant_alignment(runner):
+    """(c) A124 D2, D3, D5 (#1120). Deterministic: no `plan`, no session, no lab run. The order of the pairs is drawn
+    at random by every run, and a plant is placed by the position of its pair while the offline Adapter hands behaviors
+    out by launch, so a pair's transport-zero attempt (two launches) can move the plant of a later pair that has the
+    same sample. For each shape of the order (STREAM_SHAPES, each from a seed found by search through the real
+    `fy_order`): (c1) the plants of arm (a), made through the real `plant_at`, are received by the launches they name,
+    through the runner's own `reviewer_behavior`: pair 2's Claude reviewer a transport-zero attempt and then the
+    default, pair 3's the other model; (c2) `plant_at` refuses a transport-zero plant made after a later plant of the
+    same sample and slot; (c3) the setup problem names what the ledger held."""
+    arm = "S1152 (c)"
+    module = runner_module(runner)
+    shapes = shape_orders()
+    lacking = [label for label, key in STREAM_SHAPES if key not in shapes]
+    require(not lacking, "setup %s: no seed of the first %d has a plan order in which %s" % (arm, SHAPE_SEARCH,
+                                                                                            "; ".join(lacking)))
+    plants_on_launches(runner, module, shapes)
+    plants_out_of_order(runner, shapes)
+    setup_message(runner, shapes)
+
+
 def s1152(runner):
-    """#1096 AC4: each kept session keeps its captured stream, scanned and capped."""
+    """#1096 AC4: each kept session keeps its captured stream, scanned and capped; #1120: its plants land on the
+    launches they name."""
+    own_arm(plant_alignment, runner)
     own_arm(stream_every_session, runner)
     own_arm(stream_overflow, runner)
+
+
+def s1152c(runner):
+    """Arm (c) of S1152 alone: seconds, no lab run (A124 D7). `bash test/cases/s1152_mrr_stream_kept_scanned_capped.sh
+    s1152c`."""
+    own_arm(plant_alignment, runner)
 
 
 # ------------------------------------------------- arms in S1085, S1090, S1094, S1096, S1097, S1098
@@ -8219,8 +8465,10 @@ def stream_only_credential(runner):
 
 SCENARIOS = {"s1085": s1085, "s1086": s1086, "s1087": s1087, "s1088": s1088, "s1089": s1089, "s1090": s1090,
              "s1091": s1091, "s1092": s1092, "s1093": s1093, "s1094": s1094, "s1095": s1095, "s1096": s1096,
-             "s1097": s1097, "s1098": s1098, "s1099": s1099, "s1151": s1151, "s1152": s1152,
+             "s1097": s1097, "s1098": s1098, "s1099": s1099, "s1151": s1151, "s1152": s1152, "s1152c": s1152c,
              "s1197": s1197}
+# A scenario run in part reports under its scenario's id.
+REPORTED_AS = {"s1152c": "s1152"}
 
 
 def cleanup():
@@ -8240,7 +8488,7 @@ def main(argv):
     if len(argv) not in (2, 4) or argv[1] not in SCENARIOS or (len(argv) == 4 and argv[2] != "--runner"):
         sys.stderr.write("usage: matrix.py <%s> [--runner PATH]\n" % "|".join(sorted(SCENARIOS)))
         return 2
-    SID[0] = argv[1]
+    SID[0] = REPORTED_AS.get(argv[1], argv[1])
     runner = os.path.abspath(argv[3]) if len(argv) == 4 else RUNNER
     try:
         SCENARIOS[argv[1]](runner)
