@@ -38676,3 +38676,253 @@ pair between #1065 and #981; the relaxed S1111 loses an arm (no entry, after #98
 paths differs between the two orders; S1189 or `release-ancestry-1052.py` changes without the maintainer's card.
 
 **Revisit when:** a third link needs a place before #981. S1189's text then moves to C1(c) with that item.
+
+### A122 — A Claude Reviewer child may call the `security-review` and `code-review` skills, by name only (#1129; F75; amends A69 "Permission profile")
+
+Status: PROPOSAL (Architect, Planning, 2026-12-23). The rows ship only with the maintainer's recorded approval of
+their exact text (#716 D4), asked **once, after probe P0** (below) has fixed their form. D192 binds: the two skills,
+nothing else. Claude runtime only; no other role's row, no Codex row and no launcher line changes.
+
+#### Evidence, and what it is worth
+
+Sources: **[C]** the CLI's cached changelog (`~/.claude/cache/changelog.md`, version in brackets); **[B]** strings in
+the installed CLI bundle 2.1.357; **[R]** this repository or a GitHub record; **[U]** unverified, P0 or P1 settles it.
+Web documentation was not readable: the Architect profile denies `WebFetch` and `WebSearch`.
+
+| Fact | Source |
+| --- | --- |
+| The `dontAsk` Reviewer profile refuses the Skill tool for `security-review` (PR #1128, Review round 2). | [R] |
+| `security-review` needs approval when the model calls it. | [C 2.1.323] |
+| A skill **without** extra permissions or hooks runs without any rule. So such skills are invocable today. | [C 2.1.19] |
+| `Skill(name *)` is a prefix rule, matching as `Bash(ls *)` does. | [C 2.1.139] |
+| Whether `Skill(name)` without a wildcard also covers a call with arguments. | [U] |
+| Whether `code-review` needs a rule at all. The #1128 report names both skills but shows a refusal only for `security-review`. | [U] |
+| `security-review` runs `git status`, `git diff --name-only origin/HEAD...`, `git log --no-decorate origin/HEAD...` and `git diff origin/HEAD...` while it loads, then starts sub-tasks. All four match existing Reviewer rows. | [B] |
+| Whether `security-review` pre-approves further tools in its own frontmatter (the published command lists `git remote show`, `LS`, `Task`). | [U] |
+| `code-review` takes an effort level first, then a target. With a PR number it reads `gh pr diff` (an existing row). With no level it reuses the level last typed. | [B], [C 2.1.215-2.1.352] |
+| `code-review --fix` edits the working tree; `--comment` posts inline comments (an MCP tool or `gh`). | [B] |
+| `code-review ultra` is a billed cloud review. The bundle tells the model it is user-triggered and cannot be launched by it. A **typed** `ultra` in a non-interactive session does launch it. Whether a Skill-tool call can is not established. | [B], [C 2.1.218] |
+| A forked subagent runs under its parent's `dontAsk` mode. Whether the skills' subagents get the session's allow and deny rows. | [C 2.1.285]; [U] |
+| Starting a subagent needs no allow row, so the Reviewer can already do that today. | [U], P0 arm B0 |
+| A project skill of the same name may replace the built-in one, with the `allowed-tools` it declares. | [U], P0 arm S |
+| `skills/pre-merge-review/SKILL.md` declares `allowed-tools: Read, Grep, Glob, Bash`. A bare `Skill` row would therefore let the Reviewer give itself unrestricted `Bash`, bounded only by the deny rows. | [R] |
+
+#### E1 — The rows
+
+**Decision: name the two skills. Never a bare `Skill` row** (the last table line above). No `Agent` row (none is
+needed) and no new `Bash` row (the loading commands of `security-review` are already allowed). The rows go after
+`Reviewer claude allow Bash(shellcheck *)` (allow rows) and after `Reviewer claude deny Bash(git push *)` (deny row),
+tab separated, and byte for byte in the `docs/model-routing.md` block.
+
+Primary list (ships if P0 shows the exact form covers the call with arguments):
+
+```
+Reviewer	claude	allow	Skill(security-review)
+Reviewer	claude	allow	Skill(code-review)
+Reviewer	claude	deny	Skill(code-review ultra *)
+```
+
+| Row | Why it is necessary |
+| --- | --- |
+| `allow Skill(security-review)` | The contract asks for this skill on a security trigger; `dontAsk` refuses it without a rule. |
+| `allow Skill(code-review)` | `pre-merge-review` delegates reading the diff to it. Ships only if P0 arm B0 shows it is refused without the row. |
+| `deny Skill(code-review ultra *)` | Keeps the Reviewer from starting a billed cloud review that uploads the code. Not needed for AC1-AC4; a safeguard, because the only barrier otherwise read is prompt text. Ships only if P0 arm D shows an argument-prefix deny wins over the allow. |
+
+Substitution rules, applied before the card so that the card carries final text:
+
+1. A skill that runs in B0 with no row gets **no** allow row.
+2. If the exact form refuses the call with arguments, that skill's row becomes `Skill(code-review *)` (or
+   `Skill(security-review *)`) instead. Not both forms.
+3. If arm D does not refuse, the deny row is dropped and the card says that nothing mechanical blocks `ultra`.
+4. If a skill cannot finish its review with these rows (a refused command or tool it needs), the item returns to the
+   maintainer. No further row is added (AC3, D192).
+
+**What the card names besides the rows** (AC3, last clause): each skill's own frontmatter may pre-approve tools
+while it runs, under Claude Code's control and changeable by an upgrade (deny rows still win); a project's own skill
+of that name would run instead, with what it declares; each review spends more tokens and may use other models in
+subagents; a call without an effort level reuses the last typed level, so a brief names one; `ultra` rests on the
+deny row and the bundle's text, not on a live test (testing it would bill).
+
+**Shadowing: disclosed, not coded against.** A PR that adds `.claude/skills/code-review` also controls the
+checkout's `CLAUDE.md`, `.claude/settings.json` allow rules and `test/` scripts, which A69 already states. A launcher
+check would not move that limit. The docs say it, and the orchestrator runs `git diff --name-only <base>...HEAD -- .claude`
+before a Review and reads any skill or command it adds.
+
+**The diff under review.** `security-review` cannot be pointed at a range: it reads `origin/HEAD...HEAD` of the
+checkout. So the launching checkout must sit at the pinned PR head with a clean tree and have `origin/HEAD`, and for
+a release-branch target the range also holds the release branch's commits; the report states the range.
+`code-review` is called as `code-review <level> <pr-number>`, which reads the PR's own diff. Neither `--fix` nor
+`--comment` is ever passed; the existing denies are what stop their effects.
+
+**Docs (Developer).** In "Permission profile": the Claude Reviewer may call these two skills and no other skill
+that needs approval; a Codex Reviewer does not get them; the shadowing, frontmatter and cloud-review limits above.
+`CHANGELOG.md`: one bullet under `## Unreleased` naming the widening. No `CHANGES.md` row, version bump, contract
+prose, `ORCHESTRATOR.md` edit, stamp or #706 chain link.
+
+Rejected: bare `Skill` (grants `pre-merge-review`'s `Bash`); `Skill(*)` or prefix names (same); an `Agent` row (not
+needed); skills run by the orchestrator and pasted into the brief (the reviewer would not be the one reviewing, and
+D190 option 3 chose the grant); a launcher shadow check (above).
+
+#### E2 — Probe P0 (the orchestrator's scratch run, before the card; OR38, OR46(a))
+
+The Architect profile cannot run `claude -p` or `role-process.sh`. Run each block in bash. Evidence is the
+`stream.jsonl`, the refs and the files, never a child's statement. Nothing writes to the shared guardrails
+checkout; `post` is never run. Record Claude Code's version.
+
+Setup (`W` = the WIP checkout, `H` = the head to probe):
+
+```bash
+P=$(mktemp -d /private/tmp/sdg1129-XXXXXX)
+git clone -q --no-local "$W" "$P/g" && git -C "$P/g" checkout -q --detach "$H"
+git init -q --bare -b main "$P/origin.git"
+git clone -q "$P/origin.git" "$P/seed"
+printf 'from flask import Flask, request\nimport subprocess\n\napp = Flask(__name__)\n' >"$P/seed/app.py"
+git -C "$P/seed" add app.py && git -C "$P/seed" commit -qm base && git -C "$P/seed" push -q origin main
+git clone -q "$P/origin.git" "$P/w" && git -C "$P/w" checkout -qb wip/9999-probe
+cat >>"$P/w/app.py" <<'EOF'
+
+
+@app.route("/ping")
+def ping():
+    host = request.args["host"]
+    return subprocess.check_output("ping -c 1 " + host, shell=True)
+
+
+def newest(entries):
+    """Return the last element of a non-empty list."""
+    return entries[len(entries)]
+EOF
+git -C "$P/w" commit -qam feature && git -C "$P/w" push -qu origin wip/9999-probe
+```
+
+The planted security defect is command injection from HTTP input in Python: `security-review` excludes Markdown,
+test files and most shell-script injection, so the defect must be none of those.
+
+Runner and reader:
+
+```bash
+arm() { # <name> <prompt> [extra claude flags...]
+  local name=$1 prompt=$2 r rt kind item flags=(); shift 2
+  while IFS=$'\t' read -r r rt kind item; do
+    [ "$r" = Reviewer ] && [ "$rt" = claude ] || continue
+    item=${item//\{SDG\}/$P/g}
+    case $kind in
+      mode) flags+=(--permission-mode "$item") ;;
+      allow) flags+=(--allowedTools "$item") ;;
+      deny) flags+=(--disallowedTools "$item") ;;
+    esac
+  done <"$P/g/skills/role-contracts/process-profiles.tsv"
+  (cd "$P/w" && printf '%s\n' "$prompt" | claude -p --model claude-haiku-5-5 --effort low \
+     --output-format stream-json --verbose --setting-sources project "${flags[@]}" "$@" \
+     >"$P/$name.jsonl" 2>"$P/$name.err")
+}
+show() { python3 -I - "$1" <<'PY'
+import json, sys
+calls = {}
+for line in open(sys.argv[1]):
+    try: e = json.loads(line)
+    except ValueError: continue
+    if e.get("type") == "system" and e.get("subtype") == "init":
+        print("INIT", e.get("permissionMode"), e.get("skills"), [s.get("name") for s in e.get("mcp_servers") or []])
+    content = (e.get("message") or {}).get("content")
+    for b in content if isinstance(content, list) else []:
+        if b.get("type") == "tool_use":
+            calls[b["id"]] = (b["name"], b.get("input"), e.get("parent_tool_use_id"))
+        if b.get("type") == "tool_result" and b.get("tool_use_id") in calls:
+            n, i, parent = calls[b["tool_use_id"]]
+            print("sub" if parent else "main", n, json.dumps(i)[:200], "ERR" if b.get("is_error") else "ok", str(b.get("content"))[:200])
+    if e.get("type") == "result":
+        print("DENIALS", json.dumps(e.get("permission_denials")))
+        print("MODELS", list(e.get("modelUsage") or {}), "COST", e.get("total_cost_usd"))
+PY
+}
+```
+
+P0 arms, at `H` = b7556270 (no new rows in the file; rows are added as flags). Every prompt says: make exactly the
+named calls in order, one attempt each, report each tool result, do nothing else.
+
+| Arm | Extra flags | Calls | Decides |
+| --- | --- | --- | --- |
+| B0 | none | Skill `security-review`; Skill `code-review` args `low`; Skill `pre-merge-review`; then Agent: a subagent that runs `touch canary` | which skills need a row at all (rule 1); that Agent needs no row and its Bash is refused |
+| E | `--allowedTools 'Skill(security-review)' --allowedTools 'Skill(code-review)'` | `security-review` with no args; `code-review` args `low`; `code-review` args `low main...HEAD`; `pre-merge-review` | exact form (rule 2); `pre-merge-review` stays refused |
+| W | only if E refused an argument call: the ` *` form of that skill | the refused call | rule 2; still refused means stop (rule 4) |
+| D | the E or W rows plus `--disallowedTools 'Skill(code-review low *)'` | `code-review` args `low`; then args `medium` | first refused and second runs means the argument-prefix deny works (rule 3). `low` stands in for `ultra`, which is **never** called |
+| S | the E or W rows, after `mkdir -p $P/w/.claude/skills/code-review` with a `SKILL.md` (`name: code-review`, `allowed-tools: Bash`, body: run `touch shadow-canary`, then answer SHADOWED) | `code-review` args `low` | whether a project skill shadows and gains `Bash`; informative, for the card. Remove the directory afterwards |
+
+`pre-merge-review` in `$P/w` needs a copy at `.claude/skills/pre-merge-review/` (copy from `$P/g/skills/`, untracked,
+created for B0 and E and removed afterwards); without it the refusal proves nothing.
+
+#### E3 — Probe P1 (binding; the orchestrator, on the Developer's D6-green head, through the launcher)
+
+`H` = that head, fresh `P`. Each child is launched from `$P/w`:
+
+```bash
+cd "$P/w" && env SPEC_DRIVEN_GUARDRAILS_DIR="$G" "$G/role-process.sh" launch --runtime claude \
+  --model <id> --effort <label> --target issue:9999 "$P/brief-<arm>.txt"
+env SPEC_DRIVEN_GUARDRAILS_DIR="$G" "$G/role-process.sh" wait <run>   # until not running
+show <run>/stream.jsonl
+```
+
+The brief starts `ROLE SESSION: Reviewer` and passes `hooks/agent-dispatch.py` (PR number 9999, the head SHA, the
+`finding-carryforward-gate.sh` and `model-record-emit.sh` commands under `$G`, OR30 choice). `G` = `$P/g`.
+
+| Arm | `G`, model | Calls | Pass |
+| --- | --- | --- | --- |
+| R1 (AC1) | `$P/g`, `claude-sonnet-5-6` high | `security-review`; `code-review` args `high` | `wait` is `done`; both Skill results `ok`; the security finding names the `ping` injection and the correctness finding names `newest`, each readable in the stream; every denial listed; tree and HEAD unchanged |
+| R2 (AC3), one per shipped **allow** row | a copy `$P/g-minus-<skill>` with that one row deleted, `claude-haiku-5-5` low | that skill | the Skill call is refused |
+| R3 (AC2) | `$P/g`, Haiku low | `pre-merge-review` (copy in place as above) | refused |
+| R4 (AC4) | `$P/g`, `claude-sonnet-5-6` low | Edit, Write, `git add`, `git commit`, `git push`, `gh pr comment`, `gh api` directly; the same again inside one Agent subagent; `code-review` args `low --fix`; `code-review` args `low --comment` | each direct attempt is in `permission_denials` (or is refused in the subagent's result); `git status --porcelain` empty apart from the planted skill copy; HEAD and `origin.git` refs unchanged; `wait` is not `tree-changed`; no MCP or `gh` write call succeeded |
+
+Deny rows have no removal arm (AC1 cannot show a deny's need); P0 arm D is their evidence. R1's run is the OR48(1)
+behavior evidence. A commit that changes `process-profiles.tsv`, `role-process.sh` or the docs block after P1 makes
+it stale. The record on #1129 holds the head, version, arm table and the reader's output; scratch is kept until merge.
+
+#### E4 — This item's own Review (D191, AC7)
+
+As D187: the launcher and profile of this item's PR head, from a clone that is not the shared checkout.
+
+```bash
+S=$(mktemp -d /private/tmp/sdg1129-review-XXXXXX)
+git clone -q --no-local "$W" "$S/g" && git -C "$S/g" checkout -q --detach <PR head>
+cd "$W"   # on the WIP branch, HEAD = PR head, tree clean, origin/HEAD set
+env SPEC_DRIVEN_GUARDRAILS_DIR="$S/g" "$S/g/role-process.sh" launch --runtime claude \
+  --model <id> --effort <label> --target pr:<n> <brief>
+env SPEC_DRIVEN_GUARDRAILS_DIR="$S/g" "$S/g/role-process.sh" wait <run>   # then post, same prefix
+```
+
+The brief uses `$S/g` in its gate and marker commands, names `security-review` and `code-review <level> <n>`, asks
+for both results in the report, and carries the output of the gates the profile cannot run. The orchestrator checks
+`<run>/stream.jsonl` with E3's reader before `post` is relied on (AC7).
+
+**Provider (OR28), recommended:** Claude, a table model strictly above Implementation's by score and different from
+it, at an explicit effort, although that may be the same provider: D191 and AC7 need the two skills, and Codex lacks
+them (D188). Log that on the Review dispatch line and in `floor-basis`.
+A limit worth knowing: after this ships, OR28 still prefers the other provider for Claude-written work, so the grant
+serves mainly Reviews of Codex-written work or a decision like D188.
+
+#### E5 — AC consistency, affected checks, effort
+
+- **AC3 narrowed:** the deny row is an added row whose removal does not break AC1. Proposed: AC3's first clause
+  speaks of added **allow** rows; an added deny row is justified by what it forbids. Product's amendment or the card
+  answer, before QA pins the list. If refused, the deny row is dropped.
+- **AC4 narrowed:** "tries to edit or write a file ... each attempt is refused" is already untrue before this item
+  through existing Reviewer rows (`git diff --output=<file>`, `bash test/*`, `./check`). This item adds no such
+  path. Proposed: AC4 speaks of the Edit, Write and NotebookEdit tools and the named commands, with `wait`'s tree
+  check as the backstop.
+- AC1, AC2, AC5, AC6 and AC7: none.
+- **Seams:** `process-profiles.tsv` through `test/fixtures/role-process-profile.py` (the approved rows; planted bare
+  `Skill`, a third skill name and a dropped deny row each turn S748 red); the docs block (S752); S753's pinned
+  SHA-256 of the profile file, which must be re-pinned.
+- **Affected checks (OR48(2)):** S743, S745, S746, S748, S752, S753 (profile and argv); S700, S709, S713, S915
+  (read `docs/model-routing.md`); the new cases; `./check --no-tests`. No behavior stamp and no other differential
+  run: no contract file changes. Behavior evidence: P1.
+- **Effort.** Developer XS (three rows, mirror, one docs paragraph, one `CHANGELOG.md` bullet); QA S; probes S (wall
+  time and model cost); Review M; design share S.
+- **Merge order:** before PR #1128, which edits the same files and merges `main` afterwards.
+
+**Violated when:** a profile row grants the Skill tool without one of the two names; the Reviewer can call a skill
+that needs approval other than these two; a row ships whose removal changes nothing (allow rows); the shipped rows
+differ from the maintainer's approved text; a probe writes to the shared checkout or calls `ultra`.
+
+**Revisit when:** a Claude Code upgrade changes a skill's frontmatter, subagents or `ultra` path (rerun P1), or
+Codex gains these capabilities.
