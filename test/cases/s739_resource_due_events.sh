@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
-# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), closed unmerged needs a recorded disposition, discard needs the maintainer-words URL; item= is # and digits, a disposition is exactly its three words (#726 AC3, AC5; D3, D5; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC5)
+# S739 — role-resources.sh due events: item PR merged (scope=item), release PR merged into main (scope=release, D5), a PR closed unmerged is due like a merged one and no disposition is read, an item with no PR is kept; item= is # and digits (#726 AC5; D5; A68, A68 Addendum 1 #779; A68 Addendum 2 #787 AC5; #1065 addendum 10)
 # Covers: F78
+#
+# A108 addendum 10 (#1065, Decision 143, the simple bar; the handoff has the older S736-S742 consumers updated where they assert superseded behavior): a PR
+# closed without a merge is due exactly like a merged one, so the closed-unmerged keep, the disposition words (archive, patch, discard and its URL), the
+# author filter of a disposition line (A68 Addendum 1) and the failing disposition checker (C2) are retired with the AC3 and D3 rules they pinned: a
+# disposition line, whatever it says and whoever wrote it, is history that decides nothing (each arm is due, red where the current build still keeps the
+# folder as closed-unmerged). An item with no PR at all is not due (nothing says its work reached GitHub's merged or closed state, a closed issue or a deleted WIP
+# ref is no PR state), but its keep is the missing-PR one, not `not-due`, which stays the open PR's (S1101 and S1102 pin the distinctness).
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -15,6 +22,10 @@ URL=https://github.com/TiesL/spec-driven-guardrails/issues/726#issuecomment-7246
 
 mk() { # issue scope name -> clean recorded clone path in $p
   p="$(rr_clone "$3")"; rr_record "$1" clone "$p" "$2"
+}
+expect_kept() { # path desc -> a keep line (the reason words are not pinned)
+  rr_one "$1" "$2" || return 0
+  case "$line" in keep\ *) ;; *) fail "$2 — expected a keep, got: ${line//"$W"/…}" ;; esac
 }
 
 # scope=item: due exactly when the item's own PR has merged (into the release branch or main)
@@ -49,34 +60,37 @@ expect_no_unsupported "S739"
 expect_due "$a" "S739 item merged into the release branch is due (AC5)"
 expect_due "$b" "S739 item merged into main is due"
 expect_keep "$c" not-due "S739 item PR still open: not due"
-expect_keep "$d" not-due "S739 item without a PR, issue open: not due"
+expect_kept "$d" "S739 item without a PR, issue open: kept (no PR state to act on)"
+expect_keep_not "$d" not-due "S739 (Decision 143) the keep of an item with no PR is not the open PR's not-due: the missing answer and the open answer are distinct (red now: not-due)"
 expect_keep "$e" not-due "S739 scope=release stays not due while the release PR is open (D5)"
 expect_due "$f" "S739 a child of that release is due at its own merge, resources of the release are not (AC5)"
 expect_due "$g" "S739 scope=release is due once the release PR merged into main (D5)"
-expect_keep "$h" closed-unmerged "S739 PR closed unmerged, no disposition: kept (AC3)"
-expect_due "$i" "S739 closed unmerged with an archive disposition and passing checks is due"
-expect_keep "$j" closed-unmerged "S739 discard without the maintainer-words URL is no disposition (D3)"
-expect_due "$k" "S739 discard with the maintainer-words URL is a disposition (D3)"
-expect_keep "$l" closed-unmerged "S739 issue closed with no PR: closed-unmerged until a disposition"
-expect_due "$m" "S739 patch disposition with a URL is a disposition"
+expect_due "$h" "S739 (Decision 143) a PR closed unmerged, no disposition: due like a merged one (red now: closed-unmerged)"
+expect_due "$i" "S739 control, green now: closed unmerged with an archive disposition is due"
+expect_due "$j" "S739 (Decision 143) a discard line without the maintainer-words URL changes nothing: due (red now: closed-unmerged)"
+expect_due "$k" "S739 control, green now: a discard line with the maintainer-words URL changes nothing: due"
+expect_kept "$l" "S739 issue closed with no PR: kept (a closed issue is no PR state)"
+expect_keep_not "$l" closed-unmerged "S739 (Decision 143) an item with a closed issue and no PR is not closed-unmerged: no PR was closed (red now: closed-unmerged)"
+expect_due "$m" "S739 control, green now: a patch disposition with a URL changes nothing: due"
 sel="$(grep -E '^(due|keep) ' <<< "$out")"; [ -n "$sel" ] && grep -vq 'item=#' <<< "$sel" && fail "S739 — a verdict line lacks item=#<n>"
 
-# A disposition never overrides the other checks: a dirty clone with an archive disposition stays kept
+# A disposition is not a due fact, and a dirty clone is not kept: the edit travels with the folder (A108 addendum 10)
 rr_issue 813 closed; rr_pr 42 closed no feature/813-x "$REL"; mk 813 item disposed-but-dirty; n="$p"
 echo x >> "$n/f"
 rr_log 813 "resource-disposition: path=$n disposition=archive:archive/813-x decision=$URL"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 813
-expect_keep "$n" dirty "S739 a disposition does not waive the AC2 checks (dirty)"
+expect_due "$n" "S739 (Decision 143) a dirty clone of a closed PR is due: its edit travels with the folder (red now: dirty)"
+[ "$(tail -n 1 "$n/f")" = x ] || fail "S739 — the report changed the edit of the dirty clone"
 
-# A disposition counts only from the authenticated account's Pipeline log (A68 Addendum 1, #779)
+# A disposition from any account is history that decides nothing: the one a foreign login wrote and the one the authenticated account wrote are both due
 rr_issue 814 closed; rr_pr 43 closed no feature/814-x "$REL"; mk 814 item forged-discard; o="$p"
 rr_forge 814 "resource-disposition: path=$o disposition=discard decision=$URL"
 rr_issue 815 closed; rr_pr 44 closed no feature/815-x "$REL"; mk 815 item real-discard; q="$p"
 rr_log 815 "resource-disposition: path=$q disposition=discard decision=$URL"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 814 815
 expect_result complete "S739 forged disposition: world readable"
-expect_keep "$o" closed-unmerged "S739 a discard disposition by a foreign login is no disposition"
-expect_due "$q" "S739 green counterpart: the same discard disposition from the gh api user login is one"
+expect_due "$o" "S739 (Decision 143) a discard line by a foreign login changes nothing: due like the one of the account (red now: closed-unmerged)"
+expect_due "$q" "S739 control, green now: the same discard line from the gh api user login: due"
 [ -d "$o" ] || fail "S739 — the reporter removed the forged-disposition clone"
 
 # --- item= is "#" and digits, never a pattern (A68 Addendum 2, #787 AC5) --------------------------------------
@@ -112,7 +126,9 @@ expect_due "$W/item-valid" "S739 AC5 green counterpart: item=#5 matches the merg
 expect_due "$W/item-relvalid" "S739 AC5 green counterpart: scope=release item=#9 matches the merged release/9-x PR as before"
 grep -q 'item=#5$' <<< "$(rr_verdict "$W/item-valid")" || fail "S739 AC5 — the valid verdict line lacks item=#5: $(rr_verdict "$W/item-valid")"
 
-# --- a disposition is exactly the words path=, disposition=, decision= (A68 Addendum 2, #787) -------------------
+# --- no disposition line is read, whatever its words (A68 Addendum 2, #787, retired by A108 addendum 10) ---------------------------
+# The words rule (exactly path=, disposition=, decision=) kept a closed-unmerged folder unless a line met it. A closed PR is due without any line, so a line
+# with an extra word, a repeated key or a word between the keys changes nothing either: each of the four folders is due.
 rr_issue 871 closed; rr_pr 94 closed no feature/871-x "$REL"
 mk 871 item disp-space;  s1="$p"
 mk 871 item disp-extra;  s2="$p"
@@ -123,11 +139,11 @@ rr_log 871 "resource-disposition: path=$s2 disposition=archive:archive/871-x dec
 rr_log 871 "resource-disposition: path=$s3 disposition=discard disposition=archive:archive/871-x decision=$URL"
 rr_log 871 "resource-disposition: path=$s4 disposition=archive:archive/871-x decision=$URL"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 871
-expect_rc 0 "S739 disposition word rule"
-expect_keep "$s1" closed-unmerged "S739 a disposition line with a word between path= and disposition= counts for nothing"
-expect_keep "$s2" closed-unmerged "S739 a disposition line with an extra trailing word counts for nothing"
-expect_keep "$s3" closed-unmerged "S739 a disposition line that repeats a key counts for nothing"
-expect_due "$s4" "S739 green counterpart: exactly path=, disposition=, decision= counts"
+expect_rc 0 "S739 disposition words"
+expect_due "$s1" "S739 (Decision 143) a disposition line with a word between path= and disposition= changes nothing: due (red now: closed-unmerged)"
+expect_due "$s2" "S739 (Decision 143) a disposition line with an extra trailing word changes nothing: due (red now: closed-unmerged)"
+expect_due "$s3" "S739 (Decision 143) a disposition line that repeats a key changes nothing: due (red now: closed-unmerged)"
+expect_due "$s4" "S739 control, green now: a disposition line of exactly path=, disposition=, decision= changes nothing: due"
 
 # --- resource-removed: matches the whole recorded path, not a shorter one (A68 Addendum 2, #787 Q5) ----------
 rr_issue 872 open; rr_pr 95 closed yes feature/872-x "$REL"
@@ -135,28 +151,21 @@ mk 872 item rem-short; r1="$p"
 mk 872 item rem-gone;  r2="$p"
 rr_log 872 "resource-removed: path=$r1 notes head=$(rr_head "$r1") report=due"
 rr_log 872 "resource-removed: path=$r2 head=$(rr_head "$r2") report=due"
+# Review round 15 (cleanup-receipt-suppresses-required-verdict, test-class repair of this arm's premise): an old line is history of a path that is
+# GONE (A108 addendum 9, Removal: a receipt "explains a missing source for that registration only. ... An extant directory must be judged again, even
+# if a prior receipt uses its path"). The folder that the line names is therefore removed first, as the line says it was; S1104 holds the arms
+# for a folder that stands there again.
+rm -rf "$r2"; [ ! -e "$r2" ] && [ ! -L "$r2" ] || fail "S739 premise — the folder that the old line names is still there: $r2"
 rr_run --session "$RR_SESSION" --scan "$SCRATCH" 872
 expect_due "$r1" "S739 a resource-removed line for '<path> notes' does not hide the shorter recorded path"
-expect_no_line "$r2" "S739 green counterpart: a resource-removed line for exactly the recorded path hides it from the report"
+expect_no_line "$r2" "S739 green counterpart: a resource-removed line for exactly the recorded path hides the record of a path that is gone"
 
 # Due is not enough to remove: the reporter removes nothing
 for q in "$a" "$b" "$g" "$i" "$k"; do [ -d "$q" ] || fail "S739 — the reporter removed a due resource: $q"; done
 
-# --- A68 Addendum 2, amendment 1 (#787 C2): a failing disposition grammar check counts the line for nothing -------------
-# The fake awk exits 2 with no output for the disposition-key check (-v allowed= with the key "disposition") and runs the
-# real awk otherwise, so the record validation still works. At 091c329 the failure reads as "no offence" and a discard
-# line covers the resource: due. Green: closed-unmerged.
-rr_issue 873 closed; rr_pr 96 closed no feature/873-x "$REL"
-mk 873 item disp-awk-fail; f1="$p"
-rr_log 873 "resource-disposition: path=$f1 disposition=discard decision=$URL"
-RR_LSOF_MODE=other; export RR_LSOF_MODE
-RR_AWK_MODE=words-disp; export RR_AWK_MODE
-rr_run --session "$RR_SESSION" --scan "$SCRATCH" 873
-unset RR_AWK_MODE
-expect_rc 0 "S739 C2 disposition checker fails"
-expect_keep "$f1" closed-unmerged "S739 C2 the disposition grammar check fails: the discard line counts for nothing, the resource is kept"
-rr_run --session "$RR_SESSION" --scan "$SCRATCH" 873
-expect_due "$f1" "S739 C2 green counterpart: with a working awk the same valid discard line covers the resource"
+# --- A68 Addendum 2, amendment 1 (#787 C2): the failing disposition grammar check is retired ---------------------------------------------
+# It held a closed-unmerged folder while the awk that checked the disposition words failed. No disposition is read, so no check of its words can fail:
+# the arm (item 873 and its fake awk mode) is retired with the check, and the words arms above hold what is left of it.
 
 # --- A68 Addendum 2, amendment 2 (#787 E3): a log grep that fails part-way is an unreadable log -----------------------------
 # The fake grep prints the first `^resource: ` line and exits 2 (a partial result, then a failure). Exit 1 (no match) stays

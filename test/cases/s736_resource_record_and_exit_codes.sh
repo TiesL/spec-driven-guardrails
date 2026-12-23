@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # S736 — role-resources.sh: the ownership record is read from the Pipeline log (paginated), an unrecorded resource is reported and never due, usage and exit codes; a record whose path or fields do not validate is rejected, never due (#726 AC1, AC2, AC6; A68, A68 Addendum 1 #779, Addendum 2 #787)
 # Covers: F78
+#
+# A108 addendum 9 (#1065; the disposition table keeps S736's record, activity and error pins): a registered linked worktree is never due, so the two
+# green counterparts that read a clean linked worktree now expect the keep trash:not-movable-intact; every other pin stands.
+# A108 addendum 10 (#1065, Decision 143; the handoff has the older S736-S742 consumers updated where they assert superseded behavior): the record, path,
+# item, rejection, exit-code and incomplete-run pins stand. A standalone stash record is kept trash:not-movable-intact and nothing else (C2 HOME control:
+# the home rule does not reject it, and its keep no longer names a stash reason, red now). The lsof settings of the E1 and E2 arms are inert: no
+# process is read, and what each arm pins is the rejection of a record whose canonical path holds a newline.
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -240,7 +247,7 @@ expect_rejected_not_due "$W/wts" "S736 C1 scratch path is the directory that hol
 rr_run --session "$RR_SESSION" 1860
 expect_result complete "S736 C1 green counterpart run"
 expect_due "$W/ok-scratch" "S736 C1 green counterpart: an unrelated scratch directory under the temporary directory is due"
-expect_due "$wtclean" "S736 C1 green counterpart: a clean linked worktree recorded as kind=worktree, run from the main checkout, is due"
+expect_keep_only "$wtclean" trash:not-movable-intact "S736 C1 green counterpart (A108 addendum 9): a clean linked worktree recorded as kind=worktree, run from the main checkout, is valid and read, and is never due: its Git data lives outside its folder (red now: due)"
 [ -f "$wt1/work.txt" ] && [ -d "$MAIN/.git" ] || fail "S736 C1 — the reporter removed a file or directory"
 
 # C1 from a linked worktree L: the main checkout is no kind=worktree resource, a path inside it is no scratch directory
@@ -257,7 +264,7 @@ expect_rejected "$MAIN/skills" "S736 C1 scratch path inside the main checkout, r
 expect_rejected_not_due "$L" "S736 C1 kind=worktree names the current worktree"
 rr_run --cwd "$L" --session "$RR_SESSION" 1861
 expect_result complete "S736 C1 from a linked worktree, green counterpart run"
-expect_due "$wtclean" "S736 C1 green counterpart: another linked worktree recorded as kind=worktree, run from a linked worktree, is due"
+expect_keep_only "$wtclean" trash:not-movable-intact "S736 C1 green counterpart (A108 addendum 9): another linked worktree recorded as kind=worktree, run from a linked worktree, is valid and read, and is never due (red now: due)"
 
 # C2 words_bad: a failing grammar check is an offence, never a pass (fake awk exits 2 with no output)
 mkdir -p "$W/rv787/review" "$W/rv787/review notes"
@@ -302,7 +309,7 @@ expect_rejected "$W/home-scratch" "S736 C2 HOME unset: a valid scratch record is
 grep -qi 'home' <<< "$err" || fail "S736 C2 HOME unset: the stderr note does not name the home directory (stderr: $(printf '%s' "$err" | head -n 2))"
 rr_run --cwd "$sc" --session "$RR_SESSION" 866
 unset RR_HOME_UNSET
-expect_keep "$sha" stash "S736 C2 HOME unset control: a stash record is not rejected for the home rule"
+expect_keep_only "$sha" trash:not-movable-intact "S736 C2 HOME unset control: a stash record is not rejected for the home rule; it is kept trash:not-movable-intact and nothing else (red now: stash)"
 RR_HOME=rel rr_run --session "$RR_SESSION" 865
 expect_rejected "$W/home-scratch" "S736 C2 HOME=rel: a valid scratch record is rejected"
 grep -qi 'home' <<< "$err" || fail "S736 C2 HOME=rel: the stderr note does not name the home directory (stderr: $(printf '%s' "$err" | head -n 2))"

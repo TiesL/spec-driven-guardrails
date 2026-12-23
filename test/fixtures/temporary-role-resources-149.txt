@@ -1,0 +1,25 @@
+### Temporary role resources
+
+A temporary role resource is a clone, worktree, scratch directory or stash created by a role or the orchestrator. Register it before first use, including the pipeline clone before first dispatch. The orchestrator records the creator's facts in the work item's Pipeline log. A role reports resources it creates. Launcher-provided `TMPDIR` is inside the registered clone and its contents are covered by that record.
+
+`resource: kind=<clone|worktree|scratch|stash> path=<absolute-path-or-stash-SHA> session=<creator-id> [agent=<agent-id>] item=#<n> scope=<item|release> base=<ref> head=<40-hex> created=<UTC-RFC3339>`
+
+Read records and receipts from recognized Pipeline log comments by the authenticated GitHub account. Each comment has one writer. The cleanup session creates separate comments. Validate the record, exact path, physical identity and containment before assigning move authority. Protect the reporting checkout and its worktrees. Report unrecorded resources by kind and group with available evidence. They stay in place.
+
+**Due.** A valid recorded folder is due when its owning PR is merged or closed on GitHub and the current session list shows no session working in the folder or any descendant. Open PRs, active sessions, and missing, ambiguous or unavailable evidence yield a named keep. Issue closure alone is insufficient. A child item's folder follows the child's PR, including a release-branch merge. A shared release resource follows its own associated release PR. Creator identity, disposition and end markers are unnecessary. Git runs nowhere inside a candidate folder. Uncommitted, ignored and local-only contents travel with a due folder.
+
+**Report.** Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <id> [--sessions <file>] [--scan <dir>]... <issue>...` from an outside reporting checkout. Supply one absolute working directory per line from a successful current session-list read covering the folders in scope. A successfully read empty list is valid. An unavailable or malformed list leaves session use unknown. The reporter writes no resource, ref or comment. It gives `due`, `keep` or `unrecorded` verdicts, with evidence and a `result=complete` or `result=incomplete` line. An incomplete report has no due paths.
+
+**Cleanup.** The manager runs cleanup after merges, whoever merged, and includes closed PRs when cleanup runs. In a managerless project, an outside session acts. A dispatched role cannot remove resources. Main merge still means pipeline completion. Autonomous cleanup takes place outside the executor and merge-command path after completion. Remote-ref cleanup follows the workflow's separate rules.
+
+Report before acting. Immediately before each move, run the reporter again with fresh GitHub and session-list evidence for all issues naming the folder or its separately registered descendants. Require a complete due verdict for the same physical directory. A keep under any spelling or on a registered descendant blocks the move. Keep resources that cannot move intact, including external-gitdir worktrees and standalone stash SHAs.
+
+Move the whole directory once with `/usr/bin/trash -s -v "$source"` on its verified absolute physical path. Record success only after exit zero, confirmed absence at the source and a verified native Trash destination with the same directory identity. A failed, unavailable or uncertain move is a keep. Preserve all surviving copies and report their observed locations. Cleanup uses no permanent deletion, force or destructive Git fallback.
+
+**Log.** Create a new `Pipeline log (cleanup, session <id>)` comment with the PR and state, merge commit when applicable, before and after reports, and a line for every confirmed move or keep. Use the actual verified Trash location, including any collision rename. Record the last known SHA from the registry, `unknown` when unavailable, or `none` for non-Git scratch. An unavailable SHA does not block the move.
+
+`resource-removed: path=<original-absolute-path> head=<40-hex|unknown|none> head-source=<registry|unknown|none> moved=<UTC-RFC3339> trash=<encoded-absolute-destination> identity=<device>:<inode> [source=<encoded-physical-source>]`
+
+`resource-kept: path=<original-absolute-path> reason=<reason-words>`
+
+Match each receipt to its exact registration. A receipt can explain confirmed absence, including absence of a named physical source. Judge a recreated directory on current evidence. A missing path alone is a keep. If posting fails after a verified move, retry the receipt. Report the outcomes to the maintainer, who retains the Trash contents for at least seven days or uses Finder's 30-day auto-empty. Cleanup never empties Trash.

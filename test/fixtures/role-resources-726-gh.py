@@ -8,9 +8,18 @@ World: $RR726_FIXTURE/world.json
   failure: "" | "all" | "pulls" | "issues"
   login: what `gh api user` reports as the authenticated account ("" = empty)
   user_failure: true makes `gh api user` exit 1
+  clone_url: what `gh api repos/{owner}/{repo}` answers as .clone_url (#1065, A108 addendum 3 rule R); GH_REPO in the
+    environment answers the clone URL of the repository it names instead
+  repo_failure: true makes `gh api repos/{owner}/{repo}` exit 1
+  prs[].head_repo: the repository that a pull request's HEAD lies in ("owner/name"; empty or absent = the repository
+    above, the one the reporter verifies). A fork's pull request names another repository (#1065, review round 17,
+    `cleanup-pr-match-loses-head-repository`): the REST object carries head.repo (id, name, full_name, owner.login,
+    clone_url, html_url, fork), head.user.login and an owner-qualified head.label, the way the hosting service does,
+    and the CLI object carries isCrossRepository, headRepository and headRepositoryOwner.
 Every comment carries user.login (A68 Addendum 1, #779): the comment's own
 "login", defaulting to the world's login.
 """
+import hashlib
 import json
 import os
 import re
@@ -75,32 +84,77 @@ def emit(value, jq=None):
         print(json.dumps(value))
 
 
+def merge_commit(p):
+    # #1065, A108 addendum 10: a merged PR answers the commit its merge made (a 40-hex id the fixture derives from the PR number);
+    # a PR that is not merged answers none. The reporter may read it; no fixture arm depends on its value.
+    return '%040x' % (0xfeed0000 + p['number']) if p['merged'] else None
+
+
+def repo_id(full_name):
+    # a stable stand-in for the numeric repository id: one name always gets the same id, another name another one
+    return int(hashlib.sha1(full_name.encode()).hexdigest()[:7], 16)
+
+
+def repo_url(full_name):
+    # the clone URL of a repository: the verified repository's is the world's (the fixture origin unless a case says otherwise);
+    # any other repository (a fork) is a fixture path of its own, as GH_REPO makes one below
+    if full_name == repo:
+        return world.get('clone_url', '')
+    return os.path.join(os.environ.get('RR_W', ''), full_name.replace('/', '-') + '.git')
+
+
+def repo_obj(full_name):
+    # what the hosting service says about a repository inside a pull request (and, for the verified one, in the repository read)
+    owner, _, name = full_name.partition('/')
+    return {'id': repo_id(full_name), 'name': name, 'full_name': full_name, 'private': True,
+            'owner': {'login': owner}, 'html_url': 'https://github.com/' + full_name,
+            'fork': full_name != repo, 'clone_url': repo_url(full_name)}
+
+
+def head_repo_of(p):
+    # #1065, review round 17: the repository a pull request's head lies in (the verified repository unless the world says another)
+    return p.get('head_repo') or repo
+
+
 def pr_rest(p):
+    hr = head_repo_of(p)
+    owner = hr.split('/')[0]
     return {'number': p['number'], 'state': p['state'], 'merged': p['merged'],
             'merged_at': '2026-11-28T10:00:00Z' if p['merged'] else None,
+            'merge_commit_sha': merge_commit(p),
             'html_url': 'https://github.com/%s/pull/%d' % (repo, p['number']),
             'title': 'fixture', 'draft': False,
-            'head': {'ref': p['head'], 'label': 'Fixture:' + p['head']},
-            'base': {'ref': p['base']}}
+            'head': {'ref': p['head'], 'label': owner + ':' + p['head'], 'user': {'login': owner}, 'repo': repo_obj(hr)},
+            'base': {'ref': p['base'], 'label': repo.split('/')[0] + ':' + p['base'], 'repo': repo_obj(repo)}}
 
 
 def pr_cli(p):
     state = 'MERGED' if p['merged'] else p['state'].upper()
+    hr = head_repo_of(p)
     return {'number': p['number'], 'state': state,
             'mergedAt': '2026-11-28T10:00:00Z' if p['merged'] else None,
+            'mergeCommit': {'oid': merge_commit(p)} if p['merged'] else None,
             'url': 'https://github.com/%s/pull/%d' % (repo, p['number']),
             'title': 'fixture', 'isDraft': False,
-            'headRefName': p['head'], 'baseRefName': p['base']}
+            'headRefName': p['head'], 'baseRefName': p['base'],
+            'isCrossRepository': hr != repo,
+            'headRepositoryOwner': {'login': hr.split('/')[0]},
+            'headRepository': {'name': hr.split('/')[1]}}
 
 
 def pr_filter(state, head, base):
     out = []
+    owner = None
+    if head and ':' in head:   # the REST `head=<owner>:<branch>` filter names the head's owner too
+        owner, _, head = head.partition(':')
     for p in world['prs']:
         if state == 'open' and p['state'] != 'open':
             continue
         if state == 'closed' and p['state'] != 'closed':
             continue
         if head and p['head'] != head:
+            continue
+        if owner and head_repo_of(p).split('/')[0] != owner:
             continue
         if base and p['base'] != base:
             continue
@@ -144,6 +198,22 @@ if cmd == 'api':
         emit({'login': world.get('login', 'orch-maintainer')}, jq)
         sys.exit(0)
     path = path.replace('{owner}/{repo}', repo)
+    if path == 'repos/' + repo:
+        # #1065, A108 addendum 3 (rule R): which repository do the {owner}/{repo} calls resolve to? The answer is the
+        # world's clone_url (the fixture origin unless the case asks for another), or, when GH_REPO is set in the
+        # reporter's environment, the clone URL of the repository that GH_REPO names (a fixture repository is a
+        # local path: $RR_W/<owner>-<name>.git). Only this one read follows GH_REPO: every other read keeps serving
+        # the one registry of the world, so a reporter that reads it anyway finds a registry that would read `due`.
+        if world.get('repo_failure'):
+            print('fake gh: repository read failed', file=sys.stderr)
+            sys.exit(1)
+        url = world.get('clone_url', '')
+        if os.environ.get('GH_REPO'):
+            url = os.path.join(os.environ.get('RR_W', ''), os.environ['GH_REPO'].replace('/', '-') + '.git')
+        # the verified repository, as the hosting service describes it: the fields of a pull request's head.repo and base.repo are these
+        # (id, owner.login, html_url, fork) and the world's clone_url, so a reader may compare a head's repository with it by any of them
+        emit(dict(repo_obj(repo), clone_url=url), jq)
+        sys.exit(0)
     prefix = 'repos/' + repo + '/'
     if not path.startswith(prefix):
         unsupported('endpoint ' + path)
@@ -176,7 +246,7 @@ if cmd == 'api':
         if failure == 'pulls':
             sys.exit(1)
         if rest == 'pulls':
-            head = params.get('head', '').split(':')[-1] or None
+            head = params.get('head') or None
             emit([pr_rest(p) for p in pr_filter(params.get('state', 'open'), head,
                                                 params.get('base'))], jq)
         else:

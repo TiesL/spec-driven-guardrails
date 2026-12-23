@@ -51,6 +51,9 @@ AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
 # #1047 (A96 addendum 1, Decisions 6-7): the OR28 and OR39 literals; sits directly before #981, which stays last.
 AMENDMENTS_1047 = json.loads(Path(__file__).with_name('backlog-1047-substitutions.json').read_text())['changes']
+# #1065 (A108 addendum 10, Decision 149): the whole "Temporary role resources" subsection of SKILL.md replaced by the
+# accepted text, one literal pair, accepted as worded; registers before #981, which stays last (A108 addendum 10 amendment 2).
+AMENDMENTS_1065 = json.loads(Path(__file__).with_name('backlog-1065-substitutions.json').read_text())['changes']
 # #1052 (A113 D11): OR49, its inventory row, OB107-OB112, OB11's Given and their Intended changes items.
 AMENDMENTS_1052 = json.loads(Path(__file__).with_name('backlog-1052-substitutions.json').read_text())['changes']
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
@@ -62,13 +65,16 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
                    (1047, AMENDMENTS_1047),
+                   (1065, AMENDMENTS_1065),
                    (1052, AMENDMENTS_1052),
                    (981, AMENDMENTS_981))
 
 
 def compose(path, through):
     """Return the literal pairs for a historical prefix, without altering TABLE."""
-    assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981), 'unsupported #706 amendment prefix'
+    # #1065 sits before #981 in the chain; S1050 pins the tail of the tuple on the next line verbatim, so
+    # the prefix S849 composes through for #1065 is added after it.
+    assert through in (684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981) + (1065,), 'unsupported #706 amendment prefix'
     pairs = [pair.copy() for pair in BASE_TABLE.get(path, [])]
     for number, amendments in AMENDMENT_CHAIN:
         for old, new in amendments.get(path, []):
