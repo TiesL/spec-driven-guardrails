@@ -13,6 +13,26 @@ point.
 
 ## Unreleased
 
+- #1076: A Developer or QA role child now does its own base merge, and a QA
+  role child computes its own provenance hashes (closes #1072; Decisions 179
+  and 180). The permission profile of Claude role children gains, for the
+  Developer and the QA, `git fetch origin`, `git merge origin/main` and
+  `git merge origin/release/*`, bounded by one deny row, `git merge * *`, which
+  removes a second ref or an option after the release branch; `shasum` is
+  allowed for the QA only. Every other fetch or merge form stays refused
+  (`git pull`, a bare `git fetch`, a refspec fetch, `git merge --abort`,
+  `FETCH_HEAD`, `origin/wip/*`, `origin/feature/*`, `origin/fix/*`), and no
+  other role gains a row. The profile prevents accidents and is not a security
+  boundary: chained commands and whitespace or expansion variants carry the
+  same exposure as the existing wildcard rows. A Codex child cannot do a live
+  base merge: it has no network and its `origin` is the invoking clone, so the
+  Codex rows are unchanged. Three contract wordings follow: OR11 now says a
+  dispatched role never merges a PR, the Developer and QA "Write/action scope
+  (A4)" name the integration branch merged into the shared WIP branch, as the
+  profile permits, and the A12 paragraph says a base merge that stops on a
+  conflict stays in progress for the owning role to finish and no role is given
+  `git merge --abort`. Whether this needs a version or meaning-version bump is
+  the maintainer's decision.
 - #1065: Temporary role resources, iteration 2. A finished pipeline's resources
   are cleaned up by a session that works outside the pipeline's clone and moves
   a folder to the macOS Trash, and the evidence report it relies on
