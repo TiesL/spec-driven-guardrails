@@ -429,6 +429,10 @@ class Lab(object):
         self.needles = []
         self.genv = None
         self.last_stderr = b""
+        # `plant_at`'s record (A124 D3): the (position, slot) pairs it planted, and those whose plant is a
+        # transport-zero attempt, which makes two launches.
+        self.placed = set()
+        self.redispatched = set()
 
     # -- setup
     def setup(self, provision=True, deny_rules=True):
@@ -737,9 +741,28 @@ class Lab(object):
         self.script["reviewer"]["by_corpus"].setdefault(key, {})[slot] = list(behaviors)
 
     def plant_at(self, position, slot, behavior):
+        """Plants `behavior` for the pair at `position` of the plan's order, in `slot` (A124 D3, #1120). An entry at
+        index j of `by_corpus[<corpus>][<slot>]` is the behavior of the j-th reviewer launch of that corpus in that
+        slot (seam.md section 3), so the behavior goes to the index of the position's first launch: the launches that
+        the earlier positions of the same sample make in that slot. A position makes one launch, or two when its
+        behavior is a transport-zero attempt (the runner dispatches that slot once more); the redispatch takes the
+        default. Plant the positions of one sample in ascending order: a transport-zero plant made after a later
+        position of the same sample and slot was planted would move that plant onto the redispatch, and is refused."""
         order = self.order()
         sample = order[position - 1][0]
-        k = sum(1 for s, _ in order[: position - 1] if s == sample)
+        same = [n for n in range(1, len(order) + 1) if order[n - 1][0] == sample]
+        later = [n for n in same if n > position and (n, slot) in self.placed]
+        again = (position, slot) in self.redispatched
+        require(not later or again == bool(behavior.get("transport_zero")),
+                "setup: plant_at(%d, %s) changes how many launches position %d makes after position(s) %s of the same "
+                "sample were planted in that slot; plant the positions of one sample in ascending order"
+                % (position, slot, position, ", ".join(str(n) for n in later)))
+        self.placed.add((position, slot))
+        if behavior.get("transport_zero"):
+            self.redispatched.add((position, slot))
+        else:
+            self.redispatched.discard((position, slot))
+        k = sum(2 if (n, slot) in self.redispatched else 1 for n in same if n < position)
         key = self.samples[sample]["corpus_manifest_sha256"]
         current = list(self.script["reviewer"]["by_corpus"].get(key, {}).get(slot, []))
         while len(current) < k:
@@ -7701,15 +7724,47 @@ STREAM_PLANTS = (
 STREAM_NEED = ("returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift")
 
 
+def stream_state(lab, entries):
+    """A124 D5 (#1120), AC5: what the ledger held, for the setup problem. For each of positions 1-3 of the plan's
+    order: the pair's sample (and the earlier pairs that share it), then per slot the disposition of each attempt in
+    order, or `none`; then the ledger's stop reasons and its pair-unrun reasons. It tells an order-driven cause (a
+    plant on another pair's redispatch: pair 2 `profile-drift`, pair 3 with no receipt) from a timing-driven one (a
+    slot that never launched: `none` beside a disposition that is there) without a rerun."""
+    order = lab.order()
+    seed = lab.manifest["order"]["seed"]
+    pairs = {blind(seed, *order[n - 1]): n for n in (1, 2, 3)}
+    parts = []
+    for pair, n in sorted(pairs.items(), key=lambda item: item[1]):
+        sample = order[n - 1][0]
+        shared = [str(m) for m in range(1, n) if order[m - 1][0] == sample]
+        slots = []
+        for slot in RUNTIMES:
+            attempts = sorted(((e.get("attempt"), e.get("disposition")) for e in entries
+                               if e.get("kind") == "receipt" and e.get("pair") == pair and e.get("slot") == slot),
+                              key=lambda a: (str(a[0]), str(a[1])))
+            slots.append("%s %s" % (slot, ", ".join("a%s %s" % a for a in attempts) or "none"))
+        parts.append("pair %d (sample %s%s): %s" % (n, sample,
+                                                   (", same sample as pair %s" % " and ".join(shared)) if shared else "",
+                                                   ", ".join(slots)))
+    stops = [str(e.get("reason")) for e in entries if e.get("kind") == "stop"]
+    unrun = ["pair %s %s" % (pairs.get(e.get("pair"), e.get("pair")), e.get("reason"))
+             for e in entries if e.get("kind") == "pair-unrun"]
+    parts.append("stops: %s" % (", ".join(stops) or "none"))
+    parts.append("pair-unrun: %s" % (", ".join(unrun) or "none"))
+    return "; ".join(parts)
+
+
 def stream_setup_problem(arm, lab, entries):
     """The setup problem of S1152 (a) for the run branch's ledger `entries`, or None when its receipts hold every one
-    of STREAM_NEED."""
+    of STREAM_NEED. Its first part is the text of the two failures recorded on hosted macOS, byte for byte (AC1 reads
+    it); then `missing: ` and the dispositions that are, then `stream_state`."""
     seen = {e.get("disposition") for e in entries if e.get("kind") == "receipt"}
     need = set(STREAM_NEED)
     if need <= seen:
         return None
-    return ("setup %s: the receipts hold the dispositions %s, not every one of %s"
-            % (arm, sorted(str(x) for x in seen), sorted(need)))
+    return ("setup %s: the receipts hold the dispositions %s, not every one of %s; missing: %s; %s"
+            % (arm, sorted(str(x) for x in seen), sorted(need), ", ".join(sorted(need - seen)),
+               stream_state(lab, entries)))
 
 
 def stream_every_session(runner):
