@@ -36879,7 +36879,7 @@ owned post-start resource cannot be cleaned/left conservatively through the
 existing Runner Interface. Return that affected design to Architect before
 changing grants, adding a launch probe, or widening this item.
 
-### A108 addendum 10, amendment 2 — A link's place in the #706 chain is a property, never adjacency to #981 (#1065, PR #1071; finding `chain-pins-1065-1052-conflict`, QA's OR19 stop in run 140; amends the "directly before `(981, ...)`" pin form of A96 addendum 1 D7 and A113 D11, not their pairs) — Proposed 2026-12-23
+### A108 addendum 10, amendment 2 — A link's place in the #706 chain is a property, never adjacency to #981 (#1065, PR #1071; finding `chain-pins-1065-1052-conflict`, QA's OR19 stop in run 140; amends the "directly before `(981, ...)`" pin form of A96 addendum 1 D7 and A113 D11, not their pairs) — Decided 2026-12-23 (Decision 177)
 
 **Planning, 2026-12-23 (OR19).** Architect, at `9617b71cf179b4f2dd1503109710d7ff758e681d`, new base
 `0627a25f1190cf88d75898d486c8225030a5fd31` (#1115, #1052). Append-only: A108 and its addenda stand, and so does every
@@ -36912,14 +36912,16 @@ once, is the pair file, precedes #981, and no entry between it and #981 carries 
 neighbour and no adjacency to #981, because only one link can have it. (d) Links with disjoint paths are unordered: no work
 item edits another's entry or pin to make room. (e) The order of the loader lines is free.
 
-**Resolution for #1065 and #1052 [A; spec-touching, pending the maintainer's card (OR43)].** Order
-`...(1047), (1065), (1052), (981)`. #1052's S1189, its scenario text and `release-ancestry-1052.py` stay byte-identical. S1111's
+**Resolution for #1065 and #1052 [A; spec-touching, decided by the maintainer: Decision 177, 2026-12-23, Option 1].** The
+maintainer's words, verbatim: "177: 1
+Note that I think this doesn't need a deicision when it's about solving a conflict in test scenario's (kind of like a code conflict) and two agents agree on how to solve it. Why would I object?"
+Option 1 stands: order `...(1047), (1065), (1052), (981)`. #1052's S1189, its scenario text and `release-ancestry-1052.py` stay byte-identical. S1111's
 chain pin becomes C1(c); its after-#981 plant removes the #1065 line and appends it after #981 without naming a neighbour;
 one new arm plants a SKILL.md pair between #1065 and #981. A96 D7's clause is superseded by C1 for #1047 (it is already false).
 QA changes `wip-706-substitutions.py` (both loaders stay, the #1065 loader comment drops "directly before #981"),
 `m7-chain-1065.py`, `s1111_m7_pairs_enter_the_706_chain.sh` and the S1111 chain text of `TEST-SCENARIOS.md`. No production byte
-changes. Untouched: S1050, S849, `d6-chain-981.py`, `compose`'s prefix tuple. The alternative, landing order `(1052), (1065)`
-with S1189 also relaxed to C1(c), is the maintainer's to choose and amends this paragraph.
+changes. Untouched: S1050, S849, `d6-chain-981.py`, `compose`'s prefix tuple. The alternative (Option 2), landing order `(1052), (1065)`
+with S1189 also relaxed to C1(c), was weighed and not chosen; it stays here as the record of what was weighed.
 
 **Violated when:** a pin of a link other than #981 names adjacency to #981 or to a neighbour; S1111 stays green with a SKILL.md
 pair between #1065 and #981; the relaxed S1111 loses an arm (no entry, after #981, not the pair file); `TABLE` of the four
