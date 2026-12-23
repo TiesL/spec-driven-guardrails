@@ -39951,3 +39951,111 @@ probed head. E10's "Revisit when" already names a change of Claude Code's `Bash(
 keeps the evidence current only while `process-profiles.tsv`, `role-process.sh` and `docs/model-routing.md` match the
 probed head. A119's ACCEPTED status and list A are unchanged. Not read: the P0 record (comment 7985356981), which the
 protocol file cites; nothing here rests on it.
+
+#### A119 addendum 4 (Architect, Planning, 2026-12-23) — Review round 1, finding `base-merge-ref-ambiguity`: a same-named tag or local branch outranks the remote-tracking ref in the abbreviated merge rows; recorded as a residual beside E5 item 2, no row changes, the qualified ref belongs to #1126 (#1076, #1072; F94, F95; class design, routed by OR17; reserved A120 stays unused)
+
+Label: this follows addendum 2 in the file; addendum 3 and its parts sit before it. Input: PR #1128 Review round 1 (comment
+8004107860), finding `base-merge-ref-ambiguity` (design, medium, PLAUSIBLE); A119 E1, E3, E5, E9, E10, E16 and addenda 1-3;
+`skills/role-contracts/process-profiles.tsv` and `docs/model-routing.md` at `7663234542f84009077fe6f540e096e89931d7e5`;
+issue #1126; the P1 Probe record (comment 7999562980) and the kept scratch it names. Tags as in A119: [V] read at that head,
+or in the installed Git manual pages (`gitrevisions(7)`, `git-config(1)`); [R] a recorded run, cited; [A] decided here;
+[H] believed, run by no one in this record. **No test, probe, model call or Git command that changes anything was run for
+this addendum**: the Architect's profile has no `git init`, so the resolution order below is read from the manual, not run
+(OR48(2), doc-only).
+
+**1. The claim, read against Git's manual.** [V] `gitrevisions(7)`, `<refname>`: "When ambiguous, a `<refname>` is
+disambiguated by taking the first match in the following rules": `$GIT_DIR/<refname>`, `refs/<refname>`,
+`refs/tags/<refname>`, `refs/heads/<refname>`, `refs/remotes/<refname>`, `refs/remotes/<refname>/HEAD`. So `origin/main`
+names `refs/remotes/origin/main` only when no earlier rule matches: a tag `refs/tags/origin/main`, a local branch
+`refs/heads/origin/main` or a `refs/origin/main` ref outranks it. A fully qualified `refs/remotes/origin/main` is matched
+by the full name and nothing outranks it [H: the manual words that first rule as a file under `$GIT_DIR`; Git's code
+matches the plain name as a ref, which also holds for a packed ref]. [V] `git-config(1)`, `core.warnAmbiguousRefs`: "If
+true, Git will warn you if the ref name you passed is ambiguous and might match multiple refs in the repository. True by
+default." So Git warns by default, and the Reviewer's mechanics are right: every `git merge origin/main`,
+`git merge origin/release/<epic>` and the `git merge-base --is-ancestor origin/main HEAD` of P1 resolve by these rules.
+[H] That the merge proceeds with the first match after the warning, and the warning's text, are F1 and F2 of item 7.
+
+**2. What a collision needs, and what P1 shows.**
+- [V] No Developer or QA `git` row creates a local branch or a tag. Both roles hold `status`, `diff`, `log`, `show`,
+  `rev-parse`, `ls-files`, `merge-base`, `blame`, `grep`, `branch --show-current`, `add`, `commit`, `push`, `push origin *`,
+  `mv`, `rm` and, from A119, `fetch origin` and the merge rows (TSV, Developer rows 215-244, QA rows 141-170); none holds
+  `git branch <name>`, `git tag`, `git update-ref`, `git checkout`, `git switch` or `git symbolic-ref`. A same-named ref
+  therefore exists before the role starts (made by someone in the shared checkout), or arrives with the role's own
+  `git fetch origin` from a remote tag named `origin/main` or `origin/release/<x>` (E5 item 3: fetch stores tags; P1 shows
+  the new tag `v1` arriving). A child that makes one on purpose (a push of `refs/tags/origin/main` and a fetch, or a script
+  under `test/`) is the script-writing child that A69 already places outside the profile.
+- [R] P1's `git for-each-ref` listings before and after every child (`$P/out/<arm>.refs-before` and `.refs-after`, all 32
+  files, read in the kept scratch `/private/tmp/sdg1076-probe-J5o22t`) hold no `refs/tags/origin...` and no
+  `refs/heads/origin...` line; the only local refs are `refs/heads/main`, `refs/heads/wip/9999-probe` and `refs/tags/v1`.
+  So in P1 each shorthand merge argument and each ancestry check resolved to the remote-tracking ref: P1's verdicts rest on
+  an observed absence of a collision, not an assumed one. What P1 does not hold is a collision arm: none was run, and E3
+  never asked for one.
+
+**3. Decision.** [A] The finding is **not a defect of the list A rows as D179 approved them**; it is a gap in A119's record
+of what the rows cannot bound, and this addendum closes that gap as **E5 item 6**. A correct implementation of the rows
+leaves the residual in place, so there is no `code` fix, and no row, test, protocol, docs or contract change follows for
+#1128. Reasons:
+- It is the class E5 item 2 already records: no static row can say which commit "the integration branch" names. E5 item 2
+  lists two instances (`origin/main` into a release-based item; `origin/release/<other epic>` into any item); a same-named
+  tag or branch is a third whose cause is a ref name instead of a brief.
+- The cause is outside the role's reach (item 2), Git warns by default (item 1, [V]), and the consequence is bounded the same
+  way as E5 item 2's: WIP takes in commits that are already in the local object store under a ref name, no `main` push is
+  possible (E4), and Review's diff against the base shows them.
+- The only mechanical closure of the Reviewer's falsifying check is a row that names the ref unambiguously (item 4), which
+  costs more than the risk it removes.
+
+**4. The alternative and its cost (E9 item 7).** [A] Rows with the qualified ref: `Bash(git merge refs/remotes/origin/main)`
+and `Bash(git merge refs/remotes/origin/release/*)` for Developer and QA, the fetch rows, the deny row and the `shasum` row
+unchanged. Rejected for this item:
+- Four rows change text. D179 approved the exact list (#716 D4, OR43), so the maintainer approves a new list.
+- Every probed arm used the abbreviated form, and E16 item 4 makes the P1 evidence current only while the TSV, `role-process.sh`
+  and `docs/model-routing.md` are byte-identical to the probed head: the live protocol's arms 1-6 (16 launched children and
+  two control runs) are rewritten and run again.
+- Every place that names the abbreviated rows changes with them: S748 and S752 with the docs baseline (E10 seams 1 and 2),
+  the live protocol and S1217 (E3), the docs mirror, the CHANGELOG bullet (E8) and A69's table rows C10 and C11.
+- The abbreviated form is what the docs and the AC text use; a role that types `git merge origin/main` is then refused by its
+  own profile, an accident of the other kind.
+- #1126 replaces these two static rows with a launcher-resolved row (its Outcome and AC3), so the qualified static rows would
+  be approved, pinned and probed once and then removed.
+
+**5. Where the structural close belongs: #1126.** [A] A launcher-resolved row writes the exact ref, so the launcher can write
+it fully qualified at no extra cost. Recommended to Product and to #1126's Planning, as an input and no amendment: the resolved
+row is `Bash(git merge refs/remotes/origin/<base>)`, and #1126's AC1 and AC3 name the qualified form. A role then cannot merge
+a same-named tag or branch, the wrong integration branch (E5 item 2, #1126's own problem) and a second ref, with one row per
+launch. Moving this scope out of #1128 is the maintainer's decision (OR43); it is question 1 of this report.
+
+**6. E5 item 6 (added here).** [A] The abbreviated merge rows name a ref by Git's shorthand rules, so a same-named tag, local
+branch or `refs/origin/*` ref outranks the remote-tracking ref (item 1); Git warns by default. No row bounds it. The controls
+are the same as E5 item 2's: the brief (OR47), Review's diff against the base and, where it applies, A113. Two additions that
+need no row, no contract text and no change to #1128: the orchestrator's read-only checks and a brief may name the base in the
+qualified form for verification, since `git merge-base *` and `git rev-parse *` are existing rows of both roles
+(`git merge-base --is-ancestor refs/remotes/origin/<base> HEAD`, `git rev-parse refs/remotes/origin/<base>`); and a role that
+sees an ambiguity warning on a merge stops and reports it. `docs/model-routing.md` is not edited: E16 item 4 pins its bytes
+to the probed head, and its lines about "no static row can know which integration branch" already disclose the class. P1's
+live protocol keeps the shorthand: it is the typed form of the rows, and item 2 shows no collision existed in the run.
+
+**7. The check that decides this, and what falsifies it.** [A] One scratch run by the orchestrator (OR38: a throwaway
+repository under `/private/tmp`, no model, no network, nothing written to a work tree), logged as one Pipeline log line with
+its output. Setup: a repository with `origin` as a local bare repository, `refs/remotes/origin/main` at commit M, a tag
+`origin/main` at a different commit T on a separate line, and a branch `wip/x` at a third commit W. Then, on `wip/x`:
+- F1: `git merge origin/main` merges T, not M (the tag outranks the remote-tracking ref; the merge's second parent is T).
+- F2: stderr of that command (and of `git merge-base --is-ancestor origin/main HEAD`) carries an ambiguity warning.
+- F3: `git merge-base --is-ancestor refs/remotes/origin/main HEAD` exits non-zero after F1, and `git rev-parse
+  refs/remotes/origin/main` prints M.
+This decision is **falsified** by any of: F2 false (Git merges silently, so the residual has no signal: the Architect
+re-decides and question 1 gets a heavier option); F3's `git rev-parse refs/remotes/origin/main` printing anything but M
+(item 1's [H] on the qualified form fails); a Developer or QA row that creates a local branch or tag (item 2's premise; S748's
+checker fails a profile with one row beyond the approved set, as its `extra-gh-api-allow` mutant at line 122 shows, so the
+premise is guarded). F1 false, with Git refusing the ambiguous name, only makes the residual safer and changes nothing above.
+The run is a check on this record's [H] lines, not a gate on #1128's other work.
+
+**8. AC consistency.** None contradicted or narrowed: #1076 AC1-AC12 and its amendment all hold, and AC4's and AC5's commands
+are the abbreviated forms the rows allow. For #1126: the recommendation of item 5, to Product, an amendment of nothing.
+
+**Violated when:** a Developer or QA row can create a local branch or a tag; the docs or the notice say the abbreviated rows
+can merge only the remote-tracking ref; this record ships a row change for the finding without a new maintainer approval.
+
+**Revisit when:** a role merges a commit named by a same-named ref (the first accident); F2 fails; #1126 starts its Planning
+(item 5); the Claude Code or Git version changes how a ref shorthand resolves.
+
+Effort: design share XS (this addendum). QA and Developer: nothing for this finding. Orchestrator: the item 7 run, S.
