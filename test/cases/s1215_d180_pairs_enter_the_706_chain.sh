@@ -14,7 +14,10 @@
 # not extended (S1050 plants on its anchors), the composed table gains one pair for OR11 and one for
 # A12 while the QA and Developer clauses fold into earlier pairs, and each real file carries its new
 # text once and the replaced text nowhere. S725, S626, S659, S627, S764, S548, S709 and S849 keep their
-# whole-file freezes and move with the pair; S1050 is not changed. The stamp entry of S548 is the
+# whole-file freezes and move with the pair, and so do S1111's chain-freeze and S1189's
+# compose/ORCHESTRATOR.md (they compare the file with the base plus the whole chain, so they are red
+# from the base merge until the D180 bytes are written; their registration and place pins stay green);
+# S1050 is not changed. The stamp entry of S548 is the
 # Developer's re-pin after the orchestrator's behavior run, so S323, S335 and S709 stay red from the
 # OR11 commit until the stamp commit (E12 item 6).
 # If the maintainer changes the words, only `new` of the pairs changes, in the pair file, in the seam
