@@ -39620,7 +39620,10 @@ and C1(c) and by the existing pins. **Falsifying check, QA runs it:** `TABLE` of
 `orchestrator-scenarios.md` is byte-identical under the tail `1047, 1076, 1065,
 1052, 981` and under the auto-merged tail `1047, 1065, 1052, 1076, 981`
 (Decision 177's own equality check). If it differs for any path, this decision
-is void and the case returns to the Architect.
+is void and the case returns to the Architect. [Corrected in part 3, below: this
+form compared the pair lists, which cannot be equal for two links that share a
+path; the condition is on the composed and restored bytes, and the orchestrator
+runs it, not QA.]
 
 [A] **`compose` must not change.** Its prefix tuple stays `(684, 698, 807, 832,
 695, 735, 699, 953, 988, 762, 981) + (1065,)`: E13 item 2 stands. #1076 gets no
@@ -39656,7 +39659,8 @@ sees no surprise):
    `d6-chain-981.py` are not edited.
 
 **Violated when:** an entry between #1065 and #981 carries a `SKILL.md` pair;
-#1076 stands between #1052 and #981; `TABLE` differs between the two orders; a
+#1076 stands between #1052 and #981; `TABLE` differs between the two orders
+[read as part 3 says: the composed or restored bytes, not the pair list]; a
 `compose` line or the prefix tuple is edited for #1076; S1189 or
 `release-ancestry-1052.py` changes without the maintainer's card.
 
@@ -39664,6 +39668,152 @@ sees no surprise):
 region overlaps #1065's or #1076's; or the maintainer prefers the full C1(b)
 order `1065, 1052, 1076` (that needs S1189 relaxed to C1(c) and S1111's arm
 relaxed, both his card, and is not a QA-only change).
+
+##### A119 addendum 3, part 3 — part 2's condition was on the wrong predicate (the pair list, not the bytes): #1076's place stands, the check is corrected, and QA's F1 needs no design change (Architect, Planning, 2026-12-23)
+
+Input: the orchestrator's read-only run of QA's equality script at 619c5e7 and its
+diagnostic, as relayed in the dispatch; QA's Test report on #1076 (issue comment
+7992115628: "Equality check", "Red proof" and F1); `test/fixtures/wip-706-substitutions.py`
+(`compose`, `apply`, `restore`, `controls`); the pair files of #1076 and #1052;
+`test/fixtures/d180-chain-1076.py:48-50` and `:92-167`; the chain's consumers named in
+item 2; `release-ancestry-1052.py:1325-1356` (S1189); A108 addendum 10 amendment 2
+(rule C1, Decision 177); part 2 above. Tags as in A119; [R] is a run by the
+orchestrator, relayed. **I ran nothing**: my profile refuses Python, so the check of
+item 3 has not run. What I state about bytes is read or counted [V], or derived [A].
+
+1. [R] **The result.** The run printed `RESULT: DIFFERENT` for `ORCHESTRATOR.md` only
+   (13 pairs under each order). `SKILL.md` (27 pairs), `orchestrator-rules.tsv` (11),
+   `orchestrator-scenarios.md` (5) and the three other `TABLE` paths
+   (`hooks/git-guardrails`, `hooks/pre-commit`, `hooks/rules.sh`) are equal as lists.
+   The diagnostic: the two `ORCHESTRATOR.md` lists hold the same 13 pairs (same
+   multiset) and differ only in that positions 11 and 12 are swapped: order A has the
+   OR11 pair (#1076) at 11 and the OR44 pair (#1052) at 12, order B the reverse.
+
+2. **What was wrong, and what the consumers depend on.**
+   - [V] **The list cannot be equal, whatever the bytes.** `compose`
+     (`wip-706-substitutions.py:77-96`) folds a pair into an earlier pair's `new` when
+     its `old` lies inside one, and otherwise appends it, so an unfolded pair's place in
+     the list is its link's place in the chain. #1076's OR11 pair and #1052's OR44 pair
+     fold into nothing: `Dispatched roles never merge` occurs once in `ORCHESTRATOR.md`
+     and in #1076's pair file only, the OR44 line once in `ORCHESTRATOR.md` and in
+     #1052's pair file only [counted]. Reordering the two links therefore reorders the
+     two pairs. A list-equality condition is false for any two links that share a path
+     and each append an unfolded pair there, however far apart their regions are.
+     Decision 177's equality held only because #1065 (`SKILL.md`) and #1052 (three
+     other paths) share no path, so no order moves any list. Part 2 took the form of
+     that check without asking what it tested for two links that do share a path. The
+     error was mine. The placement was not what failed; the predicate was.
+   - [V] **The consumers read bytes.** `apply` replaces each `old` once, in list order,
+     and `restore` puts each `new` back in reverse, each guarded by `count == 1`. Every
+     case that matches a real file against the chain does it through them:
+     `controls(path, frozen)` compared with the real file (S1189 `compose/<path>`; S627
+     through `protected_a_checks`; S709; S725, which runs it for every `TABLE` path;
+     S1111 `chain-freeze`, which adds Link 2's pairs), `restore` of the candidate to a
+     frozen digest (S548) and S849's literal stepping. The rest read a pair by value
+     (`read-block-762.py:326` tests `[old, new] in TABLE[SKILL]`; the omitted and wrong
+     mutants of S627, S709, S725 and `temporary-panel-645.py:2873` swap a pair's `new`
+     for its `old`, or for a flag, as bytes, and the index only forms a label;
+     `core_duty_controls` joins the `new` texts and reads the OR46 and OR48 lines
+     only, which `scoped` ends at the line and its indented continuation) or read the
+     chain's order as a property of `AMENDMENT_CHAIN`, never of a list (S1111
+     `chain-registration`, S1189 `chain-place`, S1050, S1215's plants;
+     `d180-chain-1076.py`'s `chain-effect` removes #1076's own pairs by value before it
+     compares positions). No consumer reads a pair by its position: no case, fixture or
+     `TEST-SCENARIOS.md` text names a label for index 10 to 19 or "pair 11" or "pair
+     12", where the two swapped pairs stand, and none indexes `TABLE[path]` with a
+     literal [Grep and read].
+
+3. [A] **The corrected condition, and the check.** The condition replaces part 2's.
+   For every path of `TABLE`, from that path's frozen base `F`
+   (`git show <base of wip-706-substitutions.json>:<path>`), under the chain tail
+   `1047, 1076, 1065, 1052, 981` (A, as committed) and under `1047, 1065, 1052, 1076,
+   981` (B):
+   - (i) `apply(path, F)` gives the same bytes under A and B;
+   - (ii) `restore` of those bytes gives `F` under A and under B, and restoring A's bytes
+     with B's chain gives `F` too;
+   - (iii) the two lists hold the same pairs (same multiset), position aside;
+   - (iv) `controls(path, F)` (apply, restore and the omission controls, which S725
+     runs for every path) passes under both; a missing frozen base file is a failure for
+     the four named paths (`ORCHESTRATOR.md`, `SKILL.md`, `orchestrator-rules.tsv`,
+     `orchestrator-scenarios.md`) and a reported skip for any other;
+   - (v) a non-vacuity control: with #1076 removed from the chain, `ORCHESTRATOR.md` and
+     `SKILL.md` give different bytes from A's, so the comparison can see #1076's pairs.
+
+   The order of the list is not a condition: for a path two links share it differs by
+   construction, and the run reports it as information. If (i)-(iii) or (iv) fails, this
+   decision is void and the case returns to the Architect; a failure of (v) is a defect
+   of the check, not of the decision.
+
+   **Why it is expected to pass [A, from reading and counts].** Two substitutions give
+   the same bytes in either order when each `old` occurs exactly once before and after
+   the other and the replaced regions do not overlap. The OR11 pair replaces
+   `Dispatched roles never merge.` (one occurrence, in OR11 of part 1) by the same
+   words plus ` a PR`; the OR44 pair replaces the OR44 line (one occurrence, the last
+   item of part 2 at the frozen base) by that line plus the OR49 section. #1052's
+   `new` holds no `Dispatched roles never merge` (0 occurrences in its pair file) and
+   #1076's `new` holds no OR44 line (0 in its pair file), so neither pair adds or
+   removes an occurrence of the other's `old` (apply), and each `new` occurs once
+   (restore).
+   `orchestrator-rules.tsv`, `orchestrator-scenarios.md` and `hooks/*` carry no #1076
+   pair, so no order of #1076 changes them. On `SKILL.md` the QA and Developer clauses
+   fold into earlier pairs and the A12 pair is appended (`d180-chain-1076.py:48-50`);
+   the run already reports its list equal under both orders [R].
+
+   **Who runs it, and when.** The orchestrator, as an OR38 scratch run (a script in
+   its scratch directory, outside the work tree; it loads the fixture's source text and
+   runs `git show`, and writes nothing): `python3 -I <script> <work tree>`, before the
+   Developer is dispatched, and logs the printed output and the head it ran on in the
+   Pipeline log. It is not committed and not a case: S1111, S1189 and S1215 pin the
+   place as properties, and S1189, S627 and S709 compare the real bytes once the
+   Developer has written them. QA's `equality_1076.py` need not run.
+
+4. [A] **F1 (QA; class proposed `design`): no design change.** S1111's `chain-freeze`
+   and S1189's `compose/ORCHESTRATOR.md` match a whole real file with the frozen base
+   plus every pair of the chain (item 2). #1076's pair file registers the OR11 and
+   `SKILL.md` pairs, so the two files must carry D180's bytes before they match; until
+   the Developer writes them both are red, as S725, S627 and S548 are red from any
+   pair file that precedes its text (E12 item 6, E13 item 1). A119 never called them
+   green: its lists (E10 item 6, E13 item 5) predate them, since #1065 and #1052 came
+   with the merge, and part 2 says they are not edited, not that they stay green. The
+   false line is the dispatch's "must be green", not a decision. **Not a design defect
+   and nothing to route** (OR18). QA's falsifying check closes it: S1111 and S1189 pass
+   on the Developer's D180 commit with no change to either case or to their fixtures.
+   Add `S1111` (`chain-freeze`) and `S1189` (`compose/ORCHESTRATOR.md`) to E13 item 5's
+   re-run list and to E12 item 6's red window (QA's pair-file commit until the
+   Developer's D180 commit); S1111 `chain-registration` and S1189 `chain-place` are
+   green now. QA has already put both on the Developer's affected-check list.
+
+5. **AC consistency: none contradicted or narrowed.** AC10 stays true: the bytes are
+   equal under both orders, so the only wording changes remain D180's three. AC16's
+   case list (S548, S627, S709, S725, S764) is not exhaustive: S1111 `chain-freeze`,
+   S1189 `compose/<path>`, S1215 and S849 join it, as E13 item 4 added S849. AC14's
+   narrowing stays as E18 records it.
+
+6. **C1(b), said plainly; maintainer questions: none.** Read to the letter, C1(b)
+   puts #1076 after #1052 and #1065, the two earlier links it shares a path with. Part 2
+   reads C1(b) by its purpose (Decision 177's analysis: order matters when one link's
+   `old` lies in or overlaps another's `new`), and the corrected check is what shows
+   that purpose is met here. The letter's order is reachable only with S1189 and
+   S1111's arm relaxed, which is the maintainer's card and stays so (part 2's "Revisit
+   when"); this record does not prejudge it. No pin of Decision 177 or of another link
+   is edited to make room (C1(d)), so nothing here is the maintainer's to decide. His
+   Decision 177 note, that an agreed resolution of a test-scenario conflict needs no
+   decision, is the standing guidance.
+
+**What changes:** QA, nothing: the pair file, the chain, S849, S1215 and the Test
+artifact stand as committed. Developer, nothing beyond E14, with S1111 and S1189 on its
+affected-check list (QA has added them). Orchestrator: the check of item 3, logged
+before the Developer is dispatched. `compose`, its prefix tuple and every pin of
+Decision 177 stay.
+
+**Violated when:** `apply` or `restore` of any `TABLE` path gives different bytes
+under the two orders, or a pair is missing from one list; a document says S1111 or
+S1189 is green before the Developer has written D180's bytes; a case compares the pair
+lists of the two orders.
+
+**Revisit when:** a link that shares a path with #1076 appends an unfolded pair whose
+region overlaps one of #1076's (the order then decides bytes, and the check of item 3
+shows it); the maintainer prefers the letter of C1(b) (his card).
 
 ### A108 addendum 10, amendment 2 — A link's place in the #706 chain is a property, never adjacency to #981 (#1065, PR #1071; finding `chain-pins-1065-1052-conflict`, QA's OR19 stop in run 140; amends the "directly before `(981, ...)`" pin form of A96 addendum 1 D7 and A113 D11, not their pairs) — Decided 2026-12-23 (Decision 177)
 
