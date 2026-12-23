@@ -36878,3 +36878,51 @@ host; Decision 129's reviewed bytes or host-trust premise changes; or an
 owned post-start resource cannot be cleaned/left conservatively through the
 existing Runner Interface. Return that affected design to Architect before
 changing grants, adding a launch probe, or widening this item.
+
+### A108 addendum 10, amendment 2 — A link's place in the #706 chain is a property, never adjacency to #981 (#1065, PR #1071; finding `chain-pins-1065-1052-conflict`, QA's OR19 stop in run 140; amends the "directly before `(981, ...)`" pin form of A96 addendum 1 D7 and A113 D11, not their pairs) — Proposed 2026-12-23
+
+**Planning, 2026-12-23 (OR19).** Architect, at `9617b71cf179b4f2dd1503109710d7ff758e681d`, new base
+`0627a25f1190cf88d75898d486c8225030a5fd31` (#1115, #1052). Append-only: A108 and its addenda stand, and so does every
+pair file. Class `design`.
+
+**Finding.** Merging main into WIP leaves one conflict, `test/fixtures/wip-706-substitutions.py`: each side registers
+its link "directly before #981". S1189 (#1052, A113 D11) pins the text `(1052, AMENDMENTS_1052),` then `(981, ...))`;
+S1111 (#1065) pins #1065 directly after #1047 and directly before #981, and its `chain-1065-after-981` plant searches the
+text `(1065, ...),` then `(981, ...))`. Only one link can stand directly before #981, so no order satisfies both. The
+cause is the protocol, not one pin: A96 addendum 1 D7 gave #1047 the same slot, and its "Violated when" (`(1047)` anywhere
+but directly before `(981, ...)`) has been false on main since #1115 (the chain reads `1047, 1052, 981`), unseen because
+only prose held it. **Falsifier of the class:** were this `test` (S1111 alone over-asserts), relaxing S1111 would leave the
+recorded design true. It does not: A96 D7 is already false on main, so the recorded form is the defect.
+
+**What each pin protects.** `compose` folds pairs by path, so `TABLE[path]` depends only on the order of the links that
+carry that path. #1052 carries `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and `orchestrator-scenarios.md`; #1065 carries
+`skills/role-contracts/SKILL.md` only. The sets are disjoint, so both orders compose the same bytes.
+- S1189 `chain-place`: #1052 applies before #981 on its three paths (its OR48-row `old` is the row as it stood before
+  #981's link, and its section and items place around #981's), and #981 stays last.
+- S1111 `chain-registration`: #1065 is in the chain once as its pair file; it applies after every earlier link that edits
+  SKILL.md (its `old` is the subsection as the chain composes it before #1065) and before #981 (S849 steps SKILL.md through
+  #762, #1065 and #981 literally, and `compose(path, 1065)` is that prefix).
+- "Directly" adds one thing: no link between them edits the same file. S849 and `chain-freeze` already catch that in bytes.
+  "After #1047" protects nothing: #1047 carries `ORCHESTRATOR.md` only.
+Both sets of properties hold at once.
+
+**Rule C1.** (a) A link registers before #981, which stays last (S1050, `d6-chain-981.py`). (b) It registers after every
+earlier link that carries one of its paths. (c) A pin on a link's place states (a) and (b) as properties: the entry exists
+once, is the pair file, precedes #981, and no entry between it and #981 carries a pair for any of its paths. It names no
+neighbour and no adjacency to #981, because only one link can have it. (d) Links with disjoint paths are unordered: no work
+item edits another's entry or pin to make room. (e) The order of the loader lines is free.
+
+**Resolution for #1065 and #1052 [A; spec-touching, pending the maintainer's card (OR43)].** Order
+`...(1047), (1065), (1052), (981)`. #1052's S1189, its scenario text and `release-ancestry-1052.py` stay byte-identical. S1111's
+chain pin becomes C1(c); its after-#981 plant removes the #1065 line and appends it after #981 without naming a neighbour;
+one new arm plants a SKILL.md pair between #1065 and #981. A96 D7's clause is superseded by C1 for #1047 (it is already false).
+QA changes `wip-706-substitutions.py` (both loaders stay, the #1065 loader comment drops "directly before #981"),
+`m7-chain-1065.py`, `s1111_m7_pairs_enter_the_706_chain.sh` and the S1111 chain text of `TEST-SCENARIOS.md`. No production byte
+changes. Untouched: S1050, S849, `d6-chain-981.py`, `compose`'s prefix tuple. The alternative, landing order `(1052), (1065)`
+with S1189 also relaxed to C1(c), is the maintainer's to choose and amends this paragraph.
+
+**Violated when:** a pin of a link other than #981 names adjacency to #981 or to a neighbour; S1111 stays green with a SKILL.md
+pair between #1065 and #981; the relaxed S1111 loses an arm (no entry, after #981, not the pair file); `TABLE` of the four
+paths differs between the two orders; S1189 or `release-ancestry-1052.py` changes without the maintainer's card.
+
+**Revisit when:** a third link needs a place before #981. S1189's text then moves to C1(c) with that item.
