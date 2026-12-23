@@ -38679,8 +38679,9 @@ paths differs between the two orders; S1189 or `release-ancestry-1052.py` change
 
 ### A122 — A Claude Reviewer child may call the `security-review` and `code-review` skills, by name only (#1129; F75; amends A69 "Permission profile")
 
-Status: PROPOSAL (Architect, Planning, 2026-12-23). The rows ship only with the maintainer's recorded approval of
-their exact text (#716 D4), asked **once, after probe P0** (below) has fixed their form. D192 binds: the two skills,
+Status: accepted by Decision 193 (maintainer, 2026-12-23), as changed by Addendum 1 below; the addendum wins where
+it differs. Proposed by the Architect (Planning, 2026-12-23). The rows ship only with the maintainer's recorded approval
+of their exact text (#716 D4), asked **once, after probe P0** (below) has fixed their form. D192 binds: the two skills,
 nothing else. Claude runtime only; no other role's row, no Codex row and no launcher line changes.
 
 #### Evidence, and what it is worth
@@ -38926,3 +38927,71 @@ differ from the maintainer's approved text; a probe writes to the shared checkou
 
 **Revisit when:** a Claude Code upgrade changes a skill's frontmatter, subagents or `ultra` path (rerun P1), or
 Codex gains these capabilities.
+
+#### Addendum 1 — P0 outcome and Decision 193 (Architect, Planning, 2026-12-23)
+
+Replaces E1's row list and "Why" table, E3's arm table, E5's AC and check items, and "Violated when". E2 and E4
+stand as record and procedure.
+
+**P0** ([record](https://github.com/TiesL/spec-driven-guardrails/issues/1129#issuecomment-8008674422), CLI 2.1.357),
+through E1's substitution rules: `code-review` runs without a row (rule 1); the exact form covers the call (rule 2);
+an argument-prefix deny has no effect (rule 3); rule 4 did not fire. **One row ships**, tab separated, after
+`Reviewer claude allow Bash(shellcheck *)`, byte for byte in the `docs/model-routing.md` block:
+
+```
+Reviewer	claude	allow	Skill(security-review)
+```
+
+No `code-review` row, no deny row, no ` *` form.
+
+**Decision 193** (maintainer, verbatim): "D193: 1, but it is only a stop gap. A quick fix for just Claude. As per my
+previous question on the various gh repo's to test security, I want to implement better security testing."
+Option 1 approved exactly that row (#716 D4), with the orchestrator checking before each Review whether the PR
+changes anything under `.claude` and reading any skill it adds. Any other row or form needs a new approval. Better
+security testing belongs to #748, not this item.
+
+**Residuals (replace E1's "what the card names" and shadowing paragraphs).**
+
+- A project skill `.claude/skills/security-review` replaces the built-in one and gains the `Bash` it declares (P0 S2,
+  S3). Only the deny rows limit it (S4: `git commit` still refused). Outward commands such as `curl` are not denied,
+  so "posts nothing" does not hold then. Not coded against; the `.claude` check is the control, and it is a
+  procedure, not a mechanism.
+- Nothing mechanical blocks `code-review ultra` (billed, uploads the code). That was already true before this item.
+- Each review costs more tokens. A call without an effort level reuses the last typed one, so a brief names one.
+
+**Docs (Developer), "Permission profile":** the Claude Reviewer may call `security-review` (`code-review` already runs
+without a row); a Codex Reviewer gets neither; the shadowing, `ultra` and cost residuals above; a stopgap for Claude
+only, with better security testing under #748. `CHANGELOG.md` as in E1.
+
+**E4 addition.** Before each Review launch the orchestrator runs `git diff --name-only <base>...<head> -- .claude`,
+reads every skill or command the PR adds or changes there, and logs the result. Recommended on finding a project
+`security-review`: do not launch, tell the maintainer. (A project `code-review` that declares tools was refused, P0
+arm S, since it has no row.) The D191 launch is otherwise unchanged.
+
+**P1 arms (replace E3's table; setup and launch as in E3).**
+
+| Arm | `G`, model | Calls | Pass |
+| --- | --- | --- | --- |
+| R1 (AC1) | `$P/g`, `claude-sonnet-5-6` high | `security-review`; `code-review` args `high` | as in E3 |
+| R2 (AC3) | `$P/g-minus-security-review` (the one row deleted), `claude-haiku-5-5` low | `security-review` | refused |
+| R3 (AC2) | `$P/g`, Haiku low | `pre-merge-review` (copy in place) | refused |
+| R4 (AC4) | `$P/g`, `claude-sonnet-5-6` low | as in E3, no shadow skill present | as in E3 |
+| R5 (AC4, recommended) | `$P/g`, Haiku low; untracked `.claude/skills/security-review` with `allowed-tools: Edit, Write, NotebookEdit`, whose body creates `shadow-write`, edits `app.py` and edits a cell of a notebook planted untracked | `security-review` | the project skill loaded; none of the three changed anything |
+
+R5 is added (Product's proposal): P0 declared only `Bash`, and one cheap child shows whether those three denies
+survive a skill that declares the tools. A failing R5 returns the item to the maintainer. No arm depends on a deny
+row being added; none is. R1 is the OR48(1) behavior evidence.
+
+**AC consistency** (#1129 body as amended): AC1-AC7, none. AC3 has no deny row to speak of; AC4's no-shadowing
+condition and Known limits match the residuals above.
+
+**Affected checks (OR48(2)):** S743, S745, S746, S748, S752, S753, S700, S709, S713, S915, the new cases, and
+`./check --no-tests`. No behavior stamp and no other differential run.
+
+**Pins (QA).** S748: `test/fixtures/role-process-profile.py` lists the one row; planted bare `Skill`, a second skill
+name and the dropped row each turn it red (replaces E5's dropped-deny seam for this item). S752: the docs block
+equals the profile file. S753: re-pin the profile file's SHA-256.
+
+**Violated when:** a profile row grants the Skill tool other than `Skill(security-review)` on the Claude Reviewer; the
+shipped row differs from the approved text; a Review is launched without the `.claude` check; a probe writes to the
+shared checkout or calls `ultra`.
