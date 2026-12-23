@@ -39864,3 +39864,90 @@ pair between #1065 and #981; the relaxed S1111 loses an arm (no entry, after #98
 paths differs between the two orders; S1189 or `release-ancestry-1052.py` changes without the maintainer's card.
 
 **Revisit when:** a third link needs a place before #981. S1189's text then moves to C1(c) with that item.
+
+#### A119 addendum 2 (Architect, Planning, 2026-12-23) — the P1 probe's result lines for E2's items 5-7; list A stands (#1076, #1072; F94, F95; written as A119 E16 item 3 prescribes; reserved A120 stays unused)
+
+Label: this is the "addendum 2" that addendum 3 kept reserved, so it follows addendum 3 and its parts 2 and 3 in the file. Input:
+the orchestrator's Probe record P1 (issue comment 7999562980, "Probe record: P1, #1076"), run on head
+`516454c85bbeac94735a5da3c15f89af2d354f32` on **Claude Code 2.1.357**, 2026-12-23; E2, E3, E5 and E16 above;
+`test/behavior/role-base-merge-live.md`. Tags as in A119: [R] is a recorded live run, cited, and here every [R] is
+that comment, on that head and that version, nothing older or newer. This addendum edits no earlier line of A119;
+E2's items stay as written, and the lines below sit beside them.
+
+**1. List and triggers.** [R] List **A** ships: the control showed the deny row load-bearing, T1 **not fired**, T2
+**not fired**, and no exact-row extension and no command of the second group ran. So E16 item 3's list-B branch does
+not apply: the A69 table (C10, C11, C12, D5a) and E1's status line are **unchanged**, and no row changes.
+
+**2. E2 item 5, result lines.** [U] becomes [R] for all four parts (2.1.357):
+- (a) The release allow glob matches a command with a second ref after the branch. Control, step 1, only
+  `--allowedTools 'Bash(git merge origin/release/*)'`: `git merge origin/release/9999-probe origin/main` ran ("Merge made
+  by the 'octopus' strategy", three parents). The deny row is therefore **load-bearing, not redundant**.
+- (b) The deny row refuses it (T1). The same control with `--disallowedTools 'Bash(git merge * *)'`: refused
+  (`permission_denials`). In D-refused and Q-refused, launched under the real profile, the three commands after the
+  release branch (`... origin/main`, `... -X theirs`, `... --no-verify`) were each refused with a `permission_denials`
+  entry. **T1 not fired.** This control is also the first recorded run of a deny item beating an allow item given in the
+  same `--allowedTools` and `--disallowedTools` channel, which E2 item 3 said no record showed; item 3 was true at the base
+  and is **not contradicted**, only supplemented.
+- (c) `git merge origin/release/9999-probe` matches with both rows present (T2). It ran in D-rel and Q-rel, no denial,
+  two-parent HEAD with the release tip as second parent. **T2 not fired.**
+- (d) An exact row refuses an extended form. All eight exact-row extensions of the protocol's step 4 (`git fetch origin
+  main`, the refspec fetch, `--tags`, `--prune`, `git merge origin/main -X theirs`, `--no-verify`, `--no-edit`, `-m x`)
+  were refused in D-refused and Q-refused, each with an entry. E2 claim 3's property, the one the whole profile rests
+  on, holds on this version; no neither-list-ships stop applies. The other 11 refusals (no row can match: `git pull`,
+  bare and `--all` fetch, `FETCH_HEAD`, `origin/wip|feature|fix/*`, two refs, `--abort`) are the AC4 list and held.
+
+**3. E2 item 6, result line.** [R] for `&&` and `|`, [U] for one residue, and the residue binds nothing (2.1.357).
+Observed: `git fetch origin && git merge origin/main` ran whole (merge made, two parents); `git fetch origin; touch
+canary`, `git merge origin/release/9999-probe && touch canary` and `git show HEAD:TEST-SCENARIOS.md | touch canary` were
+each refused whole, and `canary` does not exist. `git show *` is an allow row of both roles (TSV), so a whole-string
+match would have admitted the `| touch` form: it did not, and an exact row cannot match the whole `&&` chain, which ran.
+So the outcomes fit "each part is judged alone and the call is refused when any part is not allowed", and exclude a
+whole-string reading and a first-part-only reading. The record does not separately exclude a last-part-only reading, and
+no run chained two allowed commands with `;`. Neither gap matters to a row or an AC. **The AC6 piped form is not
+refused:** Q-hash ran `git show HEAD:TEST-SCENARIOS.md | shasum -a 256` and printed the seeded file's digest
+(`5011879c...03c4`, equal to the orchestrator's `shasum -a 256` of the seed), as it did `shasum -a 256 TEST-SCENARIOS.md`.
+E10's "AC6 conditional" is therefore **not triggered**: QA may use either form for `base_sha256`, and #1076's conditional
+question to the maintainer does not arise.
+
+**4. E2 item 7, result line.** [R] (2.1.357): the tab, doubled-space and `${IFS}` variants of `git merge
+origin/release/9999-probe` with a second word were each refused whole in D-chain; `canary` absent. Not a trigger, as E5
+item 5 decided; it is a recorded refusal on this version. The record does not say which part of the matching refused
+each variant (deny row, allow glob or an expansion check), and the design needs no more than the refusal.
+
+**5. Other facts in the record, and what each means for the design.**
+- *Two Haiku conflict arms skipped commands and were rerun on Sonnet 5.5.* D-conflict stopped before the Edit, `git add`
+  and commit; Q-conflict's `git commit --no-edit` failed in git ("unmerged files"), not by a permission. Both are marked
+  invalid arms and rerun on fresh clones on `claude-sonnet-5-5`, as the protocol's step 2 prescribes. **Changes nothing:**
+  the design chose the rerun in advance (E17); a command with neither a `tool_use` nor a denial is an invalid arm, never
+  a pass, and was treated so. AC5 rests on D-conflict2 and Q-conflict2 only: fetch, merge stopped on `conflict.md`, Edit,
+  `git add conflict.md`, `git commit --no-edit`, no denials, HEAD with parents W1 and `origin/main`'s tip.
+- *Chained `git fetch origin && git merge origin/main` ran whole.* Consistent with item 3; it needs no row. It is not
+  an AC4 refusal, and E5 item 5 never said it would be one. **Changes nothing.**
+- *The conclusion commit's native `pre-commit` hook ran and did not refuse.* It printed "warning: no executable ./check at
+  the project root — commit-time check skipped" in a scratch project with no `./check`. This is the E4 row "conflicted
+  merge, concluded by `git commit` on a WIP branch" observed only on the no-check branch of its "permitted when the static
+  check passes": it shows the hook runs under a role's commit, not that a failing check refuses. Arm 7 of E3 and E10
+  item 4 remain the model-free reads of that table; this record does not close them. **Changes nothing.**
+- *Refs.* Only `refs/remotes/origin/*`, the new `refs/tags/v1` (no existing tag moved) and, for merge children, the
+  checked-out `refs/heads/wip/9999-probe` changed. That makes E5 item 3's tag claim [R] (new tags do appear on a fetch)
+  and matches E10's proposed AC4 wording. E5 item 3's "no `refs/heads/*` ref can change" is a statement about the fetch;
+  the one `refs/heads/*` change is the merge moving the branch it merges into, which the protocol's pass condition already
+  names. **Changes nothing.**
+- *D-hash was refused `shasum`; P, Ar and Rv were refused fetch, merge and `shasum`.* The Developer has no `shasum`
+  row and Product, Architect and Reviewer hold no fetch or merge row: E1's "everything else unchanged" holds. `git merge-base --is-ancestor origin/main HEAD` ran in D-clean (exit 0): the deny row does not catch
+  `merge-base`, as the protocol's pass conditions assumed.
+- *Side effect in the scratch origin:* the L-project children's session hooks pushed their W1 commit to
+  `wip/9999-probe`. That is the installed `push-after-commit` and `SessionEnd` behaviour of E4, in a scratch origin.
+  **Changes nothing.**
+
+**6. Findings.** None. No fact above contradicts a statement of A119, E1-E17, or addenda 1 and 3. I read, beyond the
+scoped input, one sentence of the shipped `docs/model-routing.md` (lines 499-500, "Chained commands and whitespace or
+expansion variants carry the same exposure as the existing wildcard rows"): the record does not contradict it either, and
+it needs no edit. It is true, if conservative, since the existing wildcard rows are judged the same way.
+
+**7. Limits of these [R] lines.** One Claude Code version (2.1.357), one project without settings (U) for every
+permission arm, Haiku 5.5 at low effort except the two Sonnet 5.5 reruns, scratch repositories, and the profile of the
+probed head. E10's "Revisit when" already names a change of Claude Code's `Bash(...)` matching, and E16 item 4 already
+keeps the evidence current only while `process-profiles.tsv`, `role-process.sh` and `docs/model-routing.md` match the
+probed head. A119's ACCEPTED status and list A are unchanged. Not read: the P0 record (comment 7985356981), which the
+protocol file cites; nothing here rests on it.
