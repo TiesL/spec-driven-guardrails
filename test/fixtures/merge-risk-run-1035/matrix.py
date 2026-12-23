@@ -8020,14 +8020,14 @@ def plants_on_launches(runner, module, shapes):
     """(c1) For each of STREAM_SHAPES: the plants of arm (a), made through the real `plant_at`, are received by the
     launches they name, through the real `reviewer_behavior`."""
     arm = "S1152 (c)"
+    equal = []
     for n, (label, key) in enumerate(STREAM_SHAPES):
         seed, order = shapes[key]
         lab = replay_lab(runner, seed)
         for position, slot, behavior in STREAM_PLANTS:
             sample = order[position - 1][0]
-            if behavior == lab.default_behavior(sample, slot):
-                problem("setup %s: the plant for pair %d's %s reviewer equals the sample's default, so a plant that "
-                        "landed elsewhere could not be told apart" % (arm, position, slot))
+            if behavior == lab.default_behavior(sample, slot) and (position, slot) not in equal:
+                equal.append((position, slot))
             lab.plant_at(position, slot, dict(behavior))
         got = launches_received(lab, module, "replay-%d.json" % n)
         wrong = []
@@ -8042,6 +8042,9 @@ def plants_on_launches(runner, module, shapes):
         expect(not wrong, "#1120 A124 D3 %s, in a plan order where %s (positions 1-3 are %s): a planted behavior is "
                "not on the launch it names: %s" % (arm, label, " / ".join(order[i][0] for i in range(3)),
                                                    "; ".join(wrong)))
+    if equal:
+        problem("setup %s: the plant for %s equals the default of its sample, so a plant that landed elsewhere could "
+                "not be told apart" % (arm, ", ".join("pair %d's %s reviewer" % pair for pair in equal)))
 
 
 def plants_out_of_order(runner, shapes):
