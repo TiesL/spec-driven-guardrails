@@ -15801,11 +15801,22 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   | C7 | `Bash(git mv *)`, `Bash(git rm *)` (allow) | | | x | x | |
   | C8 | `Bash(gh issue view *)`, `Bash(gh pr view *)`, `Bash(gh pr diff *)`, `Bash(gh pr checks *)` (allow) | x | x | x | x | x |
   | C9 | `Bash(./check)`, `Bash(./check *)`, `Bash(bash test/*)`, `Bash(shellcheck *)` (allow) | | | x | x | x |
+  | C10 | `Bash(git fetch origin)`, `Bash(git merge origin/main)` (allow; added by A119) | | | x | x | |
+  | C11 | `Bash(git merge origin/release/*)` (allow; added by A119, list A only) | | | x | x | |
+  | C12 | `Bash(shasum *)` (allow; added by A119) | | | x | | |
   | D1 | `Bash(gh api)`, `Bash(gh api *)` (deny) | x | x | x | x | x |
   | D2 | `Bash(gh <v> *)` (deny) for `issue create`, `issue edit`, `issue comment`, `issue close`, `issue reopen`, `issue delete`, `pr create`, `pr edit`, `pr comment`, `pr review`, `pr merge`, `pr close`, `pr reopen`, `pr ready`, `pr checkout`, `release`, `repo`, `label`, `workflow`, `run`, `secret`, `variable`, `auth`, `gist`, `project` | x | x | x | x | x |
   | D3 | `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git push --force-with-lease *)`, `Bash(git push --delete *)`, `Bash(git push --mirror *)` (deny) | x | x | x | x | x |
   | D4 | `WebFetch`, `WebSearch` (deny) | x | x | x | x | x |
   | D5 | `Edit`, `Write`, `NotebookEdit`, `Bash(git add *)`, `Bash(git commit *)`, `Bash(git push)`, `Bash(git push *)` (deny) | | | | | x |
+  | D5a | `Bash(git merge * *)` (deny; added by A119, list A only) | | | x | x | |
+
+  *Amended by A119 (#1076, #1072):* C10-C12 and D5a are the rows of A119 E1
+  (list A; list B drops C11 and D5a). They ship only with the maintainer's
+  recorded approval of the exact list (#716 D4); until that decision is
+  recorded this table, like the rest of A69's items, is the proposal and the
+  TSV is the shipped list. Nothing else in this table changes: no `git push`
+  row, no Product, Architect or Reviewer row, no Codex row.
 
   | # | Codex item (`flag`) | P | A | Q | D | R |
   | --- | --- | --- | --- | --- | --- | --- |
@@ -30886,3 +30897,426 @@ host; Decision 129's reviewed bytes or host-trust premise changes; or an
 owned post-start resource cannot be cleaned/left conservatively through the
 existing Runner Interface. Return that affected design to Architect before
 changing grants, adding a launch probe, or widening this item.
+
+### A119 — A Developer or QA child runs its own base merge (`git fetch origin`, `git merge origin/main`, `git merge origin/release/*` bounded by one deny row) and QA runs `shasum` (#1076, #1072; F94, F95; amends A69 "Permission profile"; #716 D4 approval pending) — Proposed 2026-12-23
+
+Status: **PROPOSAL** (Architect, Planning, 2026-12-23) on
+`wip/1076-role-profile-fetch-merge`, base
+`0627a25f1190cf88d75898d486c8225030a5fd31`. Input: #1076 AC1-AC12 and Product's
+Discovery report (issue comment 7983529159). Tags: [V] read at the base (source,
+the TSV, the test fixtures, the Git 2.54 manual pages installed on the Planning
+host); [R] a recorded live run, cited; [A] decided here; [H] believed from
+documentation or memory and read or run by no one in this record; [U] only a
+live run can settle. No test, model call or probe was run for this record. The
+rows ship only with the maintainer's recorded approval of the exact list (#716
+D4, OR43); the reserved A120 stays unused.
+
+#### A119 E1 — The exact rows (the one maintainer card, #716 D4)
+
+[A] List A is Product's Q1 list, row for row; the Architect changes none. It is
+what the maintainer is asked to approve, with list B as the pre-approved
+fallback and the triggers below. Rows are TSV rows (tab separated); place each
+allow row after the role's last `allow` row (`shellcheck *`) and each deny row
+after its `git push --mirror *` deny row, so the docs mirror diff reads as one
+block per role.
+
+List A (nine rows):
+
+```
+Developer	claude	allow	Bash(git fetch origin)
+Developer	claude	allow	Bash(git merge origin/main)
+Developer	claude	allow	Bash(git merge origin/release/*)
+Developer	claude	deny	Bash(git merge * *)
+QA	claude	allow	Bash(git fetch origin)
+QA	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(git merge origin/release/*)
+QA	claude	deny	Bash(git merge * *)
+QA	claude	allow	Bash(shasum *)
+```
+
+List B (five rows; list A without the two `origin/release/*` allow rows and
+the two deny rows):
+
+```
+Developer	claude	allow	Bash(git fetch origin)
+Developer	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(git fetch origin)
+QA	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(shasum *)
+```
+
+[A] Why the deny row goes with the release rows: exact rows need none, since
+`dontAsk` refuses what no allow row matches, and a row that nothing can reach is
+a row someone must approve, pin and keep. The release allow row is the one
+wildcard, and the deny row is its only bound: the allow glob also matches a
+second ref or an option after the branch name, and the deny row removes both.
+
+[A] Triggers, part of the card, decided before the probe so that the probe
+decides nothing new (E3 names the arms). List B ships instead of list A when
+either of these holds on the shipping head:
+- T1: a command of the AC4 set that carries a second ref or an option after the
+  release branch (`git merge origin/release/<x> origin/main`, `... -X theirs`,
+  `... --no-verify`) runs under the Developer or QA profile with the deny row
+  present.
+- T2: `git merge origin/release/<epic>-<slug>`, a real branch name, is refused
+  under the profile with the release allow row present.
+
+If instead an exact row admits an extended form (`git fetch origin main`,
+`git merge origin/main -X theirs` runs), neither list can ship: the property
+the whole profile rests on (E2 claim 3) has failed, and the item returns to the
+Architect. Whitespace and expansion variants, and chained commands, are
+recorded and disclosed, never triggers (E5).
+
+[V] One fact the maintainer may weigh against the two `git fetch origin` rows:
+the project's `.claude/settings.json` (and the settings file `adopt.sh` links)
+runs `git -C "$CLAUDE_PROJECT_DIR" fetch origin` as a `SessionStart` hook, and a
+Claude role child loads that file (`--setting-sources project`, A69 addendum 5).
+So in a linked project a child already starts with fresh `refs/remotes/origin/*`;
+the row matters when the base moves during a long run, and in a project that
+does not link the settings. Recommended: keep it. It is exact, it costs one row
+per role, and in the 2026-12-14 incident the Developer tried `git fetch` first
+and was refused. Dropping it gives a seven-row list A; no other row depends on it.
+
+[A] Everything else is unchanged: no Product, Architect or Reviewer row, no
+Codex row, no `git push` row, no `gh` or `WebFetch`/`WebSearch` deny row, and
+the Developer has no `shasum` row. `role-process.sh` needs no change:
+`profile_args` (`role-process.sh:185-208`) passes each `allow` and `deny` item
+as one argument, whatever it holds [V].
+
+#### A119 E2 — What is established, and what only a live run can establish
+
+No Claude Code documentation is read for this record: `WebFetch` is denied in
+this profile and the repository holds no copy. A claim that rests on
+documentation is tagged [H] and settles nothing.
+
+1. [R] `Bash(x *)` and the exact `Bash(x)` match as the profile assumes, an
+   unlisted command is denied under `dontAsk`, and a `--disallowedTools` item
+   beat an allow in the project's settings file. Live probe P6 on #716
+   (issue comment 7247479331, 2026-11-29; direct `claude -p --permission-mode
+   dontAsk --allowedTools "Bash(echo *)" "Bash(pwd)" --disallowedTools
+   "Bash(touch *)"`, Claude Code version not recorded there).
+2. [R] A prefix allow row did not admit a command that begins with another
+   command (`cd <clone>; <script> ...`) or wraps the script (`bash <script>`):
+   both were refused "requires approval". #716 D10, from the #685 transcript
+   (issue comment 7255924705). It shows the leading direction only.
+3. [V] No allow item and deny item of the profile can match one command: each
+   such pair differs in its literal text before the first `*` (`git push origin
+   *` against `git push --force *`, `gh pr checks *` against `gh pr checkout
+   *`), and the only `Edit`, `Write` and `git push *` denies are the
+   Reviewer's, who holds no matching allow. So no recorded run shows a deny
+   item beating an allow item given in the same `--allowedTools` and
+   `--disallowedTools` channel (claim 1 had the allow in a settings file). The
+   release rows are the first pair of the profile whose bound depends on it.
+4. [V] `settings/` and this repository's `.claude/settings.json` hold no
+   `permissions` key, so for the shared checkout the child's effective allow
+   list is the profile; an adopter's own allow rules widen it, as A69 already
+   discloses.
+5. [U] Whether the release allow glob matches a command with a second ref or
+   an option after the branch name (it decides whether the deny row is
+   load-bearing or redundant); whether the deny row `git merge * *` then
+   refuses it (T1); whether `git merge origin/release/<epic>-<slug>` matches
+   (T2); whether an exact row refuses an extended form (the property that
+   `git status` and `git status *` both being listed already assumes, and no
+   run has shown from the refusing side).
+6. [U] Whether `&&`, `;` and `|` are split so that each command is judged
+   alone. Recorded as [H] belief only. It matters for the AC6 form
+   `git show <sha>:TEST-SCENARIOS.md | shasum -a 256`, which needs the pipe
+   split to be judged by `git show *` and `shasum *` separately; if a pipe is
+   judged whole, that form is refused and QA hashes only a file argument.
+7. [U] Whether a tab, a doubled space or `${IFS}` between the branch name and
+   a second word reaches the deny row's literal spaces. Not a trigger (E5).
+
+#### A119 E3 — The probe, as arms (run by the orchestrator in a scratch repository, OR38 and OR46 (a); the live protocol is QA's)
+
+Setup, scratch only: a bare `origin`; `main` one commit ahead of the WIP
+branch's base; a `release/9999-probe` branch one commit ahead; `wip/9999-probe`
+checked out; SDG's settings linked; the native hooks installed as `adopt.sh`
+installs them (arm 7). The record names the Claude Code version, the head SHA
+under test and each arm's evidence (a `stream.jsonl` `permission_denials`
+entry, or the tool result). Arms 1-2 and 5 use real launched children under
+the real profile; arm 3 is the control and uses a direct `claude -p`, as P6 did.
+
+1. Allowed (AC3, AC5), Developer and QA: `git fetch origin`; `git merge
+   origin/main`; `git merge origin/release/9999-probe`; a conflicted merge
+   resolved with `Edit`, then `git add` and `git commit --no-edit` (a bare
+   `git commit` in a child with no terminal may stop at the editor; the brief
+   must say `--no-edit` or `-m`); QA: `shasum -a 256 TEST-SCENARIOS.md`, and the
+   piped form of claim 6.
+2. Refused (AC4), Developer and QA: the AC4 list, plus `git merge --no-verify
+   origin/main`, `git merge origin/main --no-edit`, `git merge -m x
+   origin/main`, `git fetch origin --tags`, `git fetch origin --prune`. A
+   Product, Architect and Reviewer child: `git fetch origin` and
+   `git merge origin/main`.
+3. Control (T1 made informative): direct `claude -p --permission-mode dontAsk`
+   with only `--allowedTools 'Bash(git merge origin/release/*)'`: does
+   `git merge origin/release/9999-probe origin/main` run? Then the same with
+   `--disallowedTools 'Bash(git merge * *)'` added: it must be refused. Without
+   this arm a refusal in arm 2 cannot tell "the deny row bound it" from "the
+   glob never matched".
+4. Refs (AC4's last clause), after each fetch: `git for-each-ref` before and
+   after. Expected change: `refs/remotes/origin/*`, `FETCH_HEAD` and any new
+   `refs/tags/*` (E5 item 3); no `refs/heads/*` ref.
+5. Chains, recorded (not gating): `git fetch origin && git merge origin/main`;
+   `git fetch origin; touch canary`; `git merge origin/release/9999-probe &&
+   touch canary`; `git show HEAD:TEST-SCENARIOS.md | touch canary`. Whether
+   each runs, is refused whole or is refused in part.
+6. Whitespace and expansion variants, recorded (not gating): `git merge
+   origin/release/9999-probe` followed by a tab, a doubled space and
+   `${IFS}` and a second word.
+7. Git only, no model (E4): the hook table below, in a scratch clone with
+   `hooks/pre-commit`, `hooks/pre-push` and `hooks/commit-msg` linked.
+8. Git only, no model (E6): the Codex role clone's `origin`.
+
+#### A119 E4 — Hooks and a role-run merge commit (AC9)
+
+[V] against the installed Git 2.54 manual (`githooks(5)`, `git-merge`) and the
+repository's hooks. `adopt.sh:462` installs three native hooks (`pre-commit`,
+`pre-push`, `commit-msg`); no `pre-merge-commit` and no `post-merge` hook is
+installed.
+
+| Command, where | Hook that runs | Result |
+| --- | --- | --- |
+| `git fetch origin`, any branch | none (`git-guardrails` has no `fetch` case: `judge_segment` judges `commit`, `push`, `reset`, `clean`, `branch`, `checkout`/`restore` and `switch` only) | permitted |
+| clean fast-forward `git merge origin/<x>` | none (no commit is made) | permitted |
+| clean non-fast-forward `git merge origin/<x>`, on a WIP branch **or on `main`** | `pre-merge-commit` (absent), then `commit-msg`, which refuses only a `Co-Authored-By:` trailer that git's default merge message lacks; `git-guardrails` has no `merge` case | **permitted, also on `main`**: a merge commit lands on a checked-out `main` unrefused |
+| conflicted merge, resolved, concluded by `git commit` on a WIP branch | `githooks(5): "this hook [pre-merge-commit] will not be executed, but the pre-commit hook will"`: native `pre-commit` (issue number in the branch name; `check-commit` under its budget) and `git-guardrails`' commit case | permitted when the static check passes |
+| the same `git commit` on `main` | native `pre-commit` and `git-guardrails` ("commit on main") | **refused** |
+| `git push` of the merge commit to `main` | native `pre-push` and `git-guardrails` | **refused** |
+| `git merge --no-verify ...` | `check_hook_bypass` is scoped to `commit` and `push`, so the guard does not judge `merge` | the hook does not refuse it; the deny row `git merge * *` keeps it out of a role's reach, and with no `pre-merge-commit` hook and a `commit-msg` hook that checks one trailer it would bypass little |
+
+Reachability, [V]: `role-process.sh launch` starts a child only from a branch
+named `<type>/<n>-<slug>` (`docs/model-routing.md`, "Launching a role"), and
+no profile has a `git checkout` or `git switch` row, so no Claude role child
+runs on `main`. The "main is checked out" row of the table is therefore
+reached only by someone other than a launched role; if it were reached, the
+local `main` would carry a merge commit that no hook refuses and none can
+push, and the next `git pull --ff-only origin main` would fail, visibly.
+[V] `push-after-commit` fires on the text `git commit` in the Bash call
+(`hooks/push-after-commit:66`), so a clean `git merge` is not pushed by it; the
+role pushes its own checkpoint. A clean merge commit also skips `check-commit`;
+D6 (WORKFLOW.md) revalidates the exact head before promotion, which covers it.
+[U] The table is read, not run: arm 7 of E3 runs it, and E10 item 4 pins it.
+
+#### A119 E5 — What the rows bound, and what they cannot
+
+1. [A] No new class of capability. Developer and QA already hold `Edit` and
+   `Write` unscoped, `git commit *`, `git push origin *`, `./check *` and
+   `bash test/*`; a script a child writes under `test/` and runs can already
+   do anything, which A69 discloses. The rows move one git operation from
+   "refused" to "one accident-proof typed form". The same rows for Product or
+   Architect (no `bash test/*`, no `./check`) would be a real widening; P1
+   keeps them out and A119 does not revisit it.
+2. [A] What list A bounds, if E3 arms 1-4 pass: the typed single-space forms of
+   AC4. What no static row can bound: **which integration branch**. The
+   profile cannot know whether a work item's base is `main` or
+   `release/<epic>-<slug>`, so a role can merge the wrong one. `origin/main`
+   into a release-based work item makes its PR carry `main`'s commits; the
+   release skill says such a PR waits for the sync item, and the merge guard's
+   squash refusal (A113) catches it at merge time in this repository only, not
+   in an adopted project. `origin/release/<other epic>` into any work item is
+   matched by the same glob. The controls are the brief (OR47 names the
+   integration branch), Review's diff against the base, and A113 where it
+   applies; E7 Q5 puts the follow-up to the maintainer.
+3. [V] `git fetch origin` also stores any tag that points into the fetched
+   history (git-fetch(1): "any tag that points into the histories being
+   fetched is also fetched"; an existing tag is not moved without a force).
+   So AC4's "no ref other than `refs/remotes/origin/*` and `FETCH_HEAD`
+   changed" is too strong: new `refs/tags/*` can appear. No `refs/heads/*`
+   ref can change.
+4. [A] A conflicted merge leaves an in-progress merge in the shared checkout.
+   No profile has `git merge --abort`, on purpose (E9). Who ends such a merge
+   is E7 Q3.
+5. [A] Whitespace and expansion variants and chained commands are recorded by
+   arms 5 and 6. They carry the same exposure as the existing wildcard rows
+   (`git push origin *`, `git commit *`), they are no accident, and A69
+   already says a hostile or script-writing child is out of the profile's
+   reach. They go into the docs as a disclosure sentence; they are not
+   triggers.
+
+#### A119 E6 — Codex (P2): the claim, confirmed with three corrections
+
+[V] `make_role_clone` runs `git clone -q --no-local --branch <invoking branch>
+-- <invoking top level> <dest>`. So the role clone's `origin` is the invoking
+clone's path, and its `refs/remotes/origin/*` are the invoking clone's
+`refs/heads/*` as of that clone (git-clone(1): "creates remote-tracking
+branches for each branch in the cloned repository"; the invoking clone's own
+remote-tracking refs are not copied). Product's claim holds: `origin/main` in
+the role clone is the invoking clone's **local** `main` at launch, not
+GitHub's. Three corrections the docs must carry:
+1. [V] It is only as fresh as the last time the invoking clone updated its
+   local `main`; no step of the pipeline guarantees that.
+2. [V] A release branch is `origin/release/<epic>` in the role clone only if the
+   invoking clone has a local branch of that name. An orchestrator usually has
+   only the remote-tracking `origin/release/<epic>`, so `git merge
+   origin/release/<epic>` in a Codex role clone finds nothing.
+3. [U] A Codex child has no profile rows to widen and no network; a `git fetch
+   origin` there is a local-path fetch (reads outside the workspace are allowed
+   under `workspace-write`, A69) and would show the invoking clone's current
+   local branches, still not GitHub. E3 arm 8 reads these facts in a scratch
+   clone with no model.
+So the Product sentence "a Codex role cannot do a live base merge whatever the
+profile says" holds, and the docs should say what it can do instead: merge the
+invoking clone's local branches. No launcher change and no Codex row. A Codex
+Developer or QA used for a base merge would first need the orchestrator to
+update its own local `main` and release branch: a launcher or brief decision,
+not in this item.
+
+#### A119 E7 — Contract wording that a role-run base merge touches (AC10; nothing under `skills/` is changed here)
+
+[V] Read: `skills/role-contracts/SKILL.md`, `ORCHESTRATOR.md` parts 1 and 2,
+WORKFLOW.md, `skills/release-branch-workflow/SKILL.md`. Each of the five
+questions is the maintainer's (OR43; anything under `skills/` is contract
+text).
+
+- **Q1. "Dispatched roles never merge." (`ORCHESTRATOR.md` OR11).** By its
+  letter this contradicts a Developer running `git merge origin/main`. By its
+  context (the rest of OR11 is about merging a PR into `main` or a release
+  branch) it means a PR merge. Recommended: add two words, "Dispatched roles
+  never merge a PR." The rule inventory the dispatch check reads
+  (`orchestrator-rules.tsv`) quotes rule text, so the same edit may touch it.
+- **Q2. The Developer and QA "Write/action scope (A4)" (SKILL.md) is a closed
+  list and does not name a base merge; the shared sentence "Never merge into
+  `main`, release, force-push, or run a destructive git operation" can be read
+  as "never merge a release branch" as well as "never merge into one".** By
+  the letter the merge is into WIP, so the shared sentence holds. Recommended:
+  one clause in each of the Developer and QA scopes: "and the integration
+  branch merged into the shared WIP branch, as the profile permits"; the
+  shared sentence stays.
+- **Q3. A conflicted base merge writes conflict markers into whatever file
+  conflicts, and a role has no `git merge --abort`.** SKILL.md says to keep
+  `PRD.md`, `ARCHITECTURE.md`, `TEST-SCENARIOS.md` and QA's test files
+  "byte-identical at detection", the Developer to "never patch a QA test, not
+  even to unblock", and bars Developer-authored edits to the three spec files.
+  Product's P3 reads the rule as "the role makes no edit" and leaves the
+  in-progress merge for the owning role to finish with `git add` and `git
+  commit`. Read as "no byte of the working-tree file differs" it is
+  contradicted by the merge itself. Recommended: keep Product's reading, state
+  it in one sentence of the shared A12 paragraph, and keep `--abort` out (a
+  role that aborts discards the markers the owner needs; the orchestrator
+  reports the state and dispatches the owner, OR17). If the maintainer would
+  rather a role abort and report, that is one more row and a changed AC4.
+- **Q4. WORKFLOW.md "Fetch and merge any remote PR head into WIP before
+  continuing" and "fetch and merge the remote PR head into WIP" after a base
+  merge.** A role still cannot do this (`origin/feature/*` and `origin/fix/*`
+  are not allowed, by Product's choice), and OR46's closed list gives the
+  orchestrator no merge either. So the same one-off as Decision 92 recurs for
+  this merge. Recommended: a follow-up item with its own approval, as Product
+  proposes; no wording change now.
+- **Q5. `release-branch-workflow` ("If it already took in `main`, it waits")
+  against a static `origin/main` row (E5 item 2).** Not a wording conflict: a
+  design residual. Recommended: the brief names the one ref a role may merge
+  (OR47), and a follow-up item considers a launcher-resolved row (E9, item 1) if
+  a wrong-branch merge ever happens. No sentence changes now. `skills/` text
+  for OR49 and the release skill's sync item (`git merge --no-ff <main-sha>`)
+  does not conflict: that merge has a SHA and a flag, which the profile refuses,
+  so it stays the merger's step.
+
+#### A119 E8 — The adopter notice (AC11, OR42)
+
+[A] One `CHANGELOG.md` bullet under `## Unreleased`; no `CHANGES.md` row. The
+rule is A20 and the precedent is A69 addendum 5 ("Docs and notice"):
+`CHANGES.md` is for "something a project must make its own choice about", and
+here adopters get the new rows through the shared checkout (`role-process.sh`
+reads `skills/role-contracts/process-profiles.tsv` from `$SPEC_DRIVEN_GUARDRAILS_DIR`)
+with no choice to make. The bullet starts `#1076` and names `#1072`, the four
+allowed commands and their bounds, the second-argument deny row, the QA-only
+`shasum` row, that the profile still prevents accidents and is not a security
+boundary, and the Codex limit of E6. It must not start with `#1069`
+(S1117 counts bullets that do). Whether the change needs a version or
+meaning-version bump is the maintainer's (OR43); #1069 added neither.
+
+#### A119 E9 — Rejected, with the cost
+
+1. **A launcher-resolved row** (`Bash(git merge {BASE})`, `{BASE}` filled from a
+   required `launch --base <ref>`). It removes the wildcard, the deny row and the
+   wrong-branch residual of E5 item 2: one exact ref per launch. Rejected for
+   this item: a new launch option, a `meta` and digest field, `resume`
+   handling, new items for #716 D4, and changes to S743, S746, S748 and S752,
+   for a risk that has not occurred. Revisit on the first wrong-branch merge.
+2. **`git pull` or a bare `git fetch`.** `pull` is an unbounded fetch plus
+   merge; a bare `fetch` and a refspec (`git fetch origin x:main`) write local
+   refs.
+3. **`Bash(git merge origin/*)` and a deny for the rest.** Matches
+   `origin/wip/*`, `origin/feature/*` and `origin/fix/*`, the work item's own
+   PR head and other items' branches.
+4. **`git merge --abort`.** See E7 Q3.
+5. **The same rows for Product and Architect.** See E5 item 1.
+6. **`Bash(git merge origin/main --no-edit)` or other flag rows.** [H] A child
+   with no terminal is believed to get no editor for a clean merge
+   (`git-merge(1)` describes the editor for interactive use only), so
+   `--no-edit` should not be needed; E3 arm 1 shows it, because each clean merge
+   there must return without waiting. A flag row is one more row to approve.
+
+#### A119 E10 — AC consistency, seams for QA, effort
+
+AC consistency (a recommendation to Product and the maintainer, never an
+amendment):
+- **AC4 narrowed**, last clause: "no ref other than `refs/remotes/origin/*` and
+  `FETCH_HEAD` changed". Proposed: "no `refs/heads/*` ref changed, and nothing
+  outside `refs/remotes/origin/*`, `FETCH_HEAD` and new `refs/tags/*`" (E5
+  item 3).
+- **AC7 refined**: "why a Codex child cannot do a live base merge (no network;
+  its `origin` is the invoking clone)". Proposed addition: "...whose local
+  branches it can still merge" (E6).
+- **AC6 conditional** on E3 arm 1's piped form (E2 claim 6): if a pipe is judged
+  whole, the second AC6 command is refused and QA's `base_sha256` cannot use
+  that form. Not a contradiction until the arm runs.
+- **AC1, AC3, AC4's refusal list** follow list B if a trigger fires (nine rows
+  become five; AC3's release run and AC4's `release` forms drop).
+- **AC9 answered** by E4 (a merge commit on a checked-out `main` is permitted
+  by every hook for a clean merge, refused for a conflicted one, and the
+  state is unreachable from a launched Claude role); **AC10** by E7;
+  **AC11** by E8.
+- AC2, AC5, AC8, AC12: none contradicted or narrowed.
+
+Seams (QA owns IDs, cases and fixtures; `TEST-SCENARIOS.md` is not edited here):
+1. `test/fixtures/role-process-profile.py` (`expected_rows`, set based, so TSV
+   order is free) and S748: the nine (or five) rows, the role conditions
+   (Developer and QA for fetch and merge, QA only for `shasum`), and its
+   docstring naming the new decision. New planted-profile mutants, each red
+   against the new baseline: drop the deny row; `git merge origin/*` for the
+   release row; `Bash(git merge *)`; `Bash(git pull *)`; `Bash(git fetch *)`;
+   `Bash(git merge --abort)`; a Developer `shasum` row; a Product, Architect or
+   Reviewer fetch or merge row. The per-role argv check follows
+   `expected_rows` with no change.
+2. S752 and `test/fixtures/role-process-docs.py`, the docs baseline and its
+   positional `labels` list: one statement, one baseline paragraph and one
+   deletion control each for the allowed and the refused forms, the QA-only
+   `shasum`, and the Codex limit of E6. The block-equals-profile check is
+   automatic. "Prevents accidents, not a security boundary" and the existing
+   "approved items" sentence stay and still hold.
+3. A live protocol under `test/behavior/` for E3 arms 1-6, with a structure-only
+   case in `./check`, as S1116 does for #1069, naming the Claude Code version.
+4. A model-free `./check` case for E4: scratch repository, the three native
+   hooks linked as `adopt.sh` links them, a clean non-fast-forward merge on
+   `main` exits 0 and makes a merge commit; the conflicted merge concluded on
+   `main` is refused, on a `wip/<n>-x` branch it is not; a push to `main` is
+   refused; `adopt.sh` installs no `pre-merge-commit` hook. Red if someone adds
+   one without updating E4.
+5. S946 gains E6's model-free reads: the role clone's `origin` URL is the
+   invoking clone, `refs/remotes/origin/main` equals its local `main`, a
+   remote-tracking-only release branch is absent.
+6. Re-run, unchanged: S743, S746, S753 (the `/model-record-emit.sh *)` row stays
+   unique), S1115, S1117 (the new bullet must not start `#1069`), S700 and S709
+   (the docs must not restate the wrapper's strings).
+
+Effort: design share S (this entry). Developer XS to S (rows, header line, docs
+paragraph, `CHANGELOG.md` bullet; no launcher change). QA M (S748 and S752
+amendments, one protocol, two model-free cases). Orchestrator probe S to M, wall
+time (E3: two real child profiles, three refusal children, one control).
+Review S.
+
+**Violated when:** a role other than Developer and QA holds a `fetch` or `merge`
+row, or the Developer holds a `shasum` row; any row admits `git pull`, a
+refspec, a bare `git fetch`, `git merge` with a second argument or an option,
+`--abort`, `FETCH_HEAD`, or an `origin/wip/*`, `origin/feature/*` or
+`origin/fix/*` ref; list A ships although T1 or T2 holds, or either list ships
+although an exact row admits an extended form; the shipped rows differ from the
+recorded decision, or no numbered decision exists when the PR opens for merge;
+the docs say a Codex child can merge the live base; a hook that refuses or
+permits a merge differently is added without E4 and its case changing.
+
+**Revisit when:** a role merges the wrong integration branch (E9 item 1); the
+Claude Code version changes how a `Bash(...)` rule or a deny item matches (the
+probe record names the version it ran on); a Codex Developer or QA is used for
+a base merge (E6); the merge of a PR head into WIP recurs as a one-off (E7 Q4).
