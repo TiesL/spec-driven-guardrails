@@ -33,6 +33,16 @@ point.
   conflict stays in progress for the owning role to finish and no role is given
   `git merge --abort`. Whether this needs a version or meaning-version bump is
   the maintainer's decision.
+- #1124: The score table `policy/MODEL-SCORES.md` now lists `Claude Opus 5.6`,
+  `Claude Sonnet 5.6` and `GPT-6.3 Astra`, and `policy/model-ids.tsv` maps the
+  runtime ids `claude-opus-5-6`, `claude-sonnet-5-6` and `gpt-6.3-astra` to
+  them, so a dispatch can choose these models. Every row of a model on the
+  22 Dec '26 charts was re-read at Index v5.1 (Read 2026-12-23). The rows of the
+  eight models on neither chart keep Index v5.0.2, so the table now holds two
+  index versions and the lookup compares scores across them without reading the
+  Index column. A project with the optional Codex guard bundle gets the rows
+  only after the bundle's explicit `--hooks` refresh; until then `--status`
+  reports it `stale` (existing behaviour, `adapters/codex/permission-baseline.md`).
 - #1065: Temporary role resources, iteration 2. A finished pipeline's resources
   are cleaned up by a session that works outside the pipeline's clone and moves
   a folder to the macOS Trash, and the evidence report it relies on
