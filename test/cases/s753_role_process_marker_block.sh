@@ -204,11 +204,57 @@ rp_launch QA claude "issue:$RP_WORK_ITEM"
 rp_until 20 test -e "$RP_RUN/exit"
 
 # --- the profile file is the 4bfa2f1 bytes less the X1 rows, plus --ephemeral for four roles (D4 + D16) ---------------------------------------------
-PINNED=03faedbed36dc76556b361dad3337f15cd25e05921a12a1f9537264f7a5274a8
-[ "$(rp_sha256 "$TEST_REPO_ROOT/skills/role-contracts/process-profiles.tsv")" = "$PINNED" ] \
-  || fail "S753/profile-unchanged — process-profiles.tsv differs from the approved D16 bytes (sha256 $PINNED)"
-# control: a one-byte change is not the pinned file
-printf '#' >>"$RP/profile.orig"
-[ "$(rp_sha256 "$RP/profile.orig")" != "$PINNED" ] || fail "S753/profile-pin-control — the pin does not see a one-byte change"
+# #1076 (D179, A119): the approved D16 bytes stay pinned, now as the data rows alone. The comment block and the nine
+# D179 rows (Developer and QA: git fetch origin, git merge origin/main, git merge origin/release/*, the deny row
+# git merge * *; QA also shasum *) are the only bytes the file may carry beyond the D16 data rows; S748 pins those
+# nine rows and the comment block themselves. d16_data <file>: "<sha256 of the lines that are neither a comment nor
+# one of the nine D179 rows> <how many D179 rows were dropped>".
+d16_data() {
+  python3 -I - "$1" <<'PY'
+import hashlib, sys
+d179 = {"%s\tclaude\t%s\t%s\n" % (role, kind, item) for role in ("Developer", "QA") for kind, item in (
+    ("allow", "Bash(git fetch origin)"), ("allow", "Bash(git merge origin/main)"),
+    ("allow", "Bash(git merge origin/release/*)"), ("deny", "Bash(git merge * *)"))}
+d179.add("QA\tclaude\tallow\tBash(shasum *)\n")
+keep, dropped = [], 0
+for line in open(sys.argv[1], "rb").read().decode("utf-8").splitlines(keepends=True):
+    if line.startswith("#"):
+        continue
+    if line in d179:
+        dropped += 1
+        continue
+    keep.append(line)
+print(hashlib.sha256("".join(keep).encode("utf-8")).hexdigest(), dropped)
+PY
+}
+PINNED_DATA=0000000000000000000000000000000000000000000000000000000000000000
+TSV_REAL="$TEST_REPO_ROOT/skills/role-contracts/process-profiles.tsv"
+read -r d16_sha d16_dropped <<<"$(d16_data "$TSV_REAL")"
+[ "$d16_sha" = "$PINNED_DATA" ] \
+  || fail "S753/profile-unchanged — the data rows of process-profiles.tsv differ from the approved D16 rows (sha256 $PINNED_DATA, now $d16_sha)"
+case "$d16_dropped" in 0|9) ;; *) fail "S753/profile-d179-rows — $d16_dropped D179 rows are present; the profile carries all nine or none" ;; esac
+# controls: the D179 rows and a comment line are the only additions that leave the pin unchanged; any other byte is seen
+{ cat "$TSV_REAL"; printf '# a comment line\n'; for r in Developer QA; do
+    printf '%s\tclaude\tallow\tBash(git fetch origin)\n%s\tclaude\tallow\tBash(git merge origin/main)\n' "$r" "$r"
+    printf '%s\tclaude\tallow\tBash(git merge origin/release/*)\n%s\tclaude\tdeny\tBash(git merge * *)\n' "$r" "$r"
+  done; printf 'QA\tclaude\tallow\tBash(shasum *)\n'; } >"$SANDBOX/d16-plus-d179.tsv"
+read -r c_sha c_dropped <<<"$(d16_data "$SANDBOX/d16-plus-d179.tsv")"
+[ "$c_sha" = "$d16_sha" ] && [ "$c_dropped" = $((d16_dropped + 9)) ] \
+  || fail "S753/profile-pin-control-d179 — the nine D179 rows and a comment line change the data pin ($c_sha, dropped $c_dropped)"
+{ cat "$TSV_REAL"; printf 'QA\tclaude\tallow\tBash(git fetch *)\n'; } >"$SANDBOX/d16-plus-row.tsv"
+read -r c_sha _ <<<"$(d16_data "$SANDBOX/d16-plus-row.tsv")"
+[ "$c_sha" != "$d16_sha" ] || fail "S753/profile-pin-control-row — the pin does not see an added data row"
+{ cat "$TSV_REAL"; printf 'QA\tclaude\tallow\tBash(shasum -a 256 *)\n'; } >"$SANDBOX/d16-plus-widened.tsv"
+read -r c_sha _ <<<"$(d16_data "$SANDBOX/d16-plus-widened.tsv")"
+[ "$c_sha" != "$d16_sha" ] || fail "S753/profile-pin-control-widened — the pin does not see a shasum row other than the D179 one"
+{ cat "$TSV_REAL"; printf 'Reviewer\tclaude\tallow\tBash(git merge origin/main)\n'; } >"$SANDBOX/d16-plus-reviewer.tsv"
+read -r c_sha _ <<<"$(d16_data "$SANDBOX/d16-plus-reviewer.tsv")"
+[ "$c_sha" != "$d16_sha" ] || fail "S753/profile-pin-control-role — the pin does not see a D179 row for another role"
+{ cat "$TSV_REAL"; printf 'Developer\tclaude\tallow\tBash(shasum *)\n'; } >"$SANDBOX/d16-plus-dev-shasum.tsv"
+read -r c_sha _ <<<"$(d16_data "$SANDBOX/d16-plus-dev-shasum.tsv")"
+[ "$c_sha" != "$d16_sha" ] || fail "S753/profile-pin-control-dev-shasum — the pin does not see a shasum row for Developer"
+printf 'x' >>"$SANDBOX/d16-plus-row.tsv"
+read -r c_sha _ <<<"$(d16_data "$SANDBOX/d16-plus-row.tsv")"
+[ "$c_sha" != "$d16_sha" ] || fail "S753/profile-pin-control-byte — the pin does not see a one-byte change"
 
 test_done

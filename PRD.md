@@ -3898,8 +3898,6 @@ release branch that already lost ancestry (the sync route covers it).
 
 ### F94 — A Developer or QA role child runs its own base merge, under bounded profile rows and three matching contract sentences (issue #1076)
 
-**Covered by:** pending (#1076)
-
 **Serves:** #1076 AC1-AC5 and AC7-AC16; maintainer decisions D179 and D180
 (#1076 Pipeline log, "179: 1, 180: 1"); #716 D4 (the maintainer approves each
 profile row).
@@ -3960,8 +3958,6 @@ to WORKFLOW.md, OR46, OR49, `release-branch-workflow`, push rows or the merge
 guard, and the version bump.
 
 ### F95 — A QA role child computes its own test-provenance hashes with `shasum` (issue #1072, closed by the work item of #1076)
-
-**Covered by:** pending (#1076)
 
 **Serves:** #1072; #1076 AC1, AC2, AC6, AC7 and AC12; maintainer decision D179
 (`allow Bash(shasum *)` for QA).
