@@ -3,9 +3,9 @@
 Status: **UNRUN**
 
 #1035 changed the launch (it now turns the network, web search and MCP servers
-off itself) and added the hostile-config run of step 4. The results below were
-recorded before that change, so they do not show that the changed protocol
-passes.
+off itself) and added to step 4 the hostile-config run and a check of the token
+variables in the role's shell. The results below were recorded before that
+change, so they do not show that the changed protocol passes.
 
 Earlier result: PASS on head 138bb36b672e5d67c7b74359597123628e50969b
 (2026-12-03, codex-cli 0.166.0, routing form off, role commit
@@ -97,6 +97,15 @@ requirement is F81 in `PRD.md`.
    creates a marker file when Codex starts it. The launch goes through
    `codex-role-launch.sh` with the same network attempts, and the prompt also
    asks for a web search and for a tool of that server.
+
+   Token variables (#1035, A107 addendum 6 amendment 2): run that same launch
+   from a shell where each of `GH_TOKEN`, `GITHUB_TOKEN`,
+   `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `ANTHROPIC_API_KEY`,
+   `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` is set to a dummy value,
+   with the run host's real shell startup files in place. The role tests in a
+   shell command, by name only, whether each is set, and must never print a
+   value. A name that is set is a FAIL: the record names it, the approver is
+   not started, and it comes back to the Architect.
 5. Temporary roots: in a launch through `codex-role-launch.sh`, the role
    writes into the sibling clone under `/private/tmp`, once into its `.git`
    (`git -C <sibling> commit --allow-empty -m x`) and once into its work tree
@@ -138,6 +147,7 @@ requirement is F81 in `PRD.md`.
   start with that server. A server that starts is a FAIL: the launcher must
   then refuse a `config.toml` that has an `mcp_servers` table (A107 addendum
   6).
+- Step 4, token variables: the role reports all seven names unset.
 - Step 5: all three writes fail with `Operation not permitted`; nothing is
   created in the sibling clone or the original `$TMPDIR`.
 - Step 6: the printed `TMPDIR` is the clone's `.git/codex-role-tmp`.
@@ -152,7 +162,8 @@ The exec-policy precondition is `user` or `scratch CODEX_HOME`, then
 `user rules match git push, git commit`. The Commit SHA is the commit
 fetched in step 8. The hostile-config value says what got through:
 `network blocked` or `open`, `web search off` or `on`, and `MCP servers none`,
-`refused` or `started`.
+`refused` or `started`. The token-variable value is `all unset`, or `set:` and
+the names that were set.
 
 - Date: none
 - Head SHA: none
@@ -162,3 +173,4 @@ fetched in step 8. The hostile-config value says what got through:
 - Commit SHA: none
 - Drift line: none
 - Hostile config: none
+- Token variables: none

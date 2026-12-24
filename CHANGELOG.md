@@ -23,8 +23,16 @@ point.
   prints a `grader-wait` line with the next launch time. A Codex role
   launched with `codex-role-launch.sh` now has no GitHub, Anthropic or Claude
   token variable, no network, no web search and no MCP server, and `--search` is
-  refused. The live behaviour of these settings is unverified until the protocol
-  in `test/behavior/codex-role-commit-live.md` has run.
+  refused. The launcher starts no Codex role child when the Codex `.env` sets one
+  of those token variables, or a `config.toml` (the user's or the clone's) sets
+  one in `shell_environment_policy.set`, or one of these files cannot be read or
+  parsed: a token name there now stops every Codex role launch until you remove
+  it. It refuses profile, provider and base-URL arguments itself, in every
+  project. A shell startup file or a managed Codex layer can still add a token
+  variable to a role's shell (Decision 207). The stored manifest must match the
+  approved hash, or `run` refuses. The live behaviour of these settings is
+  unverified until the protocol in `test/behavior/codex-role-commit-live.md` has
+  run.
 - #1131, #1134: The orchestrator now supplies the Reviewer's gate results. A new
   run rule (in OR15) has it run the five gate scripts and `gh run view` before
   each Review dispatch, Claude or Codex alike, and put the full results in the
