@@ -184,6 +184,10 @@ for name in "${selected[@]+"${selected[@]}"}"; do
   names+=("$name")
 done
 unset TEST_SHARD
+# A case that runs `check` on a copy of the tree needs no shellcheck: the step
+# only warns. Set here, unconditionally, so every caller of the suite gets it
+# (#1130, A123).
+export CHECK_SKIP_SHELLCHECK=1
 
 # Runs one test case into $results_dir/<name>.log (its full stdout/stderr,
 # AC3) and $results_dir/<name>.status (its exit code). Own HOME-leak
