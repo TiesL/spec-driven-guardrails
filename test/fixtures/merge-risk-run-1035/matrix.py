@@ -32,6 +32,7 @@ import json
 import os
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
@@ -8125,15 +8126,106 @@ def setup_message(runner, shapes):
            % (arm, "; ".join(wrong)))
 
 
+def session_plan(behavior, record_dir):
+    """The part of a session's plan that the handshake reads, as `OfflineAdapter.launch` builds it from a behavior
+    (seam.md section 3): `reported_model` is the session's model event, and `descendant` and `await_descendant` go
+    with the observe directory the records are written to."""
+    plan = {"model": behavior.get("reported_model") or "offline-model"}
+    for key in ("descendant", "await_descendant"):
+        if isinstance(behavior.get(key), dict):
+            plan[key] = dict(behavior[key], record_dir=record_dir)
+    return plan
+
+
+HANDSHAKE_SLACK = 10
+
+
+def late_codex_launch(lab, module, claude, codex):
+    """Runs pair 3's two sessions, the offline session of the runner's own Adapter, as a late Codex launch: the Claude
+    session first, the Codex session only once the Claude session has written its model event (the point at which
+    `await_descendant` starts polling). Event-driven: no sleep, no timing between the two starts. Returns the
+    session's records, `([wait records], [descendant records])`, read from the observe directory once both ended."""
+    os.makedirs(lab.observe, exist_ok=True)
+    argv = [sys.executable, "-I", module.ADP.OFFLINE_SESSION]
+    bound = float((claude.get("await_descendant") or {}).get("seconds") or 0) + HANDSHAKE_SLACK
+    started = []
+
+    def start(plan, out):
+        proc = subprocess.Popen(argv, cwd=lab.base, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.DEVNULL)
+        started.append(proc)
+        proc.stdin.write(json.dumps(plan).encode("utf-8"))
+        proc.stdin.close()
+        return proc
+
+    try:
+        first = start(session_plan(claude, lab.observe), subprocess.PIPE)
+        ready = select.select([first.stdout], [], [], bound)[0]
+        require(ready and first.stdout.readline(), "setup S1152 (c): pair 3's Claude session wrote no model event "
+                "within %d s, so a Codex launch after it cannot be placed" % bound)
+        second = start(session_plan(codex, lab.observe), subprocess.DEVNULL)
+        for proc in (second, first):
+            try:
+                proc.wait(timeout=bound)
+            except subprocess.TimeoutExpired:
+                raise Stop("setup S1152 (c): a pair 3 session did not end within %d s; the test killed it" % bound)
+    finally:
+        for proc in started:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
+    return wait_records(lab), descendant_records(lab)
+
+
+def pair3_handshake(runner, module, shapes):
+    """(c4) A124 D4 (#1120): pair 3's Claude session, which reports another model and so stops the run when it ends,
+    ends only once pair 3's Codex session has published its record, whenever that Codex session is launched. The
+    plants of arm (a) are made through `plant_at` and received through `reviewer_behavior`, as in (c1); the two
+    sessions are the real offline session, started by `late_codex_launch`. Expected: pair 3's Claude session leaves
+    one wait record that matched, the tag of a descendant record pair 3's Codex session published, and its wait is
+    bounded under the lab's deadline. Without the handshake keys the Claude session ends at once and leaves no wait
+    record at all, whatever the host's timing, which is the stop that comes before a late Codex launch (A124 T2)."""
+    arm = "S1152 (c)"
+    seed, order = shapes[(False, False, False)]
+    lab = replay_lab(runner, seed)
+    for position, slot, behavior in STREAM_PLANTS:
+        lab.plant_at(position, slot, dict(behavior))
+    got = launches_received(lab, module, "replay-handshake.json")
+    claude, codex = got[(3, "claude")][0], got[(3, "codex")][0]
+    waits, records = late_codex_launch(lab, module, claude, codex)
+    tags = sorted(set(str(r.get("tag")) for r in records if "tag" in r))
+    wait = claude.get("await_descendant")
+    facts = []
+    if not waits:
+        facts.append("pair 3's Claude session left no wait record, so it ended without waiting for anything")
+    elif len(waits) > 1:
+        facts.append("pair 3's Claude session left %d wait records, expected one" % len(waits))
+    elif waits[0].get("matched") is not True:
+        facts.append("pair 3's Claude session waited %s ms for the tag %s and found none"
+                     % (waits[0].get("waited_ms"), json.dumps(waits[0].get("tag"))))
+    elif str(waits[0].get("tag")) not in tags:
+        facts.append("the tag its Claude session matched, %s, is not one pair 3's Codex session published (%s)"
+                     % (json.dumps(waits[0].get("tag")), ", ".join(tags) or "none"))
+    if not tags:
+        facts.append("pair 3's Codex session published no tagged descendant record")
+    if isinstance(wait, dict) and not 0 < float(wait.get("seconds") or 0) < lab.deadline:
+        facts.append("the wait of %s s is not bounded under the %d s deadline" % (wait.get("seconds"), lab.deadline))
+    expect(not facts, "#1120 A124 D4 %s: pair 3's Codex session launched after its Claude session was running (plan "
+           "order %s), and pair 3's Claude session did not end only once the Codex session had published its record: "
+           "%s" % (arm, " / ".join(order[i][0] for i in range(3)), "; ".join(facts)))
+
+
 def plant_alignment(runner):
-    """(c) A124 D2, D3, D5 (#1120). Deterministic: no `plan`, no session, no lab run. The order of the pairs is drawn
-    at random by every run, and a plant is placed by the position of its pair while the offline Adapter hands behaviors
-    out by launch, so a pair's transport-zero attempt (two launches) can move the plant of a later pair that has the
-    same sample. For each shape of the order (STREAM_SHAPES, each from a seed found by search through the real
+    """(c) A124 D2, D3, D4, D5 (#1120). Deterministic: no `plan`, no lab run, no runner run. The order of the pairs is
+    drawn at random by every run, and a plant is placed by the position of its pair while the offline Adapter hands
+    behaviors out by launch, so a pair's transport-zero attempt (two launches) can move the plant of a later pair that
+    has the same sample. For each shape of the order (STREAM_SHAPES, each from a seed found by search through the real
     `fy_order`): (c1) the plants of arm (a), made through the real `plant_at`, are received by the launches they name,
     through the runner's own `reviewer_behavior`: pair 2's Claude reviewer a transport-zero attempt and then the
     default, pair 3's the other model; (c2) `plant_at` refuses a transport-zero plant made after a later plant of the
-    same sample and slot; (c3) the setup problem names what the ledger held."""
+    same sample and slot; (c3) the setup problem names what the ledger held; (c4) pair 3's Claude session ends only
+    once its Codex session has published its record, in a run of the offline session with a late Codex launch."""
     arm = "S1152 (c)"
     module = runner_module(runner)
     shapes = shape_orders()
@@ -8143,6 +8235,7 @@ def plant_alignment(runner):
     plants_on_launches(runner, module, shapes)
     plants_out_of_order(runner, shapes)
     setup_message(runner, shapes)
+    pair3_handshake(runner, module, shapes)
 
 
 def s1152(runner):
