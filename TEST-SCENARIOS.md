@@ -20394,7 +20394,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Then: it holds the decided sentences: a base merge changes only `refs/remotes/origin/*`, adds new tags and moves the checked-out WIP head (`refs/heads/wip/<issue>-<slug>`); no other `refs/heads/*` ref changes and no existing tag moves; `git fetch origin` may add tags that point into the fetched history; the bound assumes the clone's remote configuration is unchanged. The old sentence, that no `refs/heads/*` ref changes, is gone.
 - Falsifier: the old sentence; any one part of the bound removed (controls).
 - Seam: the F94 item 3 text; case `test/cases/s1288_f94_base_merge_ref_bound.sh`.
-- Red-before-green: the wording is on the branch before this case (Product applied D208), so it is green at QA's commit; it is red against the base commit's `PRD.md` and on its controls.
+- Red-before-green: the wording is on the branch before this case (Product applied D208), so it is green at QA's commit; its planted controls, the old sentence among them, show that it bites.
 
 ## #1131, #1134 — the Reviewer's gate results and the checks before a Claude Reviewer (A127; F75; Decision 204)
 
