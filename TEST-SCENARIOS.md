@@ -153,7 +153,9 @@ something new is being added.
 - When: `./check` runs
 - Then: exit ≠ 0 with a message naming the file
 - And: this also happens when `shellcheck` isn't installed — JSON
-  validation isn't an optional step
+  validation isn't an optional step. The case runs this with
+  `CHECK_SKIP_SHELLCHECK` unset and a `PATH` that holds no `shellcheck` on any
+  platform, and `check` reports `shellcheck not installed` (#1130)
 - And: if both `jq` and `python3` are missing, `check` still fails — it
   can't verify the file then, so it must not report "ok"
 
@@ -8179,6 +8181,25 @@ A47 supplies protocol provenance, not proof that a future installation activates
 - Falsifiers: running the suite without the variable, setting it before the
   outer pass, dropping a case, or a second outer pass. The full-size check is
   the CI log of the PR (#563 AC4).
+
+### S1236 — the suite skips the nested shellcheck for its cases, whoever starts it (#1130 AC1; A123)
+**Covers:** F80
+- Given: a sandbox project holding the real `check` and `test/run.sh`, one
+  probe case that runs `check --no-tests` on a copy of the project without
+  setting or unsetting `CHECK_SKIP_SHELLCHECK`, and a recording fake
+  `shellcheck` first on PATH.
+- When: `test/run.sh` is started from an emptied environment, as the local
+  macOS evidence run starts it (`env -i` with `HOME`, `PATH`, `LANG` and
+  `LC_ALL`), once without the variable and once with it set but empty.
+- Then: each run exits 0 with the probe passed, the nested `check` prints
+  `check: shellcheck skipped`, and the fake is not called.
+- And: the same nested check run outside `test/run.sh`, with the variable
+  unset, prints `check: shellcheck` and does call the fake.
+- Falsifiers: `test/run.sh` not exporting the variable; a form that hands a
+  caller's empty value on to the cases; a launch that inherits the variable
+  from the outer suite, which would pass without the export.
+- Seam: the `test/run.sh` command; case
+  `test/cases/s1236_suite_skips_nested_shellcheck.sh`.
 
 ### S376 — pipeline-override.sh posts one valid, live record per scope and refuses everything else before posting (#564 AC1-AC5, AC9, AC10; #578 AC5-AC8, AC11)
 **Covers:** F38

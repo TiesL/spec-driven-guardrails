@@ -38677,6 +38677,38 @@ paths differs between the two orders; S1189 or `release-ancestry-1052.py` change
 
 **Revisit when:** a third link needs a place before #981. S1189's text then moves to C1(c) with that item.
 
+### A123 — The suite, not each caller, sets the nested shellcheck skip (#1130; F80, F38) — Planning 2026-12-23
+
+**Context.** Cases run `check` on copies of the tree. Its shellcheck step only warns. #563 set `CHECK_SKIP_SHELLCHECK=1`
+for the suite on one caller, `check` step 5. The local macOS evidence run (A83, A84) is a second caller of `test/run.sh` and
+starts it with `env -i`, so every nested `check` there shellchecked a whole copy again.
+
+**Decision.** `test/run.sh` exports `CHECK_SKIP_SHELLCHECK=1` to the cases it starts, unconditionally, next to where it
+unsets `TEST_SHARD`. That the suite's nested `check` calls need no shellcheck is a property of the suite, so it lives in the
+suite's runner Module and holds for every caller: `check`, the evidence run, the hosted macOS job and a call by hand. The
+Interface (arguments, `TEST_JOBS`, `TEST_SHARD`) is unchanged. A case that depends on the shellcheck step sets that state
+itself; a case that needs "shellcheck not installed" unsets the variable and uses a `PATH` that holds no `shellcheck`.
+`check` keeps its own assignment on the step 5 command line (S375 pins it).
+
+**A83 and A84 are unchanged.** `local-macos-evidence.sh`, the recorded command strings and the `environment` object stay as
+they are, and A84's description of the environment the runner hands to the suite stays true. The skip is part of the tested
+merge tree, bound by the record's `tree_sha`; neither the operator's shell nor a machine setting reaches it.
+
+**Rejected.** (a) Add the variable to the runner's `suite_env`: the record's `environment` would omit a variable that the run
+sets, or its keys and A84's description would change, and every further caller would need its own copy. (b) Change the
+recorded suite command: `verify` compares it, so existing records would fail. (c) Set it in `test/lib.sh`: not every case
+sources it, and it would also change a single case run by hand, which nothing asks for. (d) `macos.yml`: pinned (S219), and
+it does not reach the evidence run.
+
+**Accepted cost.** The hosted macOS job and a call by hand get the skip too, and `test/run.sh` has no switch to turn it off.
+With the runner setting the variable, S375's per-case assertion no longer fails on its own when `check` step 5 loses its
+assignment; its static pin on that command line still does.
+
+**Violated when:** a nested `check` in a `test/run.sh` run shellchecks without the case having set that state; the evidence
+runner or the record gains the variable; `./check` stops shellchecking the real tree before it starts the suite.
+
+**Revisit when:** `check`'s shellcheck step can fail a verdict, or a case needs the real linter on a copy.
+
 ### A124 — S1152 (a): a planted behavior lands on the launch it names, so a redispatch cannot move another pair's plant; the setup check says what it saw (#1120; F74; changes the MRR lab's `Lab.plant_at` and arm (a) only; no runner and no offline-Adapter change; reuses A116 D2's keys) — Proposed 2026-12-23
 
 Status: **Planning**, Architect, on `wip/1120-s1152-deadline-disposition` at b7556270c61aea4f8b078efb998d9dd7aa0594e1 (`main`). Input: #1120 AC1-AC7 (live body), Product's Discovery report (comment 8008853378), the Pipeline log, #1123's body, A116 and A117. Tags: [V] read in the code or the documents at b7556270; [H] a hypothesis no run has shown; [A] a design choice; [N] a run needed, named for QA or the orchestrator. **No experiment was run for this record.** The Architect's scratch Python was refused by the permission profile (don't-ask mode) in two forms, so every claim below is [V] or [H]: the cause is established by reading the code, and D2 is the run-based proof AC6 asks for. One scratch file was written and never run, `/private/tmp/arch1120-scratch/order_stats.py` (outside every work tree; the orchestrator removes it). It is the order statistic of D1 step 7 (X1).

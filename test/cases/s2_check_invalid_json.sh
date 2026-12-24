@@ -34,16 +34,26 @@ if [ "$status" -eq 0 ]; then
 fi
 assert_contains "S2" "session-hooks.json" "$output"
 
-# And: this also happens when shellcheck is not installed. A minimal PATH
-# keeps jq and python3 (both in /usr/bin on macOS) but drops shellcheck,
-# which lives in /opt/homebrew/bin or /usr/local/bin.
-output_without_sc="$(PATH=/usr/bin:/bin "$TEST_REPO_ROOT/check" --no-tests "$repo" 2>&1)"
+# And: this also happens when shellcheck is not installed. The PATH holds
+# links to everything in /usr/bin and /bin except shellcheck (Linux has it in
+# /usr/bin), so jq and python3 stay. CHECK_SKIP_SHELLCHECK is unset for this
+# arm: the suite sets it, and `check` would then take the skip branch and
+# never look for shellcheck.
+nosc="$SANDBOX/nosc-bin"
+mkdir -p "$nosc"
+ln -s /usr/bin/* "$nosc/"
+# Names already linked from /usr/bin (all of /bin on a merged-/usr Linux) are
+# refused by ln; that is expected.
+ln -s /bin/* "$nosc/" 2>/dev/null
+rm -f "$nosc/shellcheck"
+output_without_sc="$(env -u CHECK_SKIP_SHELLCHECK PATH="$nosc" "$TEST_REPO_ROOT/check" --no-tests "$repo" 2>&1)"
 status_without_sc=$?
 
 if [ "$status_without_sc" -eq 0 ]; then
   fail "S2 — check succeeded on invalid JSON when shellcheck was missing"
 fi
 assert_contains "S2 (without shellcheck)" "session-hooks.json" "$output_without_sc"
+assert_contains "S2 (without shellcheck: the missing-linter branch ran)" "shellcheck not installed" "$output_without_sc"
 
 # And: if both jq and python3 are missing, check cannot verify the file. It
 # must not report "fine" in that case - a green result without a check is
