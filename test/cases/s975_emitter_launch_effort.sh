@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# S975 — `model-record-emit.sh --launch-effort <label>` records the launch effort as an optional `launch-effort` attribute, refuses anything but a table label, and leaves `--effort` ignored.
+# S975 — `model-record-emit.sh --launch-effort <label>` records the launch effort as an optional `launch-effort` attribute, refuses anything but a table label, and refuses `--effort`.
 # Covers: F87
 #
-# Issue #735 AC2 (A95, Effort: Carrier; A33). Seam: the wrapper's stdout, stderr and exit status, read back through the one reader (lib/model-record.sh
+# Issue #735 AC2 (A95, Effort: Carrier; A33; #1023). Seam: the wrapper's stdout, stderr and exit status, read back through the one reader (lib/model-record.sh
 # rec_scan and rec_field). The attribute's position in the line is NOT pinned (only the reader's view of it): the record grammar is unchanged and
-# `_REC_ATTR` admits it. S236 keeps owning `--effort` (read and ignored, one stderr line) and S204 the refusal matrix of the other flags; this file only adds what
+# `_REC_ATTR` admits it. S236 owns the `--effort` refusal matrix and S204 the refusal matrix of the other flags; this file only adds what
 # the new flag does. The labels are the table's Effort labels (A95): max, xhigh, high, medium, low, non-reasoning.
 
 set -uo pipefail
@@ -87,23 +87,15 @@ run --role Developer --model m --launch-effort high --floor-basis 'x'
 run --role Reviewer --model m --launch-effort high
 [ "$rc" -eq 2 ] && [ -z "$out" ] || fail "S975 — a Review without a floor-basis is still refused with --launch-effort, rc=$rc out='$out'"
 
-# --- the legacy flag stays ignored: it never becomes a launch effort ----------------------
-run --role Developer --model m --effort max
-[ "$rc" -eq 0 ] && [ "$out" = '<!-- model-record: stage=Implementation model="m" -->' ] \
-  || fail "S975 — --effort alone must not write any effort, rc=$rc out='$out'"
-printf '%s\n' 'model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.' >"$SANDBOX/warn"
-cmp -s "$SANDBOX/warn" "$SANDBOX/err" || fail "S975/#953 — --effort alone must warn exactly once and point to --launch-effort, got: '$err'"
-run --role Developer --model m --effort max --launch-effort low
-[ "$rc" -eq 0 ] && [ "$(field launch-effort)" = low ] && [[ "$out" != *' effort='* ]] \
-  || fail "S975 — --effort max with --launch-effort low writes low only, rc=$rc out='$out'"
-cmp -s "$SANDBOX/warn" "$SANDBOX/err" || fail "S975/#953 — both flags must give the same one warning, got: '$err'"
-
-legacy_header="$(awk '/^[^#[:space:]]/{exit} /^# .*--effort/{legacy=1} legacy && /^#[[:space:]]*$/{exit} legacy{print}' "$emit")"
-if ! grep -qi 'ignor' <<<"$legacy_header" ||
-   ! grep -qF -- '--launch-effort' <<<"$legacy_header" ||
-   ! grep -qiE 'dispatch(er)?[- ](suppl|set)' <<<"$legacy_header"; then
-  fail "S975/#953 — the legacy flag header must say --effort is ignored and point to --launch-effort for dispatcher-supplied effort"
-fi
+# --- the removed legacy flag is refused: it never becomes a launch effort (#1023) -----------
+for args in "--effort max" "--effort max --launch-effort low" "--launch-effort low --effort max"; do
+  # shellcheck disable=SC2086
+  run --role Developer --model m $args
+  [ "$rc" -eq 2 ] && [ -z "$out" ] || fail "S975/#1023 — '$args' must be refused with exit 2 and no line, rc=$rc out='$out'"
+  grep -qF -- "unknown argument '--effort'" <<<"$err" \
+    || fail "S975/#1023 — '$args' must name --effort as an unknown argument, got: '$err'"
+done
+! grep -qF -- '--effort' "$emit" || fail "S975/#1023 — the emitter's text still names --effort: $(grep -nF -- '--effort' "$emit" | head -n 2)"
 
 # --- the usage text names the new flag ----------------------------------------------------
 run

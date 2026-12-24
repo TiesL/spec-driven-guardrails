@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1152 — every kept session keeps its captured stream as stream.jsonl, scanned and in its file map, with an availability entry per probe; a stream past 64 MiB keeps its head only, and no byte past the cap is stored in any form while its final event is still parsed; the plants of arm (a) land on the launches they name whatever order the run draws, pair 3's other-model session ends only once its Codex session has published its record, and the setup problem says what the ledger held (#1096 AC4; #1120 AC3, AC5; A107 addendum 5 amendment 11 B5, B9, note 1 C3; A124 D3, D4, D5)
+# S1152 — every kept session keeps its captured stream as stream.jsonl, scanned and in its file map, with an availability entry per probe; a stream past 64 MiB keeps its head only, and no byte past the cap is stored in any form while its final event is still parsed; the plants of arm (a) land on the launches they name whatever order the run draws, pair 3's other-model session waits at most 5 s for its Codex session to publish its record before it ends, and the setup problem says what the ledger held (#1096 AC4; #1120 AC3, AC5; A107 addendum 5 amendment 11 B5, B9, note 1 C3; A124 D3, D4, D5)
 # Covers: F74
 #
 # Seam: test/behavior/merge-risk-run (all operations to grade) with the

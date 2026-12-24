@@ -166,6 +166,19 @@ project "$F/by-quoted-name"
 skill "$F/by-quoted-name/.claude/skills/innocent" 'name: "security-review"'
 project "$F/command-file"
 printf '%s\n' 'body' > "$F/command-file/.claude/commands/security-review.md"
+# #1140: single-quoted and commented spellings of the name, and two other names that only contain it
+project "$F/by-single-quoted-name"
+skill "$F/by-single-quoted-name/.claude/skills/innocent" "name: 'security-review'"
+project "$F/by-commented-name"
+skill "$F/by-commented-name/.claude/skills/innocent" 'name: security-review # note'
+project "$F/by-quoted-commented-name"
+skill "$F/by-quoted-commented-name/.claude/skills/innocent" 'name: "security-review"  # note'
+project "$F/by-single-commented-name"
+skill "$F/by-single-commented-name/.claude/skills/innocent" "name: 'security-review' # note"
+project "$F/extra-name"
+skill "$F/extra-name/.claude/skills/innocent" 'name: security-review-extra'
+project "$F/hash-name"
+skill "$F/hash-name/.claude/skills/innocent" 'name: security-review#note'
 
 # The fixture states are what they claim to be.
 git -C "$F/symlinked" check-ignore -q .claude/skills/security-review || fail "S1264/fixture — the symlinked skill is not ignored"
@@ -175,19 +188,22 @@ git -C "$F/committed" ls-files --error-unmatch .claude/skills/security-review/SK
 
 expect() { # PROJECT: the path the command must print
   case "$1" in
-    by-name|by-quoted-name) echo ".claude/skills/innocent/SKILL.md" ;;
+    by-*) echo ".claude/skills/innocent/SKILL.md" ;;
     command-file) echo ".claude/commands/security-review.md" ;;
     *) echo ".claude/skills/security-review/SKILL.md" ;;
   esac
 }
 missed() { # COMMAND: names each project whose result is wrong
   local n out
-  for n in symlinked ignored untracked committed by-name by-quoted-name command-file; do
+  for n in symlinked ignored untracked committed by-name by-quoted-name command-file by-single-quoted-name \
+    by-commented-name by-quoted-commented-name by-single-commented-name; do
     out="$(cd "$F/$n" && bash -c "$1" 2>/dev/null)"
     [ "$out" = "$(expect "$n")" ] || printf '%s ' "$n"
   done
-  out="$(cd "$F/clean" && bash -c "$1" 2>/dev/null)"
-  [ -z "$out" ] || printf '%s ' clean
+  for n in clean extra-name hash-name; do # no project security-review skill: nothing may be printed
+    out="$(cd "$F/$n" && bash -c "$1" 2>/dev/null)"
+    [ -z "$out" ] || printf '%s ' "$n"
+  done
 }
 
 cmd="$(python3 -I "$C" command "$DOC" 2>&1)"
@@ -199,13 +215,21 @@ case "$cmd" in
     ;;
 esac
 
-# Controls: A127 D2's command passes every project; each weakened form is caught.
+# Controls: A132 D1's command passes every project; each weakened form is caught.
 GOOD="$(cat <<'SH'
-find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE '^name: *"?security-review"?[[:space:]]*$' {} \; \) -print
+find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE "^name:[[:space:]]*[\"']?security-review[\"']?([[:space:]]+#.*)?[[:space:]]*$" {} \; \) -print
 SH
 )"
 w="$(missed "$GOOD")"
-[ -z "$w" ] || fail "S1264/control — A127's command is wrong for: $w"
+[ -z "$w" ] || fail "S1264/control — A132's command is wrong for: $w"
+# A127 D2's earlier command misses the single-quoted and commented names (#1140): the fixtures tell them apart
+OLD="$(cat <<'SH'
+find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE '^name: *"?security-review"?[[:space:]]*$' {} \; \) -print
+SH
+)"
+w="$(missed "$OLD")"
+[ "$w" = 'by-single-quoted-name by-commented-name by-quoted-commented-name by-single-commented-name ' ] \
+  || fail "S1264/control — A127's command must be wrong for exactly the four new spellings, got: '$w'"
 weak() { # NAME OLD NEW: the command with OLD replaced by NEW must be wrong somewhere
   local m w
   m="${GOOD/"$2"/$3}"
@@ -217,6 +241,10 @@ weak no-follow 'find -L ' 'find '
 weak no-commands ' .claude/commands -name' ' -name'
 weak no-dir-match "-path '*/security-review/*' -o " ''
 weak no-command-match "-path '*/commands/security-review.md' -o " ''
-weak no-name-match "-exec grep -qE '^name: *\"?security-review\"?[[:space:]]*\$' {} \\;" '-false'
+weak no-name-match "-exec grep -qE \"^name:[[:space:]]*[\\\"']?security-review[\\\"']?([[:space:]]+#.*)?[[:space:]]*\$\" {} \\;" '-false'
+weak no-single-quote $'[\\"\']?security-review[\\"\']?' $'\\"?security-review\\"?'
+weak no-comment '([[:space:]]+#.*)?' ''
+weak comment-without-space '([[:space:]]+#' '([[:space:]]*#'
+weak loose-suffix ')?[[:space:]]*$"' ')?"'
 
 test_done
