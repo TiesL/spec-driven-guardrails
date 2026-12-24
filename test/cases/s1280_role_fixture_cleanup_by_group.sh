@@ -117,8 +117,46 @@ leads_group() { [ "$(ps -o pgid= -p "$foreign" | tr -d ' ')" = "$foreign" ]; }
 rp_until 10 leads_group || fail "S1280/fixture — the foreign process never led its own group"
 RP_GROUP="$foreign"
 rp_cleanup >/dev/null 2>&1
+st=$?
 sleep 0.5
 alive "$foreign" || fail "S1280/reused-group-id — rp_cleanup signalled a group it does not hold through a running child of this shell"
+[ "$st" = 0 ] || fail "S1280/reused-group-id-status — rp_cleanup returned $st, the recorded id belongs to another process"
+
+# a recorded leader that something else killed (A130 point 5): a job of this shell that leads its own group
+start_leader() {
+  set -m
+  sleep 100 </dev/null >/dev/null 2>&1 &
+  RP_GROUP=$!
+  set +m
+  leader=$RP_GROUP
+  OTHERS="$OTHERS $leader"
+}
+leader_gone() { ! alive "$leader"; }
+kill_leader() {
+  kill -9 "$leader"
+  rp_until 10 leader_gone || fail "S1280/fixture — the leader $leader did not end"
+  sleep 0.5
+}
+
+start_leader
+kill_leader
+rp_cleanup >/dev/null 2>&1
+st=$?
+[ "$st" = 0 ] || fail "S1280/leader-killed-empty-group-status — rp_cleanup returned $st with no member left"
+
+start_leader
+python3 -I -c 'import os,sys,time; os.setpgid(0, int(sys.argv[1])); time.sleep(100)' "$leader" </dev/null >/dev/null 2>&1 &
+member=$!
+OTHERS="$OTHERS $member"
+member_joined() { [ "$(ps -o pgid= -p "$member" | tr -d ' ')" = "$leader" ]; }
+rp_until 10 member_joined || fail "S1280/fixture — the member never joined the leader's group"
+kill_leader
+rp_cleanup >/dev/null 2>"$RP/cleanup.err"
+st=$?
+sleep 0.5
+alive "$member" || fail "S1280/leader-killed-members-spared — rp_cleanup signalled the group of a leader that ended without it"
+[ "$st" = 1 ] || fail "S1280/leader-killed-members-status — rp_cleanup returned $st with a member left, expected 1"
+[ -s "$RP/cleanup.err" ] || fail "S1280/leader-killed-members-report — rp_cleanup said nothing on stderr"
 
 # AC1: no pattern kill in the fixture's code
 hits="$(grep -v '^[[:space:]]*#' "$TEST_REPO_ROOT/test/fixtures/role-process-helpers.sh" | grep -E '(^|[^[:alnum:]_-])(pkill|killall)([^[:alnum:]_-]|$)')"

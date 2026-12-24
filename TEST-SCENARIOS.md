@@ -20394,9 +20394,9 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 ### S1280 — `rp_cleanup` ends every process the case started and signals no other (#1073 AC1-AC4; A130)
 **Covers:** F7
 - Given: two held runs made by `launch`, with their supervisors, stubs and a child of each stub whose command line does not hold the sandbox path, held on a path the cleanup does not create; a bystander with the sandbox path in its command line that was not started through `rp_run`.
-- When: `rp_cleanup` runs, runs again with nothing left, and runs with a recorded group id that belongs to a process that is no child of the case shell.
-- Then: within 10 seconds none of the case's processes is alive and the first call returns 0; the bystander, and a second one at the second call, stay running; the second call returns 0; the foreign group gets no signal; a descendant inherits the case shell's `SIGPIPE` disposition; the fixture's code holds no `pkill` or `killall`.
-- Not asserted: the return status of the third call (A130 point 5 and #1073 AC4 word it differently).
+- When: `rp_cleanup` runs; runs again with nothing left; runs with a recorded group id that belongs to a process that is no child of the case shell; and runs twice more with a recorded leader that something else killed, once with no member of its group left and once with a member left.
+- Then: within 10 seconds none of the case's processes is alive and the first call returns 0; the bystander, and a second one at the second call, stay running; the second call returns 0; the foreign group gets no signal and that call returns 0; the call for the killed leader with no member left returns 0; with a member left it returns 1, says so on stderr and the member stays running; a descendant inherits the case shell's `SIGPIPE` disposition; the fixture's code holds no `pkill` or `killall`.
+- Not asserted: the one state of #1073 AC4's accepted limit (a reused id whose new group lost its leader).
 - Seam: `rp_run` and `rp_cleanup`, real processes. Case: `test/cases/s1280_role_fixture_cleanup_by_group.sh`.
 - Red-before-green: red on a head whose cleanup selects processes by command line.
 
