@@ -126,18 +126,51 @@ s1252_toml() {
 
 # s1252_refuses <label> <file, as the message names it> <variable or ""> <value or "">
 s1252_refuses() {
-  local label="$1" file="$2" name="$3" value="$4"
-  crl_refused "$label" -- "$RC/bin/codex" exec --ephemeral p
-  [ "$rc_status" = 2 ] || fail "$label — exit $rc_status, expected the launcher's refusal exit 2: $rc_err"
-  case "$rc_err" in *"$file"*) ;; *) fail "$label — the message does not name the file $file: $rc_err" ;; esac
+  local label="$1" file="$2" name="$3" value="$4" p=""
+  rc_run -- "$RC/bin/codex" exec --ephemeral p
+  [ "$rc_status" = 2 ] || p="$p exit $rc_status, not the launcher's 2;"
+  [ "$rc_started" = 0 ] || p="$p the child was started;"
+  [ "$rc_probe_calls" = 0 ] || p="$p the probe ran;"
+  case "$rc_err" in *"$file"*) ;; *) p="$p the message does not name $file;" ;; esac
   if [ -n "$name" ]; then
-    grep -qE "(^|[^A-Z0-9_])$name([^A-Z0-9_]|\$)" <<<"$rc_err" \
-      || fail "$label — the message does not name the variable $name: $rc_err"
+    grep -qE "(^|[^A-Z0-9_])$name([^A-Z0-9_]|\$)" <<<"$rc_err" || p="$p the message does not name $name;"
   fi
   if [ -n "$value" ]; then
-    case "$rc_out$rc_err" in *"$value"*) fail "$label — the output holds the variable's value" ;; esac
+    case "$rc_out$rc_err" in *"$value"*) p="$p the output holds the variable's value;" ;; esac
   fi
+  [ -z "$p" ] || fail "$label —$p"
 }
+
+# Controls first: what does not set one of the seven names still launches.
+for form in $S1252_FORMS; do
+  s1252_files "$form"
+  [ "$form" = routed ] || rm -f "$RC/codexhome/config.toml"
+  crl_launch_ok "S1252/$form/control/no-file" --ephemeral p
+  [ "$form" != routed ] || [ "$rc_probe_calls" -ge 1 ] || fail "S1252/routed/control — the probe did not run, so the launch was not routed"
+
+  s1252_files "$form"
+  s1252_dotenv "$RC/codexhome" "# GH_TOKEN=x
+GH_TOKEN_X=x
+XGH_TOKEN=x
+OPENAI_API_KEY=x"
+  benign="# shell_environment_policy.set.GH_TOKEN = \"x\"
+[shell_environment_policy]
+exclude = [\"GH_TOKEN\", \"ANTHROPIC_API_KEY\"]
+[shell_environment_policy.set]
+FOO = \"GH_TOKEN\"
+GH_TOKEN_X = \"x\"
+OPENAI_API_KEY = \"x\"
+[profiles.other.shell_environment_policy.set]
+CODEX_API_KEY = \"x\""
+  s1252_toml "$RC/codexhome/config.toml" end "$benign"
+  s1252_toml "$CRL_CLONE/.codex/config.toml" end "$benign"
+  crl_launch_ok "S1252/$form/control/other-keys" --ephemeral p
+
+  # CODEX_HOME is set, so Codex does not read $HOME/.codex.
+  s1252_files "$form"
+  s1252_dotenv "$RC/home/.codex" "GH_TOKEN=x"
+  crl_launch_ok "S1252/$form/control/other-home" --ephemeral p
+done
 
 # Every one of the seven names, in every routing form, in each of the three files.
 for form in $S1252_FORMS; do
@@ -235,37 +268,6 @@ GH_TOKEN = \"$v\""
       s1252_refuses "S1252/$form/$where-config/$shape" "$named" "$name" "$value"
     done
   done
-done
-
-# Controls: what does not set one of the seven names still launches.
-for form in $S1252_FORMS; do
-  s1252_files "$form"
-  [ "$form" = routed ] || rm -f "$RC/codexhome/config.toml"
-  crl_launch_ok "S1252/$form/control/no-file" --ephemeral p
-  [ "$form" != routed ] || [ "$rc_probe_calls" -ge 1 ] || fail "S1252/routed/control — the probe did not run, so the launch was not routed"
-
-  s1252_files "$form"
-  s1252_dotenv "$RC/codexhome" "# GH_TOKEN=x
-GH_TOKEN_X=x
-XGH_TOKEN=x
-OPENAI_API_KEY=x"
-  benign="# shell_environment_policy.set.GH_TOKEN = \"x\"
-[shell_environment_policy]
-exclude = [\"GH_TOKEN\", \"ANTHROPIC_API_KEY\"]
-[shell_environment_policy.set]
-FOO = \"GH_TOKEN\"
-GH_TOKEN_X = \"x\"
-OPENAI_API_KEY = \"x\"
-[profiles.other.shell_environment_policy.set]
-CODEX_API_KEY = \"x\""
-  s1252_toml "$RC/codexhome/config.toml" end "$benign"
-  s1252_toml "$CRL_CLONE/.codex/config.toml" end "$benign"
-  crl_launch_ok "S1252/$form/control/other-keys" --ephemeral p
-
-  # CODEX_HOME is set, so Codex does not read $HOME/.codex.
-  s1252_files "$form"
-  s1252_dotenv "$RC/home/.codex" "GH_TOKEN=x"
-  crl_launch_ok "S1252/$form/control/other-home" --ephemeral p
 done
 rm -rf "$RC/home/.codex" "$CRL_CLONE/.codex" "$RC/codexhome/.env"
 

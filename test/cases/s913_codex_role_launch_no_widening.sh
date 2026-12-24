@@ -142,20 +142,25 @@ for kv in 'model_provider="x"' 'model_providers={}' 'profile="x"' 'profiles={}' 
   'openai_base_url.x="y"' 'chatgpt_base_url.x="y"'; do
   selection+=("-c|$kv" "-c$kv" "--config|$kv" "--config=$kv")
 done
-for form in yes off no absent; do
+for form in no absent yes off; do
   rc_env_reset
   case "$form" in
     off) rc_answer yes; rc_env_set "SDG_MODEL_ROUTE=off" ;;
     *) rc_answer "$form" ;;
   esac
+  # Control first: the same project still launches, and the same words after a
+  # lone `--` are prompt text.
+  crl_launch_ok "S913/selection/$form/control" --ephemeral -c 'model="gpt-x"' -- "--profile x --oss -c model_provider=x"
+  # One line per form, naming every entry that is not refused by the launcher:
+  # exit 2, no child, no probe, a message.
+  bad=""
   for spec in "${selection[@]}"; do
     IFS='|' read -r -a extra <<<"$spec"
-    crl_refused "S913/selection/$form/$spec" -- "$RC/bin/codex" exec --ephemeral "${extra[@]}" p
-    [ "$rc_status" = 2 ] || fail "S913/selection/$form/$spec — exit $rc_status, expected the launcher's refusal exit 2: $rc_err"
+    rc_run -- "$RC/bin/codex" exec --ephemeral "${extra[@]}" p
+    [ "$rc_status" = 2 ] && [ "$rc_started" = 0 ] && [ "$rc_probe_calls" = 0 ] && [ -n "$rc_err" ] \
+      || bad="$bad [$spec exit=$rc_status started=$rc_started probes=$rc_probe_calls]"
   done
-  # Control: the same project still launches, and the same words after a lone
-  # `--` are prompt text.
-  crl_launch_ok "S913/selection/$form/control" --ephemeral -c 'model="gpt-x"' -- "--profile x --oss -c model_provider=x"
+  [ -z "$bad" ] || fail "S913/selection/$form — not the launcher's refusal (exit 2, no child, no probe):$bad"
 done
 rc_env_reset
 rc_answer yes
