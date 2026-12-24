@@ -1084,8 +1084,12 @@ STANDIN = ("import sys\n"
 def s1258(runner):
     """The live Adapters: a runtime's limit or server error text is no return; an unreported reset is 900 s; Claude's
     two cache classes are counted. The runtime is a stand-in process; no sandbox and no real runtime is used."""
+    core = load("eval_run_core_1035", "test/behavior/eval-run-core.py")
     adapters = load("eval_run_adapters_1035", "test/behavior/eval-run-adapters.py")
     containment = load("eval_run_containment_1035", "test/behavior/eval-run-containment.py")
+    # The wiring the runner does when it loads the three modules.
+    containment.CORE = core
+    adapters.CORE, adapters.CONT = core, containment
     base = os.path.realpath(tempfile.mkdtemp(prefix="mrr-s1258-"))
     try:
         wb(j(base, "standin.py"), STANDIN.encode("ascii"))
