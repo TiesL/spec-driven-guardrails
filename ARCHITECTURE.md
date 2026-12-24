@@ -38677,7 +38677,6 @@ paths differs between the two orders; S1189 or `release-ancestry-1052.py` change
 
 **Revisit when:** a third link needs a place before #981. S1189's text then moves to C1(c) with that item.
 
-<<<<<<< HEAD
 ### A122 — A Claude Reviewer child may call the `security-review` and `code-review` skills, by name only (#1129; F75; amends A69 "Permission profile")
 
 Status: accepted by Decision 193 (maintainer, 2026-12-23), as changed by Addendum 1 below; the addendum wins where
@@ -38996,7 +38995,7 @@ equals the profile file. S753: re-pin the profile file's SHA-256.
 **Violated when:** a profile row grants the Skill tool other than `Skill(security-review)` on the Claude Reviewer; the
 shipped row differs from the approved text; a Review is launched without the `.claude` check; a probe writes to the
 shared checkout or calls `ultra`.
-=======
+
 ### A123 — The suite, not each caller, sets the nested shellcheck skip (#1130; F80, F38) — Planning 2026-12-23
 
 **Context.** Cases run `check` on copies of the tree. Its shellcheck step only warns. #563 set `CHECK_SKIP_SHELLCHECK=1`
@@ -39028,4 +39027,3 @@ assignment; its static pin on that command line still does.
 runner or the record gains the variable; `./check` stops shellchecking the real tree before it starts the suite.
 
 **Revisit when:** `check`'s shellcheck step can fail a verdict, or a case needs the real linter on a copy.
->>>>>>> origin/main
