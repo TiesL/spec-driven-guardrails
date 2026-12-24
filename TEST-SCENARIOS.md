@@ -2879,8 +2879,9 @@ something new is being added.
   and Reaches session names the gate script; this repo's own row ends with
   `(meaning v4)` and cites #424; `ARCHITECTURE.md` has A24 (floor-basis), A25
   (`lib/model-record.sh`, `low < medium < high`, marked superseded) and A33
-  (the limit and the revisit trigger); `PRD.md`'s Technical debt register has
-  a row on short model aliases; the adopter-facing re-surfacing is S141, the
+  (the limit and the revisit trigger); `PRD.md`'s Technical debt register no
+  longer has the row on short model aliases (closed by #1023; its history is
+  S1287's); the adopter-facing re-surfacing is S141, the
   `process-model-choice` equivalent is S239 and the snapshot sync is S90
 
 - Amendment #735 (A95 "The limit, restated", A97 "Meaning versions", addendum 4 finding 3): the
@@ -2893,6 +2894,8 @@ something new is being added.
   pairing ban ("no longer pairs the model with effort") is retired: a score belongs to a
   (model, effort) entry. Kept: the other parts of the entry, the A24, A25 and A33 checks of
   `ARCHITECTURE.md` (A33 is history; the addenda supersede it) and the PRD debt row.
+
+- Amendment #1023 (D208): the short-alias debt row is closed; the kept "PRD debt row" of the #735 amendment is now its absence.
 
 - Amendment #427 AC10 (S265): keep meaning v4, add the grammar sentence:
   only a record on its own column-0 line counts, and values may contain no
@@ -4029,7 +4032,7 @@ something new is being added.
 
 - Amendment #953 (AC3). The agreement controls hold with the same `launch-effort`. Changing only legacy `effort` across closing issues leaves a passing pair evidenced for Implementation and Review. A pure model conflict keeps its model diagnostic. S977 covers differing launch efforts.
 
-### S238 — no text tells anyone to pass --effort or ask the human about an unknown effort; the limit states where an effort counts (launch-effort); the flag's removal is a debt row
+### S238 — no text tells anyone to pass --effort or ask the human about an unknown effort; the limit states where an effort counts (launch-effort); the flag's removal is a PRD F40 amendment
 **Covers:** F39, F40, F87
 - Given: the skills, `ORCHESTRATOR.md`, `README.md` and `WORKFLOW-ADOPTION.md`,
   `model-choice`, the emitter's usage text, and `PRD.md`'s Technical debt
@@ -4048,13 +4051,14 @@ something new is being added.
   because effort is neither chosen nor checked (an accepted risk, A33a), with
   the revisit trigger "when the dispatch tool gains an effort parameter", that
   the floor rests on self-reported model strings, and shows no effort attribute
-  or scale; PRD.md's Technical debt register has a row that the next release
-  removes `--effort` from `model-record-emit.sh` (#413 or #424) and no longer
-  carries the rows on the same-model effort check or on a self-reported
-  effort
+  or scale; PRD.md's Technical debt register has no row on `--effort`, F40
+  holds the decided #1023 amendment (the emitter refuses `--effort` with exit 2
+  and nothing on stdout; `--launch-effort` is unchanged; D208), and the
+  register no longer carries the rows on the same-model effort check or on a
+  self-reported effort
 - Issue #599 amendment: The emitter header command and usage advertise --role, while retaining the existing no-effort assertions (#599 AC4/AC6).
 
-- Amendment #735 (A95, "The limit, restated"): AC7 no longer requires the old limit text. `model-choice` says an effort counts only where the launch set it and the marker records it as `launch-effort`, and that the model and the effort are self-reported; it no longer says the same model at a lower effort meets the floor, shows no legacy `effort` attribute (`launch-effort` is the one attribute shown), and documents no ordered effort scale. The AC5 scans, the emitter-usage arms and the debt row are unchanged (`--launch-effort` does not match `--effort`). The old wording is S980's.
+- Amendment #735 (A95, "The limit, restated"): AC7 no longer requires the old limit text. `model-choice` says an effort counts only where the launch set it and the marker records it as `launch-effort`, and that the model and the effort are self-reported; it no longer says the same model at a lower effort meets the floor, shows no legacy `effort` attribute (`launch-effort` is the one attribute shown), and documents no ordered effort scale. The AC5 scans, the emitter-usage arms and the debt row are unchanged (`--launch-effort` does not match `--effort`). The old wording is S980's. (The debt row: superseded by #1023, above.)
 
 ### S239 — process-model-choice moves to meaning v3 and quality-review-before-merge to v5, each once (#735; v2 and v4 were #424); process-multi-agent-roles moves to v3 in #663, retaining #427; adopters answered under an old version are re-surfaced
 **Covers:** F9, F26, F39, F87
@@ -17990,7 +17994,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 
 - Amendment #699 (AC8; A97 addendum 6, section 11; F88): the search widens to the old wording #699 owns: "at least as capable", "at least Implementation's", "score at least" and "score below" in every searched file and in `lib/model-scores.sh`; "a different model is not required" and "Different model not required" everywhere except the A54 D3 panel text of `role-contracts`, which states D3-b on purpose; and "Intelligence Index", "artificialanalysis", "date read" and "index score" in `skills/role-contracts/SKILL.md`. README's release rows (lines starting "| `v") are released text and not searched. A control shows each new phrase is seen by the flattened scan and the panel's own `>=` sentence is not.
 
-- Amendment #953 (AC1, AC11). Each of the two live Yes-means entries tells an otherwise mappable Review to dispatch again with explicit effort, keeps the maximum-score author fallback and sends other lookup gaps and no eligible choice to the maintainer. The PRD debt register marks the model-only floor and its fired launch-effort trigger as superseded and names the exact runtime-ID mapping and the remaining unmapped-ID gap. The register from `480c71d` fails both debt-row assertions.
+- Amendment #953 (AC1, AC11). Each of the two live Yes-means entries tells an otherwise mappable Review to dispatch again with explicit effort, keeps the maximum-score author fallback and sends other lookup gaps and no eligible choice to the maintainer. Superseded by #1023 (D208) for the register: the model-only floor row and the short-alias row are closed, the register holds neither, and a planted copy of each is reported.
 
 ### S981 — model-choice, pre-merge-review, the shared role-contracts paragraph, CHANGES and the README state the table rule once and consistently, require the per-stage record, and leave F71 and the merge-risk panel untouched (#735 AC2; A95, A97; Architect finding F2)
 **Covers:** F87
@@ -20372,6 +20376,24 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Then: with no argument it exits 0 and the matrix was called once, with `s1152` (all arms); with `s1152c` once, with `s1152c` (arm (c) alone); with every other argument it exits non-zero, reports an S1152 usage problem and the matrix was not called.
 - Falsifier: a case file that passes its first argument to the shared dispatcher, so `s1151` runs S1151 and exits 0 without an S1152 arm.
 - Seam: the case file's arguments, exit status, output and the matrix call; no lab run. Case: `test/cases/s1286_s1152_case_runs_s1152_only.sh`.
+
+### S1287 — the five closed Technical debt rows stay gone, no live file points at one, and the CHANGELOG names each and tells adopters that a saved --effort is now a usage error (#1023 AC6, AC7, AC8; D208)
+**Covers:** F39, F40
+- Given: `PRD.md`'s Technical debt register; every tracked file that is not a history record (`ARCHITECTURE.md`, `TEST-SCENARIOS.md`, `CHANGELOG.md`, `CHANGES-ARCHIEF.md`, `prep/`, `test/`, and `PRD.md`, whose register is read on its own); the CHANGELOG bullet that starts `- #1023:`.
+- When: each is read as text, comment markers removed and line breaks collapsed.
+- Then: the register holds none of the rows that start "Traceability mechanism (F13, W17-W20)", "Short model aliases", "`model-record-emit.sh` still accepts `--effort`", "Superseded model-only Review floor" and "Writing prose with an apostrophe", and no row in it says "row below" (AC6); no live file mentions a "debt row" (AC6; the header of `check-no-quote-break.sh` and the emitter's header do before the change); the CHANGELOG has exactly one `- #1023:` bullet, under "Unreleased" or the release it moves into after v0.13.0, and it holds the decided words, which name the five closed rows with why each closed, the usage error (exit 2, no marker line) for a saved `--effort` and what to do (AC7, AC8).
+- Falsifier: a closed row left or restored; a pointer to one, also wrapped over two comment lines; a missing, doubled or reworded bullet, or one in an already released section. Stated limit: a later live "debt row" pointer to a surviving row is reported and needs an allowance here.
+- Seam: whole-text reads; planted copies are the controls. Case: `test/cases/s1287_closed_debt_rows_and_adopter_note.sh`.
+- Red-before-green: red at QA's commit on the two live pointers and on the missing bullet; the rows are already gone there (controls).
+
+### S1288 — PRD.md F94 item 3 states what a base merge may change (#1137 AC3, `prd-f94-refs-heads-bound`; D208)
+**Covers:** F94
+- Given: `PRD.md`, F94 item 3.
+- When: it is read with line breaks collapsed.
+- Then: it holds the decided sentences: a base merge changes only `refs/remotes/origin/*`, adds new tags and moves the checked-out WIP head (`refs/heads/wip/<issue>-<slug>`); no other `refs/heads/*` ref changes and no existing tag moves; `git fetch origin` may add tags that point into the fetched history; the bound assumes the clone's remote configuration is unchanged. The old sentence, that no `refs/heads/*` ref changes, is gone.
+- Falsifier: the old sentence; any one part of the bound removed (controls).
+- Seam: the F94 item 3 text; case `test/cases/s1288_f94_base_merge_ref_bound.sh`.
+- Red-before-green: the wording is on the branch before this case (Product applied D208), so it is green at QA's commit; it is red against the base commit's `PRD.md` and on its controls.
 
 ## #1131, #1134 — the Reviewer's gate results and the checks before a Claude Reviewer (A127; F75; Decision 204)
 

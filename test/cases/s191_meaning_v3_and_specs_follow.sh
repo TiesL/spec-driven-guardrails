@@ -131,11 +131,11 @@ a33="$(awk '/^### A33( |$)/ { f = 1; next } f && /^### / { exit } f { print }' "
 grep -q 'neither chosen nor checked' <<<"$a33" || fail "S191/#424 — A33 must state the limit: effort is neither chosen nor checked"
 grep -q 'when the dispatch tool gains an effort parameter' <<<"$a33" || fail "S191/#424 — A33 must carry the revisit trigger"
 
-# the short-alias false pass is recorded as technical debt (human decision 4)
+# the short-alias debt (human decision 4) is closed by #1023 (D208): the row is gone; S1287 pins its history
 debt="$(awk '/^## Technical debt/ { f = 1; next } f && /^## / { exit } f { print }' "$TEST_REPO_ROOT/PRD.md")"
-alias_rows="$(grep -iE 'alias' <<<"$debt")"
-test_source_match -qE '#392|model-record' <<<"$alias_rows" \
-  || fail "S191/AC10 — PRD.md's Technical debt register has no row on short model aliases (opus vs claude-opus-5 count as different, effort check skipped)"
+[ -n "$debt" ] || fail "S191/AC10 — PRD.md has no Technical debt register to read"
+! grep -qE '^\| Short model aliases' <<<"$debt" \
+  || fail "S191/AC10 — PRD.md's Technical debt register still has the closed row on short model aliases (#1023)"
 
 # the lib exists (the shared module A25 introduces)
 [ -f "$TEST_REPO_ROOT/lib/model-record.sh" ] || fail "S191/AC10 — lib/model-record.sh does not exist"
