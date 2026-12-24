@@ -1,0 +1,10 @@
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "At Review start: QA artifact/comparison log; finding/resolution links if any.",
+        "At Review start: QA artifact/comparison log; finding/resolution links if any. Before each Review dispatch, Claude or Codex Reviewer alike (the profile is not widened for these), run each yourself from a checkout at the PR head and put the result in the brief: `skills/pre-merge-review/model-record-gate.sh <pr>`, `classify-review-depth.sh <pr>`, `skills/pre-merge-review/scenario-gate.sh . <pr>`, `templates/check-pr-issue-link.sh <pr>`, `skills/pre-merge-review/issue-structure-gate.sh <pr>` (scripts under `$SPEC_DRIVEN_GUARDRAILS_DIR`), and `gh run view <run-id> --verbose` for each workflow run of that head. Per command: command as run, PR head SHA, exit code, all of stdout and stderr, also when it fails; never a summary. Only lines starting `warning: scenario-gate: #` may be left out, after the first 5, stated as `<n> lines left out`. Name each job still running or queued; no run for the head: say so. Claude Reviewer through `role-process.sh`: first do `$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, \"Before a Claude Reviewer\"."
+      ]
+    ]
+  }
+}
