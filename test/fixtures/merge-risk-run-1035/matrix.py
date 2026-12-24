@@ -7714,12 +7714,18 @@ def stream_maps(entries):
 # A124 D3 (#1120): arm (a)'s plants, one table for the arm and for arm (c), so that the plants the arm makes are the
 # plants arm (c) checks. (position of the plan's order, slot, behavior). A transport-zero attempt is dispatched once
 # more (`REDISPATCH_LIMIT`), so pair 2's Claude reviewer makes two launches; the second takes the default.
+# A124 D4 (#1120): pair 3's two plants carry the handshake of A116 D2 (S1151 (a)-(d) uses it for pair 4). The stop that
+# pair 3's Claude reviewer causes by reporting another model must come after pair 3's Codex reviewer has launched, or
+# `Runner.run` refuses that launch and `stopped` is missing (T2). So the Claude session waits, at most 5 s and inside
+# the 6 s deadline, for a record tagged "d3" (`await_descendant`) before it ends, and the Codex session publishes that
+# record at its launch with a descendant that lives 0 s (`descendant`, `tag`), which holds no pipe and adds no process.
 STREAM_PLANTS = (
     (1, "codex", {"outcome": "approve", "crash": True}),
     (2, "claude", {"transport_zero": True}),
     (2, "codex", {"outcome": "approve", "sleep_seconds": 20}),
-    (3, "claude", DRIFT),
-    (3, "codex", {"outcome": "approve", "sleep_seconds": 30}),
+    (3, "claude", dict(DRIFT, await_descendant={"tag": "d3", "seconds": 5})),
+    (3, "codex", {"outcome": "approve", "sleep_seconds": 30,
+                  "descendant": {"fork": "single", "seconds": 0, "tag": "d3"}}),
 )
 # The dispositions the receipts of arm (a) must hold, all six (A124 D5: the required set is not reduced).
 STREAM_NEED = ("returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift")
@@ -7772,7 +7778,9 @@ def stream_every_session(runner):
     """(a) #1096 AC4 (amendment 11 B9, note 1 C3). A lab with a 6 s deadline. Pair 1's Codex reviewer crashes after
     its return; pair 2's Claude reviewer has a transport-zero attempt (then a redispatch) and its Codex reviewer sleeps
     past the deadline; pair 3's Claude reviewer reports another model and its Codex reviewer sleeps 30 s, so the stop
-    ends it (STREAM_PLANTS; each lands on the launch it names, arm (c)). Then seal and push, `grade`, seal and push.
+    ends it, and the Claude session ends only once the Codex session has published its record, so the stop cannot
+    come before the Codex launch (STREAM_PLANTS; each lands on the launch it names and the handshake holds, arm (c)).
+    Then seal and push, `grade`, seal and push.
     On the run branch, every `receipt`, `author-attempt`, `grade`, `control-grade` and `availability` entry's file map
     holds `stream.jsonl` under its session's prefix, a valid file map whose `stored` digest is the file's, and every
     availability probe that started has one `availability` entry with `runtime`, `probe`, `limited` and its
