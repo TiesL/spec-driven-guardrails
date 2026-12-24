@@ -8,7 +8,7 @@ event stream on stdout in the offline stream format:
 
     {"type": "model", "model": M, "effort": E}
     {"type": "tool", "tool": T, "input": {...}} | {"type": "command", "command": C}
-    {"type": "usage", "input_tokens": n, "output_tokens": n}
+    {"type": "usage", "input_tokens": n, "cache_write_tokens": n, "cache_read_tokens": n, "output_tokens": n}
     {"type": "pad", "text": "x..."}           (stream_bytes, #1096)
     <each stream_lines text, as given>         (#1096)
     {"type": "error", "error": "transport"}
@@ -150,8 +150,10 @@ def main():
             put(json.dumps({"type": "command", "command": event["command"]}))
         else:
             put(json.dumps({"type": "tool", "tool": event.get("tool"), "input": event.get("input", {})}))
-    put(json.dumps({"type": "usage", "input_tokens": int(plan.get("input_tokens", 0)),
-                    "output_tokens": int(plan.get("output_tokens", 0))}))
+    usage = plan.get("usage") or {}
+    put(json.dumps(dict({key: int(usage.get(key, 0)) for key in ("input_tokens", "cache_write_tokens",
+                                                                 "cache_read_tokens", "output_tokens")},
+                        type="usage")))
     target = int(plan.get("stream_bytes") or 0)
     while written[0] < target:
         size = min(PAD_LINE, max(target - written[0], len('{"type": "pad", "text": ""}') + 2))

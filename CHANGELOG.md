@@ -13,6 +13,16 @@ point.
 
 ## Unreleased
 
+- #1035: The controlled first run's runner is one Claude and one Codex
+  reviewer with the models of Decision 203. Its plan is gated: `run` needs a
+  recorded approval of the exact manifest (the new `approve` operation), stops
+  after three seed pairs and one real-PR pair with a usage report, and goes on
+  only with that report's hash. A usage limit, a server error or a failed Codex
+  turn is waited out and never counted as a return or a grade. A Codex role
+  launched with `codex-role-launch.sh` now has no GitHub, Anthropic or Claude
+  token variable, no network, no web search and no MCP server, and `--search` is
+  refused. The live behaviour of these settings is unverified until the protocol
+  in `test/behavior/codex-role-commit-live.md` has run.
 - #1076: A Developer or QA role child now does its own base merge, and a QA
   role child computes its own provenance hashes (closes #1072; Decisions 179
   and 180). The permission profile of Claude role children gains, for the

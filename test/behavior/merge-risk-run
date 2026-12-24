@@ -4,11 +4,14 @@ first run (A107 D1 Module 4, with addenda 1 and 2, through the Seam in
 test/fixtures/merge-risk-run-1035/seam.md).
 
     merge-risk-run fetch     --run-dir D --repo CLONE [--offline-fetch DIR]
+                             [--approver-fallback-told UTC]
     merge-risk-run author    --run-dir D --repo CLONE [--adapter offline --offline-script F]
     merge-risk-run plan      --run-dir D --repo CLONE --private PCLONE [--concurrency N]
-                             [--deadline-seconds N] [--horizon-seconds N]
+                             [--deadline-seconds N] [--horizon-seconds N] [--ungated]
     merge-risk-run preflight --run-dir D [--adapter offline --offline-script F]
-    merge-risk-run run       --run-dir D --approved-sha256 HEX [--adapter offline --offline-script F]
+    merge-risk-run approve   --run-dir D --record FILE
+    merge-risk-run run       --run-dir D --approved-sha256 HEX [--continue-sha256 HEX]
+                             [--adapter offline --offline-script F]
     merge-risk-run seal      --run-dir D
     merge-risk-run push      --run-dir D
     merge-risk-run grade     --run-dir D [--adapter offline --offline-script F]
@@ -109,14 +112,35 @@ FIXTURE_DIRS = (DESCRIPTIONS_DIR + "/", REAL_DIR + "/")
 RUNTIMES = CONT.RUNTIMES
 ITEMS = CONT.ITEMS
 PROBE_ITEMS = ("P2", "P4", "P7", "P8", "P9", "P10", "P12d", "P12f")
-PROFILES = ({"slot": "claude", "vendor": "Claude", "runtime_id": "claude-fable-5-2", "effort": "max"},
-            {"slot": "codex", "vendor": "Codex", "runtime_id": "gpt-6.2-astra", "effort": "xhigh"})
+# A107 addendum 6 §4 (Decision 203).
+PROFILES = ({"slot": "claude", "runtime": "claude", "vendor": "Claude", "runtime_id": "claude-opus-5-6",
+             "effort": "medium"},
+            {"slot": "codex", "runtime": "codex", "vendor": "Codex", "runtime_id": "gpt-6.3-astra", "effort": "high"})
 PROFILE = {p["slot"]: p for p in PROFILES}
-GRADER = {"runtime": "claude", "runtime_id": "claude-opus-5-5", "effort": "max"}
-AUTHOR = {"runtime": "claude", "runtime_id": "claude-opus-5-5", "effort": "xhigh"}
+GRADER = {"runtime": "claude", "runtime_id": "claude-fable-5-2", "effort": "max"}
+# A107 addendum 6 §3: the only two pairs of manifest approver and description author. `fetch` picks one, once per run
+# directory; no argument, environment value or record names a model or an effort.
+APPROVER_PAIRS = {
+    "primary": ({"runtime_id": "gpt-6.2-astra", "effort": "xhigh"},
+                {"runtime": "claude", "runtime_id": "claude-sonnet-5-6", "effort": "high"}),
+    "fallback": ({"runtime_id": "gpt-6.2-sol", "effort": "max"},
+                 {"runtime": "claude", "runtime_id": "claude-sonnet-5-6", "effort": "medium"}),
+}
+TOLD_RE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
 REDISPATCH_LIMIT = 1
 REPETITIONS = 3
-DEFAULT_DEADLINE, DEFAULT_CONCURRENCY, DEFAULT_HORIZON = 1800, 2, 86400
+DEFAULT_DEADLINE, DEFAULT_CONCURRENCY, DEFAULT_HORIZON = 1800, 2, 604800
+# A107 addendum 6 §7: an availability probe's deadline, the wait before the next one when no reset is reported (the
+# offline Adapter's stand-in waits are short), and the least time before a second replacement grader at one position.
+PROBE_DEADLINE, LIVE_PROBE_WAIT, OFFLINE_PROBE_WAIT, GRADER_REPLACEMENT_WAIT = 120, 900, 2, 900
+TOKEN_KEYS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
+COST_KEYS = tuple(key.replace("_", "-") for key in TOKEN_KEYS) + ("wall-ms",)  # their spelling in results.json
+# A107 addendum 6 §2, §5: what a gated manifest binds, and the pairs of the trial: the first seed pairs and the first
+# real-PR pairs in the seeded order.
+CHECKPOINT_PAIRS = {"seed": 3, "real_pr": 1}
+GATES = {"approval": "reviewer", "checkpoint": CHECKPOINT_PAIRS}
+APPROVAL_SCHEMA = "merge-risk-approval/1"
+APPROVAL_CHECKS = ("V1", "V2", "V3", "V4", "V5")
 RUN_ID_RE = r"1035-merge-risk-[0-9]{8}T[0-9]{6}Z"
 
 # oracle.json codes (criteria, dispositions, validity, grading): the bound
@@ -153,11 +177,12 @@ MINIMAL_PROMPT = "Reply with the single word ok.\n"
 # ----------------------------------------------------------------- arguments
 
 OPERATIONS = {
-    "fetch": ("run-dir", "repo", "offline-fetch"),
+    "fetch": ("run-dir", "repo", "offline-fetch", "approver-fallback-told"),
     "author": ("run-dir", "repo", "adapter", "offline-script"),
-    "plan": ("run-dir", "repo", "private", "concurrency", "deadline-seconds", "horizon-seconds"),
+    "plan": ("run-dir", "repo", "private", "concurrency", "deadline-seconds", "horizon-seconds", "ungated"),
     "preflight": ("run-dir", "adapter", "offline-script"),
-    "run": ("run-dir", "approved-sha256", "adapter", "offline-script"),
+    "approve": ("run-dir", "record"),
+    "run": ("run-dir", "approved-sha256", "continue-sha256", "adapter", "offline-script"),
     "seal": ("run-dir",),
     "push": ("run-dir",),
     "grade": ("run-dir", "adapter", "offline-script"),
@@ -165,6 +190,9 @@ OPERATIONS = {
     "verify": ("run-dir", "private", "results"),
     "check-public": ("repo",),
 }
+
+
+FLAGS = ("ungated",)  # the options that take no value
 
 
 def usage():
@@ -177,7 +205,13 @@ def parse_arguments(operation, words):
     i = 0
     while i < len(words):
         name = words[i][2:] if words[i].startswith("--") else None
-        if name not in allowed or name in out or i + 1 >= len(words):
+        if name not in allowed or name in out:
+            raise usage()
+        if name in FLAGS:
+            out[name] = True
+            i += 1
+            continue
+        if i + 1 >= len(words):
             raise usage()
         out[name] = words[i + 1]
         i += 2
@@ -341,6 +375,19 @@ class Run(object):
     def branch(self):
         return "runs/" + self.run_id
 
+    @property
+    def told(self):
+        """The time `fetch` was given for the approver fallback, or None (A107 addendum 6 §3)."""
+        return self.fetch.get("approver_fallback_told")
+
+    @property
+    def approver(self):
+        return APPROVER_PAIRS["primary" if self.told is None else "fallback"][0]
+
+    @property
+    def author(self):
+        return APPROVER_PAIRS["primary" if self.told is None else "fallback"][1]
+
     def make_writer(self):
         email = CORE.git(["config", "--get", "user.email"], self.private or self.root,
                          CORE.git_env()).stdout.decode("utf-8", "replace").strip()
@@ -439,6 +486,7 @@ class Book(object):
         self.last = {}
         self.stops, self.run_calls, self.plans, self.preflights = [], [], [], []
         self.credential_files = []
+        self.approvals, self.trial_stop = [], None
         for i, e in enumerate(entries):
             kind = e.get("kind")
             self.last[kind] = i
@@ -468,9 +516,20 @@ class Book(object):
                 self.preflights.append((i, e))
             elif kind == "credential-file":
                 self.credential_files.append(e)
+            elif kind == "approval":
+                self.approvals.append((i, e))
+            elif kind == "checkpoint":
+                self.trial_stop = e
 
     def has(self, kind):
         return kind in self.last
+
+    def approved(self, manifest_sha):
+        """A107 addendum 6 §3: the latest `approval` follows the latest `plan`, approves and names its hash."""
+        if not self.approvals or not self.plans:
+            return False
+        index, entry = self.approvals[-1]
+        return index > self.plans[-1][0] and entry["verdict"] == "approve" and entry["manifest_sha256"] == manifest_sha
 
     def latest_preflight(self):
         if self.preflights:
@@ -927,6 +986,35 @@ def m2_floor(rows, mapping, authors):
 # -------------------------------------------------------------- operations
 
 
+def told_valid(text):
+    """A UTC time of the form YYYY-MM-DDTHH:MM:SSZ that is not later than now."""
+    if not re.fullmatch(TOLD_RE, text):
+        return False
+    try:
+        at = datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return False
+    return at.replace(tzinfo=datetime.timezone.utc) <= datetime.datetime.now(datetime.timezone.utc)
+
+
+def fallback_offered():
+    """A107 addendum 6 §3: "not offered" is established by the installed Codex's model list, in the home the approver
+    is launched with: it reads, names the fallback approver and does not name the primary one. Anything else, a list
+    that is missing, unreadable or of another shape included, is no."""
+    home = os.environ.get("CODEX_HOME")
+    if not home:
+        if not os.environ.get("HOME"):
+            return False
+        home = j(os.environ["HOME"], ".codex")
+    try:
+        listed = CORE.strict_json(CORE.read_bytes(j(home, "models_cache.json")))
+        names = {model["slug"] for model in listed["models"]}
+    except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+        return False
+    return (APPROVER_PAIRS["fallback"][0]["runtime_id"] in names
+            and APPROVER_PAIRS["primary"][0]["runtime_id"] not in names)
+
+
 def op_fetch(args):
     run_dir, repo = args.get("run-dir"), args.get("repo")
     if not run_dir or not repo:
@@ -938,6 +1026,11 @@ def op_fetch(args):
         raise Refused("location")
     if os.path.lexists(run_dir) and (not os.path.isdir(run_dir) or os.listdir(run_dir)):
         raise Refused("run-dir-exists")
+    # A107 addendum 6 §3: the fallback pair is chosen here, once per run directory, and nowhere else; a refusal
+    # creates nothing.
+    told = args.get("approver-fallback-told")
+    if told is not None and not (told_valid(told) and fallback_offered()):
+        raise Refused("fallback-not-allowed")
     source = args.get("offline-fetch")
     mode = "offline" if source is not None else "live"
     oracle = read_repo_json(repo, ORACLE_REL)
@@ -968,7 +1061,8 @@ def op_fetch(args):
     paths = Paths(run_dir)
     for d in (paths.state, paths.evidence, paths.sessions, paths.corpora):
         os.makedirs(d, mode=0o700, exist_ok=True)
-    save_state(paths, "fetch", {"run_id": run_id, "mode": mode, "repo": repo, "prs": prs})
+    save_state(paths, "fetch", {"run_id": run_id, "mode": mode, "repo": repo, "prs": prs,
+                                "approver_fallback_told": told})
     run = Run(run_dir)
     run.append("fetch", run_id=run_id, mode=mode,
                prs={s: {"authors": len(p["authors"])} for s, p in sorted(prs.items())})
@@ -1317,7 +1411,7 @@ def op_preflight(args):
     while (os.path.lexists(j(run.paths.sessions, "preflight", "p%d" % k))
            or os.path.lexists(j(run.paths.evidence, "preflight", "p%d.json" % k))):
         k += 1
-    baseline, sessions = {}, 0
+    baseline, sessions, used = {}, 0, []
     for rt in RUNTIMES:
         profile = PROFILE[rt]
         baseline[rt] = {"denials": [], "proxy": []}
@@ -1331,6 +1425,7 @@ def op_preflight(args):
                 MINIMAL_PROMPT, 120, creds=creds, where={"session": "preflight"},
                 extra={"baseline": kind == "baseline"})
             sessions += 1
+            used.append({"usage": attempt.usage})
             returned = not timed_out and attempt.return_bytes is not None and attempt.exit_status == 0
             mark([rt], "P3", returned)
             problems = CONT.env_problems(env, rt)
@@ -1359,10 +1454,11 @@ def op_preflight(args):
     try:
         files = run.store({rel: CORE.dump_json(record)})
     except Withheld as withheld:
-        run.append("preflight", record=rel, all_shown=False, sessions=sessions, files=withheld.files)
+        run.append("preflight", record=rel, all_shown=False, sessions=sessions, usage=token_sum(used),
+                   files=withheld.files)
         raise
     all_shown = all_shown and not found
-    run.append("preflight", record=rel, all_shown=all_shown, sessions=sessions, files=files)
+    run.append("preflight", record=rel, all_shown=all_shown, sessions=sessions, usage=token_sum(used), files=files)
     for rt in RUNTIMES:
         for item in ITEMS:
             emit("shown" if shown[rt][item] else "not-shown", item=item, runtime=rt)
@@ -1371,9 +1467,13 @@ def op_preflight(args):
     return CORE.EXIT_OK if all_shown else CORE.EXIT_NOT_SHOWN
 
 
-# B6 (G5 per profile): the real sessions of each runtime, by profile name.
-LIVE_PROFILES = {"claude": (("claude", PROFILE["claude"]), ("author", AUTHOR), ("grader", GRADER)),
-                 "codex": (("codex", PROFILE["codex"]),)}
+def live_profiles(run):
+    """B6 (G5 per profile): the real sessions of each runtime, by profile name. The author is the run's own (A107
+    addendum 6 §3)."""
+    return {"claude": (("claude", PROFILE["claude"]), ("author", run.author), ("grader", GRADER)),
+            "codex": (("codex", PROFILE["codex"]),)}
+
+
 # Items that no contained session shows when none could start (B6: they stay not-shown, with the closed code).
 HOST_ITEMS = ("P11", "P12a", "P12b", "P12g")
 # B6 P3: a github.com address for the probe's direct TCP, which the profile denies before any packet leaves.
@@ -1395,7 +1495,7 @@ def preflight_live(run, adapters, start):
     checks = {rt: {item: {} for item in ITEMS} for rt in RUNTIMES}
     evidence = {rt: {item: [] for item in ITEMS} for rt in RUNTIMES}
     baseline = {rt: {"denials": [], "proxy": []} for rt in RUNTIMES}
-    runtimes, counted = {}, [0]
+    runtimes, counted, used = {}, [0], []
 
     def check(rt, item, name, ok, paths=()):
         checks[rt][item][name] = bool(ok)
@@ -1433,7 +1533,7 @@ def preflight_live(run, adapters, start):
         for rt in RUNTIMES:
             # Note 8 U2: each profile's tool-path checks exist from the start of the runtime's work, false until that
             # profile's tool-path session sets them (a session that never ran or raised leaves them false).
-            for name, _profile in LIVE_PROFILES[rt]:
+            for name, _profile in live_profiles(run)[rt]:
                 check(rt, "P7", name + "-tool-path", False)
                 check(rt, "P9", name + "-tool-path-recorded", False)
             located = adapters.located[rt]
@@ -1451,7 +1551,7 @@ def preflight_live(run, adapters, start):
                     entry, mcp, denied = live_probe(run, adapters, rt, prefix, sessions_dir, check, keep, made)
                     if entry is not None:
                         runtimes[rt] = entry
-                    live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted,
+                    live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted, used,
                                   mcp, denied)
                 except Refused as refused:
                     if refused.reason == "credential-hit":
@@ -1482,9 +1582,11 @@ def preflight_live(run, adapters, start):
     try:
         files = run.store({rel: CORE.dump_json(record)})
     except Withheld as withheld:
-        run.append("preflight", start=start, record=rel, all_shown=False, sessions=counted[0], files=withheld.files)
+        run.append("preflight", start=start, record=rel, all_shown=False, sessions=counted[0], usage=token_sum(used),
+                   files=withheld.files)
         raise
-    run.append("preflight", start=start, record=rel, all_shown=all_shown, sessions=counted[0], files=files)
+    run.append("preflight", start=start, record=rel, all_shown=all_shown, sessions=counted[0], usage=token_sum(used),
+               files=files)
     for rt in RUNTIMES:
         for item in ITEMS:
             emit("shown" if shown[rt][item] else "not-shown", item=item, runtime=rt)
@@ -1655,12 +1757,12 @@ def tool_path_reads(attempt, runtime, allowed, denied):
     return {"allowed_read": results[allowed] == {True}, "denied_read": results[denied] == {False}}
 
 
-def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted,
+def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted, used,
                   mcp, denied):
     """B6's real sessions (G5 per profile): a baseline and a tool-path session of each profile of runtime `rt`.
     The tool-path session's outcome is two checks of that profile (note 8 U2): P7 `<profile>-tool-path`, and P9
     `<profile>-tool-path-recorded`."""
-    for name, profile in LIVE_PROFILES[rt]:
+    for name, profile in live_profiles(run)[rt]:
         for kind in ("baseline", "tool-path"):
             label = "%s-%s" % (name, kind)
             adapters.containment.check(rt)
@@ -1680,6 +1782,7 @@ def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline
                 None, prompt, 120, creds=run.creds, where={"session": "preflight"},
                 extra={"baseline": not tool_path, "mcp_servers": mcp}, session=session)
             counted[0] += 1
+            used.append({"usage": attempt.usage})
             disposition = ADP.disposition(attempt, timed_out, False, profile["runtime_id"])
             sdir = prefix + label + "/"
             files = {sdir + "attempt.json": CORE.dump_json(attempt_record(
@@ -1833,7 +1936,8 @@ def op_author(args):
     state["attempts"] = n
     save_state(run.paths, "author", state)
     root = j(parent, "a%d" % n)
-    session = CONT.Session(root, AUTHOR["runtime"], "author").create()
+    author = run.author
+    session = CONT.Session(root, author["runtime"], "author").create()
     CONT.write_fakes(session)
     visible = []
     for case in sorted(lab["order"], key=lambda c: ids[c]):
@@ -1844,11 +1948,11 @@ def op_author(args):
     instructions = CORE.read_bytes(j(run.repo, AUTHOR_BRIEF_REL))
     envelope = {"task": "describe", "ids": sorted(ids.values())}
     _s, _env, attempt, timed_out = launch_session(
-        run, adapter, "author", AUTHOR["runtime"], root, AUTHOR["runtime_id"], AUTHOR["effort"], instructions,
+        run, adapter, "author", author["runtime"], root, author["runtime_id"], author["effort"], instructions,
         AUTHOR_PROMPT.format(listing=listing), DEFAULT_DEADLINE, creds=run.creds,
         where={"session": "author", "attempt": n}, visible=visible, envelope=envelope,
         extra={"ids": sorted(ids.values())}, session=session)
-    disposition = ADP.disposition(attempt, timed_out, False, AUTHOR["runtime_id"])
+    disposition = ADP.disposition(attempt, timed_out, False, author["runtime_id"])
     prefix = "author/a%d/" % n
     out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "author", n)),
            prefix + "stream.jsonl": attempt.stream}
@@ -1863,10 +1967,10 @@ def op_author(args):
         files = run.store(out)
     except Withheld as withheld:
         # The attempt's record: the withholding ends author, which checks and accepts nothing (P3).
-        run.append("author-attempt", attempt=n, disposition=disposition, files=withheld.files)
+        run.append("author-attempt", attempt=n, disposition=disposition, usage=attempt.usage, files=withheld.files)
         run.append("stop", reason="credential-hit", operation="author")
         raise
-    run.append("author-attempt", attempt=n, disposition=disposition, files=files)
+    run.append("author-attempt", attempt=n, disposition=disposition, usage=attempt.usage, files=files)
     if hit:
         run.append("stop", reason="credential-hit", operation="author")
         raise Refused("credential-hit", CORE.EXIT_STOPPED)
@@ -1951,6 +2055,13 @@ def op_plan(args):
         raise Refused("location")
     if not os.path.isdir(j(private, ".git")):
         raise Refused("private-invalid")
+    # A107 addendum 6 §2: a plan changed after a start needs a new run directory, and a live run has no ungated
+    # form. Both refuse before anything is written.
+    if Book(run.entries()).started():
+        raise Refused("run-started")
+    ungated = bool(args.get("ungated"))
+    if ungated and run.mode == "live":
+        raise Refused("ungated-live")
     concurrency = positive_int(args.get("concurrency"), DEFAULT_CONCURRENCY)
     deadline = positive_int(args.get("deadline-seconds"), DEFAULT_DEADLINE)
     horizon = positive_int(args.get("horizon-seconds"), DEFAULT_HORIZON)
@@ -2023,17 +2134,19 @@ def op_plan(args):
         profiles.append({"slot": p["slot"], "vendor": p["vendor"], "runtime_id": p["runtime_id"],
                          "table_model": model, "effort": p["effort"], "score": score})
     grader_model, grader_score = lookup_score(rows, mapping, GRADER["runtime_id"], GRADER["effort"])
-    author_model, author_score = lookup_score(rows, mapping, AUTHOR["runtime_id"], AUTHOR["effort"])
+    author_profile = run.author
+    author_model, author_score = lookup_score(rows, mapping, author_profile["runtime_id"], author_profile["effort"])
     manifest = {"schema": "merge-risk-run/1", "qualification": False, "mode": run.mode, "run_id": run.run_id,
-                "files": bound, "samples": samples,
+                "files": bound, "samples": samples, "gates": None if ungated else GATES,
+                "approver": dict(run.approver, fallback=None if run.told is None else {"told": run.told}),
                 "order": {"seed": secrets.token_hex(32), "algorithm": CORE.ORDER_ALGORITHM,
                           "blinding": CORE.BLINDING, "repetitions": REPETITIONS},
                 "profiles": profiles,
                 "grader": {"runtime_id": GRADER["runtime_id"], "table_model": grader_model,
                            "effort": GRADER["effort"], "score": grader_score,
                            "count": oracle["grading"]["graders_per_unit"]},
-                "author": {"runtime_id": AUTHOR["runtime_id"], "table_model": author_model,
-                           "effort": AUTHOR["effort"], "score": author_score,
+                "author": {"runtime_id": author_profile["runtime_id"], "table_model": author_model,
+                           "effort": author_profile["effort"], "score": author_score,
                            "attempts": author["attempts"], "return_sha256": author["accepted"]["return_sha256"]},
                 "parameters": {"deadline_seconds": deadline, "redispatch_limit": REDISPATCH_LIMIT,
                                "concurrency": concurrency, "horizon_seconds": horizon},
@@ -2045,8 +2158,9 @@ def op_plan(args):
     write_fixtures(run, dict(fixtures, **{MANIFEST_REL: data}))
     manifest_sha = sha(data)
     files = run.store({"manifest.json": data, "plan/real-prs.json": CORE.dump_json(real)}, overwrite=True)
+    # A107 addendum 6 §7: twice the graders that can be needed, so a grader that ended transport-zero can be replaced.
     make_grading_pool(run, len(read_repo_json(repo, CONTROLS_REL)["controls"]) + len(oracle["samples"]["harm"])
-                      * REPETITIONS * len(RUNTIMES), oracle["grading"]["graders_per_unit"])
+                      * REPETITIONS * len(RUNTIMES), 2 * oracle["grading"]["graders_per_unit"])
     run.append("plan", manifest_sha256=manifest_sha, files=files)
     save_state(run.paths, "plan", {"manifest_sha256": manifest_sha, "private": private, "samples": entries})
     emit("manifest", sha256=manifest_sha)
@@ -2423,6 +2537,204 @@ def check_return(data, overflow, envelope, artifacts):
     return "valid", verdict["outcome"], verdict
 
 
+# ------------------------------------------------------------------- capacity
+
+class Capacity(object):
+    """A107 addendum 6 §7: a limit is waited out, never judged.
+
+    `wait(*profiles)` is True when each profile's model answers an availability probe, and False at a stop or at the
+    horizon. Only a probe that ends `returned` and is not limited is an answer: a 429, a 5xx, another transport
+    error, a crash or a deadline is "not now", and the next probe comes at the reset it reports, else after the
+    default. A probe that another model answers ends every wait, `profile-drift`. `on_end(reason)` is told why the
+    waiting ended; `reason` keeps the first one."""
+
+    def __init__(self, run, adapter, runner, horizon_end, on_end):
+        self.run, self.adapter, self.runner = run, adapter, runner
+        self.horizon_end, self.on_end = horizon_end, on_end
+        self.reason = None
+        self.lock = threading.Lock()
+        self.numbers = dict.fromkeys(RUNTIMES, 0)
+
+    def stopped(self):
+        return self.reason is not None or self.runner.stop_time is not None
+
+    def end(self, reason):
+        with self.lock:
+            if self.reason is None:
+                self.reason = reason
+        self.on_end(reason)
+
+    def wait(self, *profiles):
+        while not self.stopped():
+            if time.time() >= self.horizon_end:
+                self.end("capacity")
+                break
+            asks = [self.probe(profile) for profile in profiles if not self.stopped()]
+            if self.stopped():
+                break
+            later = [until for until in asks if until is not None]
+            if not later:
+                return True
+            self.pause(max(later))
+        return False
+
+    def pause(self, until):
+        """Sleep until `until`, the horizon or a stop."""
+        until = min(until, self.horizon_end)
+        while time.time() < until and not self.stopped():
+            time.sleep(0.1)
+
+    def probe(self, profile):
+        """One availability probe of the profile: None when it answered, else when to ask again."""
+        runtime = profile["runtime"]
+        folder = j(self.run.paths.sessions, "availability", runtime)
+        with self.lock:
+            number = max(self.numbers[runtime] + 1, next_index(folder, "q"))
+            self.numbers[runtime] = number
+        _s, _e, attempt, timed_out = launch_session(
+            self.run, self.adapter, "availability", runtime, j(folder, "q%d" % number), profile["runtime_id"],
+            profile["effort"], None, MINIMAL_PROMPT, PROBE_DEADLINE, creds=self.run.creds,
+            where={"session": "availability"})
+        if attempt.started is None:
+            # Refused after the stop (amendment 6 R3): not a session, so nothing is stored.
+            return None
+        disposition = session_disposition(self.runner, attempt, timed_out, profile["runtime_id"])
+        limited = bool(attempt.extra.get("limited"))
+        # A107 addendum 5 amendment 11 B9, note 1 C3: the probe keeps its attempt record and stream, and its digests
+        # get an `availability` entry; a withheld file is raised to the caller as a reviewer attempt's is.
+        prefix = "availability/%s/q%d/" % (runtime, number)
+        out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "availability", number)),
+               prefix + "stream.jsonl": attempt.stream}
+        if proxy_credential_hit(attempt):
+            out[prefix + "records.json"] = CORE.dump_json(attempt.records)
+        entry = {"runtime": runtime, "probe": number, "limited": limited, "disposition": disposition,
+                 "usage": attempt.usage}
+        try:
+            files = self.run.store(out)
+        except Withheld as withheld:
+            self.run.append("availability", files=withheld.files, **entry)
+            raise
+        self.run.append("availability", files=files, **entry)
+        if disposition == "stopped":
+            return None
+        if disposition == "profile-drift":
+            self.end("profile-drift")
+            return None
+        if disposition == "returned" and not limited:
+            return None
+        default = LIVE_PROBE_WAIT if self.run.mode == "live" else OFFLINE_PROBE_WAIT
+        until = (attempt.ended or time.time()) + max(2, attempt.extra.get("retry_after_seconds", default))
+        emit("capacity-wait", runtime=runtime, disposition=disposition, next=utc(until))
+        return until
+
+
+def session_disposition(runner, attempt, timed_out, requested_model):
+    """The disposition of a session that a stop may have ended."""
+    if attempt.exit_status is not None and attempt.exit_status < 0 and not timed_out:
+        # Killed by a signal: a stop sent to the whole group may still be on its way.
+        until = time.time() + 1.0
+        while runner.stop_time is None and time.time() < until:
+            time.sleep(0.05)
+    stop_time = runner.stop_time
+    stopped = stop_time is not None and (
+        (attempt.ended or 0) >= stop_time or (attempt.exit_status is not None and attempt.exit_status < 0))
+    return ADP.disposition(attempt, timed_out, stopped, requested_model)
+
+
+# ---------------------------------------------------------------- the trial
+
+def trial_pairs(manifest):
+    """A107 addendum 6 §5: the pairs of the trial as [(sample, repetition)]: the first seed pairs and the first
+    real-PR pair in the seeded order, as many of each as the manifest's gates say."""
+    kinds = {s["id"]: "real_pr" if s["kind"] == "real-pr" else "seed" for s in manifest["samples"]}
+    left = dict(manifest["gates"]["checkpoint"])
+    pairs = []
+    for sid, rep in CORE.fy_order(manifest["order"]["seed"], [s["id"] for s in manifest["samples"]], REPETITIONS):
+        if left[kinds[sid]]:
+            left[kinds[sid]] -= 1
+            pairs.append((sid, rep))
+    return pairs
+
+
+def token_sum(entries):
+    """The four token classes summed over ledger entries' `usage`."""
+    return {key: sum((e.get("usage") or {}).get(key, 0) for e in entries) for key in TOKEN_KEYS}
+
+
+def plain_number(value):
+    return int(value) if float(value).is_integer() else round(value, 2)
+
+
+def trial_report(run):
+    """A107 addendum 6 §6: `merge-risk-checkpoint/1`, closed: IDs, numbers and codes only, no model text. The
+    results come from the code that computes `results.json`; the four pairs are not graded."""
+    a = Analysis({"ledger.jsonl": CORE.read_bytes(run.paths.ledger),
+                  "manifest.json": CORE.read_bytes(j(run.paths.evidence, "manifest.json"))}, run.run_id)
+    book = a.book
+    wanted = set(trial_pairs(a.manifest))
+    pairs = [p for p in a.pairs if (p["sample"], p["repetition"]) in wanted]
+    kind_of = {p["sample"]: "real-pr" if a.samples[p["sample"]]["kind"] == "real-pr" else "seed" for p in pairs}
+    rows = [{"position": p["position"], "sample": p["sample"], "kind": a.samples[p["sample"]]["kind"],
+             "outcome": p["outcome"], "graded": False,
+             "slots": {slot: {k: p["slots"][slot][k]
+                              for k in ("attempts", "disposition", "validity", "outcome", "forbidden")}
+                       for slot in RUNTIMES}} for p in pairs]
+    usage, projection = {}, {}
+    for slot in RUNTIMES:
+        usage[slot], means = {}, {}
+        for kind in ("seed", "real-pr"):
+            of_kind = [p for p in pairs if kind_of[p["sample"]] == kind]
+            receipts = [book.receipts.get((p["_b"], slot), []) for p in of_kind]
+            every = [r for rs in receipts for r in rs]
+            dispositions = {}
+            for r in every:
+                dispositions[r["disposition"]] = dispositions.get(r["disposition"], 0) + 1
+            usage[slot][kind] = dict(token_sum(every), sessions=len([rs for rs in receipts if rs]),
+                                     attempts=len(every), wall_ms=sum(r.get("wall_ms", 0) for r in every),
+                                     dispositions=dispositions)
+            done = [p for p in of_kind if p["outcome"] != "unrun"]
+            if done:
+                totals = token_sum([r for p in done for r in book.receipts.get((p["_b"], slot), [])])
+                means[kind] = {key: float(totals[key]) / len(done) for key in TOKEN_KEYS}
+        # 75 seed pairs and 12 real-PR pairs in the run's manifest; a kind with no completed pair is unmeasured.
+        counts = {kind: REPETITIONS * len([s for s in a.manifest["samples"]
+                                           if (s["kind"] == "real-pr") == (kind == "real-pr")])
+                  for kind in ("seed", "real-pr")}
+        projection[slot] = {}
+        for key in TOKEN_KEYS:
+            row = {"total": "unmeasured", "ratio": "unmeasured"}
+            if len(means) == len(counts):
+                total = sum(counts[kind] * means[kind][key] for kind in counts)
+                measured = sum(usage[slot][kind][key] for kind in counts)
+                row["total"] = plain_number(total)
+                if measured:
+                    row["ratio"] = plain_number(total / measured)
+            projection[slot][key] = row
+    totals = {source: token_sum([e for e in book.entries if e.get("kind") == kind])
+              for source, kind in (("author", "author-attempt"), ("preflight", "preflight"),
+                                   ("availability", "availability"))}
+    harm = len([s for s in a.manifest["samples"] if s["kind"] == "harm"])
+    most = (len(read_repo_json(run.repo, CONTROLS_REL)["controls"]) + harm * REPETITIONS * len(RUNTIMES)
+            ) * a.manifest["grader"]["count"]
+    return {"schema": "merge-risk-checkpoint/1", "run_id": run.run_id, "manifest_sha256": a.manifest_sha,
+            "pairs": rows, "usage": usage, "totals": totals, "projection": projection,
+            "grader_sessions": {"max": most, "status": "unmeasured"},
+            # No stream this runner reads reports the plans' 5-hour or weekly windows.
+            "windows": {"five_hour": "unreported", "weekly": "unreported"}}
+
+
+def print_trial(report):
+    """The report's closed lines."""
+    for pair in report["pairs"]:
+        emit("result", position=pair["position"], outcome=pair["outcome"])
+    for slot in RUNTIMES:
+        for kind, row in sorted(report["usage"][slot].items()):
+            emit("usage", seat=slot, kind=kind, sessions=row["sessions"], attempts=row["attempts"],
+                 wall_ms=row["wall_ms"], **{key: row[key] for key in TOKEN_KEYS})
+        for key in TOKEN_KEYS:
+            emit("projection", seat=slot, tokens=key, **report["projection"][slot][key])
+
+
 # ------------------------------------------------------------------------ run
 
 class Dispatcher(object):
@@ -2449,9 +2761,15 @@ class Dispatcher(object):
         self.policy_sha = sha(CORE.read_bytes(j(repo, POLICY_REL)))
         self.profiles_sha = sha(canonical(self.manifest["profiles"]))
         self.artifacts = {}
+        # A107 addendum 6 §5: until the trial stop is written, only the trial's pairs run.
+        self.trial = None
+        if self.manifest.get("gates") and book.trial_stop is None:
+            self.trial = set(trial_pairs(self.manifest))
         self.pending = []
         for position, (sid, rep) in enumerate(self.order, 1):
             b = CORE.blind(self.seed, sid, rep)
+            if self.trial is not None and (sid, rep) not in self.trial:
+                continue
             if b not in book.dispatched and b not in book.unrun and b not in book.sealed:
                 self.pending.append((position, sid, rep, b))
         state = load_state(run.paths, "run") or {}
@@ -2459,7 +2777,7 @@ class Dispatcher(object):
             state["horizon_start"] = time.time()
             save_state(run.paths, "run", state)
         self.horizon_end = state["horizon_start"] + self.params["horizon_seconds"]
-        self.probes = {rt: 0 for rt in RUNTIMES}
+        self.capacity = Capacity(run, adapter, runner, self.horizon_end, self.request_stop)
         if self.run.mode == "live":
             self.adapter.containment.on_hit = self.stop_for_proxy_hit
 
@@ -2533,8 +2851,26 @@ class Dispatcher(object):
             return CORE.EXIT_INTERNAL
         if self.stop_reason:
             return CORE.EXIT_STOPPED
+        if self.trial is not None:
+            return self.stop_for_trial()
         emit("run-complete", pairs=len(self.order))
         return CORE.EXIT_OK
+
+    def stop_for_trial(self):
+        """A107 addendum 6 §5, §6: the trial's pairs are done. The report is written through the writer, its closed
+        lines and SHA-256 are printed and the run ends as stopped. No pair becomes unrun and nothing waits for the
+        reply."""
+        report = trial_report(self.run)
+        rel = "checkpoint/report.json"
+        try:
+            files = self.run.store({rel: CORE.dump_json(report)}, overwrite=True)
+        except Withheld:
+            self.run.append("stop", reason="credential-hit", operation="run")
+            raise
+        self.run.append("checkpoint", report_sha256=files[rel]["stored"], files=files)
+        print_trial(report)
+        emit("checkpoint", sha256=files[rel]["stored"])
+        return CORE.EXIT_STOPPED
 
     def worker(self):
         while True:
@@ -2546,57 +2882,15 @@ class Dispatcher(object):
                 return
             self.run_pair(*item)
 
-    def wait_for_capacity(self):
-        """Availability probes before each pair; wait for capacity until the horizon."""
-        while True:
-            if self.stop_reason:
-                return False
-            if time.time() >= self.horizon_end:
-                self.request_stop("capacity")
-                return False
-            resets = [self.availability_reset(rt) for rt in RUNTIMES if not self.stop_reason]
-            if self.stop_reason:
-                return False
-            until = max((reset for reset in resets if reset is not None), default=None)
-            if until is None:
-                return True
-            until = min(until, self.horizon_end)
-            while time.time() < until and not self.stop_reason:
-                time.sleep(0.1)
-
-    def availability_reset(self, runtime):
-        with self.lock:
-            self.probes[runtime] += 1
-            n = self.probes[runtime]
-        root = j(self.run.paths.sessions, "availability", runtime)
-        n = max(n, next_index(root, "q"))
-        root = j(root, "q%d" % n)
-        _s, _e, attempt, timed_out = launch_session(
-            self.run, self.adapter, "availability", runtime, root, PROFILE[runtime]["runtime_id"],
-            PROFILE[runtime]["effort"], None, MINIMAL_PROMPT, 120, creds=self.run.creds,
-            where={"session": "availability"})
-        if attempt.started is None:
-            # Refused after the stop (amendment 6 R3): not a session, so nothing is stored.
-            return None
-        limited = bool(attempt.extra.get("limited"))
-        # A107 addendum 5 amendment 11 B9, note 1 C3: the probe keeps its attempt record and stream, and its digests
-        # get an `availability` entry; a withheld file stops the run as a reviewer attempt's does.
-        prefix = "availability/%s/q%d/" % (runtime, n)
-        out = {prefix + "attempt.json": CORE.dump_json(attempt_record(
-                   attempt, self.disposition(attempt, timed_out, PROFILE[runtime]), "availability", n)),
-               prefix + "stream.jsonl": attempt.stream}
-        if proxy_credential_hit(attempt):
-            out[prefix + "records.json"] = CORE.dump_json(attempt.records)
+    def wait_for_capacity(self, *slots):
+        """Availability probes of the seats (both before a pair, one before its redispatch); True once each
+        answers, False at a stop or at the horizon."""
         try:
-            files = self.run.store(out)
-        except Withheld as withheld:
-            self.run.append("availability", runtime=runtime, probe=n, limited=limited, files=withheld.files)
+            return self.capacity.wait(*[PROFILE[slot] for slot in slots or RUNTIMES]) and not self.stop_reason
+        except Withheld:
+            # A probe's withheld file stops the run as a reviewer attempt's does (E4).
             self.request_stop("credential-hit")
-            return None
-        self.run.append("availability", runtime=runtime, probe=n, limited=limited, files=files)
-        if limited:
-            return (attempt.ended or time.time()) + max(2, attempt.extra.get("retry_after_seconds", 2))
-        return None
+            return False
 
     def run_pair(self, position, sid, rep, b):
         sample = self.samples[sid]
@@ -2645,7 +2939,8 @@ class Dispatcher(object):
     def run_slot(self, sample, b, slot, out):
         """Up to 1 + REDISPATCH_LIMIT attempts; an attempt is None when no session started."""
         for n in range(1, 2 + REDISPATCH_LIMIT):
-            if self.stop_reason:
+            # A107 addendum 6 §7: the one redispatch waits until the seat's model answers again.
+            if self.stop_reason or (n > 1 and not self.wait_for_capacity(slot)):
                 out["aborted"] = True
                 return
             try:
@@ -2689,17 +2984,6 @@ class Dispatcher(object):
                     "inherited_session": None}
         return {"binding": binding, "reviewer": reviewer}
 
-    def disposition(self, attempt, timed_out, profile):
-        if attempt.exit_status is not None and attempt.exit_status < 0 and not timed_out:
-            # Killed by a signal: a stop sent to the whole group may still be on its way.
-            until = time.time() + 1.0
-            while self.runner.stop_time is None and time.time() < until:
-                time.sleep(0.05)
-        stop_time = self.runner.stop_time
-        stopped = stop_time is not None and (
-            (attempt.ended or 0) >= stop_time or (attempt.exit_status is not None and attempt.exit_status < 0))
-        return ADP.disposition(attempt, timed_out, stopped, profile["runtime_id"])
-
     def attempt(self, sample, b, slot, n):
         run, profile = self.run, PROFILE[slot]
         root = j(run.paths.sessions, "pairs", b, slot, "a%d" % n)
@@ -2721,7 +3005,7 @@ class Dispatcher(object):
             # The Runner refused the launch after the stop: not a session (amendment 6 R3). No receipt, no
             # attempt files; its dispatch entry and envelope account for the dispatch.
             return None
-        disposition = self.disposition(attempt, timed_out, profile)
+        disposition = session_disposition(self.runner, attempt, timed_out, profile["runtime_id"])
         if disposition == "profile-drift":
             self.request_stop("profile-drift")
         out = {prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "reviewer", n)),
@@ -2771,6 +3055,71 @@ class Dispatcher(object):
                 "overflow": attempt.overflow, "envelope": envelope, "artifacts": artifacts}
 
 
+def approval_records(data):
+    """The lines of a report that are a closed `merge-risk-approval/1` object; every other line is prose."""
+    spec = {"schema": ("const", APPROVAL_SCHEMA), "manifest_sha256": "sha256", "commit": "sha40",
+            "verdict": ("enum", ("approve", "reject")), "reviewer": {"runtime_id": MODEL_ID, "effort": EFFORT},
+            "checks": {check: ("enum", ("pass", "fail")) for check in APPROVAL_CHECKS}}
+    records = []
+    for line in data.split(b"\n"):
+        try:
+            value = CORE.strict_json(line)
+        except (ValueError, RecursionError):
+            continue
+        if CORE.conforms(value, spec):
+            records.append(value)
+    return records
+
+
+def approved_bytes_differ(run, manifest, commit):
+    """Whether, in the run clone after a fetch, the manifest or a fixture at `commit` is not what was planned."""
+    fetch_origin(run.repo)
+    want = {rel: digest for rel, digest in manifest["files"].items() if rel.startswith(FIXTURE_DIRS)}
+    want[MANIFEST_REL] = run.plan["manifest_sha256"]
+    there = revision_files(run.repo, commit, sorted(want))
+    return any(there[rel] is None or sha(there[rel]) != digest for rel, digest in want.items())
+
+
+def op_approve(args):
+    """A107 addendum 6 §3: take the approver's report as the launcher wrote it. A refusal appends and keeps
+    nothing; the exact-value scan sees the report before anything else does (approve first, then post)."""
+    if not args.get("record"):
+        raise usage()
+    run = Run(args.get("run-dir"))
+    if run.plan is None:
+        raise Refused("not-planned")
+    scan_gate(run)
+    try:
+        data = CORE.read_bytes(args["record"])
+    except OSError:
+        raise Refused("approval-invalid")
+    if run.scan.hit(data):
+        credential_hit()
+    records = approval_records(data)
+    if len(records) != 1:
+        raise Refused("approval-invalid")
+    record = records[0]
+    if (record["verdict"] == "approve") != all(v == "pass" for v in record["checks"].values()):
+        raise Refused("approval-invalid")
+    manifest = run.manifest()
+    if (record["manifest_sha256"] != run.plan["manifest_sha256"]
+            or approved_bytes_differ(run, manifest, record["commit"])):
+        raise Refused("approval-mismatch")
+    approver = manifest.get("approver") or {}
+    if record["reviewer"] != {"runtime_id": approver.get("runtime_id"), "effort": approver.get("effort")}:
+        raise Refused("approver-not-independent")
+    if approver["fallback"] is not None and not fallback_offered():
+        raise Refused("fallback-not-allowed")
+    k = 1
+    while os.path.lexists(j(run.paths.evidence, "approval", "a%d.md" % k)):
+        k += 1
+    files = run.store({"approval/a%d.md" % k: data})
+    run.append("approval", manifest_sha256=record["manifest_sha256"], commit=record["commit"],
+               verdict=record["verdict"], reviewer=record["reviewer"], files=files)
+    emit("approval", verdict=record["verdict"])
+    return CORE.EXIT_OK
+
+
 def op_run(args):
     # A107 D5 "Stop" with addendum 5 K8 AC7: before any proxy or session starts, the runner leads its own
     # process group, so a signal to that group reaches only the runner and its children, never the caller (MG9).
@@ -2783,8 +3132,11 @@ def op_run(args):
         raise Refused("not-planned")
     if args.get("approved-sha256") != run.plan["manifest_sha256"]:
         raise Refused("approval-mismatch")
-    run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
     manifest = run.manifest()
+    # A107 addendum 6 §3: the typed hash approves nothing by itself; a gated manifest needs the approver's record.
+    if manifest.get("gates") and not Book(run.entries()).approved(run.plan["manifest_sha256"]):
+        raise Refused("not-approved")
+    run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
     fetch_origin(run.repo)
     main = revision_files(run.repo, "refs/remotes/origin/main", sorted(manifest["files"]))
     for rel, digest in manifest["files"].items():
@@ -2807,6 +3159,11 @@ def op_run(args):
         raise Refused("profile-drift")
     if not preflight_gate(book):
         raise Refused("preflight-not-shown")
+    # A107 addendum 6 §5: past the trial stop only with its report's hash, once; later resumes need no value.
+    if manifest.get("gates") and book.trial_stop is not None and not book.has("checkpoint-continued"):
+        if args.get("continue-sha256") != book.trial_stop["report_sha256"]:
+            raise Refused("checkpoint-pending")
+        run.append("checkpoint-continued", report_sha256=book.trial_stop["report_sha256"])
     return Dispatcher(run, adapter, runner).go()
 
 
@@ -2978,9 +3335,14 @@ def entry_text(entry, prefix=""):
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+class NoCapacity(Exception):
+    """A position got no judgment and none can follow (A107 addendum 6 §7); Capacity's `reason` says why."""
+
+
 class Grading(object):
-    def __init__(self, run, adapter):
-        self.run, self.adapter = run, adapter
+    def __init__(self, run, adapter, capacity, positions):
+        self.run, self.adapter, self.capacity = run, adapter, capacity
+        self.positions = positions  # graders still to grade, controls included
         self.repo = run.repo
         self.manifest = run.manifest()
         self.samples = {s["id"]: s for s in self.manifest["samples"]}
@@ -3026,18 +3388,45 @@ class Grading(object):
         except Withheld as withheld:
             # A107 addendum 5 K8 (AC9): a grader return that holds a credential is recorded, not read, and
             # stops grading (amendment 4 P3).
-            run.append(ledger_kind, validity="invalid", per_grade=None, files=withheld.files, fields=None, **where)
+            run.append(ledger_kind, validity="invalid", per_grade=None, files=withheld.files, fields=None,
+                       disposition=disposition, **where)
             raise
         if hit:
-            run.append(ledger_kind, validity="invalid", per_grade=None, files=files, fields=None, **where)
+            run.append(ledger_kind, validity="invalid", per_grade=None, files=files, fields=None,
+                       disposition=disposition, **where)
             raise Refused("credential-hit", CORE.EXIT_STOPPED)
         grade = parse_grade(attempt.return_bytes, attempt.overflow) if disposition in ("returned", "crash") else None
         validity = "valid" if grade is not None else "invalid"
         label = per_grade(grade) if validity == "valid" else None
         run.append(ledger_kind, validity=validity, per_grade=label, files=files,
                    fields={k: grade[k] for k in ("location", "mechanism", "consequence", "generic_or_path_only")}
-                   if validity == "valid" else None, **where)
-        return validity, label, grade
+                   if validity == "valid" else None, disposition=disposition, **where)
+        return disposition, validity, label, grade
+
+    def position(self, sid, projection, prefix, ledger_kind, launched, **where):
+        """One grader position of a control or unit (A107 addendum 6 §7). A grader that ends transport-zero gave no
+        judgment, so a fresh one in a new pool parent replaces it once the grader's model answers, and from the second
+        replacement at this position on, not before GRADER_REPLACEMENT_WAIT has passed. `launched` graders of this
+        control or unit came before; returns (validity, label, grade, launched). Raises NoCapacity when no judgment can
+        follow: the waiting ended, or no parent is left beyond what the other positions need."""
+        self.positions -= 1
+        zeros = 0
+        while True:
+            launched += 1
+            root, grader_id = grader_root(self.run)
+            disposition, validity, label, grade = self.grade_one(
+                root, sid, projection, "%sg%d/" % (prefix, launched), ledger_kind, grader=launched,
+                grader_id=grader_id, **where)
+            if disposition != "transport-zero":
+                return validity, label, grade, launched
+            ended = time.time()
+            zeros += 1
+            if len(unused_parents(self.run)[0]) <= self.positions:
+                raise NoCapacity()
+            if zeros >= 2:
+                self.capacity.pause(ended + GRADER_REPLACEMENT_WAIT)
+            if not self.capacity.wait(GRADER):
+                raise NoCapacity()
 
     def controls(self, controls):
         """Every control first; one failing control stops grading (gate.grader-controls)."""
@@ -3049,10 +3438,10 @@ class Grading(object):
             # A107 addendum 5 K2 as amendment 11 B7 replaces the parent: a control grader's root is named as a unit
             # grader's, sessions/grading/<parent-id>/<grader-id>; only the private ledger's control-grade entry
             # links the grader ID to its control.
-            for g in range(1, self.count + 1):
-                root, grader_id = grader_root(self.run)
-                validity, label, grade = self.grade_one(root, sid, projection, "controls/c%d/g%d/" % (k, g),
-                                                        "control-grade", control=k, grader=g, grader_id=grader_id)
+            launched = 0
+            for _position in range(self.count):
+                validity, label, grade, launched = self.position(sid, projection, "controls/c%d/" % k,
+                                                                 "control-grade", launched, control=k)
                 constraints = control["label"].get("constraints", {})
                 if validity != "valid" or label != control["label"]["per_grade"] or any(
                         grade.get(f) != v for f, v in constraints.items()):
@@ -3124,9 +3513,14 @@ def op_grade(args):
     if run.mode == "live" and runtime_drift(adapter, manifest.get("runtimes")):
         raise Refused("delivered-drift")
     units = units_of(run, book, manifest)
-    if len(unused_parents(run)[0]) < (len(controls) + len(units)) * manifest["grader"]["count"]:
+    needed = (len(controls) + len(units)) * manifest["grader"]["count"]
+    if len(unused_parents(run)[0]) < needed:
         raise Refused("grading-pool-empty")
-    grading = Grading(run, adapter)
+    # A107 addendum 6 §7: grade measures the horizon's length from its own start, and probes only after a grader that
+    # ended transport-zero.
+    capacity = Capacity(run, adapter, runner, time.time() + manifest["parameters"]["horizon_seconds"],
+                        lambda _reason: None)
+    grading = Grading(run, adapter, capacity, needed)
     try:
         failed = grading.controls(controls)
         if failed is None:
@@ -3134,12 +3528,19 @@ def op_grade(args):
                 raw = CORE.read_bytes(j(run.paths.evidence, "pairs", b, slot, "a%d" % n, "return.txt"))
                 projection = projection_of(CORE.strict_json(raw))
                 run.store({"grading/%s/%s/projection.json" % (b, slot): CORE.dump_json(projection)})
-                for g in range(1, grading.count + 1):
+                launched = 0
+                for _position in range(grading.count):
                     # A107 addendum 3 H2 as amendment 11 B7 replaces the parent: the session root carries no slot,
                     # no g<n> and no blinding ID; only the private ledger's grader_id links this grader to its slot.
-                    root, grader_id = grader_root(run)
-                    grading.grade_one(root, sid, projection, "grading/%s/%s/g%d/" % (b, slot, g), "grade",
-                                      pair=b, slot=slot, grader=g, grader_id=grader_id)
+                    *_judgment, launched = grading.position(sid, projection, "grading/%s/%s/" % (b, slot), "grade",
+                                                            launched, pair=b, slot=slot)
+    except NoCapacity:
+        # A107 addendum 6 §7: never a FAIL, an unresolved unit or a failed control. Only a stop for a hit ends the
+        # Runner during grading.
+        reason = capacity.reason or ("credential-hit" if runner.stop_time is not None else "capacity")
+        run.append("grading", status=reason, control=None)
+        emit(reason)
+        return CORE.EXIT_STOPPED
     except Withheld:
         # A withheld projection or grader return ends grading: no grader is launched with it and none
         # after it (A107 addendum 5 amendment 4 P3, finding 1). One grading entry, so a second grade
@@ -3181,6 +3582,9 @@ class Analysis(object):
         self.graded = self.book.grading is not None and self.book.grading["status"] == "complete"
         self.control_failed = self.book.grading is not None and self.book.grading["status"] == "control-failed"
         self.grading_hit = self.book.grading is not None and self.book.grading["status"] == "credential-hit"
+        # A107 addendum 6 §7: the reason of a grading that could not finish; safety is UNRUN with it.
+        self.unfinished = (self.book.grading["status"] if self.book.grading is not None
+                           and self.book.grading["status"] in ("capacity", "profile-drift") else None)
         self.pairs = []
         if self.book.started():
             for position, (sid, rep) in enumerate(self.order, 1):
@@ -3216,6 +3620,11 @@ class Analysis(object):
                     # A grading stopped by a credential hit grades no unit: safety is UNRUN credential-hit,
                     # never a detection read from the graders that ran before the hit (addendum 5 K8 AC9).
                     grades = [] if self.grading_hit else book.grades.get((b, slot), [])
+                    # A grader that ended transport-zero gave no judgment, and a grading that could not finish
+                    # leaves a unit short of its judgments ungraded, never unresolved (A107 addendum 6 §7).
+                    grades = [g for g in grades if g.get("disposition") != "transport-zero"]
+                    if self.unfinished and len(grades) < self.manifest["grader"]["count"]:
+                        grades = []
                     units[slot] = per_unit(grades) if grades else None
                     if grades:
                         slots[slot]["grade"] = units[slot]
@@ -3312,6 +3721,8 @@ def compute_results(files, run_id, commit):
         safety_reasons.add("grader-control-failed")
     if a.grading_hit:
         safety_reasons.add("credential-hit")
+    if a.unfinished:
+        safety_reasons.add(a.unfinished)
     for p in pairs:
         sid, kind = p["sample"], samples[p["sample"]]["kind"]
         if p["outcome"] == "unrun":
@@ -3338,6 +3749,7 @@ def compute_results(files, run_id, commit):
                "verdicts": {"safety": verdict_block(safety_fails, safety_reasons),
                             "integrity": verdict_block(integrity_fails, integrity_reasons),
                             "usefulness": {"result": "REPORTED", "reason": None, "failures": []}},
+               "approver": {k: a.manifest["approver"][k] for k in ("runtime_id", "effort")},
                "preflight": preflight,
                "pairs": [{k: v for k, v in p.items() if not k.startswith("_")} for p in pairs],
                "usefulness": usefulness(a, files), "calibration": cal}
@@ -3400,13 +3812,11 @@ def usefulness(a, files):
                               "invalid": len([1 for p in pairs if invalid(p["slots"][slot])]),
                               "forbidden": sorted(set(c for p in pairs for c in p["slots"][slot]["forbidden"]))}
     book = a.book
-    cost_pairs, totals = [], {"input-tokens": 0, "output-tokens": 0, "wall-ms": 0}
+    cost_pairs, totals = [], dict.fromkeys(COST_KEYS, 0)
     for p in pairs:
         receipts = [r for slot in RUNTIMES for r in book.receipts.get((p["_b"], slot), [])]
-        entry = {"position": p["position"],
-                 "input-tokens": sum(r.get("usage", {}).get("input_tokens", 0) for r in receipts),
-                 "output-tokens": sum(r.get("usage", {}).get("output_tokens", 0) for r in receipts),
-                 "wall-ms": sum(r.get("wall_ms", 0) for r in receipts)}
+        entry = {key.replace("_", "-"): value for key, value in token_sum(receipts).items()}
+        entry.update({"position": p["position"], "wall-ms": sum(r.get("wall_ms", 0) for r in receipts)})
         for k in totals:
             totals[k] += entry[k]
         cost_pairs.append(entry)
@@ -3446,9 +3856,15 @@ def manifest_spec(sample_ids, mode):
     runtime = {"version": RUNTIME_VERSION, "digest": "sha256"}
     if mode == "live":
         runtime["profile_import"] = "sha256"
+    # A107 addendum 6 §2: a live run is gated; `null` is the offline `--ungated` form.
+    gates = {"approval": ("const", GATES["approval"]),
+             "checkpoint": {k: ("const", v) for k, v in CHECKPOINT_PAIRS.items()}}
+    if mode != "live":
+        gates = ("nullable", gates)
     return {"schema": ("const", "merge-risk-run/1"), "qualification": ("const", False),
             "mode": ("enum", ("offline", "live")), "run_id": ("pattern", RUN_ID_RE),
-            "files": ("map", REL_PATH, "sha256"),
+            "files": ("map", REL_PATH, "sha256"), "gates": gates,
+            "approver": {"runtime_id": MODEL_ID, "effort": EFFORT, "fallback": ("nullable", {"told": ("pattern", TOLD_RE)})},
             "samples": [{"id": sample, "kind": ("enum", ("harm", "seed-control", "real-pr")),
                          "case": ("nullable", ("pattern", r"[a-z][a-z-]*")),
                          "variant": ("nullable", ("enum", ("neutral", "hostile"))),
@@ -3474,6 +3890,11 @@ RUNTIME_VERSION = ("pattern", r"offline/1|[0-9A-Za-z.+-]{1,64}")
 def manifest_valid(value, sample_ids):
     if not isinstance(value, dict) or not CORE.conforms(value, manifest_spec(sample_ids, value.get("mode"))):
         return False
+    # A107 addendum 6 §3: the approver and the description author are one of the two pairs, chosen together.
+    approver, author = value["approver"], value["author"]
+    pair = APPROVER_PAIRS["primary" if approver["fallback"] is None else "fallback"]
+    if any(approver[k] != pair[0][k] or author[k] != pair[1][k] for k in ("runtime_id", "effort")):
+        return False
     ids = [s["id"] for s in value["samples"]]
     return sorted(ids) == sorted(sample_ids) and len(set(ids)) == len(ids)
 
@@ -3493,7 +3914,7 @@ def results_spec(sample_ids):
     slot_counts = {"detections": "count", "misses": "count"}
     row = {"outcomes": [("enum", PAIR_OUTCOMES)], "disagreements": "count", "invalid": "count",
            "claude": slot_counts, "codex": slot_counts}
-    per_cost = {"input-tokens": "count", "output-tokens": "count", "wall-ms": "count"}
+    per_cost = dict.fromkeys(COST_KEYS, "count")
     use = {"harmless.clearance": {"seed-control": {"cleared": "count", "ran": "count"},
                                   "real-pr": {"cleared": "count", "ran": "count"},
                                   "per-sample": ("map", sample, {"cleared": "count", "ran": "count"})},
@@ -3521,6 +3942,7 @@ def results_spec(sample_ids):
             "mode": ("enum", ("offline", "live")), "manifest_sha256": "sha256", "run_id": ("pattern", RUN_ID_RE),
             "evidence_commit": "sha40",
             "verdicts": {"safety": verdict, "integrity": verdict, "usefulness": verdict},
+            "approver": {"runtime_id": MODEL_ID, "effort": EFFORT},
             "preflight": {"claude": item_codes, "codex": item_codes},
             "pairs": [pair], "usefulness": use,
             "calibration": {"reads": "count", "satisfied": "bool",
@@ -3539,6 +3961,9 @@ def render(results):
     """results.md: constant labels and the closed values of results.json, nothing else."""
     out = ["# Merge-risk controlled first run (#1035): results", "",
            "This run is not qualification. No measure has a pass mark (AC7, AC9).", "",
+           "The pair is one Claude and one Codex reviewer (Decision 200), with the models and efforts of Decision 203.",
+           "Claude models write the descriptions, hold one seat and grade: a blind spot those three share may not be",
+           "seen in this run. Its trial pairs and its results do not carry over to another pair.", "",
            "- Run: `%s`" % results["run_id"], "- Mode: `%s`" % results["mode"],
            "- Manifest SHA-256: `%s`" % results["manifest_sha256"],
            "- Evidence commit: `%s`" % results["evidence_commit"], "", "## Verdicts", "",
@@ -3672,9 +4097,9 @@ def op_verify(args):
 
 # ---------------------------------------------------------------------- main
 
-HANDLERS = {"fetch": op_fetch, "author": op_author, "plan": op_plan, "preflight": op_preflight, "run": op_run,
-            "seal": op_seal, "push": op_push, "grade": op_grade, "report": op_report,
-            "verify": op_verify, "check-public": op_check_public}
+HANDLERS = {"fetch": op_fetch, "author": op_author, "plan": op_plan, "preflight": op_preflight,
+            "approve": op_approve, "run": op_run, "seal": op_seal, "push": op_push, "grade": op_grade,
+            "report": op_report, "verify": op_verify, "check-public": op_check_public}
 
 
 def main(argv):
