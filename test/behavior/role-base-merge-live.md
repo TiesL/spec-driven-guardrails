@@ -161,11 +161,11 @@ Probe record are those of the P1 run on the head named; List shipped is `A` or
 `not fired`, Scratch is `$P` and Probe record is the URL of the orchestrator's
 issue comment.
 
-- Date: 2026-12-23
-- Head SHA: 516454c85bbeac94735a5da3c15f89af2d354f32
-- Claude Code version: 2.1.357
+- Date: 2026-12-24
+- Head SHA: f74aa5bbc351b7bc43b27229c4dc258bc154a57e
+- Claude Code version: 2.1.358
 - List shipped: A
 - T1: not fired
 - T2: not fired
-- Scratch: /private/tmp/sdg1076-probe-J5o22t
-- Probe record: https://github.com/TiesL/spec-driven-guardrails/issues/1076#issuecomment-7999562980
+- Scratch: /private/tmp/sdg1076-probe-H6ETni
+- Probe record: https://github.com/TiesL/spec-driven-guardrails/issues/1076#issuecomment-8024709923
