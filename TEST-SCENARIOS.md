@@ -20334,7 +20334,6 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Seam: protocol file structure plus the existence of the launcher and the linked settings file; case `test/cases/s1217_role_base_merge_live_protocol.sh`. The live result itself is the orchestrator's recorded claim (OR48(1) behavior evidence for #1076), not established by any case; it is phase P1 of A119 addendum 1 E16, run on the Developer's head. The profile and argument seams are S743, S745, S746, S748 and S752.
 - Red-before-green: this case checks a procedure, not launcher behavior, and is green at QA's commit, which adds the protocol (UNRUN). Its falsifiability is its mutants, each red against the complete PASS baseline in the same run; the behavior red and green are the live run's (on the base head the children's `git fetch origin` and `git merge origin/main` are refused and QA's `shasum` is refused; on the Developer's head they run).
 
-<<<<<<< HEAD
 ## #1035 — the gates of the controlled run (A107 addendum 6, revised; Decisions 197-203; F74)
 
 One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellings in seam.md §10. S1252 is the Codex launcher with a stub `codex`; S1258 also loads the live Adapters with a stand-in process. No model call, network or credential. Some case files keep their earlier names.
@@ -20428,7 +20427,7 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Counterexamples: PASS from four pairs; a report that disagrees with the results.
 - Red-before-green: at 0c6b53c there is no `approve` and no trial stop.
 - Seam: `test/cases/s1259_mrr_claude_claude_run.sh`; both arms always run.
-=======
+
 ## #1131, #1134 — the Reviewer's gate results and the checks before a Claude Reviewer (A127; F75; Decision 204)
 
 ### S1260 — OR15 requires the six refused commands to be run before each Review dispatch, Claude or Codex alike (#1131 AC3; A127 D1)
@@ -20473,4 +20472,3 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - When: it is read.
 - Then: it says `security-review` reads `origin/HEAD...HEAD` of the launching checkout, not the PR; that `git rev-parse HEAD` equals the PR head, `git status --porcelain` is empty and `git rev-parse --verify origin/HEAD` succeeds; and that for a release-branch target the range also holds the release branch's commits and the report states the range.
 - Red-before-green: red on a head without the section. Case: `test/cases/s1263_s1265_claude_reviewer_launch_checks.sh`.
->>>>>>> origin/main
