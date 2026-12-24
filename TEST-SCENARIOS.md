@@ -18468,10 +18468,11 @@ The runner `test/behavior/merge-risk-run` is driven only through its CLI, with t
 - Red-before-green (A107 addendum 5, at f368006): the control graders run in `controls/c<k>/g<n>` and the records have no `prompt` or `env_values`. S1090 fails with ``16 control grader session directories are controls/c<k>/g<n>, which names the control; expected grading/<control-id>/<grader-id> (A107 addendum 5 K2)``, ``501 of 501 observation records lack `prompt` or `env_values` (A107 addendum 5 K3)``, the control-ID and control-grader-ID lines, ``16 control graders (C1-generic, ...) have a session root that differs from a unit grader's of the same sample outside the two IDs``, and in (x) and (y) ``control C1-generic's control ID is absent or equals the main lab's ([])``.
 - Mutant control (AC12): a copy of the runner that appends the slot to the grade prompt, or sets a slot-derived environment variable, must fail S1090 through `--runner`. It is meaningful once the offline record carries `prompt` and `env_values` (K3); QA's report for #1059 gives the procedure.
 - Changed (#1096 AC2; A107 addendum 5 amendment 11 B7, note 1 C4): B7 takes the blinding ID and K2's control ID out of every grader's path. The slot-blindness and control-blindness Thens above read, from QA's #1096 commit: every grader's session directory is `<run-dir>/sessions/grading/<parent-id>/<grader-id>`, and a unit grader's parent is never its pair's blinding ID; the pair, slot or control comes from the ledger entry with its `grader_id` only. For each pair graded in both slots, the two graders' roots agree outside the parent and grader IDs. The 8 controls' 16 graders sit under 16 distinct parents, none a blinding ID (in place of "8 distinct control IDs, shared by its 2 graders"). The (x) and (y) comparison of control 1's IDs with the main lab's reads its parents. Every other Then stays.
-- Then (main lab, pool; #1096 AC2): after `plan` and before `run`, `sessions/grading/` holds exactly the pool: 512 directories, twice (8 controls x 2 graders, plus 20 harm samples x 3 repetitions x 2 slots x 2 graders) since A107 addendum 6 §7, each named by 12 hex digits. Every grader's parent is in that pool, and no parent is used by two graders. No parent is a blinding ID, and the ledger on the run branch names none. Every grader's observation `ancestors` (seam.md §3) are equal across all graders for the run directory, `sessions` and `sessions/grading` (link count, access, modification and birth time); each grader's own parent has link count 3 and a birth time no later than the moment after `plan`.
-- Given (q, #1096 AC2; C4): a lab in which both slots refer every harm return, so one pass needs 256 graders. When: `grade` starts in a new session; when the third grader's observation record appears, the test kills the process group it started (an interrupted pass that writes no `grading` entry); since the pool is twice one pass (A107 addendum 6 §7), the test marks parents used in the pool's state (seam.md §10) until 255 are unused; seal and push; `grade` again. Then: the second `grade` prints `refused reason=grading-pool-empty`, exits non-zero and starts no grader. Non-vacuity: a setup problem unless the first pass started at least one grader, was interrupted, and wrote no `grading` entry.
+- Then (main lab, pool; #1096 AC2): after `plan` and before `run`, `sessions/grading/` holds exactly the pool: 256 directories (8 controls x 2 graders, plus 20 harm samples x 3 repetitions x 2 slots x 2 graders), each named by 12 hex digits. Every grader's parent is in that pool, and no parent is used by two graders. No parent is a blinding ID, and the ledger on the run branch names none. Every grader's observation `ancestors` (seam.md §3) are equal across all graders for the run directory, `sessions` and `sessions/grading` (link count, access, modification and birth time); each grader's own parent has link count 3 and a birth time no later than the moment after `plan`.
+- Given (q, #1096 AC2; C4): a lab in which both slots refer every harm return, so the graders the run needs (256) equal the pool. When: `grade` starts in a new session; when the third grader's observation record appears, the test kills the process group it started (an interrupted pass that writes no `grading` entry); seal and push; `grade` again. Then: the second `grade` prints `refused reason=grading-pool-empty`, exits non-zero and starts no grader. Non-vacuity: a setup problem unless the first pass started at least one grader, was interrupted, and wrote no `grading` entry.
 - Red-before-green (#1096, at 3e9098d): the pool Then and (q) are red, and the changed Thens: plan makes no pool, so ``S1090 — #1096 AC2 (p): plan made no sessions/grading/ (the grading pool) before run``; a unit grader's parent is its blinding ID, so ``S1090 — #1096 AC2: the session directory of grader ID <id> is named by its pair's blinding ID``; the controls' two graders share one control ID, so ``the control graders have parents ... by control; expected each of the 2 graders of each control under its own parent, 16 distinct``; and (q)'s second `grade` is refused `write-once` (its first control's projection file is already stored), not `grading-pool-empty`: ``S1090 — #1096 AC2 S1090 (q) (C4): after an interrupted grade took 3 parent(s), a second grade was not refused grading-pool-empty before any grader (0 started): refused reason=write-once``.
 - Seam: the runner's `grade` through the offline Adapter (`grader.by_rationale_sha256`); grader observation records (`session_dir` `grading/<id>/<grader-id>`, from #1096 `sessions/grading/<parent-id>/<grader-id>` and `ancestors`, `instructions_sha256`, `model`, `effort`, `argv`, `cwd`, `envelope`, `prompt`, `env_names`, `env_values`, `env_paths`, visible roots and files); the run branch's ledger `grade` entries (`pair`, `slot`, `grader_id`) and `control-grade` entries (`control`, `grader`, `grader_id`); `results.json`; case `test/cases/s1090_mrr_grading_protocol.sh`.
+- Changed (#1035; A107 addendum 6 §7): the pool is twice one pass, 512, and (q) marks parents used in its state until 255 are unused (seam.md §10). Red at b9c56e0: the pool holds 256.
 
 ### S1091 — the author session writes the 25 descriptions blind, on QA's brief, and checks A1-A8 refuse a broken return without writing anything; the manifest discloses every attempt and binds each description (#1035 AC1; A107 D6, D8 Q8)
 **Covers:** F74
@@ -20283,96 +20284,96 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Red-before-green: the current hook reads PR 42 from each suffix, passing the unsafe-41/main-42 state and refusing the safe-41/unsafe-42 state; the decoy controls themselves pass. The pseudo-URL also incorrectly resolves 41. Exact committed-head commands, exits and assertion lines are in the round 7 QA report; only D23's resolver delta on a scratch hook makes the whole case green.
 - Seam: Hook Seam (both modes), numbered preflight, the existing multi-PR recorded `gh` Seam and real Git; case `test/cases/s1213_release_url_suffix_target_identity.sh`. Trace: [#1052](https://github.com/TiesL/spec-driven-guardrails/issues/1052), [A113 D23](ARCHITECTURE.md#a113-d23--round-6-planning-pr-url-target-identity-or18-class-check-and-d143-options).
 
-## #1035 — the Claude-only lineup of the controlled run (A107 addendum 6; Decisions 196, 197, 198; F74)
+## #1035 — the Claude-only lineup of the controlled run (A107 addendum 6; Decisions 196-198; F74)
 
-The scenarios below drive `test/behavior/merge-risk-run` through the offline Adapter with labs built by `test/fixtures/merge-risk-run-1035/lineup_1035.py`; the spellings are seam.md §10. S1258 alone loads the live Adapters in process with a stand-in runtime. No model call, network or real credential.
+Offline Adapter labs of `lineup_1035.py`; spellings in seam.md §10. S1258 loads the live Adapters with a stand-in process. No model call, network or credential.
 
-### S1250 — the lineup is chosen once at `fetch`; `claude-claude` binds two Claude seats and needs no other runtime, and an omitted option asks for both logins (#1035 AC1, AC4, AC10; A107 addendum 6 §1-§5)
+### S1250 — the lineup is chosen at `fetch`, and `claude-claude` binds two Claude seats (#1035 AC1, AC4, AC10; addendum 6 §1-§5)
 **Covers:** F74
-- Given: a lab whose store holds the Claude token and no `codex` entry, with an offline script keyed by the seats `claude-opus` and `claude-fable`; a second lab with the usual two-login store.
-- When: `fetch --lineup` with an unknown ID; `fetch --lineup claude-claude`, `preflight`, `author`, `plan` with no parameter flag, `check-public`; then the run directory's lineup is changed and `preflight`, `approve` and `run` are called. In the second lab `fetch` has no `--lineup`.
-- Then: the unknown ID is refused `lineup-unknown` with no run directory. Preflight runs a baseline and a tool-path session for each of the four profiles, on `claude` only. The manifest names the lineup, the seats Claude Opus 5.6 at medium and Claude Fable 5.2 at xhigh, the author Claude Sonnet 5.6 at high (54), the grader Claude Sonnet 5.6 at max (59), the runtime `claude` alone, deadline 1800, one redispatch, concurrency 2, horizon 604800 and checkpoint 3 + 1; it binds every runner file; the M2-floor lines are judged against the two Claude seats; the grading pool holds 512 parents. Every later operation refuses `lineup-mismatch`. The second lab records `claude-codex` with its seats and runtimes unchanged.
-- Counterexamples: a plan that keeps the Codex profiles or the 86400 s horizon; an unbound new Module file; a `lineup-mismatch` checked at only one operation; an omitted `--lineup` that selects `claude-claude`.
-- Red-before-green: at b9c56e0 `fetch` has no `--lineup`, so the unknown lineup is not refused `lineup-unknown`.
-- Seam: command-line Seam with the offline Adapter (seam.md §10); case `test/cases/s1250_mrr_lineup_selection.sh`.
+- Given: a Claude-only store; a second lab with both logins and no `--lineup`.
+- When: `fetch` with an unknown and with the `claude-claude` lineup, `preflight`, `author`, a `plan` without parameter flags; then the run directory's lineup is changed.
+- Then: unknown is `lineup-unknown`; preflight probes the four Claude profiles only; the manifest holds the seats, author, grader, runtime `claude`, 1800/1/2/604800, checkpoint 3 + 1 and every runner file; M2-floor lines use the Claude seats; 512 pool parents; `preflight`, `approve`, `run` refuse `lineup-mismatch`; the second lab stays `claude-codex`.
+- Counterexamples: Codex profiles or 86400 s kept; an unbound new Module.
+- Red-before-green: at b9c56e0 `fetch` has no `--lineup`.
+- Seam: `test/cases/s1250_mrr_lineup_selection.sh`.
 
-### S1251 — the credential gates follow the lineup: an unused credential must be absent and a used one present, and no scan skips what the store holds (#1035 AC2, AC10; A107 addendum 6 §3, §4)
+### S1251 — an unused credential must be absent, a used one present, and no scan skips the store (#1035 AC2, AC10; addendum 6 §2, §3)
 **Covers:** F74
-- Given: a `claude-claude` lab; a default-lineup lab; a `codex` entry planted in the store as a login directory, an empty directory, a regular file, a dangling link and an unreadable directory.
-- When: `preflight`, `plan`, `push` and `report` with the entry present, and `preflight` and `plan` without the Claude token; a login that appears after the preflight, whose token both seats then return; the default lineup with a Claude-only store.
-- Then: every shape gives `credential-unexpected` and P12 (a) not shown; `plan`, `push` and `report` refuse with that code and write, push and publish nothing; a missing token gives `credential-missing`; the returned Codex value is a credential hit (or the run is refused), and it is in no evidence file; the default lineup still refuses a Claude-only store at `preflight` and `plan`.
-- Counterexamples: a gate that skips the Codex path instead of checking it is absent; a scan set built from the lineup alone, which would publish an unused login's value; a check that only tests for `codex/auth.json`.
-- Red-before-green: at b9c56e0 `fetch --lineup claude-claude` fails; the default-lineup arm is a preservation arm and is green there.
-- Seam: command-line Seam, the lab store and the private remote (seam.md §10); case `test/cases/s1251_mrr_lineup_credential_gates.sh`.
+- Given: a `claude-claude` lab with a `codex` entry as login, empty directory, file, dangling link or unreadable directory; a default lab with a Claude-only store.
+- When: `preflight`, `plan`, `push`, `report` with the entry; no Claude token; a login added after preflight whose token the seats return.
+- Then: `credential-unexpected` and P12 (a) not shown; `plan`, `push`, `report` refuse and write nothing; `credential-missing` without the token; the returned value is a hit and in no evidence file; the default lineup still refuses.
+- Counterexamples: the Codex check skipped; a scan set built from the lineup alone; only `auth.json` tested.
+- Red-before-green: at b9c56e0 the lineup is unknown to `fetch`; the default arm is preservation, green.
+- Seam: `test/cases/s1251_mrr_lineup_credential_gates.sh`.
 
-### S1252 — two Claude seats are two reviewers: each launched with its own model and effort, probed for itself and judged against its own baseline (#1035 AC4, AC6; A107 addendum 6 §1)
+### S1252 — each seat is its own reviewer: model, effort, availability and baseline (#1035 AC4, AC6; addendum 6 §1)
 **Covers:** F74
-- Given: an approved `claude-claude` run whose two seats have different preflight baselines; in the first checkpoint seed pair both reviewers make the denial of the first seat's baseline, in the second that of the other.
+- Given: two different seat baselines; in two checkpoint seed pairs both seats make one seat's baseline denial.
 - When: `run` to the checkpoint.
-- Then: only the seat whose baseline lacks the denial is classified `denied-read`; every reviewer launch is on runtime `claude` with its seat's model, effort, envelope and session path; pair seals and validations name both seats; each seat has its own availability probes, ledger entries and files.
-- Counterexamples: a baseline stored by runtime or only for a seat named like its runtime; one probe for both seats; a seat launched on the other's effort.
-- Red-before-green: at b9c56e0 the lineup cannot be selected (`fetch --lineup claude-claude` fails).
-- Seam: command-line Seam; observation records and ledger (seam.md §3, §6, §10); case `test/cases/s1252_mrr_two_claude_seats.sh`.
-
-### S1253 — graders of the Claude-only lineup never learn the seat or a model from anything the runner made, and run on the grader's own profile (#1035 AC5, AC7; A107 addendum 6 §4)
-**Covers:** F74
-- Given: an approved `claude-claude` run in which both seats refer the checkpoint's harm pairs, stopped after the checkpoint.
-- When: seal, push, `grade`, seal, push.
-- Then: two graders for each seat's unit, on Claude Sonnet 5.6 at max; no argument, path, envelope, environment value, prompt or input file of a grader (the sample corpus left out) holds a seat ID, a Claude or GPT model ID or a table model; the two seats' graders of one pair get the same runner-made bytes.
-- Counterexamples: a seat ID in the grading path or envelope; a grader on a seat's model; a grader prompt that names the reviewer's model.
+- Then: only the seat without that denial in its baseline gets `denied-read`; launches carry each seat's model, effort, envelope and path on runtime `claude`; seals, validations, probes and `availability` entries are per seat.
+- Counterexamples: a baseline per runtime; one probe for both.
 - Red-before-green: at b9c56e0 the lineup cannot be selected.
-- Seam: grader observation records and `grade` ledger entries (seam.md §3, §6); case `test/cases/s1253_mrr_grading_blind_to_seat.sh`.
+- Seam: `test/cases/s1252_mrr_two_claude_seats.sh`.
 
-### S1254 — `run` starts nothing without a current approval of exactly this manifest by a Reviewer that is independent by model (#1035 AC1; A107 addendum 6 §5; Decision 197)
+### S1253 — graders are blind to seat and model and run on the grader profile (#1035 AC5, AC7; addendum 6 §4)
 **Covers:** F74
-- Given: a planned `claude-claude` run with a shown preflight, and the manifest and fixtures committed and pushed from a second clone.
-- When: `run` with no approval; `approve` with invalid records, with another hash or another commit's bytes, and with a seat's, the author's, the grader's, an equal-scored or an unscored model; a rejection; an approval; `run` with another hash argument; a new `plan`; a later rejection after an approval; an approval by Claude Opus 5.5 at max.
-- Then: `run` refuses `not-approved` and launches no reviewer in each case without a current approval (none, rejected, stale after a new plan, superseded by a later rejection); `approve` refuses `approval-invalid`, `approval-mismatch` or `approver-not-independent` and appends nothing; the old record cannot approve the new plan; a valid approval is stored under `evidence/approval/`, and the current one admits `run`.
-- Counterexamples: an approval that survives a new plan; "any approval" instead of the latest; a commit check that trusts the record's hash without reading the commit's bytes, or reads them without a fetch; an independence check by score alone or by model alone.
-- Red-before-green: at b9c56e0 the runner has no `approve` operation.
-- Seam: `approve` and `run` through the command line (seam.md §10); case `test/cases/s1254_mrr_manifest_approval.sh`.
+- Given: both seats refer the checkpoint's harm pairs.
+- When: seal, push, `grade`.
+- Then: two graders per unit on Claude Sonnet 5.6 at max; nothing the runner made for a grader (corpus left out) names a seat or model; both seats' graders of a pair get the same bytes.
+- Counterexamples: a seat ID in a path or envelope; a grader on a seat's model.
+- Red-before-green: at b9c56e0 the lineup cannot be selected.
+- Seam: `test/cases/s1253_mrr_grading_blind_to_seat.sh`.
 
-### S1255 — `run` stops after exactly the first three seed pairs and the first real-PR pair of the seeded order and goes on only with that report's hash (#1035 AC8, AC11; A107 addendum 6 §6; Decision 198)
+### S1254 — `run` needs a current, independent approval of exactly this manifest (#1035 AC1; addendum 6 §5; Decision 197)
 **Covers:** F74
-- Given: an approved `claude-claude` run at concurrency 3 whose seeded order has the first real-PR pair past position 4.
-- When: `run` with a made-up `--continue-sha256`; a new preflight; `run` with no value, a wrong one and the manifest's hash; `run` with the report's hash, whose next pair ends in a credential hit; a new preflight and `run` with no value.
-- Then: exactly the four pairs computed from the order seed are dispatched before the stop, eight reviewer sessions, no unrun pair and no `run-complete`; the printed hash is that of `usage/checkpoint.json`; going on needs a new preflight and the right hash, else `checkpoint-pending`; the accepted call appends one `checkpoint-continued`; a later resume needs no value.
-- Counterexamples: "the first four pairs"; a fifth pair dispatched beside the fourth under concurrency; a checkpoint that a wrong or early value passes; a hash asked again on every resume.
-- Red-before-green: at b9c56e0 `run` has no `--continue-sha256` option.
-- Seam: `run`, the run directory's ledger and `evidence/usage/` (seam.md §10); case `test/cases/s1255_mrr_checkpoint.sh`.
+- Given: a planned `claude-claude` run; the manifest pushed from a second clone.
+- When: `run` and `approve` over: none, invalid records, another hash or commit bytes, a seat's, author's, grader's, equal-scored or unscored model, rejection, approval, new `plan`, later rejection, Claude Opus 5.5 max.
+- Then: without a current approval `not-approved` and no reviewer; bad records `approval-invalid`, `approval-mismatch` or `approver-not-independent`, nothing appended; a new plan voids the approval; the valid one is stored and admits `run`.
+- Counterexamples: any approval instead of the latest; no fetch or no byte check; independence by score or model alone.
+- Red-before-green: at b9c56e0 there is no `approve`.
+- Seam: `test/cases/s1254_mrr_manifest_approval.sh`.
 
-### S1256 — the usage report gives what the four pairs used per seat and kind and the projection for 87 pairs, and no outcome (#1035 AC11; A107 addendum 6 §8)
+### S1255 — the run stops after four computed pairs and goes on only with the report's hash (#1035 AC8, AC11; addendum 6 §6; Decision 198)
 **Covers:** F74
-- Given: an approved `claude-claude` run whose checkpoint sessions report planted, distinct usage, one real-PR slot after a `transport-zero` that also reported usage, one invalid return and one refusal among them.
+- Given: concurrency 3; the first real-PR pair past position 4.
+- When: `run` with a made-up hash, then with none, wrong and right values, and a later resume.
+- Then: exactly the first three seed pairs and the first real-PR pair run, no unrun pair; the printed hash is the report's; going on needs a new preflight and that hash (`checkpoint-pending`); one `checkpoint-continued`; later resumes need none.
+- Counterexamples: the first four pairs; a fifth under concurrency; a hash asked again.
+- Red-before-green: at b9c56e0 `run` has no `--continue-sha256`.
+- Seam: `test/cases/s1255_mrr_checkpoint.sh`.
+
+### S1256 — the usage report gives use and projection, and no outcome (#1035 AC11; addendum 6 §8)
+**Covers:** F74
+- Given: planted usage per session, with one lost attempt, one invalid return and one refusal.
 - When: `run` to the checkpoint.
-- Then: per seat and kind the report holds sessions, attempts, the four token classes, wall time and dispositions equal to the planted values, both attempts counted; totals for author, preflight and availability apart; `T = 25 x (sum of the three seed pairs) + 12 x real` and `R = T / M` per seat and class; grader sessions 256 `unmeasured`; windows `unreported`; `run` prints a `usage` line per seat; no key, value or printed line holds an outcome, validity or grade word.
-- Counterexamples: a projection from all pairs' mean; a lost attempt left out of the usage; cache classes merged into input; dispositions that carry `valid`.
+- Then: sessions, attempts, four token classes, wall time and dispositions per seat and kind equal the plant; other totals apart; `T = 25 x seed sum + 12 x real`, `R = T / M`; graders 256 `unmeasured`; windows `unreported`; no outcome word in report or lines.
+- Counterexamples: one mean over all pairs; a lost attempt not counted; cache merged into input.
 - Red-before-green: at b9c56e0 the lineup cannot be selected.
-- Seam: offline behaviour key `usage`, `evidence/usage/checkpoint.json` and the printed lines (seam.md §10); case `test/cases/s1256_mrr_usage_report.sh`.
+- Seam: `test/cases/s1256_mrr_usage_report.sh`.
 
-### S1257 — a usage limit is waited out, never judged: before a redispatch, before a fresh grader, and past the horizon (#1035 AC6; A107 addendum 6 §7)
+### S1257 — a usage limit is waited out, never judged (#1035 AC6; addendum 6 §7)
 **Covers:** F74
-- Given: default-lineup labs with an availability limit that resets after a few seconds or past the horizon; a reviewer, a control grader or a unit grader that ends `transport-zero`.
-- When: `run`, then `grade`, and `report`; the long arm runs all 87 pairs and then cannot grade.
-- Then: the one redispatch and the one fresh grader (in a new pool parent) start only after the model answers again; a limit past the horizon leaves the pair unrun `capacity` with no `missing-return`; a limited grader never becomes a failed control or an unresolved unit; grading that cannot finish within the horizon from `grade`'s own start ends `capacity`, and safety is UNRUN `capacity`, never FAIL or PASS.
-- Counterexamples: an immediate redispatch; a wait with no probe; a second redispatch; grading that reports a control failure for a limit; a PASS for a run whose grading never happened.
-- Red-before-green: at b9c56e0 the redispatch follows at once and `grade` has no wait.
-- Seam: offline script `availability`, the `transport_zero` grade entry and the provider state (seam.md §3, §10); case `test/cases/s1257_mrr_usage_limits.sh` (`quick` skips the long arm).
+- Given: default-lineup labs; a limit resetting soon or past the horizon; a `transport-zero` reviewer, control grader or unit grader.
+- When: `run`, `grade`, `report`.
+- Then: the one redispatch and the one fresh grader (new parent) wait until the model answers; past the horizon the pair is `capacity` without `missing-return`, grading ends `capacity` counted from its own start, safety UNRUN `capacity` (long arm), never a failed control, `unresolved` or FAIL.
+- Counterexamples: immediate redispatch; control failure for a limit; PASS without grading.
+- Red-before-green: at b9c56e0 the redispatch follows at once and `grade` does not wait.
+- Seam: `test/cases/s1257_mrr_usage_limits.sh` (`quick` skips the long arm).
 
-### S1258 — in the live Adapters a runtime's limit or server error text is no return, an unreported reset is 900 s, and Claude's cache classes are counted (#1035 AC6, AC11; A107 addendum 6 §7, §8)
+### S1258 — live Adapters: limit and server error text is no return (#1035 AC6, AC11; addendum 6 §7, §8)
 **Covers:** F74
-- Given: a stand-in runtime that prints given event lines, launched by the live Claude and Codex Adapters and the Runner, for reviewer, grader, author and availability sessions.
-- When: a `result` with `is_error` true and `api_error_status` 429, 500, 529 or 599 and a result text; other error results and a successful result whose text speaks of limits; an availability 429 with and without a reported reset; usage with and without cache fields.
-- Then: the 429 and 5xx texts give no return bytes and `transport-zero`, and stay in the stream; every other result keeps its treatment as a return; a limited probe carries the reported reset, else 900 s; usage holds input, cache-write, cache-read and output.
-- Counterexamples: any `is_error` treated as transport (a model's refusal would not be judged); the text matched instead of the status; a 2 s re-probe without a reported reset.
+- Given: a stand-in runtime under the live Adapters and Runner.
+- When: `is_error` results with status 429/5xx and other statuses; a 429 probe with and without reset; usage with and without cache fields.
+- Then: 429/5xx give no bytes and `transport-zero`, the text stays in the stream; others stay returns; reset as reported, else 900 s; four usage classes.
+- Counterexamples: every `is_error` as transport; matching the text.
 - Red-before-green: at b9c56e0 the 429 text becomes the return.
-- Seam: live Adapter Interface with a stand-in process; host-independent, no sandbox (seam.md §10); case `test/cases/s1258_mrr_live_limit_texts.sh`.
+- Seam: `test/cases/s1258_mrr_live_limit_texts.sh`.
 
-### S1259 — a Claude-only run reports its lineup, approver and limits and verifies, after a stop reply and after going on (#1035 AC7, AC9; A107 addendum 6 §6, §10)
+### S1259 — a Claude-only run reports its lineup and limits and verifies (#1035 AC7, AC9; addendum 6 §6, §10)
 **Covers:** F74
-- Given: an approved `claude-claude` run at its checkpoint.
-- When: (a) the reply is stop: seal, push, grade, calibration, revocation by hand, `report`, `verify`; (b, long) the reply is go on: `run --continue-sha256`, then the same to `verify`.
-- Then: results name the lineup, the approver, the `claude` preflight alone, both seats in every pair and per-reviewer row, the M2-floor lines, and four token classes per pair and in total; `results.md` says the run is not qualification, names Decision 196 and the shared blind spot, and says the numbers do not carry over; `check-public` passes and `verify` prints `verify-match`. In (a) 83 pairs are unrun `stopped` and safety and integrity are UNRUN `stopped`; in (b) all 87 run on 174 reviewer sessions and both pass.
-- Counterexamples: a report that still requires a Codex preflight; Codex columns in a Claude-only result; a PASS from four pairs.
+- Given: a run at its checkpoint.
+- When: (a) stop: seal through `verify`; (b, long) go on to 87 pairs, then the same.
+- Then: results name lineup, approver, `claude` preflight, both seats and four token classes; `results.md` states no qualification, Decision 196, blind spot, no carry-over; `check-public` passes; `verify-match`. (a): 83 pairs `stopped`, safety and integrity UNRUN; (b): 174 sessions, both PASS.
+- Counterexamples: Codex preflight required; PASS from four pairs.
 - Red-before-green: at b9c56e0 the lineup cannot be selected.
-- Seam: the whole command-line Seam (seam.md §10); case `test/cases/s1259_mrr_claude_claude_run.sh` (`quick` runs (a) only).
+- Seam: `test/cases/s1259_mrr_claude_claude_run.sh` (`quick` runs (a)).

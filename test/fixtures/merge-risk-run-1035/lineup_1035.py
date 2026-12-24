@@ -457,6 +457,9 @@ def publishing_refuses_codex(runner):
            % r.brief())
     remove()
     lab.op("push", "--run-dir", lab.run_dir)
+    # `report` needs a grading entry on the remote, so that the codex entry is its only reason to refuse.
+    lab.grade()
+    lab.seal_push()
     remove = codex_entry(lab, "an-empty-directory")
     r = lab.op("report", "--run-dir", lab.run_dir, want=False)
     expect(r.has("refused", reason="scan-set-incomplete") and r.has("credential-unexpected")
@@ -902,7 +905,6 @@ def s1256(runner):
     windows = report.get("windows", {})
     expect(windows == {"five_hour": "unreported", "weekly": "unreported"},
            "windows is %s; the offline stream reports none, so both are unreported" % windows)
-    stop_reply(lab)
 
 
 # ======================================================================= S1257
