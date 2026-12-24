@@ -14359,7 +14359,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - When: `wait <run>` runs, each time as a new process, with `SDG_RUN_WAIT_SECONDS` set to 1 for the running case.
 - Then: line 1 is exactly `running`; `done`; `halt wrapper-exit=<n>` followed by the wrapper's first stderr line and no child started; `failed reason=exit` with the last five stderr lines (not the first); `failed reason=no-report`; `failed reason=marker` (for both marker cases); `failed ... supervisor-gone`; `failed reason=tree-changed` listing the changed path, and for the commit case both HEAD values; a child's own exit 3 with output is `failed`, never `halt`; an unchanged Reviewer is `done`; a QA tree change is `done`. The Codex halt is exactly `halt wrapper-exit=4` with the wrapper's first stderr line and no child started: through `codex-role-launch.sh` the wrapper's exit 4 is neither drift nor a fetch failure. The other Codex states (done with its fetched ref, drift, fetch failure, tree-changed) are S947, S948 and S950. Every `wait` exits 0. A repeat from another directory prints the same bytes and the run directory's files are unchanged by `wait`.
 - Falsifier: exit 3 of the child read as `halt`; HEAD not compared; the Reviewer check applied to other roles; a lost supervisor read as `running`; `wait` writing into the run; state kept in the launching process.
-- Test seam: `wait` as a process over runs from `launch`; the supervisor is found by its `_supervise` command line (A69) and killed; a snapshot hash of the run directory.
+- Test seam: `wait` as a process over runs from `launch`; the supervisor's id is read from the run's `meta`, confirmed as the live parent of the held stub (A131) and killed; a snapshot hash of the run directory.
 - Case file: `test/cases/s745_role_process_wait_states.sh`.
 - Red-before-green: red on this head (no launcher; every state assertion fails). The Codex halt lines added for A69 addendum 3 (line exact, wrapper line printed, answer committed) are green on 7634028 by nature (a halt is the same through either path); on the mock of addendum 3 they were red until the answer was committed, so they can fail. Green against the removed mock; the halt cases are the only ones that need the real wrapper.
 - Amendment #1069 (AC6; F91 item 4; A69 addendum 5 "Fail closed"): a stub `claude` that, when its argv holds `--setting-sources`, writes `error: unknown option '--setting-sources'` to stderr, nothing to stdout, and exits 1 (as the real CLI does on 2.1.346), set through the fixture's `STUB_REJECT_FLAG`. After `launch`, `wait` line 1 starts `failed` and holds `reason=exit` (never `halt`: that is exit 2, 3 or 4 with an empty stream, a different class); the exit sentinel holds 1; `stderr.log` holds the CLI's error and `wait` prints it; the stub was called exactly once, and that call carried `--setting-sources project` (no retry without the flag, no fallback); `stream.jsonl` is empty. Falsifier: a version pre-check or retry that starts a child without the flag; the rejection classified `done` or `halt`; the error not surfaced. Red-before-green: red on QA's head because the launcher passes no flag, so the stub runs normally and the run is `done` (`S745/unsupported-cli-failed-state`).
@@ -20373,3 +20373,45 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - When: it is read.
 - Then: it says `security-review` reads `origin/HEAD...HEAD` of the launching checkout, not the PR; that `git rev-parse HEAD` equals the PR head, `git status --porcelain` is empty and `git rev-parse --verify origin/HEAD` succeeds; and that for a release-branch target the range also holds the release branch's commits and the report states the range.
 - Red-before-green: red on a head without the section. Case: `test/cases/s1263_s1265_claude_reviewer_launch_checks.sh`.
+
+## Guard and fixture lows (#1119, #1121, #1073, #1141; A130, A131)
+
+### S1278 — an expected head followed by a line feed is refused at all three entry points, and the exact head is not (#1119 AC1-AC4)
+**Covers:** F93
+- Given: P1 (no imported ancestry), so only the expected head decides; H is the PR's current head.
+- When: the hook (`--match-head-commit <value>` and `--match-head-commit=<value>`), the hook with `--merge-only` and `merge-preflight.sh` judge a squash merge with each value: H in lower and in upper case; H, in either case, followed by one line feed; H followed by two.
+- Then: the exact H passes with the pass line at every entry point; every value with a line feed is refused with `release.head` and exit 2.
+- Red-before-green: red on a head where the case fold drops trailing line feeds. Case: `test/cases/s1278_release_expected_head_trailing_line_feed.sh`.
+
+### S1279 — shellcheck parses `check-commit` and reports nothing, and `check-commit` behaves as before (#1121 AC1-AC3)
+**Covers:** F17
+- Given: the repository, and a copy of `check-commit` next to a recording `check`.
+- When: `shellcheck -s bash -x check-commit` runs at the repository root (the command the shellcheck step of `./check` runs for each script, so it also decides whether `./check --no-tests` warns about this file); the copy runs.
+- Then: shellcheck exits 0 with no output; the copy runs `check --no-tests --allow-pending` with `CHECK_SKIP_SHELLCHECK=1` and exits with its status.
+- Seam: `shellcheck`; the `check-commit` process. Case: `test/cases/s1279_check_commit_shellcheck_clean.sh`.
+- Red-before-green: the shellcheck assertion is red while a comment line is read as a directive (SC1072/SC1073); the other two assertions are green by nature. Without shellcheck installed the first is skipped with a note.
+
+### S1280 — `rp_cleanup` ends every process the case started and signals no other (#1073 AC1-AC4; A130)
+**Covers:** F7
+- Given: two held runs made by `launch`, with their supervisors, stubs and a child of each stub whose command line does not hold the sandbox path, held on a path the cleanup does not create; a bystander with the sandbox path in its command line that was not started through `rp_run`.
+- When: `rp_cleanup` runs, runs again with nothing left, and runs with a recorded group id that belongs to a process that is no child of the case shell.
+- Then: within 10 seconds none of the case's processes is alive and the first call returns 0; the bystander, and a second one at the second call, stay running; the second call returns 0; the foreign group gets no signal; a descendant inherits the case shell's `SIGPIPE` disposition; the fixture's code holds no `pkill` or `killall`.
+- Not asserted: the return status of the third call (A130 point 5 and #1073 AC4 word it differently).
+- Seam: `rp_run` and `rp_cleanup`, real processes. Case: `test/cases/s1280_role_fixture_cleanup_by_group.sh`.
+- Red-before-green: red on a head whose cleanup selects processes by command line.
+
+### S1281 — the run's supervisor is killed by its recorded id, and a bystander that looks like it is not (#1141 AC1-AC3; A131)
+**Covers:** F7
+- Given: a held run; a bystander whose command line holds `_supervise` and the run directory.
+- When: `rp_kill_supervisor <run> 1` runs.
+- Then: neither the fixture nor the S745 case selects a process id by name; the call returns 0, the recorded supervisor is not alive, the bystander is, and `wait` reports `failed ... supervisor-gone`.
+- Seam: `rp_kill_supervisor`; `wait` as a process. Case: `test/cases/s1281_role_fixture_supervisor_kill.sh`.
+- Red-before-green: red on a head whose fixture finds the supervisor by its command line.
+
+### S1282 — a recorded id that is not the parent of the run's held stub is not signalled (#1141 AC3; A131)
+**Covers:** F7
+- Given: a held run; its `meta` rewritten so that `supervisor=` holds a bystander's id (as a reused id would), `1`, a word or nothing.
+- When: `rp_kill_supervisor <run> 1` runs on each, and once more on the restored `meta`.
+- Then: each rewritten row returns 1 with a line, and signals neither the bystander nor the real supervisor; on the restored `meta` it returns 0 and the supervisor ends.
+- Seam: `rp_kill_supervisor`. Case: `test/cases/s1282_role_fixture_supervisor_kill_refuses.sh`.
+- Red-before-green: red on a head without `rp_kill_supervisor`.
