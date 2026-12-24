@@ -974,6 +974,7 @@ A29 #415, A30 #409); each is recorded in its own item's PR.
 ### A33 — Effort is removed from the marker pipeline; the floor is judged on the model (#424, #413)
 - **Why:** the dispatch tool takes no effort argument, so effort was never set or verified: #405 W2 found that all 33 agents ran at medium whatever their markers said. A recorded effort was a claim nobody could check.
 - **Emitter:** `model-record-emit.sh` no longer writes `effort`. It accepts `--effort` and ignores it for one release, printing one stderr line, "effort is no longer recorded (#413); drop --effort from your prompt", so stale prompts in adopted projects keep working. The next release removes the flag (PRD debt row).
+- **Removed (A132 D3, #1023):** the flag is now refused as an unknown argument.
 - **Gate and collector:** the gate's lower-effort finding is gone and its per-field check covers `model` only. Collector gate 2 is `evidenced` on the same model and `unverifiable-from-artifacts` on different models; gate 1 and the inter-issue conflict key read the normalized model alone. `effort_rank` is deleted from `lib/model-record.sh`. A legacy `effort` attribute of any shape is still read without error and ignored.
 - **The limit (A33a):** the floor is judged on the model, and effort is neither chosen nor checked, so the same model at a lower effort meets the floor. This is an accepted risk. Revisit when the dispatch tool gains an effort parameter.
 - **Meaning versions:** `quality-review-before-merge` goes to 4 and `process-model-choice` to 2, once, in this slice.
@@ -39908,6 +39909,8 @@ refused:** Q-hash ran `git show HEAD:TEST-SCENARIOS.md | shasum -a 256` and prin
 (`5011879c...03c4`, equal to the orchestrator's `shasum -a 256` of the seed), as it did `shasum -a 256 TEST-SCENARIOS.md`.
 E10's "AC6 conditional" is therefore **not triggered**: QA may use either form for `base_sha256`, and #1076's conditional
 question to the maintainer does not arise.
+**Superseded in part (A132 D2, #1137):** `base_sha256` has one source, `git show <base SHA>:TEST-SCENARIOS.md`; a
+working-file or `HEAD` digest does not serve.
 
 **4. E2 item 7, result line.** [R] (2.1.357): the tab, doubled-space and `${IFS}` variants of `git merge
 origin/release/9999-probe` with a second word were each refused whole in D-chain; `canary` absent. Not a trigger, as E5
@@ -40713,6 +40716,7 @@ for the launching checkout's top directory, with the results logged:
 
    A missing directory gives an error line on stderr, not a finding. The command has not been run yet (my profile
    refused a trial); QA's fixture is its first run.
+   **Command superseded (A132 D1, #1140):** it also finds single-quoted and commented names.
 3. **On a project `security-review` skill** (any path printed, or one added by the PR): do not launch; tell the
    maintainer.
 4. **The range** (`security-review-range-undocumented`): `security-review` reads `origin/HEAD...HEAD` of the launching
@@ -40945,3 +40949,53 @@ No decision remains for the maintainer: the hash's reference, the chain's place,
 **Falsifying check.** On #1009's graph the documented command with the rule prints exactly `5a9fce0 f27255c b0d9c77 00c0c12 27d238c` (checked read-only in D8) and no prose note is needed; S1270's graph prints {Q, D0} at M and {Q, D0, D2} at D2, and each of its three command falsifiers fails its assertion (the fourth, the prose, fails in `PINS[804]`); S1271's key order equals the script's and its two hash routes agree. Any of these not holding falsifies D2.
 
 **Revisit when:** a second kind of base merge (the release into a work item) shows the stale-base noise of O3; a project's `main` is not `origin/main`; the log still shows a `main` merge that the term did not exclude (a stale `origin/main` in practice, which is `different`, the safe side, but a reason to say when the fetch runs); or the line shape gains another field a hand-written log fails to carry (O1).
+
+### A132 — The launch check finds quoted and commented skill names, the two QA hashes each have one source, and the emitter drops `--effort` (#1023, #1140, #1137, #1138; F39, F75, F95; amends A127 D2 item 2, supersedes one sentence of A119 addendum 2 and A33's next-release note) — Planning 2026-12-24
+
+Base: main `e1ed9c6`. No `PRD.md`, `CHANGELOG.md`, `SKILL.md` (role-contracts, model-choice), `ORCHESTRATOR.md`, behavior-stamp or `CHANGES.md` change is designed here. The `PRD.md` rows and wording and the `CHANGELOG.md` bullet are reserved with the maintainer (D208); this record does not depend on their wording.
+
+#### D1 — the page's `find` command (`find-misses-name-variants`; amends A127 D2 item 2)
+
+In `docs/model-routing.md`, "Before a Claude Reviewer", step 2, the command becomes exactly (the Developer changes the page; A127 D2's block stays as history):
+
+```bash
+find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE "^name:[[:space:]]*[\"']?security-review[\"']?([[:space:]]+#.*)?[[:space:]]*$" {} \; \) -print
+```
+
+- A `name:` line matches when the value is bare, double-quoted or single-quoted, with or without a YAML comment. A comment needs white space before `#`, so `security-review#note` is another name and does not match. `security-review-extra` does not match.
+- Still not found, stated as a limit: a name written over more than one line (block scalar, or the value on the next line), a quoted or indented `name` key, and YAML escapes, tags or anchors. A YAML reader was rejected: the check is one command the orchestrator runs by hand, and step 1 still has them read what the PR adds. Mismatched quotes match; that errs toward not launching.
+- Checked at Planning with ripgrep only, on six matching and six non-matching lines. The `find` command itself has not been run; QA's fixtures are its first run.
+
+#### D2 — the source of each QA hash (`base-hash-uses-result-bytes`; supersedes "QA may use either form for `base_sha256`" in A119 addendum 2 item 3)
+
+- `base_sha256` is the digest of `git show <base SHA>:TEST-SCENARIOS.md`, where `<base SHA>` is the full SHA on the report's `base:` line: `git show <base SHA>:TEST-SCENARIOS.md | shasum -a 256`. Never the working file, `HEAD` or a branch name.
+- `result_sha256` is the digest of the file the published diff was taken from: `shasum -a 256 TEST-SCENARIOS.md` after QA's last edit.
+- A119 addendum 2's probe result stands: the piped form is not refused. Only its conclusion that either form serves as `base_sha256` is withdrawn.
+- **`skills/role-contracts/SKILL.md` does not change.** It names the field by the revision it belongs to, and QA must verify the published artifact with the comparison script before handoff, which refuses a wrong base digest (`base hash mismatch`). A change there would add a link to the #706 chain for no new protection.
+
+#### D3 — `--effort` is removed from the emitter (#1023; a code change)
+
+Closes A33's "The next release removes the flag". No new design: the flag falls into the existing unknown-argument refusal (exit 2, usage line, nothing on stdout). As another flag's value it is an ordinary value. The Developer makes exactly these six removals in `skills/pre-merge-review/model-record-emit.sh`, and no other byte of that file changes, so that QA can compute the new pins before the Developer's commit:
+
+1. The five header lines from `# --effort is ignored and accepted for one release (#424, A33/A33a), so stale` through `# (PRD debt row).` and the `#` line that follows them.
+2. `saw_effort=0` and the one space before it, on the `have_role=0 ...` line.
+3. `--effort | ` in `--role | --stage | --model | --effort | --launch-effort | --floor-basis) : ;;`.
+4. `--effort | ` in the same list of the value check, `--role | ... | --floor-basis)`.
+5. The three lines of the `--effort)` case arm.
+6. The one line `[ "$saw_effort" -eq 0 ] || echo "model-record-emit: --effort is ignored. ..." >&2`.
+
+Also the Developer: in `skills/merge-risk-panel/RISK-REVIEW.md` the words `prompt/ignored emitter --effort/name/variant/` become `prompt/name/variant/`, because that live text describes the emitter as ignoring the flag (#1023 AC5); no line is re-wrapped and no other byte changes.
+
+Unchanged: `hooks/agent-dispatch.py` still reads `--effort` as a known flag so its value is not scanned for other flags (it instructs nobody and is byte-pinned); `lib/one-definition-lint.py` still refuses text that says to pass it; `role-process.sh launch --effort` is a different flag.
+
+**Pins (QA).** `test/fixtures/temporary-panel-645.py`: the emitter's substitution pairs end at the new bytes (folded into the earlier pairs where their text overlaps). `test/fixtures/merge-risk-646.py`: `ORDINARY_SOURCE_SHA256` for the emitter is re-pinned to the digest of the bytes D3 fixes. That re-pin comes before Review, not after it as the comment there describes, because the bytes are fixed here and Review checks them; QA says so in the comment.
+
+#### D4 — the three test findings are class `test`, with no design change
+
+- `protocol-record-accepts-conflicts`: QA, the S1217 checker.
+- `s1152-wrapper-dispatches-unrelated-scenarios`: QA, the S1152 case file.
+- `s1152-handshake-bound-overstated`: QA, the S1152 scenario text.
+
+**Violated when:** the page's command misses a name D1 lists or prints `security-review-extra`; guidance not marked superseded allows a working-file or `HEAD` digest as `base_sha256`; the emitter accepts `--effort`, or its bytes differ from D3 for a call without it.
+
+**Revisit when:** Claude Code resolves a skill name from a spelling D1 does not find, or a QA report passes the comparison with a `base_sha256` that is not the base digest.
