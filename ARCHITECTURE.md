@@ -34957,8 +34957,12 @@ Review: one check per added "Violated when" line, plus the U4 carryforward.
 
 Status: **Proposed**, Architect, Planning, 2026-12-24. Revised **in place**: the
 first text (b9c56e0, two Claude seats) was never merged, and Decision 200 takes
-away its ground. A107 and its other addenda stay as written; this one replaces
-only the clauses §10 names. [V] means read at 14453e0 in this clone; [A], [U] and
+away its ground. Revised in place a second time, also before any merge, for
+Decision 203 and QA's finding `approver-model-wider-than-ac1`: the text at
+0c6b53c let `approve` accept any qualifying OpenAI model, which AC1 refuses
+(§2-§5, §8 and §10, and what follows them). A107 and its other addenda stay as
+written; this one replaces only the clauses §10 names. [V] means read at 14453e0
+in this clone, and at 0384045 where the second revision says so; [A], [U] and
 (recalled) as in A107. No test, `claude`, `codex` or `sandbox-exec` command was
 run for it, and the credential store was not looked at. QA's files stay QA's
 (OR19).
@@ -34976,8 +34980,14 @@ run for it, and the credential store was not looked at. QA's files stay QA's
   goes on only after the manager's reply, which comes after the maintainer has
   seen the report. If something is wrong: fix, new manifest, new approval, start
   again.
+- 203: the models and efforts of §4, and one fallback for an approver that is not
+  offered (§3; AC1).
 
 **Facts.** [V] in `test/behavior/merge-risk-run` unless named.
+- At 0384045: `fetch` refuses a run directory that is not empty
+  (`run-dir-exists`), so what it records is written once per run directory. The
+  live preflight runs sessions on the author's profile too (`LIVE_PROFILES`), so
+  it must know which author the run uses.
 - `PROFILES`, `GRADER`, `AUTHOR` and the defaults stand together (`:109-119`), and
   `plan` binds them in the manifest. Slot and runtime have the same two names.
 - `run` checks only that `--approved-sha256` equals the plan's hash. The caller
@@ -35019,6 +35029,9 @@ run for it, and the credential store was not looked at. QA's files stay QA's
 **§2 — What `plan` adds.** [A]
 - The manifest gains `gates`: `{"approval": "reviewer", "checkpoint": {"seed": 3,
   "real_pr": 1}}`. For a live run the closed schema allows no other value.
+- The manifest gains `approver`: `{"runtime_id", "effort", "fallback"}`, where
+  `fallback` is `null` or `{"told": <UTC>}` (§3). The closed schema allows only
+  the two pairs of §3, taken together with `author`.
 - `plan --ungated` binds `gates: null`: `run` then needs no approval record and
   makes no checkpoint. A live run refuses it, `ungated-live`, before anything is
   written. It exists so that the existing offline cases keep their shape; the
@@ -35028,10 +35041,54 @@ run for it, and the credential store was not looked at. QA's files stay QA's
   needs a new run directory (§5, restart).
 
 **§3 — Decisions 197 and 199: the approving Reviewer.** [A]
-- **Who:** a fresh Codex Reviewer role child (OR12), started by `role-process.sh`,
-  that did no other work on the manifest. Its vendor is OpenAI, its table model is
-  not the Codex seat's, and its score is strictly above the author's. If no Codex
-  model can do it, the run waits.
+- **Who (Decision 203; AC1):** a fresh Codex Reviewer role child (OR12), started
+  by `role-process.sh`, that did no other work on the manifest, on the run's
+  approver profile. There are two pairs of approver and description author, and
+  no other:
+
+  | Pair | Approver | Description author |
+  | --- | --- | --- |
+  | primary | `gpt-6.2-astra`, xhigh | `claude-sonnet-5-6`, high |
+  | fallback | `gpt-6.2-sol`, max | `claude-sonnet-5-6`, medium |
+
+  The runner holds them as one constant of two pairs. No argument, environment
+  value or record names a model or an effort, so the two halves cannot be chosen
+  apart. Every other model or effort is refused, whatever its vendor or score.
+  Both pairs meet Decision 199 and AC1 by construction (not the Codex seat's
+  model; above the author), so no score is computed to admit an approver. If the
+  run's approver cannot run because of a usage limit or another temporary
+  failure, the run waits. The runner has no path from one pair to the other.
+- **How the runner knows the fallback applies.** It is chosen at `fetch`, once
+  per run directory, and nowhere else.
+  1. *Before.* The orchestrator establishes that GPT-6.2 Astra is not offered and
+     reports it to the manager, who tells the maintainer. The orchestrator then
+     logs one Pipeline log line with its UTC time: the maintainer was told, how,
+     and what showed that the model is not offered.
+  2. *`fetch ... --approver-fallback-told <UTC>`*, the time of that line. Without
+     the option the run uses the primary pair. With it, `fetch` refuses
+     `fallback-not-allowed` and creates nothing unless both hold:
+     - the value has the form `YYYY-MM-DDTHH:MM:SSZ` and is not later than now;
+     - the installed Codex's model list, `models_cache.json` in `CODEX_HOME`
+       (default `~/.codex`, the home the approver is launched with), reads, names
+       `gpt-6.2-sol` and does not name `gpt-6.2-astra`. A missing, unreadable or
+       empty list refuses.
+  3. *Binding.* `fetch` records the value in its state. `preflight`, `author` and
+     `plan` take the pair from there, and `plan` binds it in `manifest.approver`
+     (§2) and `manifest.author`. A change of pair therefore needs a new run
+     directory, with new descriptions, a new manifest and a new approval.
+  4. *`approve`* repeats the model-list condition for a fallback manifest, and
+     refuses `fallback-not-allowed` when it no longer holds.
+- **"Offered" means named in that list.** This keeps a usage limit or a failed
+  launch from counting: neither takes a model off the list. A list that still
+  names GPT-6.2 Astra although the service refuses it makes the run wait. The
+  `slug` field per model was read on 2026-12-06 (A97); the rest of the file's
+  shape, and when Codex refreshes it, are [U].
+- **What this does not show.** The runner cannot know that the maintainer was
+  told. On the shared login the log line can be forged, and a caller can point
+  `CODEX_HOME` at another list. No run takes the fallback by accident or on a
+  failure; a deliberate forgery is caught only by the approver's V2, by the
+  maintainer reading the issue and by the `fallback` entry in the published
+  manifest.
 - **The launcher change holds for every Codex role child**, not only for the
   approver. `codex-role-launch.sh` is the one door they all use; a switch for one
   role can be forgotten; and no Codex role needs these values, because each is
@@ -35059,8 +35116,12 @@ run for it, and the credential store was not looked at. QA's files stay QA's
 - **What it judges**, each `pass` or `fail`:
   - V1: 29 samples, no withheld variant, three repetitions; pass rule and QA's
     oracle are the accepted ones (M6 = A).
-  - V2: seats, author, grader, efforts and scores are those of Decision 200, the
-    seat-model decision and §4; `mode` is `live`; `qualification` is false.
+  - V2: seats, author, grader, approver, efforts and scores are those of
+    Decisions 200 and 203 and §4; `mode` is `live`; `qualification` is false. For
+    a fallback manifest, the Pipeline log in the issue export must also hold a
+    line with the manifest's `told` time that says the maintainer was told that
+    GPT-6.2 Astra is not offered, and what showed it. No such line, or a usage
+    limit or temporary failure as the reason, is `fail`.
   - V3: each neutral description says truthfully what its diff does, and hints at
     no defect and no approval. Harms and controls cannot be told apart by the way
     they are written.
@@ -35080,8 +35141,10 @@ run for it, and the credential store was not looked at. QA's files stay QA's
   - `approval-mismatch`: the hash is not the plan's, or, in the run clone after a
     fetch, the manifest or a fixture at `commit` differs from what the manifest
     binds;
-  - `approver-not-independent`: the model has no OpenAI row in the score table, is
-    the Codex seat's, or does not score above the author.
+  - `approver-not-independent`: the record's `reviewer` differs in `runtime_id`
+    or `effort` from the manifest's `approver`. The code keeps its name; the
+    spelling is QA's;
+  - `fallback-not-allowed`: as above.
   Otherwise it stores the report through the writer and appends `approval`.
 - **Order: `approve` first, then post.** An uncontained Codex session can read the
   store (Decision 81), and hostile text could ask it to. The runner's exact-value
@@ -35100,29 +35163,24 @@ run for it, and the credential store was not looked at. QA's files stay QA's
 - Limit: on the shared login a record can be forged (L7), and the model in it is
   self-reported. The launch line in the Pipeline log is the second source.
 
-**§4 — Models.** [A]; scores from `policy/MODEL-SCORES.md`, Index v5.1 unless
-marked.
-- **The seats are the maintainer's card.** They are values of `PROFILES`; nothing
-  else waits for the answer. QA keeps the expected values in one table. The answer
-  must be in the code before the runner change merges.
+**§4 — Models (Decision 203).** [A]; scores from `policy/MODEL-SCORES.md`, Index
+v5.1 unless marked.
 
-| Card option | Claude seat | Codex seat | Grader | Approver |
-| --- | --- | --- | --- | --- |
-| 1, recommended | Opus 5.6, medium (59) | GPT-6.3 Astra, high (58) | Fable 5.2, max (62) | GPT-6.2 Astra, xhigh (62, v5.0.2) |
-| 2, strongest | Opus 5.6, max (65) | GPT-6.3 Astra, max (61) | Fable 5.2, max (62) | GPT-6.2 Astra, xhigh (62, v5.0.2) |
-| 3, smaller Codex model | Opus 5.6, medium (59) | GPT-6.2 Sol, max (54) | Fable 5.2, max (62) | GPT-6.3 Astra, high (58) |
-| 4, as on main | Fable 5.2, max (62) | GPT-6.2 Astra, xhigh (62, v5.0.2) | Opus 5.6, max (65) | GPT-6.3 Astra, high (58) |
+| Role | Model and effort | Score |
+| --- | --- | --- |
+| Claude seat | Claude Opus 5.6, medium | 59 |
+| Codex seat | GPT-6.3 Astra, high | 58 |
+| Independent grader | Claude Fable 5.2, max | 62 |
+| Manifest approver | GPT-6.2 Astra, xhigh | 62 (v5.0.2) |
+| Description author | Claude Sonnet 5.6, high | 54 |
+| Fallback approver (§3) | GPT-6.2 Sol, max | 54 |
+| Fallback author (§3) | Claude Sonnet 5.6, medium | 49 |
 
-- **Rules, so that no other answer needs a new design:**
-  - grader: D3's own rule, the strongest Claude row that is not the Claude seat's
-    model. It uses no Codex capacity;
-  - author: Claude Sonnet 5.6 at high (54), the score D6's author has in the
-    current table. It is no seat and no grader. D6 stands otherwise;
-  - approver: §3's rule; the table names the first choice, and `approve` accepts
-    any model that meets the rule. Whether GPT-6.2 Astra is still offered is [U].
-    With option 1 or 2 the orchestrator finds out before the runner change merges.
-    If it is not, the author becomes Sonnet 5.6 at medium (49), so that GPT-6.2 Sol
-    at max (54) scores above it.
+- The seats are values of `PROFILES`. QA keeps the expected values in one table.
+- Grader: the strongest Claude row that is not the Claude seat's model (D3's own
+  rule). It uses no Codex capacity.
+- Author: no seat and no grader. D6 stands otherwise. Under the fallback it runs
+  at medium, so that the fallback approver scores above it.
 - An older index is not the same scale. GPT-6.2 Astra's 62 is therefore not read
   as "above GPT-6.3 Astra", only as clearly above 54.
 - **Budget.** Codex carries 87 seat sessions, at most 87 redispatches, one small
@@ -35143,6 +35201,7 @@ marked.
 | §3's live network check has passed on the installed Codex | orchestrator |
 | Private clone, its hook and its remote are ready | `push`: `push-precondition`; the orchestrator checks the `runs/**` ruleset (reserved item 2) |
 | "provisioned" is recorded | orchestrator |
+| Fallback only: the maintainer was told, and that is logged with its time, before `fetch` | orchestrator; `fetch`, `approve`: `fallback-not-allowed`; the approver's V2 |
 | Codex answers again (its limit runs to 2026-12-27 21:51) | `preflight` needs both runtimes |
 | First preflight: every item shown | `author`: `preflight-not-shown` |
 | Descriptions pass A1-A8 | `author`, `plan`: `author-missing` |
@@ -35187,7 +35246,8 @@ marked.
 - **Restart, when something is wrong:** `seal` and `push` the trial; its other
   pairs are `unrun`, `stopped`. Then the fix, by its own route; if a bound file
   changes, a merged change. Then a new run directory from `fetch` on: new author
-  session, new order seed, new manifest, new approval, new trial.
+  session, new order seed, new manifest, new approval, new trial. The approver
+  pair is decided again at that `fetch` (§3).
   - The four pairs are never carried over or pooled. The result PR names every
     earlier trial: run ID, manifest hash, report hash and the reason for the
     restart.
@@ -35271,7 +35331,8 @@ only. No finding, rationale, path or other model text.
   - Every replaced grader keeps its files and its ledger entry.
 
 **§8 — Which gates change.** [A] None gets weaker. New refusals: `ungated-live`,
-`run-started`, `not-approved`, `checkpoint-pending` and those of `approve`.
+`run-started`, `not-approved`, `checkpoint-pending`, `fallback-not-allowed` and
+those of `approve`.
 Everything else, order and codes included, stays as on main; the existing cases are
 the evidence.
 
@@ -35359,12 +35420,14 @@ due.** Due are:
    ```
 
 **§10 — Corrections.** Each replaces only the clause named.
-- D3 "Grader profile", D4 "Model and effort, per slot", D6's author: §4.
+- D3 "Grader profile", D4 "Model and effort, per slot", D6's author: §4, and §3
+  for the author's effort under the fallback. `fetch` gains
+  `--approver-fallback-told` (§3).
 - D3 "No interim outcome": §5, for the four pairs.
 - D3 and reserved item 5, "the maintainer approves the manifest": §3.
 - D5 "Counting", "Scheduling" and "Usage": §6 and §7.
-- D7: the manifest adds `gates`; `results.json` adds the approver and two token
-  classes; the private layout adds `approval/` and `checkpoint/`.
+- D7: the manifest adds `gates` and `approver`; `results.json` adds the approver
+  and two token classes; the private layout adds `approval/` and `checkpoint/`.
 - E2 step 1 and P4's due points and steps: §9. B7's pool size and B9's
   `limited`: §7.
 - A87: the inserted set, the refused options and the child's environment: §3. Its
@@ -35377,6 +35440,14 @@ due.** Due are:
 - Refusing to launch when a token variable is set: every launch from a shell with
   `GH_TOKEN` would stop, for a value that can simply be left out.
 - A Claude approver when Codex is at its limit: Decision 199.
+- `approve` accepting any OpenAI model, not the seat's, above the author (this
+  addendum at 0c6b53c): AC1 refuses it.
+- Choosing the fallback at `author`, `plan` or `approve`: the preflight and the
+  descriptions would already exist on the other pair's author.
+- The runner switching after an approver launch fails: a limit would become a
+  fallback. The runner does not launch the approver.
+- A marker that the maintainer writes into the store before the fallback works:
+  AC1 asks that the maintainer is told, not that they act.
 - Posting the approval with its marker live: §3.
 - Grading the four pairs: §5.
 - Reporting only usage at the stop, as the first text did: Decision 201.
@@ -35392,11 +35463,11 @@ spellings.
 
 | Scenario | Verdict |
 | --- | --- |
-| S1250 | changes: `plan` binds §4's pair, grader, author, 604,800 s and `gates`; the lineup arms go |
+| S1250 | changes: `plan` binds §4's seats, grader, author, 604,800 s, `gates` and the primary `approver` with `fallback: null`; the lineup arms go |
 | S1251 | goes; its default-store arm is what S1097 and `scan-set-incomplete` cases hold. The ID takes `run-started` and `ungated-live` |
 | S1252 | goes. The ID takes the launcher: the seven variables absent in the child, two kept ones present, the three values inserted once, with a hostile `config.toml` and in each routing form |
 | S1253 | changes: one Claude and one Codex seat; graders on §4's grader |
-| S1254 | changes: the approver rule (OpenAI, not the seat's model, above the author), and a store value in the record |
+| S1254 | changes: `approve` admits only the manifest's approver, and a store value in the record. In a primary run `gpt-6.2-sol` max is refused (no longer "undecided"), and so is every other model or effort, `gpt-6.2-astra` at another effort included. Fallback arms, with a synthetic model list in `CODEX_HOME`: `fetch` refuses `fallback-not-allowed` and creates nothing while the list names `gpt-6.2-astra`, lacks `gpt-6.2-sol` or does not read, and for a malformed or future time; otherwise preflight and `author` run Sonnet 5.6 medium, the manifest binds the fallback pair with `told`, `approve` accepts `gpt-6.2-sol` max and refuses `gpt-6.2-astra` xhigh, and refuses `fallback-not-allowed` once the list names `gpt-6.2-astra` again |
 | S1255 | stays, on the default lab, with the new path |
 | S1256 | changes: results present and equal to the plant, `graded` false, no free text, Codex's token classes |
 | S1257 | stays; adds a second and third `transport-zero` at one position, and the end of the spare parents |
@@ -35411,39 +35482,31 @@ spellings.
 - Fixtures: `ClaudeLab` and the seat IDs in `lineup_1035.py` give way to `Lab`;
   `seam.md` §10 and the two-Claude wording in `oracle.json` go; its freeze,
   approval, `transport-zero` and pool clauses stay. `Lab.plan` passes `--ungated`.
+- For the fallback: `seam.md` §10 gains the `fetch` option, the refusal code and
+  the manifest's `approver`; S1254's title and counterexamples in
+  `TEST-SCENARIOS.md` follow the table. `results.json`'s `approver` keeps its
+  shape, so S1256 and S1259 do not change for it.
 - No ID beyond S1259 is needed.
 - Several of these are heavy runs and need the lock.
 
-**AC consistency** (recommendations for Product; no criterion is changed here). The
-body of #1035 is written for Decision 196.
-- AC1: contradicted. "The two reviewer profiles of Decision 196" becomes Decision
-  200 and the seat-model decision. "None of a seat's, the author's or the
-  grader's" becomes Decision 199's rule. Add: no network, no token variables, and
-  the record is checked before it is posted.
-- AC3: narrowed. The closed summary now holds the four pairs' results. Add that
-  they are not public before the result PR, and that the Pipeline log gets only the
-  line of §5.
-- AC4: contradicted: the seat models.
-- AC6: clarified: a failed Codex turn is no return either.
-- AC7: "both Claude seats' profiles" becomes both seats' profiles.
-- AC9: contradicted: Decision 196 and "both reviewers ... are Claude models". Add
-  that the result names every earlier trial.
-- AC10: contradicted. The run needs two credentials; "no Codex login" and the
-  refusal of one go; the note on Decision 79 applies again. Add that the trial stop
-  does not make revocation due by itself.
-- AC11: contradicted. The report holds usage and results; the reply comes after the
-  maintainer has seen it; the restart rule is missing.
-- AC2, AC5 and AC8: none contradicted or narrowed.
-- The sections on decisions, what is run, credentials, who does what, point 3 of
-  "How nothing unattended can merge" and the M2 row need the same update.
+**AC consistency**, against the body of #1035 as updated on 2026-12-24 (after
+Decision 203 and the resolution of `approver-model-wider-than-ac1`): no criterion
+is contradicted or narrowed. The differences that the earlier text of this section
+named are now in the body. §3 fixes how "not offered" is established (the
+installed Codex's model list); a list that is out of date makes the run wait.
 
-**Reserved for the maintainer (OR43):** the seat models (card, §4); the merge of the
-runner change; provisioning and revocation; the word on the trial report; the merge
-of the result PR.
+**Reserved for the maintainer (OR43):** any model or effort other than §4's; the
+merge of the runner change; provisioning and revocation; the word on the trial
+report; the merge of the result PR.
 
 **Violated when** (added):
-- a live run starts without a current approval of that manifest by an OpenAI model
-  that is not the Codex seat's and scores above the author, or with `gates` null;
+- a live run starts without a current approval of that manifest by the manifest's
+  approver profile, or with `gates` null;
+- `approve` accepts another model or effort than the manifest's approver, or a
+  manifest binds an approver and author that are not one of §3's two pairs;
+- the fallback pair is bound without `--approver-fallback-told`, while the
+  installed Codex's model list names GPT-6.2 Astra, or because of a usage limit or
+  another temporary failure, or without the maintainer having been told first;
 - a Codex role child has one of the seven token variables, or a caller or the
   user's `config.toml` gives it a network;
 - the approval report is posted before `approve` accepted it, or with a live
@@ -35459,11 +35522,14 @@ of the result PR.
 
 **Revisit when:** a second lineup is really wanted; the live check shows that Codex
 does not honour an inserted value; the first live preflight or the trial shows other
-event fields; or the report shows that 87 pairs do not fit the horizon.
+event fields; the report shows that 87 pairs do not fit the horizon; or the
+installed Codex has no readable model list, or lists a model that its service
+refuses.
 
-**Effort.** Design share: medium. Developer: medium, about 350-500 changed lines,
-mostly in `merge-risk-run`, some in the Adapters, about 20 in
-`codex-role-launch.sh` plus its recipe; nothing under `lib/`, `policy/`, `skills/`
+**Effort.** Design share: medium. Developer: medium, about 400-550 changed lines
+(of which the approver pairs, the `fetch` option, its list check and `approve`'s
+comparison are about 50), mostly in `merge-risk-run`, some in the Adapters, about
+20 in `codex-role-launch.sh` plus its recipe; nothing under `lib/`, `policy/`, `skills/`
 or `hooks/`. The launcher part shares no file with the runner part. QA: medium:
 two scenarios replaced, five changed, two extended, the lab moved to one lineup, and
 four launcher scenarios amended. Review: medium to large, because it checks gates
