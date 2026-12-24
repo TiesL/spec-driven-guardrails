@@ -13,6 +13,13 @@ point.
 
 ## Unreleased
 
+- #1119, #1121, #1073, #1141: Four deferred lows. The release-branch merge
+  check now refuses an expected head followed by a line feed (`release.head`)
+  instead of taking it for the PR's head. shellcheck can parse `check-commit`
+  again. The role-process test fixture no longer selects a process by name or
+  command line: it ends a case's processes through one process group it holds,
+  and kills a run's supervisor only by its recorded id, confirmed as the live
+  parent of that run's held stub.
 - #1131, #1134: The orchestrator now supplies the Reviewer's gate results. A new
   run rule (in OR15) has it run the five gate scripts and `gh run view` before
   each Review dispatch, Claude or Codex alike, and put the full results in the
