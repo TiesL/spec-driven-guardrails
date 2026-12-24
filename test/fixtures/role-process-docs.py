@@ -58,6 +58,35 @@ STATEMENTS = [
     ("user-env-belongs", ["env", "shell profile", ".claude/settings.json"]),
     ("user-env-fail-closed", ["env", "settings", "not JSON OR malformed OR cannot be read OR unreadable",
                               "failed reason=exit OR fails closed OR fail closed"]),
+    # #1076 (F94, F95; D179, A119 E10 seam 2; AC7): the base-merge rows of Developer and QA, what stays refused, the
+    # QA-only shasum, and the Codex limit of A119 E6. One sentence each; a sentence must hold every term.
+    ("base-merge-allowed", ["Developer", "QA", "git fetch origin", "git merge origin/main",
+                            "git merge origin/release/*"]),
+    ("base-merge-deny-row", ["git merge * *", "deny", "second argument OR second ref OR option"]),
+    ("base-merge-refused", ["git pull", "bare", "refspec", "--abort", "FETCH_HEAD", "origin/wip/*",
+                            "origin/feature/*", "origin/fix/*", "refused OR denied OR not allowed OR stays out"]),
+    ("shasum-qa-only", ["shasum", "QA", "only"]),
+    ("base-merge-chained-variants", ["chained", "whitespace", "expansion", "same exposure", "wildcard"]),
+    ("base-merge-integration-branch", ["integration branch", "no static row OR no row OR cannot know",
+                                       "brief", "OR47", "launcher-resolved"]),
+    ("codex-no-live-base-merge", ["Codex", "cannot", "live base merge", "no network", "invoking clone"]),
+    ("codex-origin-main-local", ["Codex", "origin/main", "local", "launch", "fresh OR stale OR last update"]),
+    ("codex-origin-release-local-branch", ["Codex", "origin/release/", "only if", "local branch", "invoking clone"]),
+    ("codex-can-merge-local-branches", ["Codex", "can still merge", "local branches", "invoking clone"]),
+    ("codex-rows-unchanged", ["Codex", "rows", "unchanged OR do not change OR does not change OR not changed"]),
+    # #1129 (AC6; A122 addendum 1; Decision 193): what the Claude Reviewer is granted, that a Codex
+    # Reviewer gets neither skill, the shadowing, cloud-review and cost limits, and that it is a stopgap
+    ("reviewer-security-review-grant", ["Claude", "Reviewer", "security-review",
+                                        "may call OR can call OR may run OR can run OR grant OR allow"]),
+    ("reviewer-code-review-no-row", ["code-review", "without a row OR no row OR needs no row"]),
+    ("codex-reviewer-no-skills", ["Codex Reviewer",
+                                  "neither OR not get OR gets no OR does not have OR lacks"]),
+    ("skill-shadowing", ["project", "security-review", "replaces OR shadow OR in place of", "Bash"]),
+    ("shadowing-outward-not-denied", ["deny", "curl OR outward"]),
+    ("ultra-not-blocked", ["code-review ultra", "billed",
+                           "nothing OR not blocked OR does not block OR no deny"]),
+    ("skill-cost", ["more tokens", "review OR skill"]),
+    ("reviewer-skills-stopgap", ["stopgap OR stop-gap OR stop gap", "#748"]),
 ]
 
 # Sentences that were true before #1069 and no longer are (A69 addendum 5): a Claude role child

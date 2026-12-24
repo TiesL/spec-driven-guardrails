@@ -27,8 +27,25 @@
 # after the profile flags, no pair) must each be refused. A Codex child never holds it, the
 # profile file still never holds it, and the launcher source never gives it the attached
 # form or a `user` or `local` source.
+# Amendment #1076 (F94, F95; D179, A119 E1; AC1, AC2, AC7, AC8, AC9): the approved list gains
+# exactly D179's list A, nine Claude rows: Developer and QA each `allow Bash(git fetch origin)`,
+# `allow Bash(git merge origin/main)`, `allow Bash(git merge origin/release/*)` and
+# `deny Bash(git merge * *)`; QA also `allow Bash(shasum *)`. Nothing else moves: no Product,
+# Architect or Reviewer row, no Codex row, no push row, no Developer `shasum`. The role
+# conditions are also read from the rows directly (not only through the fixture's set); 26
+# planted copies (the bounds of A119 E1: the deny row gone, the release row widened, `git merge *`,
+# `git pull *`, `git fetch *`, a refspec fetch, `--abort`, `FETCH_HEAD`, `origin/wip|feature`,
+# a Developer `shasum`, fetch or merge rows for the three other roles, list B) are each refused.
+# The TSV header comment names D179 next to #716 D4 and changes nothing else (AC8), and A69's
+# table in ARCHITECTURE.md (C10-C12, D5a) states exactly these rows (AC9). Under list B (T1 or
+# T2 on the shipping head) QA re-pins this case to five rows.
 # The docs half of AC7 is S752. Red on this head: the profile file and
 # role-process.sh do not exist.
+# Amendment #1129 (AC2, AC3; F75; A122 addendum 1; Decision 193): the approved list gains one row,
+# `Reviewer claude allow Skill(security-review)`, and it is the only row of the file that grants the
+# Skill tool. Planted files with a bare `Skill`, `Skill(*)`, a ` *` form, a second skill name, a
+# `code-review` row, a Skill deny row, another role's or a Codex Skill row, or without the row, must
+# each be refused.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -68,6 +85,33 @@ if [ -f "$TSV" ]; then
   done
   grep -Eq '	allow	Bash\(gh (api|issue (create|edit|comment|close|reopen|delete)|pr (create|edit|comment|review|merge|close|reopen|ready|checkout))' "$TSV" && fail "S748/profile-no-gh-write-allow — an allow row holds a gh write verb or gh api"
   grep -q '^Reviewer	claude	allow	\(Edit\|Write\)$' "$TSV" && fail "S748/profile-reviewer-no-edit-allow — the Reviewer has an Edit or Write allow"
+  # #1076 (D179, A119 E1, list A): the role conditions, read from the file's rows directly and not through the
+  # fixture's expected set, so the semantic reading of the approved list is pinned a second way. Developer and QA
+  # hold exactly the four fetch and merge rows (Claude only); only QA holds `shasum`; no row of any role or runtime
+  # admits `git pull`, a bare or refspec fetch, a merge with a second argument or option, `--abort`, `FETCH_HEAD`
+  # or an `origin/wip|feature|fix` ref.
+  for role in QA Developer; do
+    got="$(grep -E "^$role	[a-z]+	(allow|deny)	Bash\(git (fetch|merge) " "$TSV" | sort | tr '\n' '|')"
+    want="$(printf '%s\n' "$role	claude	allow	Bash(git fetch origin)" "$role	claude	allow	Bash(git merge origin/main)" "$role	claude	allow	Bash(git merge origin/release/*)" "$role	claude	deny	Bash(git merge * *)" | sort | tr '\n' '|')"
+    [ "$got" = "$want" ] || fail "S748/profile-$role-base-merge-rows — the $role fetch and merge rows are not the four of D179 list A: $got"
+  done
+  for role in Product Architect Reviewer; do
+    [ -z "$(grep -E "^$role	.*Bash\(git (fetch|merge |pull)" "$TSV")" ] || fail "S748/profile-$role-no-fetch-merge — $role holds a git fetch, merge or pull row (D179: Developer and QA only)"
+  done
+  for role in Product Architect Developer Reviewer; do
+    grep -q "^$role	.*shasum" "$TSV" && fail "S748/profile-$role-no-shasum — $role holds a shasum row (D179: QA only)"
+  done
+  grep -q '^QA	claude	allow	Bash(shasum \*)$' "$TSV" || fail "S748/profile-QA-has-shasum — QA has no 'allow Bash(shasum *)' row (D179)"
+  grep -q '^[A-Za-z]*	codex	.*\(git \|shasum\)' "$TSV" && fail "S748/profile-codex-rows-unchanged — a Codex row names git or shasum (D179: Codex rows do not change)"
+  for form in 'git pull' 'git fetch)' 'git fetch \*' 'git fetch origin ' 'FETCH_HEAD' '--abort' 'origin/wip' 'origin/feature' 'origin/fix' 'git merge origin/main ' 'git merge origin/\*)' 'git merge \*)' 'git merge [a-z]*)$'; do
+    grep -q -- "$form" <<<"$(grep -E "(allow|deny)	Bash\(" "$TSV")" && fail "S748/profile-never-admits — a row holds '$form', which no D179 row may admit"
+  done
+  # AC8: the header comment names D179 next to #716 D4 and changes nothing else
+  hd="$(python3 -I "$PF" header "$TSV")"
+  [ -z "$hd" ] || fail "S748/header-names-d179 — $(printf '%s' "$hd" | head -n 3 | tr '\n' ';')"
+  # #1129 (Decision 193): exactly one row grants or names the Skill tool, and it is this one
+  skill_rows="$(awk -F'\t' '!/^#/ && $4 ~ /^Skill/' "$TSV")"
+  [ "$skill_rows" = 'Reviewer	claude	allow	Skill(security-review)' ] || fail "S748/profile-one-skill-grant — the only Skill row must be 'Reviewer claude allow Skill(security-review)', got: '$(printf '%s' "$skill_rows" | tr '\t\n' ' ;')'"
 fi
 
 # --- the checker itself: baseline green, each planted file red --------------------------------------------------------
@@ -94,6 +138,108 @@ mutant accept-edits 't = t.replace("Architect\tclaude\tmode\tdontAsk", "Architec
 mutant dropped-deny 't = t.replace("Reviewer\tclaude\tdeny\tBash(gh api *)\n", "")'
 mutant dropped-ephemeral 't = t.replace("Reviewer\tcodex\tflag\t--ephemeral\n", "")'
 mutant dropped-ephemeral-non-reviewer 't = t.replace("Developer\tcodex\tflag\t--ephemeral\n", "")'
+# #1076 (D179, A119 E10 seam 1): the baseline is list A (nine rows). Each planted copy below is checked not to equal it
+# and must be reported by the checker. They plant the bounds of E1 and the "Violated when" list of A119: the deny row
+# gone; the release row widened to `origin/*`; a bare `git merge *`; `git pull *`; a wildcard `git fetch *`; a fetch with
+# a refspec argument; a merge of `origin/main` with arguments; `git merge --abort`; `FETCH_HEAD`; an `origin/wip|feature`
+# ref; a Developer `shasum` row; fetch or merge rows for Product, Architect and Reviewer; the second deny row planted
+# on a role that has no merge row; a Codex git row; and list B, which is a different shipped list.
+mutant d179-deny-row-dropped 't = t.replace("Developer\tclaude\tdeny\tBash(git merge * *)\n", "")'
+mutant d179-qa-deny-row-dropped 't = t.replace("QA\tclaude\tdeny\tBash(git merge * *)\n", "")'
+mutant d179-release-row-widened 't = t.replace("QA\tclaude\tallow\tBash(git merge origin/release/*)", "QA\tclaude\tallow\tBash(git merge origin/*)")'
+mutant d179-merge-wildcard 't += "Developer\tclaude\tallow\tBash(git merge *)\n"'
+mutant d179-pull-wildcard 't += "QA\tclaude\tallow\tBash(git pull *)\n"'
+mutant d179-fetch-wildcard 't = t.replace("Developer\tclaude\tallow\tBash(git fetch origin)", "Developer\tclaude\tallow\tBash(git fetch *)")'
+mutant d179-fetch-with-refspec 't += "QA\tclaude\tallow\tBash(git fetch origin *)\n"'
+mutant d179-merge-main-with-args 't = t.replace("QA\tclaude\tallow\tBash(git merge origin/main)", "QA\tclaude\tallow\tBash(git merge origin/main *)")'
+mutant d179-merge-abort 't += "Developer\tclaude\tallow\tBash(git merge --abort)\n"'
+mutant d179-fetch-head 't += "QA\tclaude\tallow\tBash(git merge FETCH_HEAD)\n"'
+mutant d179-wip-ref 't += "Developer\tclaude\tallow\tBash(git merge origin/wip/*)\n"'
+mutant d179-feature-ref 't += "QA\tclaude\tallow\tBash(git merge origin/feature/*)\n"'
+mutant d179-developer-shasum 't += "Developer\tclaude\tallow\tBash(shasum *)\n"'
+mutant d179-qa-shasum-dropped 't = t.replace("QA\tclaude\tallow\tBash(shasum *)\n", "")'
+mutant d179-product-fetch 't += "Product\tclaude\tallow\tBash(git fetch origin)\n"'
+mutant d179-architect-merge 't += "Architect\tclaude\tallow\tBash(git merge origin/main)\n"'
+mutant d179-reviewer-fetch 't += "Reviewer\tclaude\tallow\tBash(git fetch origin)\n"'
+mutant d179-reviewer-merge-release 't += "Reviewer\tclaude\tallow\tBash(git merge origin/release/*)\n"'
+mutant d179-deny-row-on-product 't += "Product\tclaude\tdeny\tBash(git merge * *)\n"'
+mutant d179-codex-git-row 't += "Developer\tcodex\tallow\tBash(git fetch origin)\n"'
+mutant d179-release-allow-dropped-list-b 't = t.replace("QA\tclaude\tallow\tBash(git merge origin/release/*)\n", "").replace("Developer\tclaude\tallow\tBash(git merge origin/release/*)\n", "").replace("QA\tclaude\tdeny\tBash(git merge * *)\n", "").replace("Developer\tclaude\tdeny\tBash(git merge * *)\n", "")'
+mutant d179-fetch-origin-dropped 't = t.replace("Developer\tclaude\tallow\tBash(git fetch origin)\n", "")'
+mutant d179-merge-main-dropped 't = t.replace("QA\tclaude\tallow\tBash(git merge origin/main)\n", "")'
+mutant d179-duplicate-row 't += "QA\tclaude\tallow\tBash(git fetch origin)\n"'
+mutant d179-shasum-wider-than-approved 't = t.replace("QA\tclaude\tallow\tBash(shasum *)", "QA\tclaude\tallow\tBash(shasum)")'
+mutant d179-existing-row-changed 't = t.replace("Developer\tclaude\tallow\tBash(git push origin *)", "Developer\tclaude\tallow\tBash(git push origin main)")'
+
+# #1076 AC9 (A119 E1, A69's table): the profile table of A69 in ARCHITECTURE.md states exactly D179's rows, C10-C12 and D5a,
+# by row id and role column, and no other row names fetch, merge or shasum. Preservation: green on QA's head, since Planning
+# amended A69's table with A119 (list A). Each planted copy of the table region is reported.
+ARCH="$TEST_REPO_ROOT/ARCHITECTURE.md"
+a="$(python3 -I "$PF" a69 "$ARCH")"
+[ -z "$a" ] || fail "S748/a69-table-equals-list-a — $(printf '%s' "$a" | head -n 4 | tr '\n' ';')"
+if python3 -I "$PF" a69-region "$ARCH" >"$RP/a69-region.md"; then
+  [ -z "$(python3 -I "$PF" a69 "$RP/a69-region.md")" ] || fail "S748/control-a69-region-passes — the extracted table region fails the same check"
+  a69_mutant() { # <name> <python statement on `lines` (the region's lines)>
+    python3 -I - "$RP/a69-region.md" "$RP/a69-$1.md" "$2" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().split("\n")
+exec(sys.argv[3])
+open(sys.argv[2], "w").write("\n".join(lines))
+PY
+    cmp -s "$RP/a69-region.md" "$RP/a69-$1.md" && fail "S748/control-a69-$1-is-vacuous — the planted table equals the real one"
+    [ -n "$(python3 -I "$PF" a69 "$RP/a69-$1.md")" ] || fail "S748/control-a69-$1 — the A69 table check passes a planted table ($1)"
+  }
+  a69_mutant row-dropped 'lines = [l for l in lines if not l.lstrip().startswith("| C11 |")]'
+  a69_mutant developer-column-dropped 'lines = [l.replace("| | | x | x | |", "| | | x | | |") if l.lstrip().startswith("| C10 |") else l for l in lines]'
+  a69_mutant product-column-on-deny 'lines = [l.replace("| | | x | x | |", "| x | | x | x | |") if l.lstrip().startswith("| D5a |") else l for l in lines]'
+  a69_mutant developer-shasum 'lines = [l.replace("| | | x | | |", "| | | x | x | |") if l.lstrip().startswith("| C12 |") else l for l in lines]'
+  a69_mutant fetch-in-another-row 'lines = [l.replace("`Bash(git add *)`,", "`Bash(git fetch origin)`, `Bash(git add *)`,", 1) if l.lstrip().startswith("| C6 |") else l for l in lines]'
+  a69_mutant item-widened 'lines = [l.replace("`Bash(git merge origin/release/*)`", "`Bash(git merge origin/*)`") if l.lstrip().startswith("| C11 |") else l for l in lines]'
+  a69_mutant kind-flipped 'lines = [l.replace("(deny; added by A119", "(allow; added by A119") if l.lstrip().startswith("| D5a |") else l for l in lines]'
+else
+  fail "S748/a69-region-found — the A69 profile table was not found in ARCHITECTURE.md"
+fi
+# AC8: the header check itself: the baseline header with D179 named passes, each planted header is reported
+cat >"$RP/hdr-ok.tsv" <<'EOF'
+# skills/role-contracts/process-profiles.tsv: the permission profile of every
+# process-launched role child, read only by role-process.sh (#716, A69).
+# Columns: role, runtime, kind (mode, allow, deny or flag), item. {SDG} is the
+# resolved $SPEC_DRIVEN_GUARDRAILS_DIR. These are exactly the items the
+# maintainer approved (#716 D4, #1076 D179); any change needs that approval again.
+# docs/model-routing.md repeats the rows between its process-profiles markers.
+EOF
+printf 'role\truntime\tkind\titem\n' >>"$RP/hdr-ok.tsv"
+[ -z "$(python3 -I "$PF" header "$RP/hdr-ok.tsv")" ] || fail "S748/control-header-baseline-passes — the header with D179 named next to #716 D4 is rejected: $(python3 -I "$PF" header "$RP/hdr-ok.tsv" | head -n 2 | tr '\n' ';')"
+hdr_mutant() { # <name> <python expression on t>
+  python3 -I - "$RP/hdr-ok.tsv" "$RP/hdr-$1.tsv" "$2" <<'PY'
+import sys
+t = open(sys.argv[1]).read()
+exec(sys.argv[3])
+open(sys.argv[2], "w").write(t)
+PY
+  cmp -s "$RP/hdr-ok.tsv" "$RP/hdr-$1.tsv" && fail "S748/control-header-$1-is-vacuous — the planted header equals the baseline"
+  [ -n "$(python3 -I "$PF" header "$RP/hdr-$1.tsv")" ] || fail "S748/control-header-$1 — the header check passes a planted header ($1)"
+}
+hdr_mutant d179-not-named 't = t.replace(", #1076 D179", "")'
+hdr_mutant d179-far-from-d4 't = t.replace(", #1076 D179", "").replace("# docs/model-routing.md repeats", "# See D179.\n# docs/model-routing.md repeats")'
+hdr_mutant d179-twice 't = t.replace(", #1076 D179", ", #1076 D179 and D179")'
+hdr_mutant approval-sentence-dropped 't = t.replace("any change needs that approval again", "any change is welcome")'
+hdr_mutant d4-dropped 't = t.replace("(#716 D4, #1076 D179)", "(#1076 D179)")'
+hdr_mutant other-line-changed 't = t.replace("read only by role-process.sh", "read by role-process.sh and others")'
+
+# #1129: the Skill grant, mutated
+skill_row='"Reviewer\tclaude\tallow\tSkill(security-review)\n"'
+mutant dropped-skill "t = t.replace($skill_row, \"\")"
+mutant bare-skill-instead "t = t.replace($skill_row, \"Reviewer\\tclaude\\tallow\\tSkill\\n\")"
+mutant bare-skill-added 't += "Reviewer\tclaude\tallow\tSkill\n"'
+mutant skill-star "t = t.replace($skill_row, \"Reviewer\\tclaude\\tallow\\tSkill(*)\\n\")"
+mutant skill-prefix-form "t = t.replace($skill_row, \"Reviewer\\tclaude\\tallow\\tSkill(security-review *)\\n\")"
+mutant code-review-row 't += "Reviewer\tclaude\tallow\tSkill(code-review)\n"'
+mutant second-skill-name 't += "Reviewer\tclaude\tallow\tSkill(pre-merge-review)\n"'
+mutant skill-deny-row 't += "Reviewer\tclaude\tdeny\tSkill(code-review ultra *)\n"'
+mutant skill-other-role 't += "Developer\tclaude\tallow\tSkill(security-review)\n"'
+mutant skill-codex-row 't += "Reviewer\tcodex\tflag\tSkill(security-review)\n"'
+mutant changed-codex-row 't = t.replace("Reviewer\tcodex\tflag\t--ephemeral\n", "Reviewer\tcodex\tflag\t--ephemeral --search\n")'
 
 # claude_settings_extra <argv file>: argv is one argument per line. Takes out at most one
 # `--settings <kill hook JSON>` pair (rc_args_equal_direct_but_kill_hook's rule: the value is JSON with exactly

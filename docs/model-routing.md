@@ -444,7 +444,7 @@ through `role-process.sh` are routed.
 Each child runs under one profile per role and runtime, read only from
 `skills/role-contracts/process-profiles.tsv` (columns `role`, `runtime`, `kind`,
 `item`; `{SDG}` is the resolved `$SPEC_DRIVEN_GUARDRAILS_DIR`). The maintainer
-approved exactly these items (#716 D4), and any change needs that approval
+approved exactly these items (#716 D4 and D179), and any change needs that approval
 again. Claude children run in `dontAsk` mode with explicit `Edit` and `Write`
 allows for the writing roles, so anything not allowed is denied and the profile
 is the whole grant. Each `allow` item becomes one `--allowedTools` argument and
@@ -487,6 +487,42 @@ the flag and the run fails closed (`failed reason=exit`), with no retry
 without it. The Codex sandbox is a real boundary for the network, but inside its
 role clone a Codex child may run any command; the Reviewer's no-edit property is
 checked from outside, by the tree check of `wait`.
+
+The Developer and the QA may run `git fetch origin`, `git merge origin/main` and
+`git merge origin/release/*`, so a role does its own base merge.
+The one `deny` row `git merge * *` removes a second argument or an option after
+the release branch, which the release row's glob would also match.
+Every other form stays refused: `git pull`, a bare `git fetch`, a refspec fetch,
+`git merge` with a second argument or an option, `git merge --abort`,
+`FETCH_HEAD`, and the refs `origin/wip/*`, `origin/feature/*` and `origin/fix/*`.
+The `shasum` row belongs to the QA only, so no other role computes a hash.
+Chained commands and whitespace or expansion variants carry the same exposure as
+the existing wildcard rows.
+No static row can know which integration branch a work item is based on, so the
+brief that names it (OR47) is the control, and a launcher-resolved row is a
+follow-up item.
+
+A Codex child cannot do a live base merge: it has no network and its `origin` is
+the invoking clone.
+In a Codex role clone `origin/main` is the invoking clone's local `main` at
+launch, only as fresh as that clone's last update.
+The ref `origin/release/<epic>` exists in a Codex role clone only if the
+invoking clone has a local branch of that name.
+A Codex child can still merge the invoking clone's local branches.
+The Codex rows are unchanged by the base-merge rows.
+
+The Claude Reviewer may call the `security-review` skill, through the one row
+`Skill(security-review)` (#1129, Decision 193).
+`code-review` already runs without a row, so it gets none.
+A Codex Reviewer gets neither skill.
+A project skill named `security-review` replaces the built-in one and gains
+the `Bash` it declares.
+Only the deny rows limit it then, so outward commands such as `curl` are not
+denied.
+Nothing mechanical blocks `code-review ultra`, a billed cloud review that
+uploads the code.
+Each skill review costs more tokens.
+The grant is a stopgap for Claude only; better security testing belongs to #748.
 
 <!-- BEGIN process-profiles -->
 ```
@@ -650,6 +686,10 @@ QA	claude	allow	Bash(./check)
 QA	claude	allow	Bash(./check *)
 QA	claude	allow	Bash(bash test/*)
 QA	claude	allow	Bash(shellcheck *)
+QA	claude	allow	Bash(git fetch origin)
+QA	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(git merge origin/release/*)
+QA	claude	allow	Bash(shasum *)
 QA	claude	deny	Bash(gh api)
 QA	claude	deny	Bash(gh api *)
 QA	claude	deny	Bash(gh issue create *)
@@ -682,6 +722,7 @@ QA	claude	deny	Bash(git push -f *)
 QA	claude	deny	Bash(git push --force-with-lease *)
 QA	claude	deny	Bash(git push --delete *)
 QA	claude	deny	Bash(git push --mirror *)
+QA	claude	deny	Bash(git merge * *)
 QA	claude	deny	WebFetch
 QA	claude	deny	WebSearch
 QA	codex	flag	--ephemeral
@@ -719,6 +760,9 @@ Developer	claude	allow	Bash(./check)
 Developer	claude	allow	Bash(./check *)
 Developer	claude	allow	Bash(bash test/*)
 Developer	claude	allow	Bash(shellcheck *)
+Developer	claude	allow	Bash(git fetch origin)
+Developer	claude	allow	Bash(git merge origin/main)
+Developer	claude	allow	Bash(git merge origin/release/*)
 Developer	claude	deny	Bash(gh api)
 Developer	claude	deny	Bash(gh api *)
 Developer	claude	deny	Bash(gh issue create *)
@@ -751,6 +795,7 @@ Developer	claude	deny	Bash(git push -f *)
 Developer	claude	deny	Bash(git push --force-with-lease *)
 Developer	claude	deny	Bash(git push --delete *)
 Developer	claude	deny	Bash(git push --mirror *)
+Developer	claude	deny	Bash(git merge * *)
 Developer	claude	deny	WebFetch
 Developer	claude	deny	WebSearch
 Developer	codex	flag	--ephemeral
@@ -781,6 +826,7 @@ Reviewer	claude	allow	Bash(./check)
 Reviewer	claude	allow	Bash(./check *)
 Reviewer	claude	allow	Bash(bash test/*)
 Reviewer	claude	allow	Bash(shellcheck *)
+Reviewer	claude	allow	Skill(security-review)
 Reviewer	claude	deny	Bash(gh api)
 Reviewer	claude	deny	Bash(gh api *)
 Reviewer	claude	deny	Bash(gh issue create *)

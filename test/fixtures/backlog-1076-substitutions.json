@@ -1,0 +1,24 @@
+{
+  "changes": {
+    "skills/role-contracts/ORCHESTRATOR.md": [
+      [
+        "Dispatched roles never merge.",
+        "Dispatched roles never merge a PR."
+      ]
+    ],
+    "skills/role-contracts/SKILL.md": [
+      [
+        "equivalent) and its own report;",
+        "equivalent) and its own report, and the integration branch merged into the shared WIP branch, as the profile permits;"
+      ],
+      [
+        "as the vehicle for the other three.",
+        "as the vehicle for the other three; and the integration branch merged into the shared WIP branch, as the profile permits."
+      ],
+      [
+        "nothing in scope can settle.",
+        "nothing in scope can settle.\nA base merge that stops on a conflict stays in progress for the owning role to finish; no role\nis given `git merge --abort`."
+      ]
+    ]
+  }
+}

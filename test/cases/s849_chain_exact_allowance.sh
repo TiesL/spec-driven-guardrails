@@ -35,7 +35,13 @@ def guarded_run(command, *args, **kwargs):
 
 
 with patch.object(subprocess, 'run', guarded_run):
-    runpy.run_path(str(root / 'test/fixtures/backlog-698-exact.py'))
+    try:
+        runpy.run_path(str(root / 'test/fixtures/backlog-698-exact.py'))
+    except AssertionError as error:
+        # This control is about which commits Git resolves, and both calls are made before the fixture compares the
+        # candidate. The candidate comparison is the line-6 run's business: it is red until the allowance text is
+        # written, and a red here for that reason would hide whether the guard held. Any other failure stays a failure.
+        assert str(error).startswith('S849: candidate differs from the '), 'S849: the guarded run failed for another reason: ' + str(error)
 assert seen == ['merge-base', 'show'], 'S849: table-base resolution calls changed'
 try:
     guard(['git', 'show', '7e82af9dccb80f3720b72ca012b0bd29c17e7749:skills/role-contracts/SKILL.md'])

@@ -2,7 +2,7 @@
 # process-launched role child, read only by role-process.sh (#716, A69).
 # Columns: role, runtime, kind (mode, allow, deny or flag), item. {SDG} is the
 # resolved $SPEC_DRIVEN_GUARDRAILS_DIR. These are exactly the items the
-# maintainer approved (#716 D4); any change needs that approval again.
+# maintainer approved (#716 D4 and D179); any change needs that approval again.
 # docs/model-routing.md repeats the rows between its process-profiles markers.
 role	runtime	kind	item
 Product	claude	mode	dontAsk
@@ -165,6 +165,10 @@ QA	claude	allow	Bash(./check)
 QA	claude	allow	Bash(./check *)
 QA	claude	allow	Bash(bash test/*)
 QA	claude	allow	Bash(shellcheck *)
+QA	claude	allow	Bash(git fetch origin)
+QA	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(git merge origin/release/*)
+QA	claude	allow	Bash(shasum *)
 QA	claude	deny	Bash(gh api)
 QA	claude	deny	Bash(gh api *)
 QA	claude	deny	Bash(gh issue create *)
@@ -197,6 +201,7 @@ QA	claude	deny	Bash(git push -f *)
 QA	claude	deny	Bash(git push --force-with-lease *)
 QA	claude	deny	Bash(git push --delete *)
 QA	claude	deny	Bash(git push --mirror *)
+QA	claude	deny	Bash(git merge * *)
 QA	claude	deny	WebFetch
 QA	claude	deny	WebSearch
 QA	codex	flag	--ephemeral
@@ -234,6 +239,9 @@ Developer	claude	allow	Bash(./check)
 Developer	claude	allow	Bash(./check *)
 Developer	claude	allow	Bash(bash test/*)
 Developer	claude	allow	Bash(shellcheck *)
+Developer	claude	allow	Bash(git fetch origin)
+Developer	claude	allow	Bash(git merge origin/main)
+Developer	claude	allow	Bash(git merge origin/release/*)
 Developer	claude	deny	Bash(gh api)
 Developer	claude	deny	Bash(gh api *)
 Developer	claude	deny	Bash(gh issue create *)
@@ -266,6 +274,7 @@ Developer	claude	deny	Bash(git push -f *)
 Developer	claude	deny	Bash(git push --force-with-lease *)
 Developer	claude	deny	Bash(git push --delete *)
 Developer	claude	deny	Bash(git push --mirror *)
+Developer	claude	deny	Bash(git merge * *)
 Developer	claude	deny	WebFetch
 Developer	claude	deny	WebSearch
 Developer	codex	flag	--ephemeral
@@ -296,6 +305,7 @@ Reviewer	claude	allow	Bash(./check)
 Reviewer	claude	allow	Bash(./check *)
 Reviewer	claude	allow	Bash(bash test/*)
 Reviewer	claude	allow	Bash(shellcheck *)
+Reviewer	claude	allow	Skill(security-review)
 Reviewer	claude	deny	Bash(gh api)
 Reviewer	claude	deny	Bash(gh api *)
 Reviewer	claude	deny	Bash(gh issue create *)

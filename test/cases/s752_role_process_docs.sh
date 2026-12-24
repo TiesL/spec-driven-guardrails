@@ -23,6 +23,28 @@
 # child's environment even when the launching session holds it (`user-env-removed`); such a value
 # belongs in the shell profile or the project's `.claude/settings.json` (`user-env-belongs`); a
 # malformed source fails the run closed (`user-env-fail-closed`).
+# Amendment #1076 (F94, F95; D179, A119 E10 seam 2; AC7): eleven more statements, each one sentence with
+# its baseline paragraph and deletion control, in this order: `base-merge-allowed` (Developer and QA may
+# run `git fetch origin`, `git merge origin/main` and `git merge origin/release/*`),
+# `base-merge-deny-row` (the `deny` row `git merge * *` removes a second argument or an option),
+# `base-merge-refused` (`git pull`, a bare fetch, a refspec fetch, `--abort`, `FETCH_HEAD` and the refs
+# `origin/wip/*`, `origin/feature/*` and `origin/fix/*` stay refused), `shasum-qa-only`,
+# `base-merge-chained-variants` (chained commands and whitespace or expansion variants carry the same
+# exposure as the existing wildcard rows), `base-merge-integration-branch` (no static row can know the
+# integration branch, the brief names it under OR47, a launcher-resolved row is a follow-up),
+# and five Codex statements of A119 E6: `codex-no-live-base-merge` (no network; its `origin` is the invoking
+# clone), `codex-origin-main-local` (its `origin/main` is the invoking clone's local `main` at launch, only
+# as fresh as its last update), `codex-origin-release-local-branch` (`origin/release/<epic>` exists only if
+# the invoking clone has a local branch of that name), `codex-can-merge-local-branches` (P7) and
+# `codex-rows-unchanged`. "Prevents accidents, not a security boundary" stays (`not-a-security-boundary`).
+# The block-equals-profile check is unchanged and follows the TSV, so it is red until the Developer
+# mirrors the nine rows into the docs.
+# Amendment #1129 (AC6; F75; A122 addendum 1; Decision 193): eight more statements, each with its
+# baseline paragraph and deletion control: the Claude Reviewer may call `security-review`;
+# `code-review` needs no row; a Codex Reviewer gets neither; a project skill shadows the built-in one
+# and gains its `Bash`; outward commands are not denied then; nothing blocks the billed
+# `code-review ultra`; reviews cost more tokens; a stopgap, with #748. `CHANGELOG.md` holds one
+# #1129 bullet that names the widening.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -65,7 +87,7 @@ grep -q 'route-child.sh" claude -- claude -p' "$DOCS" || fail "S752/keeps-raw-wr
 
 # --- deletion controls on the synthetic baseline ---------------------------------------------------------------------------------
 [ -z "$(python3 -I "$DF" missing "$BASE")" ] || fail "S752/control-baseline-passes — the synthetic baseline fails its own checker: $(python3 -I "$DF" missing "$BASE" | tr '\n' ' ')"
-labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write setting-sources-project user-deny-hooks-dropped user-rules-in-brief setting-sources-version user-env-removed user-env-belongs user-env-fail-closed"
+labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write setting-sources-project user-deny-hooks-dropped user-rules-in-brief setting-sources-version user-env-removed user-env-belongs user-env-fail-closed base-merge-allowed base-merge-deny-row base-merge-refused shasum-qa-only base-merge-chained-variants base-merge-integration-branch codex-no-live-base-merge codex-origin-main-local codex-origin-release-local-branch codex-can-merge-local-branches codex-rows-unchanged reviewer-security-review-grant reviewer-code-review-no-row codex-reviewer-no-skills skill-shadowing shadowing-outward-not-denied ultra-not-blocked skill-cost reviewer-skills-stopgap"
 k=0
 for label in $labels; do
   k=$((k + 1))
@@ -101,6 +123,41 @@ python3 -I "$TEST_REPO_ROOT/test/fixtures/role-process-profile.py" expected >"$R
 { echo '<!-- BEGIN process-profiles -->'; echo '```'; sed 1d "$RP/exp.tsv"; echo '```'; echo '<!-- END process-profiles -->'; } >"$RP/block-short.md"
 [ "$(python3 -I "$DF" block "$RP/block-short.md")" != "$(data_rows "$RP/exp.tsv")" ] || fail "S752/control-block-short-detected — a block with a dropped row compares equal"
 [ "$(grep -c 'BEGIN process-profiles' "$DOCS")" = 1 ] && [ "$(grep -c 'END process-profiles' "$DOCS")" = 1 ] || fail "S752/block-markers-once — the docs do not hold exactly one BEGIN and one END process-profiles marker"
+
+# --- #1129 (AC6): CHANGELOG.md names the widening --------------------------------------------------------------------------------
+# One bullet labelled #1129 (not pinned to `## Unreleased`: a release moves it under its version) that
+# names the Claude Reviewer and `security-review`.
+cl_problem() { # <changelog file>: prints nothing when exactly one #1129 bullet names the widening
+  python3 -I - "$1" <<'PY'
+import re, sys
+bullets, cur = [], None
+for line in open(sys.argv[1], encoding="utf-8").read().split("\n"):
+    if line.startswith("- "):
+        cur = [line]
+        bullets.append(cur)
+    elif cur is not None and line.startswith("  "):
+        cur.append(line)
+    else:
+        cur = None
+mine = [" ".join(" ".join(b).split()) for b in bullets if re.match(r"- [^:]*#1129(?![0-9])", b[0])]
+if len(mine) != 1:
+    print("%d bullets are labelled #1129, not one" % len(mine))
+    sys.exit(0)
+for term in ("Claude", "Reviewer", "security-review"):
+    if term.lower() not in mine[0].lower():
+        print("the #1129 bullet does not name '%s'" % term)
+PY
+}
+d="$(cl_problem "$TEST_REPO_ROOT/CHANGELOG.md")"
+[ -z "$d" ] || fail "S752/changelog-names-the-widening — CHANGELOG.md: $d"
+# shellcheck disable=SC2016 # literal backticks
+printf '# Changelog\n\n## Unreleased\n\n- #1129: The Claude Reviewer profile may\n  call `security-review`.\n' >"$RP/cl-ok.md"
+[ -z "$(cl_problem "$RP/cl-ok.md")" ] || fail "S752/control-changelog-ok — a correct bullet is refused: $(cl_problem "$RP/cl-ok.md")"
+# shellcheck disable=SC2016 # literal backticks
+printf '# Changelog\n\n## Unreleased\n\n- #1128: The Claude Reviewer profile may\n  call `security-review`.\n' >"$RP/cl-none.md"
+[ -n "$(cl_problem "$RP/cl-none.md")" ] || fail "S752/control-changelog-no-bullet — a changelog without a #1129 bullet passes"
+printf '# Changelog\n\n## Unreleased\n\n- #1129: A profile changed.\n' >"$RP/cl-vague.md"
+[ -n "$(cl_problem "$RP/cl-vague.md")" ] || fail "S752/control-changelog-vague — a #1129 bullet that names no widening passes"
 
 # --- the launch example runs as written (stdin from the file, no warning) ---------------------------------------------------------
 ex="$(python3 -I "$DF" example "$DOCS")"
