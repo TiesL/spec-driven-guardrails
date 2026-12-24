@@ -2895,7 +2895,7 @@ something new is being added.
   (model, effort) entry. Kept: the other parts of the entry, the A24, A25 and A33 checks of
   `ARCHITECTURE.md` (A33 is history; the addenda supersede it) and the PRD debt row.
 
-- Amendment #1023 (D208): the short-alias debt row is closed; the kept "PRD debt row" of the #735 amendment is now its absence.
+- Amendment #1023 (D208): the short-alias debt row is closed; the kept "PRD debt row" of the #735 amendment is now its absence; a planted row and a PRD without a register are the controls.
 
 - Amendment #427 AC10 (S265): keep meaning v4, add the grammar sentence:
   only a record on its own column-0 line counts, and values may contain no
@@ -4055,7 +4055,8 @@ something new is being added.
   holds the decided #1023 amendment (the emitter refuses `--effort` with exit 2
   and nothing on stdout; `--launch-effort` is unchanged; D208), and the
   register no longer carries the rows on the same-model effort check or on a
-  self-reported effort
+  self-reported effort. Planted copies are the controls for the #1023 arms: a
+  restored `--effort` row, a missing amendment and a reworded one are reported
 - Issue #599 amendment: The emitter header command and usage advertise --role, while retaining the existing no-effort assertions (#599 AC4/AC6).
 
 - Amendment #735 (A95, "The limit, restated"): AC7 no longer requires the old limit text. `model-choice` says an effort counts only where the launch set it and the marker records it as `launch-effort`, and that the model and the effort are self-reported; it no longer says the same model at a lower effort meets the floor, shows no legacy `effort` attribute (`launch-effort` is the one attribute shown), and documents no ordered effort scale. The AC5 scans, the emitter-usage arms and the debt row are unchanged (`--launch-effort` does not match `--effort`). The old wording is S980's. (The debt row: superseded by #1023, above.)

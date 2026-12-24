@@ -126,15 +126,36 @@ fi
 
 # ===== #1023 removed the flag: the debt row is closed and F40 records the refusal
 debt="$(awk '/^## Technical debt/ { f = 1; next } f && /^## / { exit } f { print }' "$root/PRD.md")"
-[ -n "$debt" ] || fail "S238 — PRD.md has no Technical debt register to read"
-! grep -qE -- '--effort' <<<"$debt" \
-  || fail "S238/#1023 — PRD.md's Technical debt register still has a row on --effort: $(grep -E -- '--effort' <<<"$debt" | head -1 | cut -c1-120)"
-f40="$(awk '/^### F40 / { f = 1; next } f && /^##+ / { exit } f { print }' "$root/PRD.md" | LC_ALL=C tr '\n' ' ' | LC_ALL=C tr -s ' ')"
 amendment='**Amendment (#1023; Human decision 8 on #1004):** `model-record-emit.sh` no longer accepts `--effort`, which #424 had kept, ignored, for one release. It is refused like any unknown argument (exit 2, nothing on stdout). `--launch-effort` is unchanged.'
-case "$f40" in
-  *"$amendment"*) : ;;
-  *) fail "S238/#1023 — PRD.md F40 does not hold the decided amendment on the removed --effort flag (D208)" ;;
-esac
+# flag_record <PRD file>: one line per problem
+flag_record() {
+  local register f40
+  register="$(awk '/^## Technical debt/ { f = 1; next } f && /^## / { exit } f { print }' "$1")"
+  [ -n "$register" ] || echo "PRD.md has no Technical debt register to read"
+  ! grep -qE -- '--effort' <<<"$register" \
+    || echo "PRD.md's Technical debt register still has a row on --effort: $(grep -E -- '--effort' <<<"$register" | head -1 | cut -c1-120)"
+  f40="$(awk '/^### F40 / { f = 1; next } f && /^##+ / { exit } f { print }' "$1" | LC_ALL=C tr '\n' ' ' | LC_ALL=C tr -s ' ')"
+  case "$f40" in
+    *"$amendment"*) : ;;
+    *) echo "PRD.md F40 does not hold the decided amendment on the removed --effort flag (D208)" ;;
+  esac
+}
+p="$(flag_record "$root/PRD.md")"
+[ -z "$p" ] || fail "S238/#1023 — $p"
+# controls: a planted copy of the right shape passes; a restored row, a missing amendment and a reworded one do not
+ctl="$(mktemp -d)"
+trap 'rm -rf "$ctl"' EXIT
+plant() { # <file> <F40 text> <register row>
+  printf '### F40 — x\n\n%s\n\n### F41 — y\n\n## Technical debt\n\n| What | Why |\n|---|---|\n%s\n' "$2" "$3" >"$ctl/$1"
+}
+plant good.md "$amendment" '| Another row | why |'
+[ -z "$(flag_record "$ctl/good.md")" ] || fail "S238 control — the decided shape is rejected: $(flag_record "$ctl/good.md")"
+plant row.md "$amendment" '| `model-record-emit.sh` still accepts `--effort` | why |'
+plant none.md 'Nothing.' '| Another row | why |'
+plant reworded.md "${amendment/exit 2/exit 1}" '| Another row | why |'
+for bad in row.md none.md reworded.md; do
+  [ -n "$(flag_record "$ctl/$bad")" ] || fail "S238 control — the planted $bad passes"
+done
 # the two retired debt rows: a same-model effort check no longer exists
 ! test_source_match -qiE 'effort in a .model-record. marker is self-reported' <<<"$debt" \
   || fail "S238 — PRD.md's debt register still has the retired row 'the effort in a model-record marker is self-reported'"

@@ -132,10 +132,21 @@ grep -q 'neither chosen nor checked' <<<"$a33" || fail "S191/#424 — A33 must s
 grep -q 'when the dispatch tool gains an effort parameter' <<<"$a33" || fail "S191/#424 — A33 must carry the revisit trigger"
 
 # the short-alias debt (human decision 4) is closed by #1023 (D208): the row is gone; S1287 pins its history
-debt="$(awk '/^## Technical debt/ { f = 1; next } f && /^## / { exit } f { print }' "$TEST_REPO_ROOT/PRD.md")"
-[ -n "$debt" ] || fail "S191/AC10 — PRD.md has no Technical debt register to read"
-! grep -qE '^\| Short model aliases' <<<"$debt" \
-  || fail "S191/AC10 — PRD.md's Technical debt register still has the closed row on short model aliases (#1023)"
+# alias_closed <PRD file>: one line per problem
+alias_closed() {
+  local debt
+  debt="$(awk '/^## Technical debt/ { f = 1; next } f && /^## / { exit } f { print }' "$1")"
+  [ -n "$debt" ] || echo "PRD.md has no Technical debt register to read"
+  ! grep -qE '^\| Short model aliases' <<<"$debt" \
+    || echo "PRD.md's Technical debt register still has the closed row on short model aliases (#1023)"
+}
+p="$(alias_closed "$TEST_REPO_ROOT/PRD.md")"
+[ -z "$p" ] || fail "S191/AC10 — $p"
+# controls: a planted row and a missing register are both reported
+printf '## Technical debt\n\n| Short model aliases (`opus`) x | why |\n' >"$tmp_entry"
+[ -n "$(alias_closed "$tmp_entry")" ] || fail "S191 control — a planted short-alias row passes"
+printf '# no register\n' >"$tmp_entry"
+[ -n "$(alias_closed "$tmp_entry")" ] || fail "S191 control — a PRD without a register passes"
 
 # the lib exists (the shared module A25 introduces)
 [ -f "$TEST_REPO_ROOT/lib/model-record.sh" ] || fail "S191/AC10 — lib/model-record.sh does not exist"
