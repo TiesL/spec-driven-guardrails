@@ -6318,6 +6318,19 @@ def tree_ends_state(lab, bl, by_pos, waits):
     return "; ".join(parts)
 
 
+def tree_ends_guard_text(arm, by_pos, brief, lab, bl, waits, plants):
+    """The problem line of S1151 (a)-(d)'s setup guard, without the scenario id `problem` puts in front: its fixed text
+    (the prefix `setup S1151 (a)-(d): ` stays byte for byte, so the watch's pattern and the recorded failures still
+    match), the operation's brief and `tree_ends_state`. `plants` are the arm's plants of the four Codex sessions (#1123
+    AC6, A125 D6: the guard says what the lab planted)."""
+    return ("setup %s: the Codex reviewers of pairs 1-4 left descendant records for pairs %s (seam.md section 3 "
+            "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag d4 "
+            "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
+            "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
+            "json`), so no session had a descendant holding its pipes when the stop came: %s; %s"
+            % (arm, sorted(by_pos) or "none", brief, tree_ends_state(lab, bl, by_pos, waits)))
+
+
 def tree_ends(runner):
     """(a)-(d) #1096 AC1 through the command line (amendment 11 B5; seam.md section 3 `descendant`, `ignore_term`).
     A lab with a 6 s deadline, through `plan`. Each Codex reviewer of the first four pairs starts a descendant that
@@ -6386,12 +6399,7 @@ def tree_ends(runner):
     waited = len(waits) == 1 and waits[0].get("tag") == "d4" and waits[0].get("matched") is True
     if (sorted(by_pos) != [1, 2, 3, 4] or not by_pos[4].get("term_ignored") or by_pos[4].get("tag") != "d4"
             or not waited):
-        problem("setup %s: the Codex reviewers of pairs 1-4 left descendant records for pairs %s (seam.md section 3 "
-                "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag d4 "
-                "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
-                "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
-                "json`), so no session had a descendant holding its pipes when the stop came: %s; %s"
-                % (arm, sorted(by_pos) or "none", r.brief(), tree_ends_state(t, bl, by_pos, waits)))
+        problem(tree_ends_guard_text(arm, by_pos, r.brief(), t, bl, waits, plants))
         return
     expect(not left, "#1096 AC1 %s: after run ended, %d descendant(s) of its sessions still ran (pairs %s)"
            % (arm, len(left), sorted(p for p, x in by_pos.items() if x.get("pid") in left)))
@@ -6438,6 +6446,126 @@ def tree_ends(runner):
     expect(isinstance(wall, int) and 9000 <= wall < 50000,
            "#1096 AC1 %s (R3): pair 4's Codex session ignored SIGTERM; its wall time is %s ms, expected its 10 s "
            "grace after the stop and then the end of its tree (at least 9,000 ms, under 50,000)" % (arm, wall))
+
+
+class MadeUpLab(object):
+    """(t13): the three things S1151 (a)-(d)'s guard reads from a lab, made up: the reviewer observations, a run
+    directory (its ledger and its evidence tree) and an observe directory. No lab is built and no process runs."""
+
+    def __init__(self, base, observations):
+        self.run_dir, self.observe = j(base, "run"), j(base, "observe")
+        os.makedirs(j(self.run_dir, "evidence"))
+        os.makedirs(self.observe)
+        self.observations = observations
+
+    def obs(self, kind=None):
+        return [o for o in self.observations if kind is None or o.get("kind") == kind]
+
+
+# The fixed text of the guard, as the hosted failure of PR #1071 recorded it on #1123 (job 158080385834) for descendant
+# records of pairs 1, 2 and 4: (t13) holds it apart from the code that prints it.
+GUARD_FIXED = ("setup S1151 (a)-(d): the Codex reviewers of pairs 1-4 left descendant records for pairs [1, 2, 4] "
+               "(seam.md section 3 `descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag "
+               "d4 (`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
+               "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
+               "json`), so no session had a descendant holding its pipes when the stop came: ")
+GUARD_STDERR_HEAD = "HEAD-OF-A-LONG-STDERR-" + "x" * 300 + "-"
+GUARD_STDERR_TAIL = "Traceback (most recent call last):\n  File \"session.py\", line 1\nOSError: made up\n" \
+                    "descendant: ended before its record existed (fork double)\n"
+
+
+def made_up_guard(base, full):
+    """(t13)'s inputs: the failure recorded on #1123 (descendant records for pairs 1, 2 and 4, none for pair 3, whose
+    Codex session was started and `returned` after 134 ms) as `tree_ends_guard_text` is given it. `full`: pair 3 left
+    a stderr, attempt records and temporary records (one that maps to pair 3 by its `home`, one that does not parse),
+    and its plan carried a double-forked descendant; else it left none of those and its plan carried no descendant.
+    Returns the guard's line, the line it must be and the items of that line's state, in order."""
+    bl = ["1a1a1a1a1a1a", "2b2b2b2b2b2b", "3c3c3c3c3c3c", "4d4d4d4d4d4d"]
+    obs = []
+    for n in range(1, 5):
+        for slot, first in (("claude", 92000), ("codex", 91000)):
+            obs.append({"kind": "reviewer", "pid": first + n,
+                        "session_dir": "/made-up/run/sessions/pairs/%s/%s/a1" % (bl[n - 1], slot),
+                        "env_paths": {"HOME": "/made-up/home/%s-%d" % (slot, n)}})
+    lab = MadeUpLab(base, obs)
+
+    def receipt(n, slot, disposition, wall):
+        return {"kind": "receipt", "pair": bl[n - 1], "slot": slot, "attempt": 1, "disposition": disposition,
+                "wall_ms": wall}
+
+    ledger = [receipt(1, "codex", "returned", 120), receipt(2, "codex", "deadline", 6100),
+              receipt(3, "claude", "returned", 90), receipt(3, "codex", "returned", 134),
+              receipt(4, "codex", "stopped", 10844), receipt(4, "claude", "profile-drift", 750),
+              {"kind": "stop", "reason": "profile-drift"}]
+    wb(j(lab.run_dir, "evidence", "ledger.jsonl"), "".join(json.dumps(e) + "\n" for e in ledger).encode("utf-8"))
+    for n in (1, 2, 4):
+        wj(j(lab.observe, "descendant-%d.json" % (1000 + n)), {"pid": 1000 + n, "home": "/made-up/home/codex-%d" % n})
+    if full:
+        stderr = GUARD_STDERR_HEAD + GUARD_STDERR_TAIL
+        wb(j(lab.run_dir, "evidence", "pairs", bl[2], "codex", "a1", "stderr.txt"), stderr.encode("utf-8"))
+        for slot, ended in (("codex", 1), ("claude", 0)):
+            wj(j(lab.run_dir, "evidence", "pairs", bl[2], slot, "a1", "attempt.json"),
+               {"processes": {"ended": ended, "left": 0}})
+        wj(j(lab.observe, "descendant-1003.json.tmp"), {"pid": 1003, "home": "/made-up/home/codex-3"})
+        wb(j(lab.observe, "descendant-1999.json.tmp"), b"{ not json")
+    def plant(n):
+        if n == 3:
+            return {"descendant": {"fork": "double", "seconds": 120}} if full else {}
+        return {"descendant": {"fork": "single", "seconds": 120}}
+
+    by_pos = {1: {"pid": 1001}, 2: {"pid": 1002}, 4: {"pid": 1004, "term_ignored": True, "tag": "d4"}}
+    waits = [{"matched": True, "waited_ms": 632, "tag": "d4"}]
+    line = tree_ends_guard_text("S1151 (a)-(d)", by_pos, "process-group ; run-id ; profile-drift", lab, bl, waits,
+                                [plant(n) for n in (1, 2, 3, 4)])
+    # What the line must say, in this order; written here from the design (A125 D6), not read back from the code.
+    pair3 = ["pair 3 Codex started pid 91003, receipt returned 134 ms"]
+    if full:
+        pair3 += ["pair 3 plan descendant fork=double",
+                  "pair 3 Codex stderr tail %s" % json.dumps((GUARD_STDERR_HEAD + GUARD_STDERR_TAIL)[-160:]),
+                  "pair 3 attempts: Codex ended 1 left 0, Claude ended 0 left 0"]
+        tmp = "2 descendant-*.json.tmp file(s) in the observe directory (pair 3, unmapped)"
+    else:
+        pair3 += ["pair 3 plan descendant fork=none", "pair 3 Codex no stderr",
+                  "pair 3 attempts: Codex no attempt record, Claude no attempt record"]
+        tmp = "0 descendant-*.json.tmp file(s) in the observe directory (none)"
+    pair4 = ["pair 4 Codex started pid 91004, receipt stopped 10844 ms",
+             "pair 4 Claude receipt profile-drift 750 ms", "pair 4 record term_ignored True tag \"d4\"",
+             "pair 4 Claude wait matched 632 ms tag \"d4\""]
+    state = pair3 + pair4 + ["3 descendant-*.json file(s) in the observe directory", tmp,
+                             "stop reason(s) profile-drift"]
+    return line, GUARD_FIXED + "process-group ; run-id ; profile-drift; " + "; ".join(state), state
+
+
+def guard_message(runner):
+    """(t13) #1123 AC6 (A125 D5, D6): S1151 (a)-(d)'s setup guard, for made-up inputs, without a lab or a process (the
+    failure recorded on #1123: descendant records for pairs 1, 2 and 4, none for pair 3). Its line keeps its fixed
+    text byte for byte, starting with the prefix `setup S1151 (a)-(d): `; says, for the pair without a record (and
+    not for those with one), what the lab planted (`plan descendant fork=<mode>`), the Codex session's start, receipt
+    and the last 160 bytes of its stderr or "no stderr", each attempt's `processes` `ended` and `left` or "no attempt
+    record", and the number of temporary records in the observe directory with the pair each maps to by its `home` or
+    "unmapped"; and is one line. The pair-4 items and the stop reasons stay as they were."""
+    base = os.path.realpath(tempfile.mkdtemp(prefix="mrr-t13-"))
+    try:
+        for full in (True, False):
+            folder = j(base, "full" if full else "bare")
+            os.makedirs(folder)
+            line, expected, items = made_up_guard(folder, full)
+            lacks = [x for x in items if x not in line]
+            for pair in (1, 2, 4):
+                if "pair %d plan" % pair in line:
+                    lacks.append("(no `pair %d plan` item: pair %d has a record)" % (pair, pair))
+            if "\n" in line:
+                lacks.append("(a single line)")
+            expect(line == expected,
+                   "#1123 AC6 (t13) %s (A125 D6): for descendant records of pairs 1, 2 and 4 and none for pair 3, the "
+                   "guard's line %s the recorded fixed text and %s; it lacks %d of the expected parts%s; the line was "
+                   "%s, expected %s"
+                   % ("pair 3 with a stderr, attempt records and temporary records" if full else "pair 3 with none of "
+                      "them", "starts with" if line.startswith(GUARD_FIXED) else "does not start with",
+                      "is the expected line" if line == expected else "is not the expected line", len(lacks),
+                      "".join(" [%s]" % x for x in lacks), json.dumps(line), json.dumps(expected)))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def group_leads(runner):
@@ -7650,6 +7778,7 @@ def s1151(runner):
     own process group."""
     own_arm(tree_in_process, runner)
     own_arm(tree_ends, runner)
+    own_arm(guard_message, runner)
     own_arm(group_leads, runner)
     own_arm(job_control_lead, runner)
     own_arm(job_cleanup_owned, runner)
