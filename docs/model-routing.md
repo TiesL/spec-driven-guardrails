@@ -439,6 +439,33 @@ To start a Codex orchestrator direct, run it as `codex -c model_provider="openai
 so the orchestrator itself goes past the proxy while the children it launches
 through `role-process.sh` are routed.
 
+### Before a Claude Reviewer
+
+Do these from the launching checkout's top directory before a Claude Reviewer
+launch, and log the results.
+
+1. **The PR's own changes:** run
+   `git diff --name-only <base>...<head> -- .claude` and read every skill or
+   command the PR adds or changes there.
+2. **What is on disk:** this also sees installed (symlinked), ignored, untracked
+   and base-branch copies, which the diff does not.
+
+   ```bash
+   find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE '^name: *"?security-review"?[[:space:]]*$' {} \; \) -print
+   ```
+
+   A missing directory gives an error line on stderr, not a finding.
+3. **On a project `security-review` skill** (any path printed, or one added by
+   the PR): do not launch; tell the maintainer.
+4. **The range:** `security-review` reads `origin/HEAD...HEAD` of the launching
+   checkout, not the PR. So check that `git rev-parse HEAD` equals the PR head,
+   `git status --porcelain` is empty and `git rev-parse --verify origin/HEAD`
+   succeeds. For a release-branch target the range also holds the release
+   branch's commits, and the report states the range.
+
+Skills outside `.claude/` at the checkout top (nested directories, user level)
+are not searched.
+
 ### Permission profile
 
 Each child runs under one profile per role and runtime, read only from
