@@ -13,15 +13,25 @@
 # (two offline sessions, the Codex one started after the Claude one) and the
 # setup problem's message, is deterministic and runs first. `bash <this file>
 # s1152c` runs arm (c) alone (seconds, no lab run); with no argument the case
-# runs all three arms.
+# runs all three arms. Any other argument is refused before a scenario is
+# dispatched (#1138, S1286).
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
+case "$#:${1-}" in
+  0:) scenario=s1152 ;;
+  1:s1152c) scenario=s1152c ;;
+  *)
+    fail "S1152 — usage: no argument (all arms) or s1152c (arm (c) alone); got $# argument(s): '$*'"
+    test_done
+    ;;
+esac
+
 sandbox_create
-problems="$(TMPDIR="$SANDBOX" python3 -I "$TEST_REPO_ROOT/test/fixtures/merge-risk-run-1035/matrix.py" "${1:-s1152}")"
+problems="$(TMPDIR="$SANDBOX" python3 -I "$TEST_REPO_ROOT/test/fixtures/merge-risk-run-1035/matrix.py" "$scenario")"
 status=$?
 while IFS= read -r line; do
   [ -n "$line" ] && fail "$line"

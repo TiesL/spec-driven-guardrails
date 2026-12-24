@@ -41,6 +41,9 @@ try:
 except OSError as e:
     print("protocol unreadable: %s" % e.strerror); sys.exit(0)
 problems = []
+statuses = set(re.findall(r"^Status: \*\*([^*]*)\*\*", text, re.M))
+if len(statuses) > 1:
+    problems.append("conflicting Status values: " + ", ".join(sorted(statuses)))
 m = re.search(r"^Status: \*\*(UNRUN|PASS|FAIL)\*\*", text, re.M)
 if not m:
     problems.append("no Status line"); status = None
@@ -67,6 +70,9 @@ for f, rx in fields.items():
     v = re.search(r"^- %s: (.*)$" % re.escape(f), record, re.M)
     if not v:
         problems.append("record field missing: " + f); continue
+    seen = {x.strip() for x in re.findall(r"^- %s: (.*)$" % re.escape(f), record, re.M)}
+    if len(seen) > 1:
+        problems.append("conflicting values for record field '%s': %s" % (f, ", ".join(sorted(seen))))
     v = v.group(1).strip()
     value[f] = v
     if v != "none":
