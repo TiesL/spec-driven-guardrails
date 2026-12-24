@@ -746,20 +746,30 @@ PY
 After Developer returns with a committed head, log each invocation, including
 failed attempts, in the Pipeline log. Use this exact line shape:
 
-`QA provenance: command=<exact invocation>; artifact=<comment URL>; base=<SHA>; base_sha256=<hash>; qa_sha256=<hash>; head=<SHA>; committed_sha256=<hash>; exit=<status>; result=match|different|unresolved; findings=<links or none>; supersedes=<artifact URL or none>`
+`QA provenance: command=<exact invocation>; script_sha256=<hash>; artifact=<comment URL>; original_base=<SHA>; original_base_sha256=<hash>; original_qa_sha256=<hash>; base=<SHA>; base_sha256=<hash>; qa_sha256=<hash>; head=<SHA>; committed_sha256=<hash>; exit=<status>; result=match|different|unresolved; findings=<links or none>; supersedes=<artifact URL or none>`
 
-Unknown identities use `unavailable`. For a main merge also retain the original
-base/result identities and log the applicable new base and reconstructed result
+`script_sha256` is the SHA-256 of the script text of the fence above: the lines after the
+`python3 - ... <<'PY'` line and before the closing `PY` line, each with its newline. Run the fence,
+or a file copy of exactly those bytes; a file copy with other bytes is `unresolved`, not a match.
+`original_base`, `original_base_sha256` and `original_qa_sha256` are the artifact's recorded base
+and result identities as the script prints them; with no main merge they equal `base`,
+`base_sha256` and `qa_sha256`. These shapes apply to lines logged after this text reached `main`;
+earlier lines stay valid in the shape of their time. Unknown identities use `unavailable`. After a
+main merge `base`, `base_sha256` and `qa_sha256` are the applicable new base, its hash and the
+reconstructed result
 hash. Link prior differences and owning-role resolutions even after a new match.
 
 **QA test provenance.** After the scenario comparison, read the applicable report's `qa_commits`
 and `qa_tests` lines, then run, read-only, on the confirmed PR head:
-`git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`.
+`git log --no-merges --format=%H <PR head> ^<applicable base> ^<main tip> -- <qa_tests paths>`.
+`<applicable base>` is the SHA the scenario comparison used, never a commit of the branch itself.
+`<main tip>` is the full SHA of `origin/main` after the fetch that confirmed the PR head, always in
+the command, so the commits of `main` that came in through a `main` merge are not listed.
 Every printed SHA in `qa_commits`: `match`. Any other printed SHA: `different`; block Review, one
 finding per such commit, routed by OR17. A listed SHA that is not an ancestor of the head, or a
 missing, duplicate or malformed `qa_commits`/`qa_tests` line: `unresolved`; block Review,
 dispatch QA. Log one line:
-`QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+`QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; main=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
 It compares commit identity, not authorship or test quality; test fidelity stays the Reviewer's.
 Residual: a merge commit's own conflict resolution in a QA path is not listed (`--no-merges`);
 the A49 conflict stop routes it to QA. Review requires both a logged scenario match and a logged
