@@ -20386,6 +20386,7 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Counterexamples: any approval instead of the latest; no fetch or byte check; any qualifying model accepted; a fallback the runner takes from the list alone, with no told time, or re-chooses after `fetch`; a text search of an unreadable list; `CODEX_HOME` ignored.
 - Red-before-green: at d0a17a4 there is no `approve` and `fetch` has no `--approver-fallback-told`; each of the three parts is red on its own.
 - Changed (Review round 1, the stored manifest): with a current approval, `run` starts no session when the stored `evidence/manifest.json` (d) differs from the approved one in one byte, (e) has `gates: null`, or (f) is that of a second `plan` stopped before its ledger entry; with the approved bytes stored again it starts a reviewer. Red at 79079e4: each starts sessions.
+- Changed (`grade` and the stored manifest): after `run`, `seal` and `push`, `grade` (g) starts no grader when the stored `evidence/manifest.json` differs from the planned one in one byte; with the planned bytes stored again it grades. Red at a4348d3: graders start.
 - Seam: `test/cases/s1254_mrr_manifest_approval.sh`.
 
 ### S1255 — `run` stops after exactly the first three seed pairs and the first real-PR pair, and goes on only with the report's hash and nothing changed (#1035 AC8, AC11; A107 addendum 6 §5; D201)

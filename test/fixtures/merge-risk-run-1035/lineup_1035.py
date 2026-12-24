@@ -748,10 +748,38 @@ def plan_stopped_before_ledger(runner):
     refused_then_launches(lab, "a `plan` stopped after it stored its manifest", approved)
 
 
+def grade_after_changed_manifest(runner):
+    """(g) after `run`, seal and push, one byte of the stored manifest changes: `grade` starts no grader."""
+    lab = approved_lab("s1254q", runner)
+    r = run(lab)
+    require(reviewer_obs(lab) and r.has("profile-drift"), "setup: the approved `run` did not start a reviewer and "
+            "stop at the drift: %s" % r.brief())
+    lab.seal_push()
+    approved = rb(stored_path(lab))
+    at = approved.index(lab.manifest["order"]["seed"].encode("ascii"))
+    other = b"1" if approved[at:at + 1] == b"0" else b"0"
+    overwrite_stored(stored_path(lab), approved[:at] + other + approved[at + 1:])
+
+    def grade():
+        before = len(lab.obs("grader"))
+        r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=300)
+        return r, len(lab.obs("grader")) - before
+
+    r, graders = grade()
+    expect(r.rc != 0 and r.has("refused") and not graders, "one byte of the stored manifest changed after `run` and "
+           "`seal`: `grade` did not refuse before any grader started (%d grader(s) started): %s" % (graders, r.brief()))
+    if graders:
+        return
+    overwrite_stored(stored_path(lab), approved)
+    r, graders = grade()
+    expect(r.rc == 0 and r.has("graded") and graders, "control: with the approved manifest stored again `grade` did "
+           "not grade (%d grader(s) started): %s" % (graders, r.brief()))
+
+
 def s1254(runner):
     """`run` needs a current approval of exactly this manifest by the one approver the run was fetched for."""
     for arm in (primary_approval, fallback_not_granted, fallback_run, one_byte_changed, gates_removed,
-                plan_stopped_before_ledger):
+                plan_stopped_before_ledger, grade_after_changed_manifest):
         own_arm(arm, runner)
 
 
