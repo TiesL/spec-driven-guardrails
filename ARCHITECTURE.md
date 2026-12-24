@@ -35546,6 +35546,109 @@ two scenarios replaced, five changed, two extended, the lab moved to one lineup,
 four launcher scenarios amended. Review: medium to large, because it checks gates
 and the launcher every Codex role uses.
 
+#### A107 addendum 6, amendment 1 — The slow arms of S1257 and S1259: the full-run arms stay in the default suite, the grader replacement wait can be shortened offline only, and the one real 900 s proof is opt-in (#1035; finding `long-arms-in-default-suite`; amends §7 and "The test Seam, for QA") — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] means read at ee038c6;
+[A] as in A107. No test was run for it.
+
+**Finding and class: `design`.** [V] `test/run.sh` starts every case with no
+argument, so both CI workflows and every local full run take the long arms of
+S1257 and S1259. No record chose that: §7 and the Seam table do not mention
+`quick`, and S1257 and S1259 name it only as a way to skip. The cause is
+structural. The runner's Seam gives no way to see the replacement wait act
+without waiting 1,800 s, and this addendum did not say where a slow proof runs. A
+change to the tests alone could only pay that time or drop the assertions.
+
+**Facts.** [V]
+- S1257 arm (h) waits 900 s twice. It is the only arm that sees a replacement
+  after the wait.
+- S1257 arm (i) runs all 87 pairs and then waits out a 420 s horizon in `grade`.
+  The same 420 s also bounds its run, so a slow host would leave pairs unrun.
+- S1259 arm (b) has no wait. It is the only case that takes a gated run past the
+  trial stop to 87 pairs, PASS and `verify-match`.
+- The pause before a replacement prints nothing, although §7 asks one closed line
+  for each wait.
+- A live run directory refuses the offline Adapter (`adapter-mode`).
+
+**Decision.** [A]
+1. **S1259 (b) stays in the default suite.** It is the success path of the run
+   that goes live. A clock cannot shorten it.
+2. **S1257 (i) stays in the default suite, without the horizon wait.** Grading
+   ends `capacity` at once because no spare pool parent is left, as in arm (g).
+   The results read only the grading status, so the verdict rule under test is
+   the same. The case takes the lab's usual horizon.
+3. **The replacement wait comes from the Adapter.** The live Adapter supplies
+   900 s. The offline Adapter supplies 900 s unless its script names another
+   positive whole number; any other value is a usage error. There is no flag,
+   environment variable or manifest field. The clock and the pause stay the real
+   ones.
+4. **The wait is said.** Before the pause the runner prints one closed line with
+   the grader's runtime and the time of the next launch (QA owns the spelling).
+   The printed time and the time passed to the pause are one value: the end of
+   the failed grader plus the wait, before the horizon cuts it.
+5. **S1257 (h) runs twice over.** By default it runs with a short wait in the
+   script. With an opt-in argument (`real-wait`; QA owns the spelling, as S1105
+   does for `real-trash`) it also runs with no key, so 900 s real time passes
+   twice. `quick` goes from both cases: the default is everything except that
+   one opt-in arm.
+
+**What the default suite no longer proves.**
+- That a real 900 s passes and a fresh grader then starts and completes the
+  grading: arm (h)'s `at least 900 s before each later grader`, as elapsed time.
+  A defect that caps a pause somewhere between the short wait and 900 s would
+  pass.
+- That a horizon, rather than an empty pool, ending the grading of a *complete*
+  run gives UNRUN `capacity`. Arms (e) and (f) still show that the horizon ends
+  grading with `capacity`, and arm (i) that this status gives the verdict.
+
+**What the default suite still proves.** With no key, arm (f) sees the printed
+time at least 900 s after the second failed grader ended, and no third
+replacement before its horizon. With the short wait, arm (h) sees each later
+grader start no earlier than the printed time, through the real pause, and then
+two valid grades and a complete grading. S1258 keeps the 900 s probe default.
+
+**Where the real wait runs.** `real-wait` is a named affected check in D6 for any
+change to the replacement wait: the constant, the pause, the grader position
+loop, or an Adapter's supply of the number. The brief names it (OR48(2)). The
+change that introduces this decision is such a change, so it runs once on the
+promoted head, as `bash test/cases/s1257_mrr_usage_limits.sh real-wait`. It is a
+heavy run of at least 30 minutes. **Neither CI workflow nor a plain full run takes
+it.** Nothing automatic enforces the naming; the Reviewer
+checks it.
+
+**Shares.**
+- QA: `lineup_1035.py` (arm (h) in both forms, the line in arm (f), arm (i)
+  through the pool, the argument), the two case headers, S1257 and S1259 in
+  `TEST-SCENARIOS.md` (S1257's Then and Seam, S1259's Seam), and `seam.md` §10
+  (the script key and the line). Red first: the line is absent and the key is
+  ignored; a short caller timeout keeps the red run from waiting 900 s.
+- Developer: `merge-risk-run` (the position loop takes the number and prints the
+  line) and `eval-run-adapters.py` (both Adapters supply it). Nothing in
+  `test/run.sh`, `check` or the workflows.
+- Time: QA measures both cases at four workers. If either takes longer than the
+  suite's slowest case of today, about 12 minutes, it comes back to the
+  Architect.
+
+**Rejected.**
+- All long arms opt-in: the success path of a gated run, and the rule that no
+  grading means no PASS, would run only when a brief remembers them.
+- A clock that the runner reads instead of the host's: it reaches the horizon,
+  deadlines and ledger times, and the real pause would run in no default case.
+- A shorter wait for every offline run, as for probes: arm (f) would no longer
+  see the 900 s default.
+- A separate CI job for the real wait: 30 minutes on every later PR for one
+  constant, and another pinned workflow.
+
+**AC consistency:** no criterion of #1035 is contradicted or narrowed.
+
+**Violated when** (added): a live run can wait less than 900 s before a second or
+later replacement; a flag, environment variable or manifest field sets the wait;
+a replacement starts before the printed time; or a change to the replacement
+wait is promoted without the `real-wait` run.
+
+**Effort.** Design share: small. Developer: small, under 20 changed lines. QA:
+small to medium.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
