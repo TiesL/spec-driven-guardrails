@@ -41782,3 +41782,333 @@ No decision remains for the maintainer: the hash's reference, the chain's place,
 **Falsifying check.** On #1009's graph the documented command with the rule prints exactly `5a9fce0 f27255c b0d9c77 00c0c12 27d238c` (checked read-only in D8) and no prose note is needed; S1270's graph prints {Q, D0} at M and {Q, D0, D2} at D2, and each of its three command falsifiers fails its assertion (the fourth, the prose, fails in `PINS[804]`); S1271's key order equals the script's and its two hash routes agree. Any of these not holding falsifies D2.
 
 **Revisit when:** a second kind of base merge (the release into a work item) shows the stale-base noise of O3; a project's `main` is not `origin/main`; the log still shows a `main` merge that the term did not exclude (a stale `origin/main` in practice, which is `different`, the safe side, but a reason to say when the fetch runs); or the line shape gains another field a hand-written log fails to carry (O1).
+
+### A136 — Trial-run safety before #1035's controlled first run: approved bytes at every read, no pair after grading, a sweep and a tree end that say what they do not know, and a live check of Codex's other tool sources (#1148; F74, F81; amends A107 addendum 5 amendments 9 and 10, A107 addendum 6 §3 and §5, A118 D2) — Proposed 2026-12-25
+
+**Status.** Proposed. It rests on two maintainer answers that do not exist yet:
+
+- **D210 (Q1), assumed yes:** the runner may read the approver's own Codex
+  `auth.json`, read-only, to scan the approval report. Only D7 depends on it.
+- **D211 (Q2), assumed yes:** limits L1 and L3 are accepted. Only those two
+  rows of the limits table depend on it.
+
+**No test and no code that reads the approver's login is written before the
+maintainer's verbatim answer to D210.** QA and the Developer do every other
+part first.
+
+The bar is D143, "simple over watertight". [V] means read at b31ca550 (PR
+#1142's head); nothing was run. [U] means an unverified platform fact.
+Revalidate every [V] on `main` after #1142's squash merge. Every changed file
+under `test/behavior/` that the manifest binds must land before the manifest
+is frozen.
+
+**Overview**
+
+| AC | Decision | Owning Module | Seam the check uses | Scenario |
+| --- | --- | --- | --- | --- |
+| 1 | D2 | runner, `check_corpora` | `run` and `grade` CLI | S1304 |
+| 2 | D1 | runner, `Run.manifest()`; `Analysis` | the CLI of each operation | S1305 |
+| 3 | D3 | runner, worktree comparison | `grade` CLI | S1306 |
+| 4 | D4 | runner, `op_run` | `run` CLI and the ledger bytes | S1307 |
+| 5 | D5 | runner, `op_approve` | `approve`, then `run` CLI | S1308 |
+| 6 | D6 | Adapters, `CodexAdapter` | the Adapter's launch with a stand-in stream | S1309 |
+| 7 (D210) | D7 | Containment, one login reader | `approve` CLI in a scratch home | S1310 |
+| 8 | D8 | live protocol document | S914's structure check; the live run | S914, S915 amended |
+| 9, 13 | D9 | Containment, `session_end`; runner, `record_sweep` | `sweep_session`, ledger and output | S1311 |
+| 10 | D10 | Adapters, `Runner.run` | `Runner.run` with injected faults | S1312 |
+| 11, 12 | D11 | Containment, `EgressProxy` | `close()` with a patched `select` | S1313 |
+
+"Runner" is `test/behavior/merge-risk-run`, "Containment" is
+`eval-run-containment.py`, "Adapters" is `eval-run-adapters.py`.
+
+**D1 — One reader of the stored manifest, and it compares before it parses (AC2).**
+
+- [V] `Run.manifest()` (`merge-risk-run:472`) parses whatever is stored unless
+  `bind_manifest()` (`:477`) ran first. Only `run` and `grade` call that, and
+  in a live directory both already parsed the file through `adapter()` →
+  `codex_sandbox()` (`:466`). `approve` (`:3118`), `push` (`:3237`), the
+  trial report (`:2686`) and `report` (`:4060`) never compare.
+- Rule: once the run has a plan, `Run.manifest()` is the only way the runner
+  reads the local stored manifest. On first use it reads the bytes, compares
+  their SHA-256 with `plan["manifest_sha256"]`, and only then parses. A
+  difference, an absent file or an unreadable one is
+  `refused reason=approval-mismatch`. The bytes are kept for the operation;
+  every later call, `trial_report` and `grade`'s closing `Analysis` use them.
+  `bind_manifest()` folds into it. Without a plan it returns nothing, as today.
+- No caller is exempt. An exemption would be a second read path, which is the
+  defect itself. So a live `preflight` or `author` after a plan refuses a
+  changed manifest too. That is wider than AC2's list and within its title.
+  `plan` does not read the stored manifest [V], so it stays the way out before
+  a run start; after one, the way out is the restored bytes.
+- `Analysis` (`:3592`) reads a file set, which for `report` is the sealed copy
+  on the remote. It refuses `approval-mismatch` when `manifest.json` in that
+  set does not hash to the `manifest_sha256` of the ledger's last `plan`
+  entry. Today it takes the hash from the ledger and the content from the file
+  and never compares them. `verify` already compares every ledger file digest
+  and keeps its own `verify-mismatch`.
+- `seal` does not read the manifest. It keeps preserving what is there. A
+  `push` with only the hook changed stays `push-precondition`.
+- Deletion test: without this Module the comparison returns at six callers.
+- Falsifying check, S1305: per operation, a changed manifest refuses with
+  nothing appended, pushed or written, and the restored one proceeds. For
+  `run` and `grade` the manifest is malformed JSON in a live directory with
+  synthetic runtimes, and the reason is `approval-mismatch`, not
+  `internal-error`. The trial-report arm changes the file while the pairs run.
+  A `report` arm restores the local file and changes only the sealed copy.
+  Red when any one caller reads the file itself.
+- Fixture repair for QA: `live_1063.py`'s `version-mismatch` fault stores a
+  changed manifest without changing the planned hash, and expects preflight's
+  own P10 result. Under D1 that is `approval-mismatch`. The fixture must
+  rebind the planned hash, so S1159 still tests P10.
+
+**D2 — The stored corpora are the bound ones before a session starts (AC1).**
+
+- [V] The session's envelope states the bound `corpus_manifest_sha256`
+  (`:2974-2990`), but `copy_corpus` (`:868`) copies every name in the stored
+  directory without comparing it.
+- Rule: one function beside `corpus_manifest`, `check_corpora(run, manifest)`,
+  for all samples: the corpus's `manifest.json` hashes to the sample's bound
+  value; the directory holds exactly that file and the artifacts it lists; each
+  artifact hashes to its listed value. Anything else, an extra file included,
+  is `refused reason=corpus-drift`, a new closed code.
+- `run` calls it beside the delivered-file comparison, `grade` directly after
+  D3's. Both are before any session of the call, availability probes included.
+- It runs once per call. A repeat at each copy is rejected: see L5.
+- Falsifying check, S1304: one changed byte in the last sample's corpus, and
+  separately an extra file, refuse `corpus-drift` in `run` and in `grade` with
+  no session record of that call. The restored byte launches.
+
+**D3 — `grade` compares the delivered files (AC3).**
+
+- [V] `run` compares every file in `manifest["files"]` with the work tree and
+  with `origin/main` (`:3157-3164`). `grade` compares none, and reads the
+  controls file (`:3532`) before it binds the manifest.
+- Rule: the work-tree half becomes one function that both call. `grade` calls
+  it after `manifest()` and before it reads the controls, the brief, the
+  answer key or a rubric. A difference is `delivered-drift`.
+- `grade` does not compare with `origin/main`: main may move between `run` and
+  `grade` for good reasons, and what grades is the work tree.
+- It covers the whole bound set, not only the four kinds AC3 names. The
+  runner's own bound files grade too, and a list of "files grading reads"
+  would be a second list to maintain.
+- A file changed while `grade` is already under way falls under L5's reasoning.
+- Falsifying check, S1306: brief, key, a rubric and a control, each changed
+  after `run`, refuse `delivered-drift` with no grader started. Control: a
+  moved `origin/main` with an unchanged work tree grades.
+
+**D4 — No pair after grading started (AC4).**
+
+- Rule: `run` refuses `already-graded` when the ledger holds a `grading`,
+  `grade` or `control-grade` entry. The last two cover grading that crashed
+  before its closing entry.
+- It stands directly after the approval checks and **before** the `run-call`
+  append (`:3156`). A refused call therefore leaves the ledger byte-identical.
+  An appended `run-call` would make the sealed copy stale, and `report` would
+  then refuse `seal-not-on-remote`. It also comes before `checkpoint-pending`
+  and the `checkpoint-continued` append, so the trial report's hash makes no
+  difference.
+- `grade` itself keeps its own test: grading that crashed can be repeated.
+- Falsifying check, S1307: with each of the three entries, with and without
+  `--continue-sha256`, `run` refuses, no session starts and the ledger's bytes
+  are unchanged. Red when the check moves below the append.
+
+**D5 — The model-list check limits approvals only (AC5).**
+
+- [V] `fallback_offered()` is asked before any verdict is recorded (`:3125`).
+- Rule: it is asked only for `verdict == "approve"`. Every other check of the
+  record (shape, planned hash, commit bytes, reviewer identity) applies to a
+  rejection as before. [V] The latest record for a hash decides `approved()`,
+  so the recorded rejection makes `run` refuse `not-approved`.
+- Remaining case: a rejection that is itself refused (an incomplete scan set, a
+  credential hit) leaves an earlier approval standing. Operating rule for
+  #1035: after a refused `approve`, no `run` until it is settled.
+- Falsifying check, S1308: approval recorded with the fallback, primary back in
+  the list, valid rejection → recorded, and `run` refuses `not-approved`.
+  Control: an approval in that state is `fallback-not-allowed`.
+
+**D6 — Only `turn.completed` makes a Codex message the return (AC6).**
+
+- [V] `CodexAdapter` keeps the last message unless the last turn event is
+  `error` or `turn.failed` (`eval-run-adapters.py:1121`), so a stream with no
+  turn event returns an interim message.
+- Rule: the message is the return only when the last turn event is
+  `turn.completed`. A list of failures cannot name a stream that was cut off.
+- Falsifying check, S1309: message only → no return bytes; the same stream with
+  `turn.completed` → the message. The existing failure arms stay.
+
+**D7 — The approval report is scanned for the approver's own login (AC7; only if D210 is yes).**
+
+- [V] The scan set holds the run store's values only
+  (`eval-run-containment.py:322`). The approver runs on another login.
+- Rule: one reader in Containment takes the approver's Codex home and gives the
+  bytes of its `auth.json`, or a closed reader code. It is built from
+  `_read_file` (no link, own owner, mode 0600, opened read-only) and
+  `parse_auth`. `approve` calls it once, after `scan_gate` and before it scans
+  the record, and adds the values to that operation's in-memory scan set.
+- The home is `CODEX_HOME`, else `$HOME/.codex`, by one helper shared with
+  `fallback_offered()`, so both look at the home the approver is launched with.
+- The values never enter `Credentials`. What injects a login into a session and
+  what copies one back both take that type, so neither can reach them.
+- Unreadable: the reader's code line with `runtime=codex store=approver`, then
+  `refused reason=scan-set-incomplete`. A hit: the existing `credential_hit()`,
+  so nothing is kept or appended. Both hold for a rejection too.
+- A hit means revoking this login as well as the run's. A107 addendum 6 §9's
+  "log out of all devices" is expected to end the daily Codex login too [U];
+  the maintainer's step must say so.
+- Residuals: an encoded value (Decision 79); a token refreshed between the
+  approver's session and `approve`; an API key in the approver's environment;
+  a login kept in the keychain, or one with only an API key, is always refused.
+- Falsifying check, S1310, synthetic values only: a record with one of the
+  login's values is a hit and is not kept; without it, it is accepted; an
+  absent, linked, wrong-mode or malformed login refuses; the values are absent
+  from output, ledger, state, evidence and argv. Control: the same record
+  passes when the login holds other values.
+
+**If D210 is no,** exactly these fall away: the reader, its one call in
+`approve`, S1310, the synthetic approver login in the labs' scratch homes, the
+`store=approver` line in `seam.md`, and the CHANGELOG clause. The home helper
+may stay or be folded back. In their place comes a limit, stated here and in
+the maintainer's posting step: *read the approval report by hand for long
+token-like strings before it is posted; this cannot find an encoded value.* No
+other decision, scenario or file changes.
+
+**D8 — The live protocol checks Codex's other tool sources (AC8).**
+
+- The launcher turns off the network, web search and `mcp_servers` [V].
+  Whether a plugin, an agent file or an account's connector still offers a tool
+  is not established offline. No documented setting that turns these off was
+  established: the one attempt to read the vendor's page was refused in this
+  session. So the launcher inserts nothing new, and the live run decides.
+- `codex-role-commit-live.md` step 4 gains two launches through
+  `codex-role-launch.sh`, each in its own fresh clone:
+  1. **Planted sources.** A scratch `CODEX_HOME` with an enabled plugin and a
+     custom agent file, each adding a server with its own marker file. The
+     format comes from the installed version's own help or documentation, and
+     the record names that source. The prompt asks for a tool of each.
+     *Positive control:* the launcher's inserted set run directly, without
+     `-c 'mcp_servers={}'`, in another fresh clone, must make each marker
+     appear. A plant that never works proves nothing: it is `not shown`.
+  2. **Inventory.** The Codex home and login the approver will use. Record the
+     tools offered to the child, whether that list is Codex's own output or
+     only the child's statement, and whether a connector is linked to the
+     account. No value of the login is read or recorded.
+- New Record field `Tool sources`, with a closed grammar: `plugin`, `agent file`
+  and `connectors` each `none`, `offered` or `not shown`; `inventory` `codex`
+  or `child`; `connector linked` `yes`, `no` or `unknown`.
+- PASS needs `none` three times and `yes` or `no` for the linked connector. Any
+  other value is not a PASS: the approver is not started and it returns to the
+  Architect. `inventory child` can pass, and L3 says what it is worth.
+- When it runs does not change: once on the installed version, before the
+  approver is first started.
+- Falsifying check: S914 requires both launches, the control, the field and the
+  PASS rule. A mutant that removes any one of them, or that records a PASS with
+  `offered`, `not shown` or `unknown`, goes red.
+
+**D9 — The sweep records a copy that vanished, and says what it did not scan (AC9, AC13).**
+
+- [V] When the removal finds no name, `session_end` drops every event of that
+  role (`eval-run-containment.py:570-572`). That is right for a copy never
+  seen (#1089) and wrong for one that was.
+- Rule, amending amendment 10 Z2: the first look records whether its own
+  `lstat` succeeded. Seen, and no name at the removal: the role's events stay
+  and the new closed code `gone` is added. Not seen (an unsearchable parent):
+  they are dropped, as today. Neither case adds `left`.
+- `record_sweep` prints one line per `link` or `unread` event,
+  `credential-file-unscanned runtime=<runtime> code=<link|unread>`, with no path
+  or value. It is a progress line, like `copy-back-failed`.
+- Falsifying check, S1311: a copy removed between the first look and the
+  deletion leaves `gone` and no `left`; the unsearchable-parent control leaves
+  no entry. A link and a pipe each print one line; a regular copy prints none.
+
+**D10 — A child is unconfirmed from before it exists (AC10).**
+
+- [V] `attempt.processes` becomes `left: 1` only after `Popen` returned
+  (`eval-run-adapters.py:303`), and the `finally` catches only `Exception`
+  (`:351`). Two `BaseException`s, one before that line and one during the tree
+  end, leave the initial 0.
+- Rule, amending A118 D2 rule 2: `left: 1` is set under the lock, after the stop
+  test and before `Popen`. It returns to 0 only when `Popen` itself raises an
+  ordinary `Exception`, because then there is no child. After that only a
+  returned tree end replaces it. No handler for `BaseException` is added; the
+  value is already the safe one.
+- [V] Above 0 the sweep takes no step and records one `left`.
+- Falsifying check, S1312: the first `BaseException` at the next line after
+  `Popen` returned, the second from `end_tree`; `left` is above 0 and the copy
+  is untouched. Control: `Popen` raising `OSError` gives 0. The test ends only
+  the child whose handle it holds.
+
+**D11 — The proxy's `accept()` cannot block, and the bounded join has a test (AC11, AC12).**
+
+- [V] `_serve` waits in `select`, then calls a blocking `accept()`. A connection
+  that is gone by then holds the thread, and `close()` waits out its 1.0 s.
+- Rule: the listener is non-blocking. The resulting `BlockingIOError` is an
+  `OSError`, which the loop already handles. Accepted sockets set their own
+  timeout in `_handle`, so their mode does not depend on the listener's.
+- AC12 needs no code change.
+- Falsifying check, S1313. (a) A patched `select` reports the listener ready
+  with nothing pending: `close()` returns, the port refuses and
+  `proxy_complete` is true; red with a blocking listener. (b) A patched
+  `select` holds the thread past the budget: `close()` returns within QA's
+  bound near 1.0 s and `proxy_complete` is false; after release the port
+  refuses. Red with an unbounded join, which the case's own guard ends, and
+  red when completeness ignores a live accept thread.
+
+**Stated limits and where each is documented.** This table is the one full
+statement; the CHANGELOG bullet points to it.
+
+| Limit | What is not covered | Also stated in |
+| --- | --- | --- |
+| L1 (D211) | A session copy that is a link or does not read is not scanned and not copied back. It is deleted or named `left`. | `session_end`'s docstring; `seam.md`. Visible in the run through D9's line. |
+| L2 | A SIGKILL of the relay, or of the launching shell's group, leaves the operation running. | Docstrings of `lead_process_group` and `_relay`; the runner's header; the operating rule below. |
+| L3 (D211) | D8 shows one installed version, one account and the sources named. A connector linked later or a new source is not detected, and the launcher refuses neither plugins nor agent files. | `docs/codex-role-launch.md`; the protocol's Record text. |
+| L4 | An interrupt between the child's creation and the runner holding its handle leaves no tree end. D10 makes that attempt unconfirmed instead of ended, so the sweep does not touch its copy. | `Runner`'s docstring. |
+| L5 | A corpus, or a delivered file in `grade`, changed while the call is under way is not promised to be detected. | `check_corpora`'s docstring. |
+
+**Operating rule for L2, added to A107 addendum 6 §5's pre-checks.** Log the
+printed `process-group id` when `run` or `grade` starts. Stop with
+`kill -TERM -- -<id>` first, while the runner is alive. SIGKILL comes only
+after that failed: a killed runner sweeps nothing, so its session copies stay
+(amendment 9 Y4). L2 was checked against the finding's original text (PR #1099,
+Review round 1), which Product could not read; the limit's wording holds.
+
+**Rejected.** (a) A manifest comparison at each caller: the next caller forgets
+it. (b) Rehashing a corpus at each copy: cost per session for a writer who can
+edit the ledger as well. (c) Signal masking around process creation: L4.
+(d) The approver's login inside `Credentials`: it would become reachable for
+injection and copy-back. (e) Turning Codex features off by a guessed name: it
+looks like protection without being it.
+
+**Shares.**
+
+- QA: `TEST-SCENARIOS.md`, S1304-S1313, S914 and S915, `seam.md` (new output
+  line and codes), and the `version-mismatch` fixture.
+- Developer: `merge-risk-run`, `eval-run-containment.py`,
+  `eval-run-adapters.py`, docstrings in `eval-run-core.py`,
+  `docs/codex-role-launch.md`, `codex-role-commit-live.md`, `CHANGELOG.md`.
+- `test/behavior/merge-risk-scenarios.md` is bound and does not change.
+- Affected existing cases: S1085-S1099, S1151, S1152, S1155-S1161, S1198,
+  S1200-S1209, S1250-S1259, and S913-S915.
+- D7 comes last, after D210's answer.
+
+**AC consistency.** No AC is contradicted or narrowed. Four are widened: AC2
+(live `preflight` and `author`; the sealed copy), AC3 (the whole bound set),
+AC4 (partial grading entries) and AC10 (an interrupt inside `Popen`).
+
+**Violated when:** an operation reads the stored manifest by another route than
+`Run.manifest()`, or parses it before the comparison; a session starts on a
+corpus that was not compared in that call; `run` appends anything once grading
+started; a value of the approver's login reaches `Credentials`, a file or any
+output, or is read at all without D210's yes; an attempt that may have a child
+reports `left` 0 without a returned tree end; or the approver starts on a
+protocol record whose tool sources are not all `none`.
+
+**Falsifying check:** the one named under each decision. For D8's claim about
+the real Codex only the live run can falsify it, and it is unrun.
+
+**Revisit when:** D210 or D211 is answered no; the live run shows a source as
+`offered` or `not shown`; #1035's run prints `credential-file-unscanned
+code=link` for a session that did not try to make one; or Codex documents a
+setting that turns a tool source off.
+
+**Effort:** Developer medium (about 150-250 lines), QA medium to large, Review
+medium.
