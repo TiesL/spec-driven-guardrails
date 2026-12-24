@@ -451,7 +451,7 @@ launch, and log the results.
    and base-branch copies, which the diff does not.
 
    ```bash
-   find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE '^name: *"?security-review"?[[:space:]]*$' {} \; \) -print
+   find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE "^name:[[:space:]]*[\"']?security-review[\"']?([[:space:]]+#.*)?[[:space:]]*$" {} \; \) -print
    ```
 
    A missing directory gives an error line on stderr, not a finding.
