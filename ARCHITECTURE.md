@@ -40761,3 +40761,28 @@ are unchanged. Developer: the same sentence in OR15; the rest of the saved patch
 
 **Violated when:** OR15, or another of the files S751 reads, names `role-process`; OR15 no longer sends a
 separate-process Claude Reviewer launch to the D2 checks.
+
+### A130 — The role-process fixture ends a case's processes through one process group it holds, never by name (#1073; F7; changes `test/fixtures/role-process-helpers.sh` only) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on `main` a7283b1; [U] not executed (this dispatch's profile refused a shell probe of the group behaviour; QA's test decides it).
+
+**Problem.** [V] `rp_cleanup` ends a case's processes with `pkill -f -- "$SANDBOX"`: a selection by command line. It also signals a process the case never started when that command line holds the path.
+
+**Decision.**
+
+1. **What is recorded.** One number: the process id of a group leader, `RP_GROUP`, a shell variable of the case's own shell. No list of process ids, no file, no `ps` output. `rp_init` sets it empty, so an inherited value is never used.
+2. **Where and when.** `rp_run`, the only place these fixtures start a process in the background [V], makes sure a leader exists before it starts the launcher. When none is recorded, or the recorded one is no longer running, the case shell starts a `sleep` of at least 3600 s as a background job under `set -m` (its own process group, id = its pid), then `set +m`, and records `$!`. The leader's stdin, stdout and stderr are `/dev/null`, so it holds no pipe of the runner.
+3. **How a process gets into the group.** `rp_run` starts the launcher through a small `python3 -I` step that calls `os.setpgid(0, RP_GROUP)` and then execs `env -i ...` as today. A failed join is an error, never a silent start outside the group. The step restores `SIGPIPE` and `SIGXFSZ` to their defaults before the exec, because Python ignores them and an exec keeps an ignored signal ignored. Every descendant inherits the group: the `nohup` supervisor, the wrapper, the stubs and their children, including those reparented after their parent ended (S745 kills a supervisor and leaves its held stub). [V] `role-process.sh`, `codex-role-launch.sh`, `route-child.sh` and the stubs call no `setsid`, `set -m`, `setpgid` or `timeout`.
+4. **Cleanup.** `rp_cleanup` creates `$RP/hold-release` as today. With no leader recorded it returns 0 and signals nothing. Otherwise it checks that the recorded id is still a running job of this shell (`jobs -pr`, redirected to a file, not read in a command substitution). If it is, it sends one `KILL` to the group (`kill -KILL -- -$RP_GROUP`), waits for the leader, and polls `kill -0 -- -$RP_GROUP` until it fails. It then clears `RP_GROUP`. It sends no second signal.
+5. **A reused process id is not signalled.** The one signal is sent only while the leader is a running child of the case shell that this shell has not waited for, so the kernel cannot have given its id, or the group id, to another process. The record is cleared afterwards, so a second call signals nothing. No id of an earlier supervisor or stub is ever stored or signalled. A leader that ended without the cleanup (it outlived its sleep, or something else killed it) is **not** signalled: the function says so on stderr, clears the record and returns 1.
+6. **Bound (AC2).** The poll in point 4 ends after **10 seconds**. Members still alive then are reported on stderr and the function returns 1. It does not signal them again.
+
+**Alternatives rejected.** A list of pids with start times (`ps -o lstart=`): needs every descendant to register itself, resolves reuse only to a second, and still has a window between the check and the signal. Releasing the hold files and waiting, with no signal: ends held stubs only, not a hung process. An inherited descriptor as in A100: A100 waits for processes and signals none; finding the holders to signal needs `lsof` or `/proc`. A `TERM` before the `KILL`: the stubs have no state to save, and a second signal reopens the reuse question.
+
+**Named limits.** A process that leaves the group (`setsid`, its own `setpgid`, GNU `timeout`) is not ended; none does today, and a change that adds one must extend this entry. A case process killed with `KILL` runs no trap, so its group stays until the stubs' own end or the leader's sleep ends, as today. A process a case starts without `rp_run` is not covered. The second name-based selection, `rp_supervisor_pids`, is #1141 and unchanged.
+
+**Seam.** `rp_run` and `rp_cleanup`; no case file changes. A test of point 4 holds its stubs on a path other than `$RP/hold-release`, so that only the signal can end them.
+
+**AC consistency:** no AC of #1073 is contradicted or narrowed.
+
+**Violated when:** the fixture selects a process to signal by name or command line in cleanup; cleanup signals a process id or group id it does not hold through a running child of its own shell; `rp_run` starts a launcher outside the group; a process of the case is alive 10 seconds after `rp_cleanup` returned 0; a process outside the group is signalled; a second call signals anything.
