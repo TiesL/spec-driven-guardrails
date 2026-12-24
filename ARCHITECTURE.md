@@ -528,7 +528,7 @@ the next free numbers after A23.
 - **Attribute:** `floor-basis="<one sentence>"` on the Review `model-record`
   marker, required on **every** Review marker, not only same-model ones:
   same-model detection inherits false "different" verdicts from short
-  aliases (see the PRD debt row), so a conditional rule would skip exactly
+  aliases (a PRD debt row then, closed by #1023), so a conditional rule would skip exactly
   the reviews that were wrongly classified. Free text, not an enumeration:
   for the same model an enumeration would repeat what the gate computes; for
   different models it would be a bare claim with no reason. The only
@@ -974,7 +974,7 @@ A29 #415, A30 #409); each is recorded in its own item's PR.
 ### A33 — Effort is removed from the marker pipeline; the floor is judged on the model (#424, #413)
 - **Why:** the dispatch tool takes no effort argument, so effort was never set or verified: #405 W2 found that all 33 agents ran at medium whatever their markers said. A recorded effort was a claim nobody could check.
 - **Emitter:** `model-record-emit.sh` no longer writes `effort`. It accepts `--effort` and ignores it for one release, printing one stderr line, "effort is no longer recorded (#413); drop --effort from your prompt", so stale prompts in adopted projects keep working. The next release removes the flag (PRD debt row).
-- **Removed (A132 D3, #1023):** the flag is now refused as an unknown argument.
+- **Removed (A132 D3, #1023):** the flag is now refused as an unknown argument, and the PRD debt row named above is closed.
 - **Gate and collector:** the gate's lower-effort finding is gone and its per-field check covers `model` only. Collector gate 2 is `evidenced` on the same model and `unverifiable-from-artifacts` on different models; gate 1 and the inter-issue conflict key read the normalized model alone. `effort_rank` is deleted from `lib/model-record.sh`. A legacy `effort` attribute of any shape is still read without error and ignored.
 - **The limit (A33a):** the floor is judged on the model, and effort is neither chosen nor checked, so the same model at a lower effort meets the floor. This is an accepted risk. Revisit when the dispatch tool gains an effort parameter.
 - **Meaning versions:** `quality-review-before-merge` goes to 4 and `process-model-choice` to 2, once, in this slice.
