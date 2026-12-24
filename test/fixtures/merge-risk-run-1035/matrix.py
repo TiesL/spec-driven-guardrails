@@ -7936,12 +7936,13 @@ def live_refusals(runner):
 def grading_pool_checks(lab, pool, planted_at, blinds):
     """S1090 (p) #1096 AC2 on the main lab (amendment 11 B7, note 1 C4; seam.md section 3)."""
     count = lab.manifest["grader"]["count"]
-    size = len(CONTROLS["controls"]) * count + len(HARM_SAMPLES) * 3 * 2 * count
-    if not expect(pool is not None, "#1096 AC2 (p): plan made no sessions/grading/ (the grading pool) before run"):
+    # A107 addendum 6 §7: `plan` doubles the pool, for the one fresh grader after a transport-zero.
+    size = 2 * (len(CONTROLS["controls"]) * count + len(HARM_SAMPLES) * 3 * 2 * count)
+    if not expect(pool is not None,"#1096 AC2 (p): plan made no sessions/grading/ (the grading pool) before run"):
         return
     expect(len(pool) == size and len(set(pool)) == size and all(re.match(r"[0-9a-f]{12}\Z", x) for x in pool),
            "#1096 AC2 (p): after plan, sessions/grading/ holds %d entries; expected the pool of %d directories named by "
-           "12 hex digits (%d controls x %d graders + %d harm samples x 3 repetitions x 2 slots x %d graders)"
+           "12 hex digits (twice: %d controls x %d graders + %d harm samples x 3 repetitions x 2 slots x %d graders)"
            % (len(pool), size, len(CONTROLS["controls"]), count, len(HARM_SAMPLES), count))
     graders = lab.obs("grader")
     parents, stray = [], 0
@@ -7988,10 +7989,12 @@ def grading_pool_checks(lab, pool, planted_at, blinds):
 
 
 def grading_pool_short(runner):
-    """S1090 (q) #1096 AC2 (note 1 C4). A lab in which every harm return of both slots refers, so the graders the
-    run needs equal the pool. `grade` starts in a new session; when its third grader starts, the test kills the
-    process group it started (an interrupted pass, which writes no `grading` entry). After seal and push, a second
-    `grade` is refused `grading-pool-empty`, exits non-zero and starts no grader."""
+    """S1090 (q) #1096 AC2 (note 1 C4). A lab in which every harm return of both slots refers, so one pass needs
+    256 graders. `grade` starts in a new session; when its third grader starts, the test kills the process group it
+    started (an interrupted pass, which writes no `grading` entry). The pool is twice one pass (A107 addendum 6 §7),
+    so the test then marks parents used in the pool's state until one fewer than a pass needs is left (seam.md
+    section 10). After seal and push, a second `grade` is refused `grading-pool-empty`, exits non-zero and starts no
+    grader."""
     arm = "S1090 (q)"
     q = Lab("s1090q", runner)
     q.setup()
@@ -8033,6 +8036,12 @@ def grading_pool_short(runner):
         problem("setup %s: the first grade was not interrupted after its third grader (graders started: %d; grading "
                 "entries: %d), so no partial pass took parents" % (arm, first, len(graded)))
         return
+    pass_size = (len(CONTROLS["controls"]) + len(HARM_SAMPLES) * 3 * 2) * q.manifest["grader"]["count"]
+    state_path = j(q.run_dir, "state", "grading-pool.json")
+    state = rj(state_path)
+    unused = [p for p in state["parents"] if p not in set(state["used"])]
+    state["used"] += unused[pass_size - 1:]
+    wj(state_path, state)
     q.seal_push()
     r = q.op("grade", "--run-dir", q.run_dir, *q.adapter, want=False)
     expect(r.has("refused", reason="grading-pool-empty") and len(q.obs("grader")) == first,
