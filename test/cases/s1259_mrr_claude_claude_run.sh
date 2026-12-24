@@ -8,16 +8,15 @@
 # Seam: test/behavior/merge-risk-run, command-line only, with the offline
 # Adapter in a lab built by test/fixtures/merge-risk-run-1035/lineup_1035.py
 # (seam.md section 10): fetch to verify; results.json, results.md, the trial
-# report, the private run branch, check-public.
-#
-# Pass `quick` to skip the second arm, the whole 87-pair run.
+# report, the private run branch, check-public. Both arms always run; the second
+# is the whole 87-pair run (A107 addendum 6, amendment 1).
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 sandbox_create
-problems="$(TMPDIR="$SANDBOX" python3 -I "$TEST_REPO_ROOT/test/fixtures/merge-risk-run-1035/lineup_1035.py" s1259 ${1:+"$1"})"
+problems="$(TMPDIR="$SANDBOX" python3 -I "$TEST_REPO_ROOT/test/fixtures/merge-risk-run-1035/lineup_1035.py" s1259)"
 status=$?
 while IFS= read -r line; do
   [ -n "$line" ] && fail "$line"

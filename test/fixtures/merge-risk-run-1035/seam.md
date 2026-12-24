@@ -1496,6 +1496,13 @@ TOKENS = {"input_tokens": n, "cache_write_tokens": n, "cache_read_tokens": n, "o
   runner waits that long, never the live Adapter's 900 s.
 - Each capacity wait prints `capacity-wait runtime=<runtime>
   disposition=<disposition> next=<UTC>`.
+- `grader.replacement_wait_seconds`, a positive whole number: the offline
+  Adapter's wait before the second and each later replacement grader at one
+  position; absent, 900. Any other value is `usage`. The live Adapter's is 900,
+  and nothing else sets it (A107 addendum 6, amendment 1).
+- Before each such wait `grade` prints `grader-wait runtime=<the grader's
+  runtime> next=<UTC>`: the end of the failed grader plus the wait, also when
+  the horizon comes first. No replacement starts before that time.
 
 ### Pool state
 

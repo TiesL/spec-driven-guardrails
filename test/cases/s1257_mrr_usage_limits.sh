@@ -7,11 +7,14 @@
 # Seam: test/behavior/merge-risk-run, command-line only, with the offline
 # Adapter in a lab built by test/fixtures/merge-risk-run-1035/lineup_1035.py
 # (seam.md sections 3 and 10): `availability`, the `transport_zero` grade entry,
-# the provider state and the grading pool's state.
+# the scripted `replacement_wait_seconds`, the `grader-wait` line, the provider
+# state and the grading pool's state.
 #
-# Pass `quick` to skip the two long arms (about 40 minutes together): three
-# transport-zeros at one position, which waits 900 s twice, and a full 87-pair
-# run whose grading cannot finish.
+# By default every arm runs, the replacement wait shortened by the script. Pass
+# `real-wait` to run that arm a second time with no scripted wait: 900 s passes
+# twice (at least 30 minutes). Neither CI nor a plain full run takes it; it is a
+# named D6 check for any change to the replacement wait (A107 addendum 6,
+# amendment 1).
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh

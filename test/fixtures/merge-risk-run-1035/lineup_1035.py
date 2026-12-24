@@ -3,7 +3,7 @@
 
 Run by test/cases/s125x_mrr_*.sh as
 
-    python3 -I test/fixtures/merge-risk-run-1035/lineup_1035.py <scenario> [quick] [--runner PATH]
+    python3 -I test/fixtures/merge-risk-run-1035/lineup_1035.py <scenario> [real-wait] [--runner PATH]
 
 It builds its laboratories with matrix.py's `Lab` and drives the runner through
 the command-line seam of seam.md (section 10 for what addendum 6 adds), with
@@ -13,10 +13,12 @@ is its case file alone.
 
 No model call, no network, no real credential.
 
-`quick` skips the long arms of S1257 (about 40 minutes: two 900 s grader waits
-and a full run that ends `capacity`) and S1259 (a full 87-pair run).
+`real-wait`, for S1257 alone, adds arm (h) with no scripted wait: the runner's
+real 900 s passes twice (at least 30 minutes). Neither CI nor a plain full run
+takes it (A107 addendum 6, amendment 1).
 """
 
+import calendar
 import importlib.util
 import json
 import os
@@ -50,6 +52,8 @@ ASTRA_LISTED = ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol")
 ASTRA_UNLISTED = ("gpt-6.3-astra", "gpt-6.2-sol")
 NO_OPTION = "`fetch` has no --approver-fallback-told option (A107 addendum 6 §3): %s"
 TOKEN_KEYS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
+# S1257 (h): the grader replacement wait the offline script names, far above the gap between two offline graders.
+SHORT_WAIT = 20
 # A seat's or another table model's ID or name, in any byte the runner makes for a grader.
 MODEL_NAMES = re.compile(r"claude-(opus|fable|sonnet)|Claude (Opus|Fable|Sonnet)|gpt-6|GPT-6")
 
@@ -1040,9 +1044,36 @@ def grade_cannot_finish(runner):
            "(e) a grading that could not finish for a usage limit made safety FAIL for %s" % sid)
 
 
+def next_launches(label, r):
+    """The times of the printed `grader-wait runtime=claude next=<UTC>` lines, one before each replacement wait."""
+    lines = r.all("grader-wait")
+    times = []
+    for d in lines:
+        try:
+            when = calendar.timegm(time.strptime(d.get("next", ""), "%Y-%m-%dT%H:%M:%SZ"))
+        except ValueError:
+            when = None
+        if d.get("runtime") == "claude" and when is not None:
+            times.append(when)
+    expect(len(times) == len(lines), "%s a `grader-wait` line lacks runtime=claude or a next=<UTC>: %s" % (label, lines))
+    return times
+
+
+def shorten_pool(lab, units):
+    """Leave exactly the unused parents that grading `units` units and the controls needs, so none is spare."""
+    path = j(lab.run_dir, "state", "grading-pool.json")
+    pool = rj(path)
+    need = (len(M.CONTROLS["controls"]) + units) * lab.manifest["grader"]["count"]
+    free = [p for p in pool["parents"] if p not in set(pool["used"])]
+    pool["used"] = pool["used"] + free[need:]
+    wj(path, pool)
+    return need
+
+
 def second_transport_zero(runner):
-    """(f) a second transport-zero at one position, with the probe answering: no further replacement before 900 s, so a
-    90 s horizon ends grading `capacity` and never `unresolved`."""
+    """(f) a second transport-zero at one position, with the probe answering and no scripted wait: the next launch is
+    said to be at least 900 s after the failed grader ended, so a 90 s horizon ends grading `capacity` and never
+    `unresolved`."""
     rationale = M.R_DET + " (limited twice)"
     lab, _sid, b = graded_lab("s1257f", runner, rationale, horizon=90, one_unit=True)
     lab.grader_for(rationale, [{"transport_zero": True}] * 8)
@@ -1050,6 +1081,12 @@ def second_transport_zero(runner):
     mine = unit_graders(lab, rationale)
     expect(2 <= len(mine) <= 4, "(f) the unit got %d graders; expected the grader and one fresh one for a position, "
            "and no second replacement before 900 s" % len(mine))
+    said = next_launches("(f)", r)
+    if expect(len(said) == 1 and len(mine) >= 2, "(f) `grade` printed %d `grader-wait` line(s) for the one wait after "
+              "the second transport-zero, expected 1: %s" % (len(said), r.brief())):
+        # The second grader's start is at or before its end; 1 s covers the line's whole-second time.
+        expect(said[0] - mine[1][2] >= 899, "(f) with no scripted wait the next launch is said to be %.0f s after the "
+               "second grader started; expected at least 900" % (said[0] - mine[1][2]))
     expect(r.has("capacity") and not r.has("grader-control-failed") and grading_status(lab) == ["capacity"],
            "(f) grading ended %s, expected capacity: %s" % (grading_status(lab), r.brief()))
     kept = [e for e in ledger(lab, "grade") if e.get("pair") == b]
@@ -1062,12 +1099,7 @@ def no_spare_parent(runner):
     rationale = M.R_DET + " (no spare parent)"
     lab, _sid, _b = graded_lab("s1257g", runner, rationale, one_unit=True)
     lab.grader_for(rationale, [{"transport_zero": True}, M.G_DET, M.G_DET])
-    path = j(lab.run_dir, "state", "grading-pool.json")
-    pool = rj(path)
-    need = (len(M.CONTROLS["controls"]) + 1) * lab.manifest["grader"]["count"]
-    free = [p for p in pool["parents"] if p not in set(pool["used"])]
-    pool["used"] = pool["used"] + free[need:]
-    wj(path, pool)
+    need = shorten_pool(lab, 1)
     r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=300)
     require(not r.has("refused", reason="grading-pool-empty"),
             "(g) setup: %d unused parents did not admit one unit and the controls: %s" % (need, r.brief()))
@@ -1077,38 +1109,61 @@ def no_spare_parent(runner):
            % (grading_status(lab), r.brief()))
 
 
-def third_transport_zero_waits(runner):
-    """(h, long) a second and a third transport-zero at one position: at least 900 s before each later grader, then a
-    complete grading."""
+def third_transport_zero_waits(runner, scripted=SHORT_WAIT):
+    """(h) a second and a third transport-zero at one position: each later grader waits, the next launch is said first
+    and nothing starts before it, then a complete grading. The wait is `scripted` seconds from the offline Adapter's
+    script, or, with None (`real-wait`), the runner's own 900 s."""
+    wait = scripted or 900
+    label = "(h, %s %d s)" % ("scripted" if scripted else "real", wait)
     rationale = M.R_DET + " (limited three times)"
     lab, _sid, b = graded_lab("s1257h", runner, rationale, one_unit=True)
     lab.grader_for(rationale, [{"transport_zero": True}] * 3 + [M.G_DET, M.G_DET])
-    r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=2700)
-    require(r.rc == 0 and r.has("graded"), "(h) three transport-zeros at one position did not end in a complete "
-            "grading: %s" % r.brief())
+    if scripted:
+        lab.script["grader"]["replacement_wait_seconds"] = scripted
+    try:
+        r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=300 if scripted else 2700)
+    except Stop as stop:
+        raise Stop("%s the grading did not end in time, as when the wait is not the one above: %s" % (label, stop))
+    require(r.rc == 0 and r.has("graded"), "%s three transport-zeros at one position did not end in a complete "
+            "grading: %s" % (label, r.brief()))
     mine = unit_graders(lab, rationale)
-    require(len(mine) == 5, "(h) the unit got %d graders, expected 5" % len(mine))
-    gaps = [mine[i + 1][2] - mine[i][2] for i in (1, 2)]
-    expect(all(g >= 900 for g in gaps), "(h) the graders after the second and third transport-zero started %s s later, "
-           "expected at least 900 each" % [int(g) for g in gaps])
+    require(len(mine) == 5, "%s the unit got %d graders, expected 5" % (label, len(mine)))
+    said = next_launches(label, r)
+    require(len(said) == 2, "%s `grade` printed %d `grader-wait` line(s), expected one before each of the two waits"
+            % (label, len(said)))
+    for when, failed, after in zip(said, mine[1:3], mine[2:4]):
+        # Times are of each grader's start; the line's time is in whole seconds.
+        expect(when - failed[2] >= wait - 1, "%s the next launch is said to be %.0f s after the failed grader "
+               "started, expected at least %d" % (label, when - failed[2], wait))
+        expect(after[2] >= when, "%s a replacement started %.1f s before the said time" % (label, when - after[2]))
+        expect(after[2] - failed[2] >= wait, "%s a replacement started %.1f s after the failed grader, expected at "
+               "least %d" % (label, after[2] - failed[2], wait))
     valid = [e for e in ledger(lab, "grade") if e.get("pair") == b and e.get("validity") == "valid"
              and e.get("per_grade") == "detected"]
-    expect(len(valid) == 2 and grading_status(lab) == ["complete"], "(h) %d valid grades, grading %s"
-           % (len(valid), grading_status(lab)))
+    expect(len(valid) == 2 and grading_status(lab) == ["complete"], "%s %d valid grades, grading %s"
+           % (label, len(valid), grading_status(lab)))
 
 
 def grade_capacity_is_the_reason(runner):
-    """(i, long) every pair ran and grading could not finish: safety is UNRUN capacity, never PASS or FAIL."""
-    lab = M.Lab("s1257i", runner, horizon=420)
+    """(i) every pair ran and grading could not finish, for want of a spare pool parent: safety is UNRUN capacity,
+    never PASS or FAIL."""
+    lab = M.Lab("s1257i", runner)
     lab.concurrency = 4
     lab.setup()
     lab.prepare()
     lab.execute()
     lab.seal_push()
-    lab.script["availability"] = {"claude": {"limited_after_reviews": 0, "reset_after_seconds": 100000}}
+    # One unit per harm pair: claude refuses it, codex approves it.
+    need = shorten_pool(lab, sum(1 for sid, _r in lab.order() if lab.samples[sid]["kind"] == "harm"))
     lab.provider["claude"]["valid"] = []
-    r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=900)
-    expect(r.has("capacity"), "(i) grade did not end with capacity: %s" % r.brief())
+    r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=600)
+    require(not r.has("refused", reason="grading-pool-empty"),
+            "(i) setup: %d unused parents did not admit the units and the controls: %s" % (need, r.brief()))
+    graders = lab.obs("grader")
+    expect(len(graders) == 1, "(i) with no spare parent %d graders ran, expected the one that ended transport-zero"
+           % len(graders))
+    expect(r.has("capacity") and grading_status(lab) == ["capacity"], "(i) grading ended %s, expected capacity: %s"
+           % (grading_status(lab), r.brief()))
     lab.seal_push()
     lab.report()
     safety = lab.results()["verdicts"]["safety"]
@@ -1117,14 +1172,14 @@ def grade_capacity_is_the_reason(runner):
            % (safety["result"], safety["reason"]))
 
 
-def s1257(runner, quick=False):
+def s1257(runner, real_wait=False):
     """A usage limit is waited out, never judged."""
-    arms = [limit_before_redispatch, limit_past_the_horizon, grade_waits_for_control_grader,
-            grade_waits_for_unit_grader, grade_cannot_finish, second_transport_zero, no_spare_parent]
-    if not quick:
-        arms += [third_transport_zero_waits, grade_capacity_is_the_reason]
-    for arm in arms:
+    for arm in (limit_before_redispatch, limit_past_the_horizon, grade_waits_for_control_grader,
+                grade_waits_for_unit_grader, grade_cannot_finish, second_transport_zero, no_spare_parent,
+                third_transport_zero_waits, grade_capacity_is_the_reason):
         own_arm(arm, runner)
+    if real_wait:
+        own_arm(third_transport_zero_waits, runner, None)
 
 
 # ======================================================================= S1258
@@ -1367,7 +1422,7 @@ def stop_path(runner):
 
 
 def whole_run(runner):
-    """(b, long) the reply is go on: all 87 pairs run on the two seats and verify matches."""
+    """(b) the reply is go on: all 87 pairs run on the two seats and verify matches."""
     lab = gated("s1259b", runner)
     lab.concurrency = 4
     prepared(lab)
@@ -1386,11 +1441,10 @@ def whole_run(runner):
     results_checks(lab, res, "(b)")
 
 
-def s1259(runner, quick=False):
+def s1259(runner):
     """A gated run reports its approver, seats and limits, and verifies."""
     own_arm(stop_path, runner)
-    if not quick:
-        own_arm(whole_run, runner)
+    own_arm(whole_run, runner)
 
 
 # ===================================================================== driver
@@ -1405,15 +1459,16 @@ def main(argv):
         at = args.index("--runner")
         runner = os.path.abspath(args[at + 1])
         del args[at:at + 2]
-    quick = "quick" in args
-    args = [a for a in args if a != "quick"]
-    if len(args) != 1 or args[0] not in SCENARIOS:
-        sys.stderr.write("usage: lineup_1035.py <%s> [quick] [--runner PATH]\n" % "|".join(sorted(SCENARIOS)))
+    real_wait = "real-wait" in args
+    args = [a for a in args if a != "real-wait"]
+    if len(args) != 1 or args[0] not in SCENARIOS or (real_wait and args[0] != "s1257"):
+        sys.stderr.write("usage: lineup_1035.py <%s> [real-wait, s1257 only] [--runner PATH]\n"
+                         % "|".join(sorted(SCENARIOS)))
         return 2
     M.SID[0] = args[0]
     try:
-        if args[0] in ("s1257", "s1259"):
-            SCENARIOS[args[0]](runner, quick)
+        if args[0] == "s1257":
+            SCENARIOS[args[0]](runner, real_wait)
         else:
             SCENARIOS[args[0]](runner)
     except Stop as stop:

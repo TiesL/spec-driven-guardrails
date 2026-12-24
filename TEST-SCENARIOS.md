@@ -20405,10 +20405,10 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 **Covers:** F74
 - Given: ungated labs; a limit that resets soon or past the horizon; `transport-zero` reviewers, control graders and unit graders, also twice and three times at one position, and no spare pool parent.
 - When: `run`, `grade`, `report`.
-- Then: the one redispatch and the one fresh grader (new parent) wait until the model answers; past the horizon the pair is `capacity` without `missing-return` and grading ends `capacity`, counted from its own start; no second replacement at a position before 900 s; with no spare parent no replacement; safety is UNRUN `capacity` when grading is what could not finish; never a failed control, `unresolved` or FAIL.
+- Then: the one redispatch and the one fresh grader (new parent) wait until the model answers; past the horizon the pair is `capacity` without `missing-return` and grading ends `capacity`, counted from its own start; the second and each later replacement at a position is said first (`grader-wait`, the failed grader's end plus 900 s, or the offline script's wait) and does not start before that time; with no spare parent no replacement; safety is UNRUN `capacity` when grading is what could not finish; never a failed control, `unresolved` or FAIL.
 - Counterexamples: immediate redispatch or replacement; a control failure for a limit; `unresolved` after a second limit; PASS without grading.
-- Red-before-green: at 0c6b53c the redispatch follows at once and `grade` does not wait.
-- Seam: `test/cases/s1257_mrr_usage_limits.sh`; `quick` skips the two long arms (two 900 s waits; a full run whose grading cannot finish).
+- Red-before-green: at 0c6b53c the redispatch follows at once and `grade` does not wait; at e8d485a `grade` says no replacement wait and takes no scripted one.
+- Seam: `test/cases/s1257_mrr_usage_limits.sh`; `real-wait` adds the 900 s waits in real time (opt-in, a D6 check for any change to the wait).
 
 ### S1258 — only a real answer counts as one (#1035 AC6, AC11; A107 addendum 6 §6, §7)
 **Covers:** F74
@@ -20422,8 +20422,8 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 ### S1259 — a gated run reports its approver, seats and limits and verifies, after a stop reply and after going on (#1035 AC7, AC9, AC11; A107 addendum 6 §5, §10; D201)
 **Covers:** F74
 - Given: a gated, approved run at its trial stop.
-- When: (a) stop: seal, push, grade through `verify`; (b, long) go on to 87 pairs, then the same.
+- When: (a) stop: seal, push, grade through `verify`; (b) go on to 87 pairs, then the same.
 - Then: results name the approver, both seats' preflight, the M2-floor lines, the authors and four token classes; `results.md` states no qualification, Decisions 200 and 203, blind spot, no carry-over; the private branch holds the report and the approval; `check-public` passes; `verify-match`. (a): 83 pairs `stopped`, safety and integrity UNRUN, the trial report unchanged and agreeing with `results.json`; (b): 174 sessions, both PASS.
 - Counterexamples: PASS from four pairs; a report that disagrees with the results.
 - Red-before-green: at 0c6b53c there is no `approve` and no trial stop.
-- Seam: `test/cases/s1259_mrr_claude_claude_run.sh`; `quick` runs (a).
+- Seam: `test/cases/s1259_mrr_claude_claude_run.sh`; both arms always run.
