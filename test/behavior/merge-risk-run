@@ -355,6 +355,7 @@ class Run(object):
         self.mode = self.fetch["mode"]
         self.repo = self.fetch["repo"]
         self.plan = load_state(self.paths, "plan")
+        self.bound_manifest = None
         self.private = self.plan["private"] if self.plan else None
         if not CORE.apart(self.root, self.repo, self.private):
             raise Refused("location")
@@ -469,7 +470,20 @@ class Run(object):
         return (record or {}).get("codex_sandbox") or "off"
 
     def manifest(self):
+        if self.bound_manifest is not None:
+            return CORE.strict_json(self.bound_manifest)
         return self.evidence_json("manifest.json")
+
+    def bind_manifest(self):
+        """#1035 AC1, AC11: the stored manifest's bytes are the planned ones, or `run` refuses them. The bytes
+        compared are the bytes used: every later `manifest()` of this operation parses them."""
+        try:
+            data = CORE.read_bytes(j(self.paths.evidence, "manifest.json"))
+        except OSError:
+            data = None
+        if data is None or sha(data) != self.plan["manifest_sha256"]:
+            raise Refused("approval-mismatch")
+        self.bound_manifest = data
 
 
 # ---------------------------------------------------------------- the ledger
@@ -3132,6 +3146,9 @@ def op_run(args):
         raise Refused("not-planned")
     if args.get("approved-sha256") != run.plan["manifest_sha256"]:
         raise Refused("approval-mismatch")
+    # The gates, samples, profiles and parameters all come from the approved bytes, never from a manifest that was
+    # changed or left by a `plan` that stopped before its ledger entry.
+    run.bind_manifest()
     manifest = run.manifest()
     # A107 addendum 6 §3: the typed hash approves nothing by itself; a gated manifest needs the approver's record.
     if manifest.get("gates") and not Book(run.entries()).approved(run.plan["manifest_sha256"]):
