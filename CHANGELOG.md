@@ -30,9 +30,9 @@ point.
   it. It refuses profile, provider and base-URL arguments itself, in every
   project. A shell startup file or a managed Codex layer can still add a token
   variable to a role's shell (Decision 207). The stored manifest must match the
-  approved hash, or `run` refuses. The live behaviour of these settings is
-  unverified until the protocol in `test/behavior/codex-role-commit-live.md` has
-  run.
+  approved hash, or `run` and `grade` refuse. The live behaviour of these
+  settings is unverified until the protocol in
+  `test/behavior/codex-role-commit-live.md` has run.
 - #1131, #1134: The orchestrator now supplies the Reviewer's gate results. A new
   run rule (in OR15) has it run the five gate scripts and `gh run view` before
   each Review dispatch, Claude or Codex alike, and put the full results in the

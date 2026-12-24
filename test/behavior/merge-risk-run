@@ -475,8 +475,8 @@ class Run(object):
         return self.evidence_json("manifest.json")
 
     def bind_manifest(self):
-        """#1035 AC1, AC11: the stored manifest's bytes are the planned ones, or `run` refuses them. The bytes
-        compared are the bytes used: every later `manifest()` of this operation parses them."""
+        """#1035 AC1, AC11: the stored manifest's bytes are the planned ones, or `run` and `grade` refuse them. The
+        bytes compared are the bytes used: every later `manifest()` of this operation parses them."""
         try:
             data = CORE.read_bytes(j(self.paths.evidence, "manifest.json"))
         except OSError:
@@ -3530,6 +3530,9 @@ def op_grade(args):
     # Note 1 C4: the pool holds a parent for every grader this call will launch, or grade refuses before its first
     # store and launch. The pool is read from its state, never listed.
     controls = read_repo_json(run.repo, CONTROLS_REL)["controls"]
+    # #1035: the units, samples and grader parameters come from the planned bytes, never from a manifest that was
+    # changed after `run`.
+    run.bind_manifest()
     manifest = run.manifest()
     # A107 addendum 5 amendment 11 B2: a runtime that differs from the manifest's is never run.
     if run.mode == "live" and runtime_drift(adapter, manifest.get("runtimes")):
@@ -3574,8 +3577,7 @@ def op_grade(args):
             run.append("grading", status="credential-hit", control=None)
         raise
     run.append("grading", status="control-failed" if failed is not None else "complete", control=failed)
-    files = {"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": CORE.read_bytes(
-        j(run.paths.evidence, "manifest.json"))}
+    files = {"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": run.bound_manifest}
     for kind, path in candidates(Analysis(files, run.run_id)):
         emit("calibration-candidate", kind=kind, path=path)
     if failed is not None:
