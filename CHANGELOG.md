@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1035: The controlled first run's runner is one Claude and one Codex
   reviewer with the models of Decision 203. Its plan is gated: `run` needs a
   recorded approval of the exact manifest (the new `approve` operation), stops
@@ -34,7 +33,6 @@ point.
   approved hash, or `run` and `grade` refuse. The live behaviour of these
   settings is unverified until the protocol in
   `test/behavior/codex-role-commit-live.md` has run.
-=======
 - #1010, #1108: After a `main` merge the QA provenance checks name their base and
   the QA provenance line names its script (Decision 205). The test-provenance
   command gains one fixed term, `^<main tip>` (the full SHA of `origin/main` after
@@ -47,7 +45,6 @@ point.
   `original_base_sha256=` and `original_qa_sha256=`, present in every record.
   Lines logged before this change stay valid in the shape of their time. No
   `CHANGES.md` entry and no meaning-version bump: an adopter chooses nothing.
->>>>>>> origin/main
 - #1131, #1134: The orchestrator now supplies the Reviewer's gate results. A new
   run rule (in OR15) has it run the five gate scripts and `gh run view` before
   each Review dispatch, Claude or Codex alike, and put the full results in the
