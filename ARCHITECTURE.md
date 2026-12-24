@@ -35649,6 +35649,158 @@ wait is promoted without the `real-wait` run.
 **Effort.** Design share: small. Developer: small, under 20 changed lines. QA:
 small to medium.
 
+#### A107 addendum 6, amendment 2 — The launcher answers for what Codex's own files would give a role child back, and refuses caller selection arguments itself in every project (#1035; PR #1142 Review round 1, findings `codex-dotenv-restores-token-variables` and `selection-keys-pass-when-routing-not-yes`; amends §3 "The launcher change" and A87's D860-3 `-c` rule and "Refused downstream by F75" clause) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] means read at 79079e4,
+or an earlier record that the text names; [A], [U] and (recalled) as in A107. No
+test, `codex` run or credential file was used, and the installed Codex version
+was not checked. **Nothing here about Codex behavior is verified on the installed
+Codex.**
+
+**Both findings are class `design`.**
+- *Dotenv.* §3 put the removal at one moment, the launcher's own exec, and Codex
+  adds to the environment after it. A correct implementation of §3 keeps the
+  defect.
+- *Selection.* A87 left the refusal to `route-child.sh` ("F75 stays the single
+  owner"), and that script checks nothing unless the project answers
+  `process-model-routing` yes. A containment rule hung on an opt-in.
+
+**What can set a variable or a setting for a Codex role child.** Versions named
+are the ones a record was made on.
+
+| Source | What it can do | Record | From this amendment |
+| --- | --- | --- | --- |
+| Inherited environment | any variable | — | the seven removed (§3) |
+| `$CODEX_HOME/.env` | sets every key not starting `CODEX_` over the inherited environment | [V source `rust-v0.166.0`; V run for `NO_PROXY`], A61 `.env` check | refused (D1) |
+| `$CODEX_HOME/config.toml`, `shell_environment_policy.set` | sets variables in the role's shell commands | (recalled); A87 records only that the policy changes the shells' environment | refused (D2) |
+| The clone's `.codex/config.toml` | Codex ignores provider, base-URL and `profiles` keys there [V 0.166.0]; whether `shell_environment_policy` loads from it [U] | A61 | `set` refused (D2) |
+| `$CODEX_HOME/<name>.config.toml` through `-p`; a `profiles` table | any setting | [V 0.166.0]; the top-level `profile` key is an error there | the caller cannot select one (D3) |
+| Command-line `-c` and options | any setting | A87 | allowlist and refusals (D3) |
+| `/etc/codex/config.toml`, MDM, cloud and requirements layers | lower layers, below the user file and `-c` | [V source `rust-v0.166.0`], A61 | **not read** |
+| Shell startup files, a login shell, Codex's shell snapshot | exports in the role's shell commands | (recalled) and [U] | **not prevented**; live check (D4) |
+
+**Decision.** [A] Every rule below is a refusal or a narrower allowlist. No role
+profile and no grant widens.
+
+- **D1 — `.env`.** In every routing form and under every adoption answer, before
+  `route-child.sh` starts (so before the probe), the launcher reads
+  `${CODEX_HOME:-$HOME/.codex}/.env`. It starts no child, exit 2, when a line
+  assigns one of §3's seven names, with any value, empty included, or when the
+  file exists and cannot be read. A line assigns a name by A61's grammar
+  (leading white space as Codex's reader counts it, an optional `export`, the
+  name, `=`), and one leading byte-order mark is ignored (whether Codex's reader
+  skips it is [U]; refusing is the safe error). The message names the file and
+  the variable, never the value. The launcher holds the seven names once and
+  uses that one list for the removal and for both checks.
+- **D2 — `config.toml`.** The same check, at the same place, reads
+  `${CODEX_HOME:-$HOME/.codex}/config.toml` and the clone's
+  `.codex/config.toml`. It starts no child, exit 2, when
+  `shell_environment_policy.set` holds one of the seven names, at top level or
+  in any `profiles.<name>` table, in any TOML form, or when a file exists and
+  cannot be read or parsed. A missing file passes. Other keys pass, an
+  `exclude` that names a token included.
+- **D3 — Selection arguments.** The refusal is the launcher's own, exit 2,
+  before `route-child.sh`, whatever the project answers. The six keys
+  `model_provider`, `model_providers`, `profile`, `profiles`, `openai_base_url`
+  and `chatgpt_base_url`, with or without sub-keys, leave the `-c` allowlist.
+  `-p` (also attached, `-px`), `--profile`, `--oss`, `--local-provider` and
+  `--ignore-user-config`, each also in its `=` form, join the refused options.
+  `route-child.sh` keeps `CODEX_SELECTION` and its own checks for its direct
+  callers; what it inserts itself comes after the launcher and is unaffected.
+  No pipeline launch passes any of these: the Codex profile rows hold only
+  `--ephemeral` [V `process-profiles.tsv`].
+- **D4 — What only a live launch can show.** The hostile-config launch of the
+  S914 protocol gains one check. The launching shell has all seven names set to
+  dummy values, and the role tests in a shell command, **by name only, never
+  printing a value**, whether each is set, with the run host's real shell
+  startup files. Any name set is a FAIL: the record names it, the approver is
+  not started, and it comes back to the Architect.
+- **D5 — One reader.** The `.env` line grammar and the TOML reader move from
+  `route-child.sh` into one Module, `lib/codex-home.py`, which the launcher and
+  `route-child.sh` both call. Two real callers; deleting it would put a second
+  copy of each reader in the launcher. Only the readers move: each caller keeps
+  its own keys, rules, messages and exit codes. `route-child.sh`'s behavior is
+  unchanged but for the byte-order mark.
+
+**What stays open, and is said in the recipe doc.** The launcher removes the
+seven variables from what it hands to Codex and refuses a Codex file that sets
+them. It does not stop a shell startup file or an unread managed layer from
+adding one. zsh reads `.zshenv` for every shell (recalled), so a token exported
+there reaches the role's commands if Codex runs them through the user's zsh
+[U]. D4 shows this for the run host only.
+
+**A note outside these findings.** (recalled) Codex merges a table into a table
+across layers, so `mcp_servers={}` may leave configured servers in place. §3
+item 3 already covers this: the live check decides, and a surviving server
+means a refusal by the launcher. Unchanged here.
+
+**What changes for a user.** A `.env` or `config.toml` that sets one of the
+seven names stops every Codex role launch until the line is removed. A caller
+that passed a profile or provider argument in a project without model routing
+can no longer do so.
+
+**Rejected.**
+- A scratch `CODEX_HOME` for role children: it needs a copy of the login.
+- `-c 'shell_environment_policy.set.<NAME>=""'`: it rests on unverified merge
+  behavior, leaves the variable present, and does nothing for the Codex process
+  that `.env` fills.
+- `-c 'shell_environment_policy.exclude=[...]'`: it would replace the user's
+  own exclusions, which widens.
+- A check-only mode of `route-child.sh`: it puts role containment into the
+  routing Module (A87).
+- Setting `ZDOTDIR` for the child: zsh only, changes the role's shell, and
+  whether it binds Codex's snapshot is [U].
+
+**Shares** (route: QA, Developer, fresh Reviewer; no new scenario ID).
+- **QA.** `TEST-SCENARIOS.md` S1252, S913, S914, S915 and:
+  - `test/cases/s1252_mrr_two_claude_seats.sh`: D1 and D2 arms. Each of the
+    seven names, and in all four routing forms: exit 2, no child, no probe, the
+    message names file and variable and not the value. `.env`: empty value,
+    `export` form, leading Unicode space, byte-order mark, unreadable file, and
+    the default home when `CODEX_HOME` is unset. `config.toml` and the clone's
+    file: table, dotted and inline forms, a profile table, unparsable. Controls
+    that still launch: other keys, a comment line, a longer name such as
+    `GH_TOKEN_X`, `OPENAI_API_KEY`, `exclude` naming a token, no file. Red at
+    79079e4: the child starts.
+  - `test/cases/s913_codex_role_launch_no_widening.sh`: the selection list moves
+    to launcher refusals (exit 2, no child, no probe) and gains
+    `--local-provider`, `--oss`, the six keys in the four `-c` forms and
+    `-c profiles.x.web_search="live"`, run with the answer yes, `off`, `no` and
+    absent. Red at 79079e4: a child starts under `no` and absent; exit 4 under
+    yes.
+  - `test/cases/s915_codex_role_launch_docs.sh`: the doc states D1-D3 and what
+    stays open. Red at 79079e4: it states the pass-through with exit 4.
+  - `test/cases/s914_codex_role_commit_live_protocol.sh`: the check of D4 and
+    its record value are required, with mutants. Red at 79079e4: the protocol
+    has neither.
+  - `test/fixtures/route-child-helpers.sh`: `rc_kill` copies all of `lib/`
+    beside its mutant, not only `changes.sh`. A preparation, green before and
+    after.
+- **Developer.** `codex-role-launch.sh` (D1-D3 and its comments);
+  `lib/codex-home.py`, new, and `route-child.sh` (D5);
+  `docs/codex-role-launch.md` (D1-D3, what stays open, and the adopter recipe);
+  `test/behavior/codex-role-commit-live.md` (D4); `CHANGELOG.md`.
+- **Affected checks for D6:** S700-S710, S910-S917, S946-S950, S1115-S1120 and
+  S1252.
+
+**AC consistency:** no criterion of #1035 is contradicted. One reading for
+Product: AC1's token sentence names the approver, and "the same holds for every
+Codex role child" follows the network sentence. §3 and this amendment apply the
+removal and the refusals to every child anyway. If Product reads AC1 as a
+promise about tokens for every child, the two open sources above narrow it.
+
+**Violated when** (added): a Codex role child starts while `.env` or a
+`config.toml` named in D2 sets one of the seven names; a caller's profile,
+provider or endpoint argument starts a child under any adoption answer; a
+refusal prints a value; or the recipe doc claims more than "What stays open"
+allows.
+
+**Revisit when:** D4 fails; the Codex version pin moves; or a role needs a
+profile or provider argument.
+
+**Effort.** Design share: medium. Developer: medium, mostly the moved reader.
+QA: medium.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
