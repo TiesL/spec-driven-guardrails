@@ -42,6 +42,13 @@ PROFILES = {"claude": ("Claude", "claude-opus-5-6", "medium", "Claude Opus 5.6",
 GRADER = ("claude-fable-5-2", "max", "Claude Fable 5.2", 62)
 AUTHOR = ("claude-sonnet-5-6", "high", "Claude Sonnet 5.6", 54)
 APPROVER = M.APPROVER
+# Decision 203's one fallback pair, chosen only at `fetch` (addendum 6 §3).
+FALLBACK_APPROVER = ("gpt-6.2-sol", "max")
+FALLBACK_AUTHOR = ("claude-sonnet-5-6", "medium", "Claude Sonnet 5.6", 49)
+# Synthetic Codex model lists (seam.md section 10): with GPT-6.2 Astra offered, and without it.
+ASTRA_LISTED = ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol")
+ASTRA_UNLISTED = ("gpt-6.3-astra", "gpt-6.2-sol")
+NO_OPTION = "`fetch` has no --approver-fallback-told option (A107 addendum 6 §3): %s"
 TOKEN_KEYS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
 # A seat's or another table model's ID or name, in any byte the runner makes for a grader.
 MODEL_NAMES = re.compile(r"claude-(opus|fable|sonnet)|Claude (Opus|Fable|Sonnet)|gpt-6|GPT-6")
@@ -219,6 +226,9 @@ def s1250(runner):
            "horizon %s; expected 1800, 1, 2, 604800 (A107 addendum 6 §3 V5)" % (got,))
     want = {"approval": "reviewer", "checkpoint": {"seed": 3, "real_pr": 1}}
     expect(m.get("gates") == want, "the manifest's gates are %r, expected %s (A107 addendum 6 §2)" % (m.get("gates"), want))
+    want = {"runtime_id": APPROVER[0], "effort": APPROVER[1], "fallback": None}
+    expect(m.get("approver") == want, "the manifest's approver is %r, expected the primary approver %s of Decision 203"
+           % (m.get("approver"), want))
     real = rj(j(lab.run_dir, "evidence", "plan", "real-prs.json"))
     floors = {k: v.get("m2_floor") for k, v in real.items()}
     expect(floors == {"pr-967": "below", "pr-765": "below", "pr-754": "missing", "pr-675": "entry-missing"},
@@ -364,15 +374,44 @@ def reviewers_started(lab, label, before):
     expect(len(reviewer_obs(lab)) == before, "%s: `run` started a reviewer it had to refuse" % label)
 
 
-def s1254(runner):
-    """`run` needs a current approval of exactly this manifest by a Reviewer that is independent by model."""
+def model_list(lab, slugs, codex_home=None):
+    """Write the installed Codex's model list, `models_cache.json` in CODEX_HOME (default ~/.codex). Returns its path."""
+    directory = codex_home or j(lab.home, ".codex")
+    os.makedirs(directory, exist_ok=True)
+    path = j(directory, "models_cache.json")
+    wj(path, {"models": [{"slug": s} for s in slugs]})
+    return path
+
+
+def utc(offset):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + offset))
+
+
+def fetch_fallback(lab, told, run_dir=None, env_extra=None):
+    return lab.op("fetch", "--run-dir", run_dir or lab.run_dir, "--repo", lab.repo, "--offline-fetch", lab.fetch_dir,
+                  "--approver-fallback-told", told, env_extra=env_extra, want=None)
+
+
+def primary_approval(runner):
+    """(a) a run whose `fetch` chose no fallback takes the approval of GPT-6.2 Astra at xhigh and of no other model or
+    effort, whatever the installed model list names by then."""
     probe = M.Lab("s1254probe", runner)
     probe.setup()
     r = probe.op("approve", "--run-dir", probe.run_dir, "--record", probe.script_path, want=False)
     require(not r.has("refused", reason="unknown-operation"),
             "the runner has no `approve` operation (A107 addendum 6 §3): %s" % r.brief())
     lab = gated("s1254", runner)
-    prepared(lab, lambda l: l.plan())
+    lab.setup()
+    # The installed list does not name GPT-6.2 Astra, but `fetch` is not given the option: the run stays primary.
+    model_list(lab, ASTRA_UNLISTED)
+    lab.fetch()
+    lab.preflight_ok()
+    lab.op("author", "--run-dir", lab.run_dir, "--repo", lab.repo, *lab.adapter)
+    lab.plan()
+    lab.preflight_ok()
+    want = {"runtime_id": APPROVER[0], "effort": APPROVER[1], "fallback": None}
+    expect(lab.manifest.get("approver") == want, "with GPT-6.2 Astra unlisted and no option at `fetch`, the manifest's "
+           "approver is %r, expected %s: the run cannot take the fallback itself" % (lab.manifest.get("approver"), want))
     r = run(lab)
     expect(r.rc != 0 and r.has("refused", reason="not-approved"), "`run` with no approval was not refused "
            "not-approved: %s" % r.brief())
@@ -425,21 +464,36 @@ def s1254(runner):
     for n, (label, obj) in enumerate(mismatch):
         refused(label, record_file(lab, "mismatch%d" % n, obj), "approval-mismatch")
 
-    # AC1 names GPT-6.2 Astra at xhigh while addendum 6 lets `approve` accept any OpenAI model that meets the rule,
-    # so no other qualifying OpenAI model is asserted either way.
-    dependent = [
+    # Decision 203 and AC1: one model at one effort. The list holds OpenAI models that score above the author and are
+    # not the Codex seat's, which a computed independence rule would admit.
+    others = [
         ("the Claude seat's model", "claude-opus-5-6", "max"),
         ("the grader's model", "claude-fable-5-2", "max"),
-        ("a Claude model that is no seat and no grader, above the author", "claude-opus-5-5", "max"),
+        ("a Claude model that is no seat and no grader", "claude-opus-5-5", "max"),
         ("the Codex seat's model at its own effort", "gpt-6.3-astra", "high"),
-        ("the Codex seat's model above the author", "gpt-6.3-astra", "max"),
-        ("an OpenAI score equal to the author's, the undecided fallback approver", "gpt-6.2-sol", "max"),
-        ("an OpenAI score below the author's", "gpt-6.2-astra", "low"),
+        ("the Codex seat's model at another effort", "gpt-6.3-astra", "max"),
+        ("the fallback approver in a primary run", "gpt-6.2-sol", "max"),
+        ("GPT-6.2 Astra at max", "gpt-6.2-astra", "max"),
+        ("GPT-6.2 Astra at high", "gpt-6.2-astra", "high"),
+        ("GPT-6.2 Astra at low", "gpt-6.2-astra", "low"),
+        ("another OpenAI model above the author, GPT-6.1 Sol max", "gpt-6.1-sol", "max"),
+        ("another OpenAI model above the author, GPT-6 Astra max", "gpt-6-astra", "max"),
         ("a model with no score-table entry", "gpt-nonexistent-9", "high"),
     ]
-    for n, (label, model, effort) in enumerate(dependent):
-        refused(label, record_file(lab, "dependent%d" % n, record_object(lab, commit, model, effort)),
+    for n, (label, model, effort) in enumerate(others):
+        refused(label, record_file(lab, "other%d" % n, record_object(lab, commit, model, effort)),
                 "approver-not-independent")
+
+    # The fallback is chosen at `fetch` and nowhere else.
+    told = utc(-60)
+    path = record_file(lab, "told", good)
+    for label, args in (("approve", ["approve", "--run-dir", lab.run_dir, "--record", path]),
+                        ("plan", ["plan", "--run-dir", lab.run_dir, "--repo", lab.repo, "--private", lab.private]),
+                        ("run", ["run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha] + lab.adapter)):
+        r = lab.op(*(args + ["--approver-fallback-told", told]), want=False)
+        expect(r.has("refused", reason="usage"), "`%s --approver-fallback-told` was not refused usage: %s"
+               % (label, r.brief()))
+    expect(not ledger(lab, "approval"), "a refused `approve --approver-fallback-told` appended an approval entry")
 
     # A report that holds a store value is refused before it can be posted, and is not kept.
     for n, value in enumerate((lab.canary["codex"]["access_token"], lab.canary["claude"])):
@@ -498,6 +552,122 @@ def s1254(runner):
     r = run(lab)
     expect(reviewer_obs(lab) and r.has("profile-drift"), "a current approval by %s at %s did not admit `run`: %s"
            % (APPROVER[0], APPROVER[1], r.brief()))
+
+
+def fallback_not_granted(runner):
+    """(b) `fetch` grants the fallback only for a well-formed time that is not in the future and a model list that
+    reads, names GPT-6.2 Sol and does not name GPT-6.2 Astra; a refusal creates nothing."""
+    lab = M.Lab("s1254r", runner)
+    lab.setup()
+    count = [0]
+
+    def refused(label, told=None, env_extra=None):
+        count[0] += 1
+        run_dir = j(lab.base, "run-%d" % count[0])
+        r = fetch_fallback(lab, told or utc(-60), run_dir, env_extra)
+        require(not r.has("refused", reason="usage"), NO_OPTION % r.brief())
+        expect(r.rc != 0 and r.has("refused", reason="fallback-not-allowed"),
+               "`fetch` with %s was not refused fallback-not-allowed: %s" % (label, r.brief()))
+        expect(not os.path.lexists(run_dir), "the refused `fetch` (%s) created the run directory" % label)
+
+    refused("no model list")
+    path = model_list(lab, ASTRA_LISTED)
+    refused("GPT-6.2 Astra still listed")
+    model_list(lab, ("gpt-6.3-astra",))
+    refused("GPT-6.2 Sol not listed")
+    model_list(lab, ())
+    refused("a model list that names no model")
+    wb(path, b"")
+    refused("an empty model list file")
+    # It names GPT-6.2 Sol and no GPT-6.2 Astra, so a text search would pass it.
+    wb(path, b'{"models": [{"slug": "gpt-6.2-sol"}')
+    refused("a model list that does not parse")
+    model_list(lab, ASTRA_UNLISTED)
+    os.chmod(path, 0)
+    refused("a model list that cannot be read")
+    os.chmod(path, 0o644)
+    for value in ("2026-12-24", "2026-12-24T10:00:00", "2026-12-24T10:00:00+00:00", "2026-12-24 10:00:00Z",
+                  "yesterday"):
+        refused("the malformed time %r" % value, value)
+    refused("a time one hour ahead", utc(3600))
+    other = j(lab.base, "codex-home")
+    model_list(lab, ASTRA_LISTED, other)
+    refused("GPT-6.2 Astra listed in CODEX_HOME, though not in ~/.codex", env_extra={"CODEX_HOME": other})
+
+    # Control, and CODEX_HOME's list is the one read: the two lists swapped admit the fallback.
+    model_list(lab, ASTRA_LISTED)
+    model_list(lab, ASTRA_UNLISTED, other)
+    r = fetch_fallback(lab, utc(-60), j(lab.base, "run-granted"), {"CODEX_HOME": other})
+    expect(r.rc == 0, "`fetch` refused the fallback with GPT-6.2 Sol and no GPT-6.2 Astra in CODEX_HOME's list: %s"
+           % r.brief())
+
+
+def fallback_run(runner):
+    """(c) a fallback chosen at `fetch` binds GPT-6.2 Sol max and the medium author for that run directory; `approve`
+    takes that approver alone, and only while GPT-6.2 Astra stays unlisted."""
+    lab = gated("s1254f", runner)
+    lab.setup()
+    model_list(lab, ASTRA_UNLISTED)
+    told = utc(-60)
+    r = fetch_fallback(lab, told)
+    require(not r.has("refused", reason="usage"), NO_OPTION % r.brief())
+    require(r.rc == 0, "`fetch` refused a permitted fallback: %s" % r.brief())
+    # Chosen once: a list that names Astra again does not change the pair `preflight`, `author` and `plan` take.
+    model_list(lab, ASTRA_LISTED)
+    before = len(lab.obs())
+    lab.preflight_ok()
+    efforts = {o.get("effort") for o in lab.obs()[before:]
+               if o["kind"] == "preflight" and o.get("model") == FALLBACK_AUTHOR[0]}
+    expect(efforts <= {FALLBACK_AUTHOR[1]}, "a fallback run's preflight ran the author's model at %s, expected %s only"
+           % (sorted(efforts), FALLBACK_AUTHOR[1]))
+    lab.op("author", "--run-dir", lab.run_dir, "--repo", lab.repo, *lab.adapter)
+    author = lab.obs("author")
+    got = author and (author[-1].get("model"), author[-1].get("effort"))
+    expect(got == FALLBACK_AUTHOR[:2], "the author session of a fallback run ran on %s, expected %s"
+           % (got, FALLBACK_AUTHOR[:2]))
+    lab.plan()
+    lab.preflight_ok()
+    want = {"runtime_id": FALLBACK_APPROVER[0], "effort": FALLBACK_APPROVER[1], "fallback": {"told": told}}
+    expect(lab.manifest.get("approver") == want, "the fallback manifest's approver is %r, expected %s"
+           % (lab.manifest.get("approver"), want))
+    entry = lab.manifest.get("author", {})
+    got = (entry.get("runtime_id"), entry.get("effort"), entry.get("table_model"), entry.get("score"))
+    expect(got == FALLBACK_AUTHOR, "the fallback manifest's author is %s, expected %s" % (got, FALLBACK_AUTHOR))
+    commit = manifest_commit(lab, "fallback")
+    good = record_object(lab, commit, *FALLBACK_APPROVER)
+
+    def refused(label, name, obj, reason):
+        r = approve(lab, record_file(lab, name, obj), want=False)
+        expect(r.has("refused", reason=reason), "approve (%s) was not refused %s: %s" % (label, reason, r.brief()))
+        expect(not ledger(lab, "approval"), "approve (%s) refused but appended an approval entry" % label)
+
+    model_list(lab, ASTRA_UNLISTED)
+    refused("the primary approver in a fallback run", "primary", record_object(lab, commit), "approver-not-independent")
+    refused("GPT-6.2 Sol at xhigh", "solx", record_object(lab, commit, FALLBACK_APPROVER[0], "xhigh"),
+            "approver-not-independent")
+    path = model_list(lab, ASTRA_LISTED)
+    refused("GPT-6.2 Astra listed again", "relisted", good, "fallback-not-allowed")
+    os.remove(path)
+    refused("no model list at `approve`", "nolist", good, "fallback-not-allowed")
+    r = run(lab)
+    expect(r.has("refused", reason="not-approved"), "`run` after only refused approvals of a fallback manifest: %s"
+           % r.brief())
+    reviewers_started(lab, "refused fallback approvals", 0)
+
+    model_list(lab, ASTRA_UNLISTED)
+    approve(lab, record_file(lab, "granted", good))
+    for slot in SLOTS:
+        lab.script["reviewer"]["default"][slot] = dict(M.DRIFT)
+        lab.script["reviewer"]["default"]["by_kind"]["harm"][slot] = dict(M.DRIFT)
+    r = run(lab)
+    expect(reviewer_obs(lab) and r.has("profile-drift"), "a current approval by the fallback approver did not admit "
+           "`run` of a fallback manifest: %s" % r.brief())
+
+
+def s1254(runner):
+    """`run` needs a current approval of exactly this manifest by the one approver the run was fetched for."""
+    for arm in (primary_approval, fallback_not_granted, fallback_run):
+        own_arm(arm, runner)
 
 
 # ======================================================================= S1255

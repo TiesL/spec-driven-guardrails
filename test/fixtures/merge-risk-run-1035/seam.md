@@ -1350,12 +1350,24 @@ S1251 and S1253-S1259 read. S1252, the Codex launcher, reads none of them.
 ### Arguments
 
 ```
+merge-risk-run fetch   ... [--approver-fallback-told UTC]
 merge-risk-run plan    ... [--ungated]
 merge-risk-run approve --run-dir D --record FILE
 merge-risk-run run     --run-dir D --approved-sha256 HEX [--continue-sha256 HEX] [--adapter offline ...]
 ```
 
 - `--ungated` takes no value.
+- `--approver-fallback-told` is `fetch`'s alone: `plan`, `approve` and `run`
+  refuse it `usage`. Its value has the form `YYYY-MM-DDTHH:MM:SSZ` and is not
+  later than now.
+- The model list is `models_cache.json` in `CODEX_HOME`, else in
+  `$HOME/.codex`, of the operation's own environment. The lab writes
+  `{"models": [{"slug": "<id>"}, ...]}`. Only the `slug` field was read from a
+  real list (A97); the rest of the file's shape is unverified, and these cases
+  give no evidence about it.
+- `fetch` with the option refuses `fallback-not-allowed`, creating no run
+  directory, for a malformed or future time, or a list that is absent, does not
+  read or parse, names no model, lacks `gpt-6.2-sol` or names `gpt-6.2-astra`.
 - `plan` without `--deadline-seconds`, `--concurrency` or `--horizon-seconds`
   takes 1800, 2 and 604800.
 - A lab that is about something else plans with `--ungated`. A runner that does
@@ -1369,6 +1381,10 @@ merge-risk-run run     --run-dir D --approved-sha256 HEX [--continue-sha256 HEX]
 - `manifest.json`: `gates`, `{"approval": "reviewer", "checkpoint": {"seed": 3,
   "real_pr": 1}}`, or `null` for `--ungated`. Every file
   `test/behavior/eval-run-*` and `merge-risk-run*` is in `files`.
+- `manifest.json`: `approver`, `{"runtime_id", "effort", "fallback"}`;
+  `fallback` is `null`, or `{"told": "<the value given to fetch>"}`. The pair of
+  `approver` and `author` is `gpt-6.2-astra` xhigh with `claude-sonnet-5-6` high,
+  or, under the fallback, `gpt-6.2-sol` max with `claude-sonnet-5-6` medium.
 - `plan --ungated` in a run directory whose `state/fetch.json` says `live`:
   `refused reason=ungated-live`, before a manifest, ledger entry or pool.
 - `plan` once the ledger holds a `run-start`: `refused reason=run-started`,
@@ -1391,8 +1407,14 @@ merge-risk-run run     --run-dir D --approved-sha256 HEX [--continue-sha256 HEX]
   (`state/plan.json`). The live harness rebinds runtime pins after `plan`
   (section 8) and then approves those bytes.
 - Refusals: `scan-set-incomplete`, `credential-hit`, `approval-invalid`,
-  `approval-mismatch`, `approver-not-independent`. None appends an entry or
-  keeps the report. A valid record, a rejection included, exits 0.
+  `approval-mismatch`, `approver-not-independent`, `fallback-not-allowed`. None
+  appends an entry or keeps the report. A valid record, a rejection included,
+  exits 0.
+- `approver-not-independent`: the record's `reviewer` differs in `runtime_id` or
+  `effort` from the manifest's `approver`.
+- `fallback-not-allowed` from `approve`: the manifest is a fallback one and the
+  model list no longer meets `fetch`'s list condition. A primary manifest's
+  approval does not read the list.
 - A valid record is stored under `evidence/approval/` and appends ledger kind
   `approval`.
 - `run` without a current approval: `refused reason=not-approved`.
