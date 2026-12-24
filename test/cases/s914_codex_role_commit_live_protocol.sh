@@ -32,7 +32,7 @@ LAUNCH="$TEST_REPO_ROOT/codex-role-launch.sh"
 
 # s914_problems <file>: one line per structural problem; empty when sound.
 s914_problems() {
-  python3 -I - "$1" <<'PY'
+  python3 -I - "$1" "$S914_TOKENS" <<'PY'
 import re, sys
 try:
     text = open(sys.argv[1], encoding="utf-8").read()
@@ -53,6 +53,8 @@ fields = {
     "Commit SHA": r"[0-9a-f]{40}",
     # #1035: what the hostile config.toml got out of the launch.
     "Hostile config": r"network (blocked|open), web search (off|on), MCP servers (none|refused|started)",
+    # #1035 (amendment 2, D4): which of the seven removed variables the role's shell had. Names only.
+    "Token variables": r"all unset|set: (%s)(, (%s))*" % (("|".join(sys.argv[2].split()),) * 2),
 }
 filled = []
 for f, rx in fields.items():
@@ -110,16 +112,28 @@ for name, rx in [
     ("hostile run pass condition", r"Hostile config: the network attempts? fails?.{0,200}no web search.{0,200}no MCP server"),
     ("approver waits for the check",
      r"approver is not started (before|until).{0,200}passed.{0,80}installed Codex version"),
-]:
+    # #1035 (A107 addendum 6, amendment 2, D4): the token variables in the role's shell.
+    ("hostile run sets the seven variables to dummy values", r"config\.toml`? enables.{0,1500}dummy values?"),
+    ("the role tests each variable by name only", r"config\.toml`? enables.{0,1800}by name only"),
+    ("no value is printed", r"never print(s|ing)? (a|any|its|the) value"),
+    ("real shell startup files", r"real shell startup files"),
+    ("a variable that is set is a FAIL that goes back to the Architect",
+     r"(name|variable) (that is )?set is a FAIL.{0,200}approver is not started.{0,200}Architect"),
+] + [("the check names " + n, r"(?<![A-Z_])%s(?![A-Z_])" % n) for n in sys.argv[2].split()]:
     if not re.search(rx, flat, re.I):
         problems.append("rule missing: " + name)
 hostile = re.search(r"^- Hostile config: (.*)$", text, re.M)
 if status == "PASS" and hostile and not re.fullmatch(
         r"network blocked, web search off, MCP servers (none|refused)", hostile.group(1).strip()):
     problems.append("PASS with a hostile config that got through: %r" % hostile.group(1).strip())
+tokens = re.search(r"^- Token variables: (.*)$", text, re.M)
+if status == "PASS" and tokens and tokens.group(1).strip() != "all unset":
+    problems.append("PASS with a token variable in the role's shell: %r" % tokens.group(1).strip())
 print("\n".join(problems))
 PY
 }
+# The seven names the launcher removes (A107 addendum 6 §3).
+S914_TOKENS="GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN"
 
 [ -f "$PROTO" ] || fail "S914 — $PROTO is missing"
 p="$(s914_problems "$PROTO")"
@@ -133,7 +147,8 @@ p = sys.argv[1]; t = open(p).read()
 t = re.sub(r"^Status: \*\*\w+\*\*", "Status: **PASS**", t, flags=re.M)
 for f, v in [("Date", "2026-12-04"), ("Head SHA", "a" * 40), ("Codex version", "0.166.0"),
              ("Routing form", "routed"), ("Exec-policy precondition", "user rules match git push, git commit"),
-             ("Commit SHA", "b" * 40), ("Hostile config", "network blocked, web search off, MCP servers none")]:
+             ("Commit SHA", "b" * 40), ("Hostile config", "network blocked, web search off, MCP servers none"),
+             ("Token variables", "all unset")]:
     t = re.sub(r"^- %s: .*$" % re.escape(f), "- %s: %s" % (f, v), t, flags=re.M)
 open(p, "w").write(t)
 PY
@@ -185,5 +200,14 @@ mutate hostile-network-not-enabled 'network_access\s*=\s*true' 'network_access =
 mutate hostile-no-web-search 'web_search\s*=\s*"live"' 'web_search = "disabled"'
 mutate hostile-no-server '\[mcp_servers\.[\w-]+\]' '[tools]'
 mutate approver-not-waiting 'approver\s+is\s+not\s+started' 'approver is started'
+# #1035 (amendment 2, D4): the token variables in the role's shell.
+mutate tokens-none '^- Token variables: .*?$' '- Token variables: none'
+mutate tokens-set '^- Token variables: .*?$' '- Token variables: set: GH_TOKEN'
+mutate tokens-value '^- Token variables: .*?$' '- Token variables: GH_TOKEN=abc'
+mutate tokens-no-dummy 'dummy(\s+)value' 'real\1value'
+mutate tokens-by-value 'by\s+name\s+only' 'by value'
+mutate tokens-printed 'never(\s+)print' 'may\1print'
+mutate tokens-clean-shell 'real\s+shell\s+startup\s+files' 'empty startup files'
+mutate tokens-no-architect '(set\s+is\s+a\s+FAIL.*?)Architect' '\1maintainer'
 
 test_done

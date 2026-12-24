@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # S1254 — `run` needs a current approval of exactly this manifest by the one approver the run was fetched
 #         for: GPT-6.2 Astra xhigh, or the fallback chosen at `fetch` when Codex does not list that model; and
-#         `approve` keeps no store value (#1035 AC1; A107 addendum 6 §3; Decision 203)
+#         `approve` keeps no store value (#1035 AC1; A107 addendum 6 §3; Decision 203). `run` executes only a
+#         stored manifest with the approved hash
 # Covers: F74
 #
 # Seam: test/behavior/merge-risk-run, command-line only, with the offline

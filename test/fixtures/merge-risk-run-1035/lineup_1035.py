@@ -668,9 +668,90 @@ def fallback_run(runner):
            "`run` of a fallback manifest: %s" % r.brief())
 
 
+def overwrite_stored(path, data):
+    """Replace a file of the run's evidence, whatever mode the runner left it in."""
+    os.chmod(path, 0o600)
+    wb(path, data)
+
+
+def approved_lab(tag, runner):
+    """A gated lab with a current approval of its plan. Its reviewers report another model, so a run that does start
+    ends at the first pair."""
+    lab = gated(tag, runner)
+    prepared(lab, lambda planned: planned.plan())
+    expect_approved(lab)
+    for slot in SLOTS:
+        lab.script["reviewer"]["default"][slot] = dict(M.DRIFT)
+        lab.script["reviewer"]["default"]["by_kind"]["harm"][slot] = dict(M.DRIFT)
+    return lab
+
+
+def stored_path(lab):
+    return j(lab.run_dir, "evidence", "manifest.json")
+
+
+def refused_then_launches(lab, label, approved):
+    """`run` refuses the manifest now stored and starts no session; with the approved bytes back it launches."""
+    before = len(lab.obs())
+    r = run(lab)
+    expect(r.rc != 0 and r.has("refused") and len(lab.obs()) == before,
+           "%s: `run` did not refuse before any session started (%d session(s) started): %s"
+           % (label, len(lab.obs()) - before, r.brief()))
+    if len(lab.obs()) != before:
+        return
+    overwrite_stored(stored_path(lab), approved)
+    r = run(lab)
+    expect(reviewer_obs(lab) and r.has("profile-drift"), "%s: control: with the approved manifest stored again `run` "
+           "did not start a reviewer: %s" % (label, r.brief()))
+
+
+def one_byte_changed(runner):
+    """(d) one byte of the stored manifest differs from the approved one; the file is still a valid manifest."""
+    lab = approved_lab("s1254b", runner)
+    approved = rb(stored_path(lab))
+    at = approved.index(lab.manifest["order"]["seed"].encode("ascii"))
+    other = b"1" if approved[at:at + 1] == b"0" else b"0"
+    overwrite_stored(stored_path(lab), approved[:at] + other + approved[at + 1:])
+    refused_then_launches(lab, "one byte of the stored manifest changed", approved)
+
+
+def gates_removed(runner):
+    """(e) the stored manifest's gates are set to null, which would drop the approval and the trial stop."""
+    lab = approved_lab("s1254g", runner)
+    approved = rb(stored_path(lab))
+    changed = dict(json.loads(approved.decode("utf-8")), gates=None)
+    overwrite_stored(stored_path(lab), (json.dumps(changed, sort_keys=True) + "\n").encode("utf-8"))
+    refused_then_launches(lab, "gates of the stored manifest set to null", approved)
+
+
+def plan_stopped_before_ledger(runner):
+    """(f) a second `plan` stores its manifest and stops before its ledger entry, so the approval of the first plan
+    still reads as current. The stop is a grading pool that cannot be made: the runner makes it between the two."""
+    lab = approved_lab("s1254s", runner)
+    approved = rb(stored_path(lab))
+    state = [j(lab.run_dir, "state", name) for name in ("plan.json", "grading-pool.json")]
+    pool = j(lab.run_dir, "sessions", "grading")
+    kept = rb(state[0])
+    plans = len(ledger(lab, "plan"))
+    for path in (state[1], pool):
+        os.rename(path, path + ".aside")
+    wb(pool, b"")
+    r = lab.plan_op(["plan", "--run-dir", lab.run_dir, "--repo", lab.repo, "--private", lab.private,
+                     "--concurrency", str(lab.concurrency), "--deadline-seconds", str(lab.deadline),
+                     "--horizon-seconds", str(lab.horizon)], want=None)
+    os.remove(pool)
+    for path in (state[1], pool):
+        os.rename(path + ".aside", path)
+    require(r.rc != 0 and rb(stored_path(lab)) != approved and rb(state[0]) == kept
+            and len(ledger(lab, "plan")) == plans,
+            "setup: the second `plan` did not stop between storing its manifest and its ledger entry: %s" % r.brief())
+    refused_then_launches(lab, "a `plan` stopped after it stored its manifest", approved)
+
+
 def s1254(runner):
     """`run` needs a current approval of exactly this manifest by the one approver the run was fetched for."""
-    for arm in (primary_approval, fallback_not_granted, fallback_run):
+    for arm in (primary_approval, fallback_not_granted, fallback_run, one_byte_changed, gates_removed,
+                plan_stopped_before_ledger):
         own_arm(arm, runner)
 
 
