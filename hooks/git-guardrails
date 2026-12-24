@@ -1098,8 +1098,10 @@ release_rule_judge() {
 
   if [ "$merge_expected_head_given" -eq 1 ]; then
     local expected_lc head_lc
-    expected_lc="$(LC_ALL=C tr 'A-F' 'a-f' <<<"$merge_expected_head")"
-    head_lc="$(LC_ALL=C tr 'A-F' 'a-f' <<<"$head")"
+    # The x keeps a trailing line feed of the operand: $(...) alone drops it,
+    # and the operand would then compare equal to the head (#1119).
+    expected_lc="$(LC_ALL=C tr 'A-F' 'a-f' <<<"$merge_expected_head"; printf x)"
+    head_lc="$(LC_ALL=C tr 'A-F' 'a-f' <<<"$head"; printf x)"
     if [ "$expected_lc" != "$head_lc" ]; then
       refuse_release "gh pr merge into a release branch with an expected head that is not the PR's head (blocked release.head)" \
 "PR #$n targets '$base'. --match-head-commit names
