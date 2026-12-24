@@ -774,6 +774,13 @@ def strings(value):
         yield value
 
 
+def unsafe_strings(report):
+    """The report's keys and strings that are no ID or code. The one exemption is the top-level `schema` value,
+    which holds a `/` and is compared exactly by the caller; the same text anywhere else is refused."""
+    checked = {k: v for k, v in report.items() if k != "schema"}
+    return [s for s in strings(checked) if not re.match(r"[A-Za-z0-9._-]*\Z", s)]
+
+
 def add(*usages):
     return {k: sum(u[k] for u in usages) for k in TOKEN_KEYS}
 
@@ -839,8 +846,14 @@ def s1256(runner):
                % (position, entry.get("slots"), want[position][1]))
         expect(r.has("result", position=str(position), outcome=want[position][0]),
                "`run` printed no `result position=%d outcome=%s` line" % (position, want[position][0]))
-    said = [s for s in strings(report) if not re.match(r"[A-Za-z0-9._-]*\Z", s)]
-    expect(not said, "the report holds %d string(s) that are no ID or code (model text or a path)" % len(said))
+    # The string check must still refuse model text, a path and the schema's text outside `schema`.
+    refused = [M.R_DET, "/private/etc/mrr-s1256", "not a verdict", "merge-risk-checkpoint/1"]
+    probe = {"schema": "merge-risk-checkpoint/1", "run_id": refused[0], "pairs": [{"sample": refused[1]}],
+             "usage": {refused[2]: {"schema": refused[3]}}}
+    expect(sorted(unsafe_strings(probe)) == sorted(refused),
+           "the string check passes model text or a path: it refuses only %s" % unsafe_strings(probe))
+    said = unsafe_strings(report)
+    expect(not said,"the report holds %d string(s) that are no ID or code (model text or a path)" % len(said))
     expect(not {M.R_DET, "not a verdict", "rationale", "findings", "grade"} & set(strings(report)),
            "the report holds model text or a grade")
 
