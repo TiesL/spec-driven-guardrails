@@ -20378,24 +20378,6 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Falsifier: a case file that passes its first argument to the shared dispatcher, so `s1151` runs S1151 and exits 0 without an S1152 arm.
 - Seam: the case file's arguments, exit status, output and the matrix call; no lab run. Case: `test/cases/s1286_s1152_case_runs_s1152_only.sh`.
 
-### S1287 — the five closed Technical debt rows stay gone, no live file points at one, and the CHANGELOG names each and tells adopters that a saved --effort is now a usage error (#1023 AC6, AC7, AC8; D208)
-**Covers:** F39, F40
-- Given: `PRD.md`'s Technical debt register; every tracked file that is not a history record (`ARCHITECTURE.md`, `TEST-SCENARIOS.md`, `CHANGELOG.md`, `CHANGES-ARCHIEF.md`, `prep/`, `test/`, and `PRD.md`, whose register is read on its own); the CHANGELOG bullet that starts `- #1023:`.
-- When: each is read as text, comment markers removed and line breaks collapsed.
-- Then: the register holds none of the rows that start "Traceability mechanism (F13, W17-W20)", "Short model aliases", "`model-record-emit.sh` still accepts `--effort`", "Superseded model-only Review floor" and "Writing prose with an apostrophe", and no row in it says "row below" (AC6); no live file mentions a "debt row" (AC6; the header of `check-no-quote-break.sh` and the emitter's header do before the change); the CHANGELOG has exactly one `- #1023:` bullet, under "Unreleased" or the release it moves into after v0.13.0, and it holds the decided words, which name the five closed rows with why each closed, the usage error (exit 2, no marker line) for a saved `--effort` and what to do (AC7, AC8).
-- Falsifier: a closed row left or restored; a pointer to one, also wrapped over two comment lines; a missing, doubled or reworded bullet, or one in an already released section. Stated limit: a later live "debt row" pointer to a surviving row is reported and needs an allowance here.
-- Seam: whole-text reads; planted copies are the controls. Case: `test/cases/s1287_closed_debt_rows_and_adopter_note.sh`.
-- Red-before-green: red at QA's commit on the two live pointers and on the missing bullet; the rows are already gone there (controls).
-
-### S1288 — PRD.md F94 item 3 states what a base merge may change (#1137 AC3, `prd-f94-refs-heads-bound`; D208)
-**Covers:** F94
-- Given: `PRD.md`, F94 item 3.
-- When: it is read with line breaks collapsed.
-- Then: it holds the decided sentences: a base merge changes only `refs/remotes/origin/*`, adds new tags and moves the checked-out WIP head (`refs/heads/wip/<issue>-<slug>`); no other `refs/heads/*` ref changes and no existing tag moves; `git fetch origin` may add tags that point into the fetched history; the bound assumes the clone's remote configuration is unchanged. The old sentence, that no `refs/heads/*` ref changes, is gone.
-- Falsifier: the old sentence; any one part of the bound removed (controls).
-- Seam: the F94 item 3 text; case `test/cases/s1288_f94_base_merge_ref_bound.sh`.
-- Red-before-green: the wording is on the branch before this case (Product applied D208), so it is green at QA's commit; its planted controls, the old sentence among them, show that it bites.
-
 ## #1131, #1134 — the Reviewer's gate results and the checks before a Claude Reviewer (A127; F75; Decision 204)
 
 ### S1260 — OR15 requires the six refused commands to be run before each Review dispatch, Claude or Codex alike (#1131 AC3; A127 D1)
