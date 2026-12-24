@@ -20362,6 +20362,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Seam: protocol file structure plus the existence of the launcher and the linked settings file; case `test/cases/s1217_role_base_merge_live_protocol.sh`. The live result itself is the orchestrator's recorded claim (OR48(1) behavior evidence for #1076), not established by any case; it is phase P1 of A119 addendum 1 E16, run on the Developer's head. The profile and argument seams are S743, S745, S746, S748 and S752.
 - Red-before-green: this case checks a procedure, not launcher behavior, and is green at QA's commit, which adds the protocol (UNRUN). Its falsifiability is its mutants, each red against the complete PASS baseline in the same run; the behavior red and green are the live run's (on the base head the children's `git fetch origin` and `git merge origin/main` are refused and QA's `shasum` is refused; on the Developer's head they run).
 
+<<<<<<< HEAD
 ### S1270 — A release-based item that merged `main` after QA's handoff: the documented QA test provenance command prints exactly the item's own commits, never a `main` commit and never a release-only one (#1010 AC3, AC4; A128 D6)
 **Covers:** F60
 - Given: the provenance command extracted unchanged from `SKILL.md` (the only substitutions are its `<PR head>`, `<applicable base>`, `<main tip>` and `<qa_tests paths>` placeholders) and a disposable repository with real commits. On `main`: B0 and X, each touching a QA path, X the tip. A release branch from B0: R1 touching a QA path, then R touching none (R is the PR base). The work branch from R: Q (a QA commit), D0 (a Developer commit touching a QA path, before the merge), D1 (touching no QA path), M (a merge of X) and D2 (a Developer commit touching a QA path). This is #1009's shape in miniature: a PR whose base is not `main`'s tip.
@@ -20381,3 +20382,49 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Limit: the shape against the script. It does not show that an orchestrator writes the shape (A128 Q5 (1)); the prose that defines the hashed bytes and the retroactivity sentence are pinned by S466's `compare-script-hash-bytes` and `compare-log-retroactive`.
 - Seam: the fence run offline, the shape read from `SKILL.md`, the hash by two routes. Case: `test/cases/s1271_qa_provenance_line_shape_matches_script.sh`.
 - Red-before-green: red at QA's committed head because the committed shape has neither `script_sha256` nor the three `original_*` names (`S1271/shape: the first two names are ...`, `S1271/shape: artifact..result is ...`); the two hash routes, the file-copy checks and every control are green there. Exact command, exit and failing lines are recorded in the Test report; green is the Developer's text (A128 D2.1).
+=======
+## #1131, #1134 — the Reviewer's gate results and the checks before a Claude Reviewer (A127; F75; Decision 204)
+
+### S1260 — OR15 requires the six refused commands to be run before each Review dispatch, Claude or Codex alike (#1131 AC3; A127 D1)
+**Covers:** F75
+- Given: the OR15 line of `skills/role-contracts/ORCHESTRATOR.md`.
+- When: it is read.
+- Then: OR15 is one line that keeps its earlier text and requires, before each Review dispatch of a Claude or a Codex Reviewer, without widening the profile, that the orchestrator run from a checkout at the PR head `model-record-gate.sh`, `classify-review-depth.sh`, `scenario-gate.sh`, `check-pr-issue-link.sh`, `issue-structure-gate.sh` and `gh run view <run-id> --verbose` for each workflow run of that head, and put each result in the brief.
+- Red-before-green: red on a head without the OR15 sentence. Case: `test/cases/s1260_s1262_or15_reviewer_gate_results.sh`.
+
+### S1261 — each brief entry is complete, on failure too, and only the one warning may be left out, with its count (#1131 AC3; A127 D1)
+**Covers:** F75
+- Given: the OR15 line.
+- When: it is read.
+- Then: it requires per command the command as run, the PR head SHA, the exit code and all of stdout and stderr, also when the command fails, never a summary; only lines starting `warning: scenario-gate: #` may be left out, after the first 5, stated as `<n> lines left out`; each job still running or queued is named, and a head with no run is stated.
+- Red-before-green: red on a head without the OR15 sentence. Case: `test/cases/s1260_s1262_or15_reviewer_gate_results.sh`.
+
+### S1262 — OR15 sends a Claude launch to the pre-launch checks, and the pointer resolves (#1134 AC8; A127 D1, D2)
+**Covers:** F75
+- Given: the OR15 line and `docs/model-routing.md`.
+- When: the pointer is followed.
+- Then: OR15 says that for a Claude Reviewer launched as a separate process the orchestrator first does "Before a Claude Reviewer" of `docs/model-routing.md`, and that page has that `###` heading once, in "Launching a role", before "Permission profile".
+- Red-before-green: red on a head without the pointer and the section. Case: `test/cases/s1260_s1262_or15_reviewer_gate_results.sh`.
+
+### S1263 — the launch page states the `.claude` check of Decision 193 and what to do on a project `security-review` skill (#1134 AC8, `shadow-control-undocumented`; A127 D2)
+**Covers:** F75
+- Given: the "Before a Claude Reviewer" section of `docs/model-routing.md`.
+- When: it is read.
+- Then: it names `git diff --name-only <base>...<head> -- .claude`, says to read every skill or command the PR adds or changes there, and says that on a project `security-review` skill the orchestrator does not launch and tells the maintainer.
+- Red-before-green: red on a head without the section. Case: `test/cases/s1263_s1265_claude_reviewer_launch_checks.sh`.
+
+### S1264 — the page's `find` command reports a project `security-review` skill that the PR's diff cannot show (#1134 AC10, `claude-check-misses-installed-skills`; A127 D2)
+**Covers:** F75
+- Given: scratch git projects holding a `security-review` skill that is installed by symlink, ignored, untracked or committed on the base, one that carries the name only in its `name:` line (bare and quoted), a `commands/security-review.md`, and one project with none.
+- When: the one fenced `find` command of the section is run at each project's top directory.
+- Then: in each project with such a skill it prints that file, and in the project without one it prints nothing.
+- Falsifier: a command that does not follow symlinks, skips `.claude/commands`, or misses the directory name, the command file name or the `name:` line.
+- Red-before-green: red on a head whose page has no command. Case: `test/cases/s1263_s1265_claude_reviewer_launch_checks.sh`.
+
+### S1265 — the launch page states the range `security-review` reads and the checkout state it needs (#1134 AC9, `security-review-range-undocumented`; A127 D2)
+**Covers:** F75
+- Given: the "Before a Claude Reviewer" section.
+- When: it is read.
+- Then: it says `security-review` reads `origin/HEAD...HEAD` of the launching checkout, not the PR; that `git rev-parse HEAD` equals the PR head, `git status --porcelain` is empty and `git rev-parse --verify origin/HEAD` succeeds; and that for a release-branch target the range also holds the release branch's commits and the report states the range.
+- Red-before-green: red on a head without the section. Case: `test/cases/s1263_s1265_claude_reviewer_launch_checks.sh`.
+>>>>>>> origin/main

@@ -13,6 +13,7 @@ point.
 
 ## Unreleased
 
+<<<<<<< HEAD
 - #1010, #1108: After a `main` merge the QA provenance checks name their base and
   the QA provenance line names its script (Decision 205). The test-provenance
   command gains one fixed term, `^<main tip>` (the full SHA of `origin/main` after
@@ -25,6 +26,14 @@ point.
   `original_base_sha256=` and `original_qa_sha256=`, present in every record.
   Lines logged before this change stay valid in the shape of their time. No
   `CHANGES.md` entry and no meaning-version bump: an adopter chooses nothing.
+=======
+- #1131, #1134: The orchestrator now supplies the Reviewer's gate results. A new
+  run rule (in OR15) has it run the five gate scripts and `gh run view` before
+  each Review dispatch, Claude or Codex alike, and put the full results in the
+  brief; the Reviewer profile is not widened. `docs/model-routing.md` gains
+  "Before a Claude Reviewer": launch checks for the PR's `.claude` changes, a
+  project `security-review` skill on disk, and the range `security-review` reads.
+>>>>>>> origin/main
 - #1076: A Developer or QA role child now does its own base merge, and a QA
   role child computes its own provenance hashes (closes #1072; Decisions 179
   and 180). The permission profile of Claude role children gains, for the
