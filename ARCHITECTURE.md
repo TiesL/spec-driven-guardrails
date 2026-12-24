@@ -40779,10 +40779,37 @@ Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on `main` a7283b
 
 **Alternatives rejected.** A list of pids with start times (`ps -o lstart=`): needs every descendant to register itself, resolves reuse only to a second, and still has a window between the check and the signal. Releasing the hold files and waiting, with no signal: ends held stubs only, not a hung process. An inherited descriptor as in A100: A100 waits for processes and signals none; finding the holders to signal needs `lsof` or `/proc`. A `TERM` before the `KILL`: the stubs have no state to save, and a second signal reopens the reuse question.
 
-**Named limits.** A process that leaves the group (`setsid`, its own `setpgid`, GNU `timeout`) is not ended; none does today, and a change that adds one must extend this entry. A case process killed with `KILL` runs no trap, so its group stays until the stubs' own end or the leader's sleep ends, as today. A process a case starts without `rp_run` is not covered. The second name-based selection, `rp_supervisor_pids`, is #1141 and unchanged.
+**Named limits.** A process that leaves the group (`setsid`, its own `setpgid`, GNU `timeout`) is not ended; none does today, and a change that adds one must extend this entry. A case process killed with `KILL` runs no trap, so its group stays until the stubs' own end or the leader's sleep ends, as today. A process a case starts without `rp_run` is not covered. The second name-based selection, `rp_supervisor_pids`, is not part of this entry; #1141 replaces it (A131).
 
 **Seam.** `rp_run` and `rp_cleanup`; no case file changes. A test of point 4 holds its stubs on a path other than `$RP/hold-release`, so that only the signal can end them.
 
 **AC consistency:** no AC of #1073 is contradicted or narrowed.
 
 **Violated when:** the fixture selects a process to signal by name or command line in cleanup; cleanup signals a process id or group id it does not hold through a running child of its own shell; `rp_run` starts a launcher outside the group; a process of the case is alive 10 seconds after `rp_cleanup` returned 0; a process outside the group is signalled; a second call signals anything.
+
+### A131 — S745 takes the supervisor's process id from the run's `meta` and kills it only while it is the live parent of the run's held stub (#1141; F7; changes `test/fixtures/role-process-helpers.sh` and the S745 case) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on the WIP branch at 52a3651; [U] not executed (no suite run in this dispatch).
+
+**Problem.** [V] `rp_supervisor_pids` selects every process whose command line holds `_supervise` and the run directory's name, and S745 sends each `kill -9`.
+
+**Decision.**
+
+1. **Where the id comes from.** The first `supervisor=` line of `<run>/meta`, which `start_supervisor` writes from `$!` [V]. A value that is not a decimal number above 1 is refused.
+2. **What the case holds.** The claude stub writes its own process id to `$STUB_DIR/claude.<n>.pid`, before the `env` file that `rp_have_claude_call` waits for. The run is held, so that process is alive and its id is not reused.
+3. **Confirmation.** The recorded id is compared with `ps -o ppid= -p <stub id>`, the kernel's current parent of the held stub. The signal is sent only when the two are equal. A process whose parent ends is given another parent, so equality means the recorded id is still the process that started this run's child: this run's supervisor. It is also read from a second source than the first: the launcher wrote one, the kernel holds the other. [V] Between the supervisor and the stub are only `env` and `route-child.sh`, which both `exec` on the claude route, so the parent is the supervisor itself. No name or command line is read.
+4. **One Interface.** `rp_kill_supervisor <run> <n>` (run directory, claude call number) replaces `rp_supervisor_pids`, which is removed. It reads, confirms and sends one `kill -9`, with nothing between the confirmation and the signal, then polls `kill -0` for at most 10 seconds. It returns 0 when the supervisor is gone. Otherwise it prints one line saying why and returns 1; when the confirmation fails it has sent no signal. S745 calls it and fails with that line; the `sleep 0.5` goes.
+
+**The design point ("confirmed as still this run's supervisor before kill -9, because a recorded pid can have been reused").** Point 3 does this. A reused id names a process that is not the parent of this run's stub, so nothing is signalled.
+
+**Alternatives rejected.** `ps -p <id> -o command=` holding `_supervise` and the run name: a veto rather than a selection, but it rests on the same text AC1 rules out, and a bystander can carry it. Membership of A130's group: it shows a process of this case, not this run's supervisor, and the stubs start short-lived processes in that group all the time. Start time against `meta`'s `started=`: resolves only to a second, and the date formats differ between BSD and GNU. Killing A130's group: it would end the held stub too, and `wait` would no longer be tested against a lost supervisor alone.
+
+**Where it falls short.** (a) The confirmation and the signal are two steps: a supervisor that ends between them, with its id reused in that instant, is not excluded; Bash 3.2 on macOS has no handle that would close this. A held stub keeps the supervisor waiting, so it ends then only if something else kills it. (b) It relies on the launcher's process shape: a process that stays between supervisor and child (a wrapper that does not `exec`) makes the confirmation fail, so the case goes red and nothing is signalled. (c) It covers the claude route only; no case kills a Codex supervisor. (d) The old selection would also have taken a forked subshell of the supervisor; only the recorded process is killed now, and [V] none is running while the child runs.
+
+**`role-process.sh` is unchanged.**
+
+**Seam.** `rp_kill_supervisor`. A test starts a held run and a bystander whose command line holds `_supervise` and the run name (AC3), and, for the reuse case, rewrites `supervisor=` in `meta` to the bystander's id: the call returns 1 and the bystander keeps running.
+
+**AC consistency:** no AC of #1141 is contradicted or narrowed. S745's Test seam line no longer matches and QA corrects it (AC4); its Given, When, Then and Falsifier stand.
+
+**Violated when:** the fixture or S745 selects a process id by name or command line; a supervisor is signalled without the parent comparison in the same call; a process other than the recorded and confirmed one is signalled; `rp_kill_supervisor` returns 0 with the supervisor alive.
