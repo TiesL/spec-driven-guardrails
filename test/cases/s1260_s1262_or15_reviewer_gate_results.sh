@@ -45,7 +45,7 @@ NEEDS = [
     ("S1261", "count", "`<n> lines left out`"),
     ("S1261", "running-queued", "Name each job still running or queued"),
     ("S1261", "no-run", "no run for the head: say so"),
-    ("S1262", "launch-route", "Claude Reviewer through `role-process.sh`: first do"),
+    ("S1262", "launch-route", "Claude Reviewer launched as a separate process: first do"),
     ("S1262", "pointer", '`$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, "Before a Claude Reviewer"'),
 ]
 # the text OR15 had before #1131, which it keeps
@@ -96,7 +96,7 @@ fi
 
 # Positive control: A127 D1's OR15 line and a doc with the heading in place pass.
 cat > "$SANDBOX/or.md" <<'MD'
-- OR15 Review round brief, artifacts: PR number/head SHA, diff command, issue, prior round's findings link/open `finding:` slugs, `finding-carryforward-gate.sh`. At Review start: QA artifact/comparison log; finding/resolution links if any. Before each Review dispatch, Claude or Codex Reviewer alike (the profile is not widened for these), run each yourself from a checkout at the PR head and put the result in the brief: `skills/pre-merge-review/model-record-gate.sh <pr>`, `classify-review-depth.sh <pr>`, `skills/pre-merge-review/scenario-gate.sh . <pr>`, `templates/check-pr-issue-link.sh <pr>`, `skills/pre-merge-review/issue-structure-gate.sh <pr>` (scripts under `$SPEC_DRIVEN_GUARDRAILS_DIR`), and `gh run view <run-id> --verbose` for each workflow run of that head. Per command: command as run, PR head SHA, exit code, all of stdout and stderr, also when it fails; never a summary. Only lines starting `warning: scenario-gate: #` may be left out, after the first 5, stated as `<n> lines left out`. Name each job still running or queued; no run for the head: say so. Claude Reviewer through `role-process.sh`: first do `$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, "Before a Claude Reviewer".
+- OR15 Review round brief, artifacts: PR number/head SHA, diff command, issue, prior round's findings link/open `finding:` slugs, `finding-carryforward-gate.sh`. At Review start: QA artifact/comparison log; finding/resolution links if any. Before each Review dispatch, Claude or Codex Reviewer alike (the profile is not widened for these), run each yourself from a checkout at the PR head and put the result in the brief: `skills/pre-merge-review/model-record-gate.sh <pr>`, `classify-review-depth.sh <pr>`, `skills/pre-merge-review/scenario-gate.sh . <pr>`, `templates/check-pr-issue-link.sh <pr>`, `skills/pre-merge-review/issue-structure-gate.sh <pr>` (scripts under `$SPEC_DRIVEN_GUARDRAILS_DIR`), and `gh run view <run-id> --verbose` for each workflow run of that head. Per command: command as run, PR head SHA, exit code, all of stdout and stderr, also when it fails; never a summary. Only lines starting `warning: scenario-gate: #` may be left out, after the first 5, stated as `<n> lines left out`. Name each job still running or queued; no run for the head: say so. Claude Reviewer launched as a separate process: first do `$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, "Before a Claude Reviewer".
 MD
 printf '%s\n' '## Launching a role: `role-process.sh`' '### Before a Claude Reviewer' '### Permission profile' > "$SANDBOX/doc.md"
 p="$(python3 -I "$C" "$SANDBOX/or.md" "$SANDBOX/doc.md" 2>&1)"

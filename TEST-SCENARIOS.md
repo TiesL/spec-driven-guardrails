@@ -20344,7 +20344,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 **Covers:** F75
 - Given: the OR15 line and `docs/model-routing.md`.
 - When: the pointer is followed.
-- Then: OR15 says that for a Claude Reviewer through `role-process.sh` the orchestrator first does "Before a Claude Reviewer" of `docs/model-routing.md`, and that page has that `###` heading once, in "Launching a role", before "Permission profile".
+- Then: OR15 says that for a Claude Reviewer launched as a separate process the orchestrator first does "Before a Claude Reviewer" of `docs/model-routing.md`, and that page has that `###` heading once, in "Launching a role", before "Permission profile".
 - Red-before-green: red on a head without the pointer and the section. Case: `test/cases/s1260_s1262_or15_reviewer_gate_results.sh`.
 
 ### S1263 — the launch page states the `.claude` check of Decision 193 and what to do on a project `security-review` skill (#1134 AC8, `shadow-control-undocumented`; A127 D2)
