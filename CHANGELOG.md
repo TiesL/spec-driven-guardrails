@@ -33,6 +33,15 @@ point.
   conflict stays in progress for the owning role to finish and no role is given
   `git merge --abort`. Whether this needs a version or meaning-version bump is
   the maintainer's decision.
+- #1129: A process-launched Claude Reviewer may now call the `security-review`
+  skill, through one new row in its permission profile. `code-review` already
+  ran without a row, and a Codex Reviewer gets neither skill. A stopgap; limits
+  in `docs/model-routing.md`, "Permission profile".
+- #1130: `test/run.sh` now sets `CHECK_SKIP_SHELLCHECK=1` for the cases it
+  starts, so a nested `check` no longer shellchecks a whole copy of the tree
+  when the caller sets nothing, as in the local macOS evidence run. `./check`
+  still shellchecks the real tree, and the evidence record is unchanged. The
+  hosted macOS job and a direct `test/run.sh` call get the skip too.
 - #1124: The score table `policy/MODEL-SCORES.md` now lists `Claude Opus 5.6`,
   `Claude Sonnet 5.6` and `GPT-6.3 Astra`, and `policy/model-ids.tsv` maps the
   runtime ids `claude-opus-5-6`, `claude-sonnet-5-6` and `gpt-6.3-astra` to

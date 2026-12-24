@@ -41,6 +41,11 @@
 # T2 on the shipping head) QA re-pins this case to five rows.
 # The docs half of AC7 is S752. Red on this head: the profile file and
 # role-process.sh do not exist.
+# Amendment #1129 (AC2, AC3; F75; A122 addendum 1; Decision 193): the approved list gains one row,
+# `Reviewer claude allow Skill(security-review)`, and it is the only row of the file that grants the
+# Skill tool. Planted files with a bare `Skill`, `Skill(*)`, a ` *` form, a second skill name, a
+# `code-review` row, a Skill deny row, another role's or a Codex Skill row, or without the row, must
+# each be refused.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -104,6 +109,9 @@ if [ -f "$TSV" ]; then
   # AC8: the header comment names D179 next to #716 D4 and changes nothing else
   hd="$(python3 -I "$PF" header "$TSV")"
   [ -z "$hd" ] || fail "S748/header-names-d179 — $(printf '%s' "$hd" | head -n 3 | tr '\n' ';')"
+  # #1129 (Decision 193): exactly one row grants or names the Skill tool, and it is this one
+  skill_rows="$(awk -F'\t' '!/^#/ && $4 ~ /^Skill/' "$TSV")"
+  [ "$skill_rows" = 'Reviewer	claude	allow	Skill(security-review)' ] || fail "S748/profile-one-skill-grant — the only Skill row must be 'Reviewer claude allow Skill(security-review)', got: '$(printf '%s' "$skill_rows" | tr '\t\n' ' ;')'"
 fi
 
 # --- the checker itself: baseline green, each planted file red --------------------------------------------------------
@@ -218,6 +226,20 @@ hdr_mutant d179-twice 't = t.replace(", #1076 D179", ", #1076 D179 and D179")'
 hdr_mutant approval-sentence-dropped 't = t.replace("any change needs that approval again", "any change is welcome")'
 hdr_mutant d4-dropped 't = t.replace("(#716 D4, #1076 D179)", "(#1076 D179)")'
 hdr_mutant other-line-changed 't = t.replace("read only by role-process.sh", "read by role-process.sh and others")'
+
+# #1129: the Skill grant, mutated
+skill_row='"Reviewer\tclaude\tallow\tSkill(security-review)\n"'
+mutant dropped-skill "t = t.replace($skill_row, \"\")"
+mutant bare-skill-instead "t = t.replace($skill_row, \"Reviewer\\tclaude\\tallow\\tSkill\\n\")"
+mutant bare-skill-added 't += "Reviewer\tclaude\tallow\tSkill\n"'
+mutant skill-star "t = t.replace($skill_row, \"Reviewer\\tclaude\\tallow\\tSkill(*)\\n\")"
+mutant skill-prefix-form "t = t.replace($skill_row, \"Reviewer\\tclaude\\tallow\\tSkill(security-review *)\\n\")"
+mutant code-review-row 't += "Reviewer\tclaude\tallow\tSkill(code-review)\n"'
+mutant second-skill-name 't += "Reviewer\tclaude\tallow\tSkill(pre-merge-review)\n"'
+mutant skill-deny-row 't += "Reviewer\tclaude\tdeny\tSkill(code-review ultra *)\n"'
+mutant skill-other-role 't += "Developer\tclaude\tallow\tSkill(security-review)\n"'
+mutant skill-codex-row 't += "Reviewer\tcodex\tflag\tSkill(security-review)\n"'
+mutant changed-codex-row 't = t.replace("Reviewer\tcodex\tflag\t--ephemeral\n", "Reviewer\tcodex\tflag\t--ephemeral --search\n")'
 
 # claude_settings_extra <argv file>: argv is one argument per line. Takes out at most one
 # `--settings <kill hook JSON>` pair (rc_args_equal_direct_but_kill_hook's rule: the value is JSON with exactly

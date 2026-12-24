@@ -74,6 +74,19 @@ STATEMENTS = [
     ("codex-origin-release-local-branch", ["Codex", "origin/release/", "only if", "local branch", "invoking clone"]),
     ("codex-can-merge-local-branches", ["Codex", "can still merge", "local branches", "invoking clone"]),
     ("codex-rows-unchanged", ["Codex", "rows", "unchanged OR do not change OR does not change OR not changed"]),
+    # #1129 (AC6; A122 addendum 1; Decision 193): what the Claude Reviewer is granted, that a Codex
+    # Reviewer gets neither skill, the shadowing, cloud-review and cost limits, and that it is a stopgap
+    ("reviewer-security-review-grant", ["Claude", "Reviewer", "security-review",
+                                        "may call OR can call OR may run OR can run OR grant OR allow"]),
+    ("reviewer-code-review-no-row", ["code-review", "without a row OR no row OR needs no row"]),
+    ("codex-reviewer-no-skills", ["Codex Reviewer",
+                                  "neither OR not get OR gets no OR does not have OR lacks"]),
+    ("skill-shadowing", ["project", "security-review", "replaces OR shadow OR in place of", "Bash"]),
+    ("shadowing-outward-not-denied", ["deny", "curl OR outward"]),
+    ("ultra-not-blocked", ["code-review ultra", "billed",
+                           "nothing OR not blocked OR does not block OR no deny"]),
+    ("skill-cost", ["more tokens", "review OR skill"]),
+    ("reviewer-skills-stopgap", ["stopgap OR stop-gap OR stop gap", "#748"]),
 ]
 
 # Sentences that were true before #1069 and no longer are (A69 addendum 5): a Claude role child
