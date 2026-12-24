@@ -3,6 +3,8 @@
 
     python3 -I test/fixtures/merge-risk-run-1035/runner_tree_1096.py s1151 RUNNER
 
+(`s1197` runs #1109's arms and `s1151-1123` runs (t12) and (t14) of #1123 alone, with the same arguments.)
+
 It loads RUNNER (test/behavior/merge-risk-run, or a copy given with matrix.py --runner) as a module, the way the
 runner loads its own siblings, and drives the Runner's own Interface with a child this file writes: what a session's
 process tree does to the Runner is placed by that child, never by an offline behavior the runner would first have to
@@ -63,6 +65,23 @@ session), so the stub's group lead starts no process; otherwise the arms report 
        `exit-sweep-left count=1`. The sweep still ends the orphan.
 Without the stub reaching its end, its own read succeeding, a faulted sweep read, or (t11)'s orphan listed as running
 at the sweep's first read, these arms report a setup problem.
+
+(t12) and (t14), #1123 (A125 D4, D5; run alone as `s1151-1123`): the real offline session
+(`ADP.OFFLINE_SESSION`, seam.md section 3 `descendant`), whose double-forked descendant stays in its session's own
+process tree until its record is final.
+  (t12) one Runner R, two of its sessions. A is the real offline session as a session of R, with a plan whose
+       descendant is a `double` fork held before the rename of its record by a file (`descendant.hold_file`); B is an
+       ordinary session that exits at once. Leg V1: B runs, through `R.run` to its return, while the descendant is
+       held, so B's end is another session's end that runs while the descendant has no final record; then the hold
+       is released. The descendant must still run when B returned (read with `ps`, never signalled), and A must return
+       with its final event and a final record that parses and names this harness's group. Leg V0, the control: the
+       same, with B started only after the release and the record's final name. Nothing in either leg waits for a
+       time: the descendant is held by a file, and B starts only once the harness saw the temporary record.
+  (t14) the session script alone, no Runner: a plan whose `record_dir` does not exist, for `single` and `double`: the
+       session exits 4, writes the line `descendant: ended before its record existed (fork <mode>)` on stderr and
+       writes no final event; with a `record_dir` that exists (the control) it exits 0 with its final event, the
+       record, and no such line.
+Without a temporary record that something holds (the key is not honored), (t12) reports a setup problem, never a pass.
 
 s1197 (#1109, A117; note 2 D1 rule 3 read as "had exited at its snapshot"): the same frame, for a session B of the
 Runner that A's end meets between its table read and its read of the Runner's children. Session A's child forks
@@ -1328,6 +1347,241 @@ def sweep_left(R, base):
            % (arm, rec["pid"]))
 
 
+# ------------------------- #1123 (A125 D4, D5): a descendant stays in its session's tree until its record exists
+
+HELD_BOUND = 15.0      # (t12): the longest the harness waits for the held descendant's temporary record
+HELD_RETURN = 30.0     # (t12): the longest it waits for the held session to return once the hold is released
+HELD_SECONDS = 30      # (t12): how long the descendant sleeps after its record, if nothing ends it first
+HELD_DEADLINE = 60     # (t12): the Runner's deadline for the held session (never reached: the hold is released)
+SESSION_BOUND = 30     # (t14): the longest the session script runs
+ENDED_LINE = "descendant: ended before its record existed (fork %s)"
+
+
+def ps_running(pid):
+    """Whether pid runs, read with `ps` alone. A pid that a file or a file name gave is never signalled, not even
+    with signal 0 (note 4 F2)."""
+    out = subprocess.run([PS, "-o", "stat=", "-p", str(pid)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL)
+    state = out.stdout.decode("ascii", "replace").strip()
+    return bool(state) and not state.startswith("Z")
+
+
+class HeldSession(object):
+    """(t12): the real offline session as a session of one Runner, in a thread of its own. Its plan starts a
+    descendant `double`: a grandchild through a child, held by `hold_file` after it wrote its temporary record and
+    before it renames it (seam.md section 3 `descendant.hold_file`). `release` creates the file."""
+
+    def __init__(self, R, base, tag):
+        self.R = R
+        self.dir = j(base, tag)
+        os.makedirs(self.dir)
+        self.hold = j(self.dir, "hold")
+        self.plan = {"final": "held-session return",
+                     "descendant": {"fork": "double", "seconds": HELD_SECONDS, "record_dir": self.dir,
+                                    "hold_file": self.hold}}
+        self.env = {"PATH": "/usr/bin:/bin", "HOME": self.dir, "LANG": "C"}
+        self.attempt = R.ADP.Attempt()
+        self.result = {}
+        self.thread = None
+
+    def start(self, runner):
+        def target():
+            try:
+                self.result["timed_out"] = runner.run([sys.executable, "-I", self.R.ADP.OFFLINE_SESSION], self.env,
+                                                      self.dir, json.dumps(self.plan).encode("utf-8"),
+                                                      HELD_DEADLINE, self.attempt)
+            except Exception as exc:  # reported by the arm
+                self.result["raised"] = exc
+
+        self.thread = threading.Thread(target=target, daemon=True)
+        self.thread.start()
+
+    def finished(self):
+        return self.thread is not None and not self.thread.is_alive()
+
+    def names(self, suffix):
+        return sorted(n for n in os.listdir(self.dir) if n.startswith("descendant-") and n.endswith(suffix))
+
+    def wait_held(self):
+        """(the descendant's pid, None) once its temporary record is there, or (None, why not): its record was already
+        final or the session already returned (nothing held the descendant), or no temporary record came in time."""
+        end = time.monotonic() + HELD_BOUND
+        while time.monotonic() < end:
+            tmp = self.names(".json.tmp")
+            if tmp:
+                return int(tmp[0][len("descendant-"):-len(".json.tmp")]), None
+            if self.names(".json") or self.finished():
+                return None, ("its record was final, or the session had returned, with no hold in force (the "
+                              "descendant's `hold_file` is not honored)")
+            time.sleep(0.005)
+        return None, "no temporary record of the descendant within %d s" % HELD_BOUND
+
+    def record_path(self, pid):
+        return j(self.dir, "descendant-%d.json" % pid)
+
+    def release(self):
+        with open(self.hold, "a"):
+            pass
+
+    def join(self):
+        """Whether the session's Runner.run returned within HELD_RETURN."""
+        self.thread.join(HELD_RETURN)
+        return self.finished()
+
+
+def other_session(R, runner, folder):
+    """(t12): B, an ordinary session of the same Runner, that exits at once; `runner.run` returns after B's end."""
+    attempt = R.ADP.Attempt()
+    env = {"PATH": "/usr/bin:/bin", "HOME": folder, "LANG": "C"}
+    runner.run([sys.executable, "-I", "-c", "pass"], env, folder, b"", 20, attempt)
+    return attempt
+
+
+def held_result(arm, s, pid):
+    """(t12): after the release, the held session returned by itself with its final event, and the descendant's record
+    is final, parses and names this harness's group."""
+    try:
+        with open(s.record_path(pid)) as stream:
+            rec = json.load(stream)
+    except (OSError, ValueError):
+        rec = None
+    got_rec = isinstance(rec, dict) and rec.get("pid") == pid and rec.get("pgid") == os.getpgrp()
+    a = s.attempt
+    final = b'"type": "final"' in (a.stream or b"")
+    raised = s.result.get("raised")
+    returned = raised is None and s.result.get("timed_out") is False and a.exit_status == 0 and final
+    if got_rec:
+        record = "final and names this harness's group"
+    elif os.path.exists(s.record_path(pid)):
+        record = "final, but it does not parse or does not name this harness's group"
+    else:
+        record = "absent"
+    expect(returned and got_rec,
+           "#1123 AC4 %s (A125 D4 item 1): the held session %s (exit status %s, final event %s) and the descendant's "
+           "record descendant-%d.json is %s; expected the session to return by itself with its final event once the "
+           "record is final, and the record to parse and name this harness's process group"
+           % (arm, "raised %s" % type(raised).__name__ if raised is not None else "returned", a.exit_status,
+              "present" if final else "missing", pid, record))
+
+
+def held_leg(R, base, leg):
+    """(t12) leg V1 or V0 (see the file's docstring)."""
+    arm = "(t12) %s" % leg
+    teardown()
+    s = HeldSession(R, base, "t12-%s" % leg.lower())
+    runner = R.ADP.Runner()
+    s.start(runner)
+    try:
+        pid, why = s.wait_held()
+        if pid is None:
+            problem("setup %s: the session left no temporary record `descendant-<pid>.json.tmp` held before its "
+                    "rename: %s (seam.md section 3 `descendant.hold_file`)" % (arm, why))
+            return
+        if leg == "V1":
+            other_session(R, runner, s.dir)
+            gone = not ps_running(pid)
+            final = os.path.exists(s.record_path(pid))
+            if final:
+                problem("setup %s: the descendant's record was already final when the other session returned, so "
+                        "nothing held it (`descendant.hold_file` is not honored)" % arm)
+                return
+            expect(not gone,
+                   "#1123 AC4 %s (A125 D4 item 1): another session of the same Runner ended while the double-forked "
+                   "descendant (pid %d) had no final record, and the descendant no longer runs; expected it to stay "
+                   "in its session's own process tree until its record is final, so that no other end finds it as a "
+                   "stray" % (arm, pid))
+            s.release()
+        else:
+            s.release()
+            end = time.monotonic() + HELD_RETURN
+            while not os.path.exists(s.record_path(pid)) and time.monotonic() < end:
+                time.sleep(0.005)
+            if not os.path.exists(s.record_path(pid)):
+                problem("#1123 AC4 %s: the released descendant (pid %d) wrote no final record within %d s"
+                        % (arm, pid, HELD_RETURN))
+                return
+            other_session(R, runner, s.dir)
+        if not s.join():
+            problem("#1123 AC4 %s: the held session did not return within %d s of the release (descendant pid %d)"
+                    % (arm, HELD_RETURN, pid))
+            return
+        held_result(arm, s, pid)
+    finally:
+        s.release()
+        s.join()
+
+
+def held_descendant(R, base):
+    """(t12) #1123 AC4 (A125 D5): the descendant stays in its session's process tree until its record is final."""
+    for leg in ("V1", "V0"):
+        held_leg(R, base, leg)
+
+
+def session_alone(session, folder, mode, exists):
+    """Runs the session script by itself, with a plan that carries a `mode` descendant of 0 s whose `record_dir` is
+    `folder`/records, which exists only if `exists`. Returns (exit status or None past SESSION_BOUND, stdout, stderr,
+    the final records). The output goes to files, not pipes, so no descendant can hold this harness's read."""
+    os.makedirs(folder)
+    records = j(folder, "records")
+    if exists:
+        os.makedirs(records)
+    plan = {"final": "session alone", "descendant": {"fork": mode, "seconds": 0, "record_dir": records}}
+    out_path, err_path = j(folder, "stdout"), j(folder, "stderr")
+    env = {"PATH": "/usr/bin:/bin", "HOME": folder, "LANG": "C"}
+    with open(out_path, "wb") as out, open(err_path, "wb") as err:
+        proc = subprocess.Popen([sys.executable, "-I", session], stdin=subprocess.PIPE, stdout=out, stderr=err,
+                                cwd=folder, env=env)
+        try:
+            proc.stdin.write(json.dumps(plan).encode("utf-8"))
+            proc.stdin.close()
+            status = proc.wait(timeout=SESSION_BOUND)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            status = None
+    with open(out_path, "rb") as out, open(err_path, "rb") as err:
+        names = [n for n in os.listdir(records) if n.startswith("descendant-") and n.endswith(".json")] if exists else []
+        return status, out.read(), err.read(), names
+
+
+def silent_end(R, base):
+    """(t14) #1123 AC4 (A125 D4 item 2, D5): a descendant that ended before its record existed is never a silent end of
+    file. The session script alone, for `single` and `double`: with a `record_dir` that does not exist the session
+    exits 4 with the stderr line `descendant: ended before its record existed (fork <mode>)` and no final event;
+    with one that exists (the control) it exits 0 with its final event and its record, and no such line."""
+    session = R.ADP.OFFLINE_SESSION
+    for mode in ("single", "double"):
+        line = (ENDED_LINE % mode).encode("utf-8")
+        arm = "(t14) %s" % mode
+        status, out, err, _names = session_alone(session, j(base, "t14-%s-absent" % mode), mode, False)
+        final = b'"type": "final"' in out
+        if status is None:
+            problem("#1123 AC4 %s: the session did not end within %d s with a record directory that does not exist"
+                    % (arm, SESSION_BOUND))
+        else:
+            expect(status == 4 and line in err and not final,
+                   "#1123 AC4 %s (A125 D4 item 2): with a record directory that does not exist the session exited %d, "
+                   "its stderr %s the line `%s` and its stdout %s a final event; expected exit status 4, that line and "
+                   "no final event" % (arm, status, "has" if line in err else "lacks", line.decode("utf-8"),
+                                       "holds" if final else "holds no"))
+        arm = "(t14) %s control" % mode
+        status, out, err, names = session_alone(session, j(base, "t14-%s-control" % mode), mode, True)
+        final = b'"type": "final"' in out
+        if status is None:
+            problem("#1123 AC4 %s: the session did not end within %d s" % (arm, SESSION_BOUND))
+        else:
+            expect(status == 0 and final and len(names) == 1 and line not in err,
+                   "#1123 AC4 %s (A125 D4 item 2): with a record directory that exists the session exited %d with %s "
+                   "final event and %d final record(s), its stderr %s the line; expected exit status 0, its final "
+                   "event, one record and no line" % (arm, status, "its" if final else "no", len(names),
+                                                      "has" if line in err else "lacks"))
+
+
+def s1123(R, base):
+    held_descendant(R, base)
+    silent_end(R, base)
+
+
 def s1151(R, base):
     natural_end(R, base, "single")
     natural_end(R, base, "double")
@@ -1340,9 +1594,11 @@ def s1151(R, base):
     ends_ordered(R, base, True)
     sweep_reports(R, base)
     sweep_left(R, base)
+    s1123(R, base)
 
 
-PARTS = {"s1151": s1151, "s1197": s1197}
+# `s1151-1123` runs (t12) and (t14) alone; its problem lines carry the id of the scenario they belong to, S1151.
+PARTS = {"s1151": s1151, "s1197": s1197, "s1151-1123": s1123}
 
 
 def teardown():
@@ -1358,9 +1614,9 @@ def teardown():
 
 def main(argv):
     if len(argv) != 3 or argv[1] not in PARTS:
-        sys.stderr.write("usage: runner_tree_1096.py <s1151|s1197> RUNNER\n")
+        sys.stderr.write("usage: runner_tree_1096.py <s1151|s1197|s1151-1123> RUNNER\n")
         return 2
-    SID[0] = argv[1].upper()
+    SID[0] = argv[1].split("-")[0].upper()
     # B5: lead an own process group before any child starts, so the Runner's strays are only this harness's.
     if os.getpgrp() != os.getpid():
         os.setpgid(0, 0)
