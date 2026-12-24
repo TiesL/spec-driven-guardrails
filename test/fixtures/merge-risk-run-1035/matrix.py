@@ -6272,7 +6272,36 @@ def attempt_json(files, prefix):
 
 # ---------------------------------------------------------------- S1151 (AC1)
 
-def tree_ends_state(lab, bl, by_pos, waits):
+def tree_ends_missing(lab, bl, n, plants):
+    """#1123 AC6 (A125 D6): what the guard says about a pair 1-4 that left no descendant record, to tell the readings of
+    the failure recorded on #1123 apart without a rerun: what the lab planted for its Codex session (`plan descendant
+    fork=<mode>`, `none` for no descendant), the last 160 bytes of that session's stderr (the exception line of a
+    traceback is at its end) or "no stderr", and each slot's attempt record `processes` `ended` and `left` (a sweep
+    that ended the descendant before its record existed shows as `ended` at least 1) or "no attempt record". Both come
+    from the run directory's evidence tree, which `Run.store` wrote at the attempt's end (`pairs/<blind>/<slot>/a1/`),
+    as stored: the writer's placeholders already replaced the lab's local paths."""
+    plan = ((plants[n - 1] if n <= len(plants) else None) or {}).get("descendant")
+    fork = plan.get("fork") if isinstance(plan, dict) else None
+    folder = j(lab.run_dir, "evidence", "pairs", bl[n - 1])
+    try:
+        stderr = rb(j(folder, "codex", "a1", "stderr.txt"))
+    except OSError:
+        stderr = b""
+
+    def attempt(slot):
+        try:
+            procs = rj(j(folder, slot, "a1", "attempt.json")).get("processes")
+            return "ended %s left %s" % (procs.get("ended"), procs.get("left"))
+        except (OSError, ValueError, AttributeError):
+            return "no attempt record"
+
+    return ["pair %d plan descendant fork=%s" % (n, fork or "none"),
+            "pair %d Codex stderr tail %s" % (n, json.dumps(stderr[-160:].decode("utf-8", "replace")))
+            if stderr else "pair %d Codex no stderr" % n,
+            "pair %d attempts: Codex %s, Claude %s" % (n, attempt("codex"), attempt("claude"))]
+
+
+def tree_ends_state(lab, bl, by_pos, waits, plants):
     """A116 D3 (#1105): the run state S1151 (a)-(d)'s setup guard prints, to tell H1a (pair 4's Codex session never
     launched), H1b (launched, stopped before it ignored SIGTERM), H2 (a record not mapped) and H3 (no record from a
     session that ran past its stop) apart. For each pair 1-4 without a record, and for pair 4 always: whether its
@@ -6281,12 +6310,19 @@ def tree_ends_state(lab, bl, by_pos, waits):
     and `tag`, and its Claude session's wait (`waits`, the wait records mapped to that session: `matched` or
     `expired`, each with `waited_ms`, or "no wait record"; the late publication is four records, pair 4's with
     `term_ignored` and `d4`, and the wait `expired`); then the number of descendant records in the observe directory
-    and the run's stop reason(s)."""
+    and the run's stop reason(s). #1123 (A125 D6): for each pair 1-4 without a record also what `tree_ends_missing`
+    says (the arm's `plants`, the Codex session's stderr tail, each slot's `processes`), and, after the number of
+    descendant records, the number of temporary records (`descendant-<pid>.json.tmp`) with the pair each maps to by its
+    `home`."""
     started = {}
+    homes = {}
     for o in lab.obs("reviewer"):
         m = re.search(r"/pairs/([0-9a-f]{12})/(claude|codex)/a1$", o.get("session_dir") or "")
         if m:
             started[(m.group(1), m.group(2))] = o.get("pid")
+            home = (o.get("env_paths") or {}).get("HOME")
+            if m.group(2) == "codex" and m.group(1) in bl and home is not None:
+                homes[home] = bl.index(m.group(1)) + 1
     ledger = run_dir_ledger(lab)
     receipts = {(e.get("pair"), e.get("slot")): e for e in ledger if e.get("kind") == "receipt" and e.get("attempt") == 1}
 
@@ -6309,12 +6345,24 @@ def tree_ends_state(lab, bl, by_pos, waits):
             line += "; pair 4 Claude wait %s" % (" and ".join(
                 "%s %s ms tag %s" % ("matched" if w.get("matched") is True else "expired", w.get("waited_ms"),
                                      json.dumps(w.get("tag"))) for w in waits) or "no wait record")
+        if n not in by_pos:
+            line += "; " + "; ".join(tree_ends_missing(lab, bl, n, plants))
         parts.append(line)
-    files = len([x for x in (os.listdir(lab.observe) if os.path.isdir(lab.observe) else [])
-                 if re.match(r"descendant-[0-9]+\.json\Z", x)])
+    names = os.listdir(lab.observe) if os.path.isdir(lab.observe) else []
+    files = len([x for x in names if re.match(r"descendant-[0-9]+\.json\Z", x)])
+    # A descendant that was ended before it renamed its record leaves its temporary record: the pair it maps to by
+    # its `home` (a record that does not parse maps to none), else "unmapped".
+    tmp = []
+    for name in sorted(x for x in names if re.match(r"descendant-[0-9]+\.json\.tmp\Z", x)):
+        try:
+            home = rj(j(lab.observe, name)).get("home")
+        except (OSError, ValueError, AttributeError):
+            home = None
+        tmp.append("pair %d" % homes[home] if home is not None and home in homes else "unmapped")
     stops = [e.get("reason") for e in ledger if e.get("kind") == "stop"]
-    parts.append("%d descendant-*.json file(s) in the observe directory; stop reason(s) %s"
-                 % (files, ", ".join(str(x) for x in stops) or "none"))
+    parts.append("%d descendant-*.json file(s) in the observe directory; %d descendant-*.json.tmp file(s) in the "
+                 "observe directory (%s); stop reason(s) %s"
+                 % (files, len(tmp), ", ".join(sorted(tmp)) or "none", ", ".join(str(x) for x in stops) or "none"))
     return "; ".join(parts)
 
 
@@ -6328,7 +6376,7 @@ def tree_ends_guard_text(arm, by_pos, brief, lab, bl, waits, plants):
             "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
             "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
             "json`), so no session had a descendant holding its pipes when the stop came: %s; %s"
-            % (arm, sorted(by_pos) or "none", brief, tree_ends_state(lab, bl, by_pos, waits)))
+            % (arm, sorted(by_pos) or "none", brief, tree_ends_state(lab, bl, by_pos, waits, plants)))
 
 
 def tree_ends(runner):
