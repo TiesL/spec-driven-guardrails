@@ -33,9 +33,10 @@ OR40_LINE = (
     "keeps `Disposition`, scope-expansion rules: `Disposition` `issue` → own issue immediately, "
     "never bundled. Log: per finding, fixed or deferred, why.")
 OR46_LITERAL = 'before each Review compare applicable QA artifact to that head'
-PROVENANCE_LOG = ('QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; '
+# #1010, #1108 (A128 D2.3, D5 item 3): the command carries one fixed `^<main tip>` term and the log line a `main=<SHA>` field after `base=<SHA>`.
+PROVENANCE_LOG = ('QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; main=<SHA>; '
                   'foreign=<SHAs or none>; result=match|different|unresolved')
-COMMAND = 'git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>'
+COMMAND = 'git log --no-merges --format=%H <PR head> ^<applicable base> ^<main tip> -- <qa_tests paths>'
 
 
 def section(text, name):
@@ -144,6 +145,13 @@ PINS = {
      'Exactly one qa_tests: <path>[, <path>...] line.'),
     ('outside-fence', ROLES, 'QA', r'outside the diff fence', 'Outside the diff fence.'),
     ('command', ROLES, 'QA scenario comparison', re.escape(COMMAND), COMMAND),
+    # #1010 (A128 D2.3, D5 item 3; D205 D-A2 and D-A (a')): the two sentences after the command.
+    ('applicable-base-invariant', ROLES, 'QA scenario comparison',
+     r'<applicable base> is the SHA the scenario comparison used, never a commit of the branch itself',
+     'The <applicable base> is the SHA the scenario comparison used, never a commit of the branch itself.'),
+    ('main-tip-definition', ROLES, 'QA scenario comparison',
+     r'<main tip> is the full SHA of origin/main after the fetch that confirmed the PR head, always in the command',
+     'The <main tip> is the full SHA of origin/main after the fetch that confirmed the PR head, always in the command.'),
     ('read-only-head', ROLES, 'QA scenario comparison', r'run, read-only, on the confirmed PR head',
      'Run, read-only, on the confirmed PR head.'),
     ('match', ROLES, 'QA scenario comparison', r'Every printed SHA in qa_commits: match',

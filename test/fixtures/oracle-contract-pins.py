@@ -79,6 +79,13 @@ PINS = {
     ('compare-owner', ROLES, '', r'(each|every).*hunk.*finding.*owning.*new QA artifact.*matching comparison', 'Every differing hunk needs a finding and owning-role resolution, then a new QA artifact and matching comparison before Review.'),
     ('compare-log', ROLES, '', r'QA provenance: command=.*artifact=.*base=.*base_sha256=.*qa_sha256=.*head=.*committed_sha256=.*exit=.*result=match\|different\|unresolved.*findings=.*supersedes=', 'QA provenance: command=<invocation>; artifact=<URL>; base=<SHA>; base_sha256=<hash>; qa_sha256=<hash>; head=<SHA>; committed_sha256=<hash>; exit=<status>; result=match|different|unresolved; findings=<links or none>; supersedes=<URL or none>'),
     ('compare-unknown', ROLES, '', r'(unknown|unavailable).*identit.*unavailable|unknown.*unavailable', 'Unknown identities use unavailable.'),
+    # #1010, #1108 (A128 D5 item 2). Each regex is anchored on the line-shape prefix `QA provenance: command=` or on the prose it
+    # pins, so the comparison script's own print (original_base=, original_base_sha256=, ... in the same section) cannot satisfy it.
+    # The witnesses carry no field after `base=` (head=, committed_sha256=, ...), so none of them satisfies `compare-log` either.
+    ('compare-log-script-hash', ROLES, '', r'QA provenance: command=[^;]*; script_sha256=[^;]*; artifact=', 'QA provenance: command=<exact invocation>; script_sha256=<hash>; artifact=<comment URL>;'),
+    ('compare-log-original', ROLES, '', r'QA provenance: command=[^;]*(?:; script_sha256=[^;]*)?; artifact=[^;]*; original_base=[^;]*; original_base_sha256=[^;]*; original_qa_sha256=[^;]*; base=', 'QA provenance: command=<exact invocation>; artifact=<comment URL>; original_base=<SHA>; original_base_sha256=<hash>; original_qa_sha256=<hash>; base=<SHA>;'),
+    ('compare-script-hash-bytes', ROLES, '', r"script_sha256 is the SHA-256 of the script text of the fence above: the lines after the python3 - \.\.\. <<'PY' line and before the closing PY line, each with its newline\. Run the fence, or a file copy of exactly those bytes; a file copy with other bytes is unresolved", "script_sha256 is the SHA-256 of the script text of the fence above: the lines after the python3 - ... <<'PY' line and before the closing PY line, each with its newline. Run the fence, or a file copy of exactly those bytes; a file copy with other bytes is unresolved, not a match."),
+    ('compare-log-retroactive', ROLES, '', r'These shapes apply to lines logged after this text reached main; earlier lines stay valid in the shape of their time', 'These shapes apply to lines logged after this text reached main; earlier lines stay valid in the shape of their time.'),
 ],
 }
 

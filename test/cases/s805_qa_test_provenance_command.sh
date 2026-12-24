@@ -8,7 +8,7 @@ python3 -I - "$TEST_REPO_ROOT" <<'PY' || fail "S805 — documented QA test prove
 """Run the command extracted unchanged from SKILL.md against real commits.
 
 Git runs for real in a disposable repository (no gh, no network). Only the
-three placeholders are substituted.
+four placeholders are substituted (`<main tip>` since #1010, A128 D2.3).
 """
 from pathlib import Path
 import hashlib, os, re, shlex, subprocess, sys, tempfile
@@ -20,8 +20,10 @@ if len(found) != 1:
     print('FAIL: S805/extract: SKILL.md must document exactly one `git log --no-merges ...` command, found %d' % len(found))
     sys.exit(1)
 COMMAND = found[0]
-for placeholder in ('<PR head>', '<applicable base>', '<qa_tests paths>'):
-    assert COMMAND.count(placeholder) == 1, 'S805/extract: placeholder ' + placeholder
+for placeholder in ('<PR head>', '<applicable base>', '<main tip>', '<qa_tests paths>'):
+    if COMMAND.count(placeholder) != 1:
+        print('FAIL: S805/extract: placeholder %s must occur exactly once in: %s' % (placeholder, COMMAND))
+        sys.exit(1)
 
 env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
 env.update(GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@example.invalid',
@@ -82,18 +84,23 @@ def snapshot():
             git('status', '--porcelain'))
 
 
-def run(command, head, base):
+def run(command, head, base, main='T'):
     line = (command.replace('<PR head>', c[head]).replace('<applicable base>', c[base])
+            .replace('<main tip>', c[main])
             .replace('<qa_tests paths>', ' '.join(shlex.quote(p) for p in QA_TESTS)))
     out = subprocess.run(shlex.split(line), cwd=repo, env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE)
     return {name.get(x, x) for x in out.stdout.decode().split()}
 
 
+# The main tip is T, the tip of `main`, in every case (#1010, A128 D5 item 4): every head's base is already an ancestor of T, so the
+# added `^<main tip>` term prints nothing more in the first four cases (AC5). `stale-base-main-merge` is the control for the term: the
+# base B is the one the PR was cut from, not T, and the merge of T into the branch brought M0 (another item's QA-path commit) in.
 CASES = [('qa-only', 'D1', 'B', {'Q1', 'Q2'}),
          ('foreign', 'D2', 'B', {'Q1', 'Q2', 'D2'}),
          ('revert-pair', 'D4', 'B', {'Q1', 'Q2', 'D2', 'D3', 'D4'}),
-         ('after-main-merge', 'M', 'T', {'Q1', 'Q2', 'D2', 'D3', 'D4'})]
+         ('after-main-merge', 'M', 'T', {'Q1', 'Q2', 'D2', 'D3', 'D4'}),
+         ('stale-base-main-merge', 'M', 'B', {'Q1', 'Q2', 'D2', 'D3', 'D4'})]
 
 
 def failures(command):
@@ -106,9 +113,11 @@ before = snapshot()
 errors = failures(COMMAND)
 if snapshot() != before:
     errors.append('S805/read-only: the command changed the working tree, index or refs')
+# The mutant "no ^<applicable base>" is not here: with `^<main tip>` present and every base in this graph already an ancestor of the
+# main tip, it prints the same sets, so this case cannot kill it. S1270 kills it (its release-only commit R1, A128 D5 item 4).
 for got_label, mutant, killer in (
         ('no --no-merges', COMMAND.replace(' --no-merges', '', 1), 'after-main-merge'),
-        ('no ^base', COMMAND.replace(' ^<applicable base>', '', 1), 'after-main-merge'),
+        ('no ^main tip', COMMAND.replace(' ^<main tip>', '', 1), 'stale-base-main-merge'),
         ('git diff --name-only', 'git diff --name-only <applicable base> <PR head> -- <qa_tests paths>', 'revert-pair')):
     assert mutant != COMMAND, 'S805 mutant identical: ' + got_label
     killed = [f for f in failures(mutant) if f.startswith('S805/' + killer + ':')]
@@ -116,6 +125,11 @@ for got_label, mutant, killer in (
         errors.append('S805/control: mutant survived: ' + got_label)
     else:
         print('KILLED: S805/' + got_label)
+# The "no ^<main tip>" mutant must die for the scenario's reason: it prints M0, the commit of `main` that touches a QA path and came
+# in through the merge M, and nothing else extra.
+no_main_tip = run(COMMAND.replace(' ^<main tip>', '', 1), 'M', 'B')
+if no_main_tip != {'Q1', 'Q2', 'D2', 'D3', 'D4', 'M0'}:
+    errors.append('S805/control: without ^<main tip> head M base B must print M0 as well, got %s' % sorted(no_main_tip))
 for e in errors:
     print('FAIL: ' + e)
 if not errors:
