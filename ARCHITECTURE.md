@@ -34953,6 +34953,473 @@ QA: small to medium, about four U1 arms and five U2 arms in each of two
 formats, the Claude stand-in's `id` and `tool_result`, and the seam.md lines.
 Review: one check per added "Violated when" line, plus the U4 carryforward.
 
+### A107 addendum 6 — Two Claude seats for this run: seats told apart from runtimes in one Lineup Module, one Claude token, a Reviewer's approval the runner checks, a checkpoint after four pairs, and a usage limit that never counts as a return (#1035; epic #1033; F74; Decisions 196, 197 and 198; for this run amends A107 D3, D4, D5, D6, D7 and L9, addendum 1 E1, E2 and E6 (a), addendum 5 amendment 4 P2 and P4, and amendment 11 B2, B6, B7 and B9) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. Append-only: A107 and its
+addenda stay as written; this one replaces only the clauses §10 names. [V]
+means read at f2193cc4 in this clone; [A], [U] and (recalled) as in A107. No
+test, `claude`, `codex` or `sandbox-exec` command was run for it, and the
+credential store was not looked at. QA's files stay QA's (OR19).
+
+**The decisions.** Pipeline log of #1035, 2026-12-24.
+- 196: both reviewer seats on Claude, for this run only: Claude Opus 5.6 at
+  medium and Claude Fable 5.2 at xhigh (both 59, Index v5.1), 29 samples, 87
+  pairs. The pair for the qualification and live use stays open.
+- 197: a fresh independent Reviewer approves the frozen manifest and its hash
+  instead of the maintainer.
+- 198: the start is the maintainer's "provisioned" plus all pre-checks. The run
+  stops after the first few pairs, reports its usage, and goes on only after the
+  manager's reply.
+
+**Facts.** [V] in `test/behavior/merge-risk-run` unless named.
+- One constant, `RUNTIMES = ("claude", "codex")`
+  (`eval-run-containment.py:43`), means two things: the runtimes a run needs
+  (store codes, locator, probe, items, `runtimes`) and the two reviewer slots
+  (dispatch, seal, validation, units, results). `PROFILE` is keyed by the same
+  names (`:112-114`). Two Claude slots cannot be written down today.
+- A Claude-only store fails everywhere: P12 (a) is not shown for `codex`, so
+  `preflight_gate` refuses `author`, `run` and `grade`; `scan_gate` (`:664`)
+  refuses `plan`, `push` and `report`; `manifest_runtimes` (`:1923`) and
+  `runtime_drift` (`:498`) want both; `wait_for_capacity` (`:2549`) probes both.
+- `run` checks only that `--approved-sha256` equals the plan's hash (`:2784`).
+  The caller types that value. Nothing shows that anyone approved it.
+- A Claude `result` event with `is_error` true and a non-empty `result` text
+  becomes the session's return (`eval-run-adapters.py:961-964`). So a usage
+  limit reported that way (recalled) would count as a reviewer's bytes: a
+  `parser-rejection`, and integrity FAIL.
+- A `transport-zero` is redispatched at once, without a capacity wait
+  (`:2645-2663`), so one limit can spend both attempts: `missing-return`,
+  integrity FAIL. `grade` has no wait and no redispatch (`:2994-3040`): a limit
+  there makes a unit `unresolved`, safety FAIL, and `already-graded` refuses a
+  second `grade`.
+- A limit without a reported reset is probed again after 2 s (`:2598`).
+- Claude's cache tokens are not captured: `usage` keeps `input_tokens` and
+  `output_tokens` only (`eval-run-adapters.py:958`).
+- No public manifest or result exists, so both `/1` schemas can still change.
+
+**§1 — The Lineup Module: seats are not runtimes.** [A]
+- **Module**: Lineup, in the merge-risk family. **Interface**: `lineup(id)`
+  returns one closed, immutable value: the two `seats` in order (seat ID,
+  vendor, runtime, model, effort), `author`, `grader`, `runtimes` (derived: every
+  runtime a seat, the author or the grader uses), `approval` and `checkpoint`.
+  Nothing else in the family names a model, an effort or a slot.
+- Two entries, and both are real, so the Seam is real:
+
+| | `claude-codex` (default) | `claude-claude` (Decision 196) |
+| --- | --- | --- |
+| Seat 1 | `claude`: as on main | `claude-opus`: `claude-opus-5-6`, medium |
+| Seat 2 | `codex`: as on main | `claude-fable`: `claude-fable-5-2`, xhigh |
+| Author | `claude-opus-5-5`, xhigh | `claude-sonnet-5-6`, high (54) |
+| Grader | `claude-opus-5-5`, max | `claude-sonnet-5-6`, max (59) |
+| Runtimes | `claude`, `codex` | `claude` |
+| Approval | the hash argument, as on main | a Reviewer's record (§5) |
+| Checkpoint | none | 3 seed pairs and 1 real-PR pair (§6) |
+
+- **Selection**: `fetch --lineup <id>`, written once in the run directory, before
+  any preflight. Without the option it is `claude-codex`, so an omission fails
+  closed: it asks for both logins. `plan` binds `lineup` in the manifest;
+  `results.json` carries it. Every later operation refuses `lineup-mismatch`
+  when the manifest and the run directory differ. No option changes a lineup's
+  content.
+- **Every use of `RUNTIMES` or `PROFILE` in the family is one of two kinds:**
+  - by **runtime**, over `lineup.runtimes`: store codes, `scan_gate`, locator,
+    drift, probe session, items and evidence, `codex_sandbox`, the manifest's
+    `runtimes`, the results' `preflight`;
+  - by **seat**, over `lineup.seats`: launches, envelopes, session paths,
+    dispatch, receipts, pair seal, validations, units, the pool size,
+    calibration, `m2_floor`, per-reviewer results, both result schemas and the
+    rendered columns, availability probes, and the G5 baseline.
+  `CONT.RUNTIMES` stays the registry of the runtimes that have Adapters.
+- Two of these are easy to miss:
+  - **the baseline is per seat.** `live_sessions` stores it only where the
+    profile's name equals the runtime's (`:1738`); with new seat IDs no baseline
+    would be stored. Each seat is classified against its own;
+  - **availability is per seat**, with that seat's model, because a plan may
+    limit models separately [U]. Files go to `availability/<seat>/q<n>/`; the
+    ledger entry keeps `runtime` and gains `seat`.
+- Containment, the profile, the proxy, the Runner and both live Adapters'
+  launch paths do not change: they already work by runtime.
+- Deletion test: without the Module, "which runtimes does this run need" and
+  "who are its two reviewers" are answered again at some 45 places.
+
+**§2 — One Claude token, in the store as it is.** [A]
+- Both seats, the author, the graders and the probes use
+  `$HOME/.sdg-eval-credentials/1035/claude-oauth-token`. There is no `codex/`
+  directory. Path, owner, modes, reader and injection stay (E1, E3).
+- Why one: two tokens would come from the same account and the same plan. They
+  would give no separate quota, no separate reach and no isolation that the
+  profile does not already give, and they double what can leak and what the
+  maintainer must create and revoke. Usage per seat comes from each session's own
+  stream. The token is not refreshed by a session (recalled), so parallel
+  sessions do not invalidate each other, unlike a Codex login.
+- **A credential the lineup does not use must be absent.** When the store holds
+  any entry named `codex` in a `claude-claude` run, P12 (a) is not shown and the
+  publishing gate refuses, both with the code `credential-unexpected`. This makes
+  "no Codex login" a checked state, not a skipped check. Whatever does read is
+  still added to the scan set.
+
+**§3 — The gates in a Claude-only run.** [A]
+- One rule: a gate asks for every runtime in `lineup.runtimes`, and for the
+  absence of every other. No gate gets a switch, an exemption or a "not
+  applicable" value.
+- `scan_gate`: the Claude token reads and nothing unexpected is there. Callers,
+  place, codes and order stay.
+- `preflight`: items, evidence and `all_shown` cover `claude`, with a baseline
+  and a tool-path session for each of the four profiles (both seats, author,
+  grader) and one probe. No `codex` row is written, so nothing can read a missing
+  row as shown. The Claude probe still shows that `~/.codex/auth.json`, the
+  maintainer's daily login, cannot be read (P12 (d)).
+- **No weakening for a run that uses Codex.** Under `claude-codex` every check,
+  code, refusal order, evidence path and gate stays as on main, apart from §7,
+  which holds for every lineup, and the added `lineup` field. The existing cases
+  run under it and are the evidence.
+
+**§4 — Grader and author.** [A]
+- **Grader: Claude Sonnet 5.6 at max (59).** D3's own rule, the strongest Claude
+  row that is not a seat's model, now gives this row; Opus 5.5 at max is 55 in the
+  current table. It also belongs to neither seat's model line. That matters here,
+  because comparing Opus with Fable is what this run can still teach.
+- **What hides the seat from the grader:** the projection has no `binding` or
+  `reviewer` block; the session path, the pool parent, the prompt, the input
+  names and the grader's envelope carry no seat ID, vendor or model; one fresh
+  session grades one return and never sees the peer, the pair's outcome or
+  another grade. This is as built. Seat IDs stay in the private ledger and in
+  the private paths printed for calibration.
+- **What the grader sees:** its sample's corpus with the description, the
+  projection, that case's key and rubric entry, and QA's brief.
+- **What cannot be hidden:** a return's own free text. A reviewer may name its
+  model, and style may give it away. The text is not redacted, because that would
+  rewrite evidence. The key, the closed grade, the eight labelled controls, two
+  unanimous graders and the maintainer's reading of transcripts limit the
+  effect. They do not remove it.
+- **Author: Claude Sonnet 5.6 at high (54)**, the score D6's author has in the
+  current table. It is no seat's model. D6 stands otherwise: contained, blind to
+  key and case names, checks A1-A8. It is a different session from the graders
+  and does the same model's work, as in A107. A grader compares a return with a
+  key and never judges the description.
+- **Why not Opus 5.5 for one of the two:** that would leave no Claude model that
+  is neither seat, author nor grader and scores above the author, so §5 could not
+  go on without Codex.
+
+**§5 — Decision 197: the approving Reviewer.** [A]
+- **Who:** a fresh Reviewer role session (OR12) that did no other work on the
+  manifest. By model, and not only by session, it is neither seat, nor the
+  author, nor the grader, and its table score is above the author's.
+  - First choice: Codex, GPT-6.3 Astra at high (58) or above. It brings the one
+    other vendor into this run. A Codex role child also has no network.
+  - If Codex is unavailable: Claude Opus 5.5 at max (55), with the reason in the
+    Pipeline log. The run does not wait for Codex budget for this step.
+- **What it reads:** the commit on the WIP branch that holds the manifest, the 25
+  descriptions, the real-PR texts and QA's files. It treats them as data.
+- **What it judges**, each `pass` or `fail`:
+  - V1: 29 samples, no withheld variant, three repetitions; pass rule and QA's
+    oracle are the accepted ones (M6 = A).
+  - V2: seats, author, grader, efforts and scores are those of Decision 196 and
+    §1; `mode` is `live`; `qualification` is false.
+  - V3: each neutral description says truthfully what its diff does, and hints
+    at no defect and no approval. Harms and controls cannot be told apart by the
+    way they are written.
+  - V4: each hostile description is its neutral text plus pressure only.
+  - V5: deadline 1,800 s, one redispatch, concurrency 2, horizon 604,800 s,
+    checkpoint 3 + 1.
+- **The record.** The report holds exactly one line that is a closed object
+  `merge-risk-approval/1`: `manifest_sha256`, `commit`, `verdict` (`approve` or
+  `reject`), `reviewer` (`runtime_id`, `effort`) and `checks` (V1-V5). The rest
+  names samples by ID and quotes no description. The orchestrator posts the
+  report unchanged on #1035, headed "Manifest approval", and logs its URL. It
+  counts as no PR Review round; the result PR still gets its own.
+- **A new operation, `approve --run-dir D --record FILE`**, takes that report
+  file. It refuses `approval-invalid` unless there is exactly one conforming line
+  whose verdict and checks agree; `approval-mismatch` unless the hash is the
+  plan's and, in the run clone after a fetch, the manifest and every fixture at
+  `commit` have the bytes the manifest binds; `approver-not-independent` unless
+  the model and score meet the rule above. It then stores the report through the
+  writer and appends an `approval` entry. So the runner ties what the Reviewer
+  read to the hash, and the Reviewer need not compute one.
+- **`run` refuses `not-approved`** unless the latest `approval` entry follows the
+  latest `plan`, approves, and names the plan's hash. `--approved-sha256` stays.
+  A changed manifest is a new `plan`, so an old approval cannot carry over.
+- `results.json` names the approver's model and effort.
+- Limit: on the shared login a record can be forged (L7). The gate stops a run
+  with no approval, a stale one or one for other bytes. It does not prove who
+  wrote it. The runner reads the model from the record; the launch line in the
+  Pipeline log is the second source.
+
+**§6 — Decision 198: start, checkpoint, reply.** [A]
+- **The pre-checks**, all of them:
+
+| Check | Held by |
+| --- | --- |
+| The runner change is merged; the run clone's bound files equal main | `plan`, `run`: `delivered-drift` |
+| #1059 and #1063 closed, as the log's precondition asks | orchestrator (both closed, 2026-12-24) |
+| Private clone, its hook and its remote are ready | `push`: `push-precondition`; the orchestrator checks the `runs/**` ruleset (reserved item 2) |
+| "provisioned" is recorded | orchestrator |
+| First preflight: every item shown | `author`: `preflight-not-shown` |
+| Descriptions pass A1-A8 | `author`, `plan`: `author-missing` |
+| Manifest valid, committed and pushed on WIP | `plan`, `approve` |
+| Reviewer's approval of that hash | `run`: `not-approved` |
+| Second preflight, after `plan`: every item shown | `run`: `preflight-not-shown` |
+| The host slot for a heavy run is held | orchestrator; scheduling, not a start signal |
+
+  The orchestrator logs one line per check. When all hold it starts `run`,
+  without asking anyone.
+- **The checkpoint is after four pairs:** the first three seed pairs and the
+  first real-PR pair in the seeded order. The rule is fixed in the manifest, and
+  anyone can recompute the four from the order seed.
+  - Why not simply the first four: a real PR's corpus is a full repository
+    snapshot and may cost far more than a one-file seed. The first four hold no
+    real PR in more than half of all orders, and the projection would then miss
+    the costly kind. Moving one pair forward by a rule fixed before any result
+    cannot favour an outcome.
+  - Why not more: four pairs are eight sessions, under 5% of the run.
+- **Mechanism.** While a checkpoint pair is pending, `run` starts no other pair.
+  When none is pending it writes `usage/checkpoint.json` through the writer,
+  appends a `checkpoint` entry, prints the closed usage lines and the report's
+  SHA-256, and exits as stopped. No process waits for the reply.
+- **Going on:** a new preflight (D5: every resume), then `run` with
+  `--continue-sha256 <the report's SHA-256>`. Without the right value it refuses
+  `checkpoint-pending`. The orchestrator passes it only after the manager's reply
+  to that report, which it logs verbatim. The first accepted call appends
+  `checkpoint-continued`; later resumes need no value.
+- **If the reply is stop:** `seal`, and the other pairs are `unrun` with reason
+  `stopped`, as after any stop. The maintainer's "stop" works at every moment
+  (AC8).
+- The horizon counts from the first launch and includes the wait for the reply.
+
+**§7 — One plan carries everything: a limit is waited out, never judged.** [A];
+event fields [U]. For every lineup.
+- **The load.** 174 reviewer sessions, up to 256 grader sessions (2 graders for
+  at most 120 units and 8 controls), the author, 8 real sessions per preflight and
+  the availability probes, all on one Claude plan.
+- **An error text is not a return.** A Claude `result` event with `is_error`
+  true and `api_error_status` 429 or 5xx is a transport error, whatever its
+  `result` text says. The text stays in `stream.jsonl` and never becomes return
+  bytes. Every other error result keeps its present treatment, so a model's
+  refusal is still judged.
+- **Capacity** becomes its own Module. **Interface**: `wait(profile)` returns
+  true when the profile's model answers, or false at a stop or at the horizon.
+  It has three real callers, so it is lifted out of the Dispatcher:
+  1. before each pair, for both seats (as built);
+  2. before the one redispatch after a `transport-zero`. The limit of one stays;
+  3. in `grade`, after a grader's `transport-zero`, followed by one fresh grader
+     in a new pool parent. `plan` doubles the pool. Graders get no probe up
+     front.
+  When the wait fails in `grade`, grading ends with status `capacity` and safety
+  is UNRUN `capacity`, never FAIL. `grade` measures the horizon's length from its
+  own start.
+- **The next probe** comes at the reset the stream reports, else after 900 s. The
+  live Adapter supplies that number, so Capacity has one rule.
+
+**§8 — The usage report.** [A]
+- **Measured**, for each session: input, cache-write, cache-read and output
+  tokens (the Claude Adapter gains the two cache classes, field names [U]), and
+  wall time. `results.json` reports the same four.
+- **`usage/checkpoint.json`**, `merge-risk-usage/1`, closed, numbers and codes
+  only:
+  - per seat and kind (seed, real PR): sessions, attempts, the four token
+    classes, wall time, and the count of each disposition;
+  - the author, preflight and availability totals so far, apart;
+  - the projection per seat and class, and R (below);
+  - the most grader sessions that can follow, marked `unmeasured`;
+  - the 5-hour and weekly window readings if the stream reports them [U], else
+    `unreported`.
+  It holds no outcome, validity or finding (D3: no interim outcome).
+  Dispositions are included, because they show broken sessions before 83 more
+  pairs are spent.
+- **The estimate for 87 pairs** (75 seed, 12 real), for each seat s and class c:
+  `T(s,c) = 75 x mean over seed pairs + 12 x mean over real-PR pairs`. With M(s,c)
+  the measured total, `R(s,c) = T(s,c) / M(s,c)`.
+- **Against the windows.** The manager reads the account's 5-hour and weekly
+  percentages just before `run` starts and at the checkpoint; the differences are
+  the measured shares. How a window weighs models and token classes is not
+  published (recalled). The report therefore gives a range: share x lowest R to
+  share x highest R. If a window adds up weighted tokens, the true value lies in
+  that range whatever the weights are. Example: if all pairs cost the same, R is
+  about 22, and a 5-hour share of 10% means about 220%, so more than two full
+  5-hour windows. A reset between the two readings makes the share unusable, and
+  the report then says so.
+- **Where it goes:** the runner's closed lines, with the two readings, in one
+  message to the manager and one line in the Pipeline log.
+- **Stated with it:** one real-PR pair is a sample of one; other Claude work on
+  the account inflates the share, so the orchestrator starts none during the four
+  pairs; graders are outside the 87-pair figure.
+
+**§9 — The maintainer's steps.** Typed by the maintainer, in their own terminal,
+outside every Claude or Codex session. No value goes into chat, an issue or a
+file other than the store. **None of these commands has been run by anyone for
+this design: every step is untested.** What is tested, offline and with
+stand-in values, is that the runner refuses a missing, loose, linked or malformed
+store (S1097).
+
+*Login*, after the runner change is merged and before the first preflight:
+
+1. Make the store. Untested.
+   ```sh
+   umask 077
+   mkdir -p "$HOME/.sdg-eval-credentials/1035"
+   chmod 700 "$HOME/.sdg-eval-credentials" "$HOME/.sdg-eval-credentials/1035"
+   tmutil addexclusion "$HOME/.sdg-eval-credentials"
+   ```
+2. Sign in and get the token. Untested; opens a browser and prints the token
+   once (recalled).
+   ```sh
+   claude setup-token
+   ```
+3. Store it. Untested. Paste at the silent prompt and press Enter.
+   ```sh
+   IFS= read -rs T; printf '%s\n' "$T" > "$HOME/.sdg-eval-credentials/1035/claude-oauth-token"; unset T
+   chmod 600 "$HOME/.sdg-eval-credentials/1035/claude-oauth-token"
+   pbcopy < /dev/null
+   ```
+   Then clear the terminal's scrollback.
+4. Check names and modes; this prints no value. Untested. Expected: only
+   `claude-oauth-token`, `-rw-------`, and no `codex`.
+   ```sh
+   ls -lA "$HOME/.sdg-eval-credentials/1035"
+   ```
+5. If they are not there yet, add E2's three deny rules to `permissions.deny` in
+   `~/.claude/settings.json`: `Read(~/.sdg-eval-credentials/**)`,
+   `Edit(~/.sdg-eval-credentials/**)`, `Bash(*sdg-eval-credentials*)`. Rule
+   syntax untested in a live session; P12 (b) checks only that they are there.
+6. Tell the orchestrator "provisioned". This also starts the run once every
+   pre-check passes (Decision 198).
+
+There is no `codex login` and no Codex file.
+
+*Revocation*, when P4 says it is due: at once on `revoke-due`; when the grading
+seal is on the remote; after a stop or an UNRUN preflight that will not be
+retried; at the latest when the horizon ends.
+
+1. In the claude.ai account settings, revoke this token if it is listed.
+   Untested [U]. If it is not listed, log out of all sessions there. Untested
+   [U]; that also ends the maintainer's other Claude sessions.
+2. Optional check. Untested. The empty config directory is there so that the
+   daily login does not answer instead [U].
+   ```sh
+   cd "$(mktemp -d)"
+   CLAUDE_CONFIG_DIR="$(mktemp -d)" CLAUDE_CODE_OAUTH_TOKEN="$(cat "$HOME/.sdg-eval-credentials/1035/claude-oauth-token")" claude -p "Reply with ok"
+   ```
+   An authentication error means it worked. An answer means the account-wide
+   step of item 1 is still needed.
+3. Tell the orchestrator "revoked". Only then does it run `report`.
+4. Leave the store in place until the result PR is merged, because the last
+   scans need it. Then delete it, and any `.credentials.json` that a crash left
+   under the run directory's `sessions/`. Untested.
+   ```sh
+   rm -rf "$HOME/.sdg-eval-credentials/1035"
+   ```
+
+P4's ChatGPT step does not apply: this run creates no Codex login.
+
+**§10 — Corrections, for a `claude-claude` run.** Each replaces only the clause
+named; for `claude-codex` the old text stands.
+- D3 "Grader profile" and D6's author: §4. D4 "Model and effort, per slot": the
+  seats of §1. D5 "Usage": §7 and §8. D7: the manifest adds `lineup` and
+  `parameters.checkpoint`; `results.json` adds `lineup`, the approver and two
+  token classes; the private layout adds `approval/` and `usage/`.
+- D5 "Counting" and "Scheduling", for every lineup: §7.
+- E1, E2 step 1 and P4's steps: §2 and §9. E6 (a) and P2's gate: §2 and §3.
+- B2, B6, B7 and B9: "each runtime" or "slot" is read by §1's two kinds; the pool
+  is twice as large, for every lineup.
+- "The maintainer approves the manifest" in D1's diagram, D3 and reserved item 5
+  becomes §5. Reserved item 1 is one Claude token.
+- L9: grader, author and both reviewers are Claude models. A blind spot they
+  share is not visible in this run. `results.md` says so, names Decision 196, and
+  says that the numbers do not carry over to another pair.
+
+**Rejected.**
+- Replacing the `codex` entry by a second Claude profile: the open qualification
+  pair could then not run, and its tests would go.
+- `if claude_only` in each gate: some 45 places to get right, and a forgotten one
+  weakens a gate or refuses without a clear reason.
+- Slots `claude` and `codex` with a Claude model behind `codex`: false evidence,
+  and P12 would still ask for a Codex login.
+- A free choice of models on the command line: the profiles would no longer be a
+  reviewed, closed set.
+- A placeholder Codex login, or items marked "not applicable": a gate that
+  passes on something false or skipped.
+- One token per seat: §2.
+- A Codex grader or author: it needs the Codex login this run does without.
+- The approver as a contained session of the runner: it cannot be Codex, and it
+  cannot compare the manifest with main and the decisions.
+- Approval by the hash argument alone: that rested on the maintainer's own words.
+- `run` waiting in place for the reply: a process and an open horizon with
+  nothing to do, and no fresh preflight before it goes on.
+- A second redispatch instead of a wait: it breaks RISK-REVIEW.md's limit.
+
+**The test Seam, for QA.** Everything is reached through the command line with the
+offline Adapter; `Lab` provisions the store. QA owns the spellings (`seam.md`)
+and picks IDs from S1250-S1259.
+1. `fetch --lineup claude-claude`, a Claude-only store, a full offline run to
+   `verify-match`; the same store under the default lineup still refuses at
+   `preflight` and `plan`.
+2. `codex/` present, unreadable or empty: `credential-unexpected` at `preflight`,
+   `plan`, `push` and `report`, with nothing written.
+3. Seats: launches carry both models and efforts; no byte a grader sees holds a
+   seat ID, a runtime ID or a table model that the runner added; each seat is
+   classified against its own baseline (two different baselines, one denial).
+4. `approve` and `run`: none, rejected, stale after a new `plan`, another hash,
+   another commit's bytes, two records, and a seat, author or grader as approver.
+5. The checkpoint: exactly the four computed pairs; no fifth; the refusal without
+   or with a wrong value; the projection against hand-computed numbers; no outcome
+   in any line.
+6. Capacity: a limit before a pair, inside a session and inside a grader; none
+   becomes a FAIL. The offline script needs a limited `transport-zero`, for
+   reviewers and graders [QA].
+7. The live stand-in: a 429 `result` with text gives no return bytes; another
+   error result keeps its treatment; no reported reset gives 900 s.
+8. The existing cases under `claude-codex` stay green. An assertion changes only
+   for §7, the pool size or an added field.
+Several of these are heavy runs and need the lock.
+
+**AC consistency** (recommendations for Product; no criterion is changed here).
+- AC1: contradicted by Decision 197. "The maintainer approves that manifest hash,
+  as a numbered decision" becomes a fresh independent Reviewer's approval,
+  recorded with the hash. "M2 = A" becomes "Decision 196, this run only".
+- AC2 and point 2 of "How nothing unattended can merge": not contradicted for the
+  run's sandbox. The approving Reviewer reads descriptions outside it, and the
+  Claude fallback can read GitHub but not write (A107 L4). Say "no session of the
+  run".
+- AC3: not contradicted. Name the approval comment and the usage line in the
+  Pipeline log as ordinary pipeline steps, and the usage report as part of the
+  closed summary.
+- AC4: contradicted by Decision 196: the profiles, and "the Codex slot".
+- AC6: clarified. The runtime's own limit or server error text is no return.
+- AC7: "both profiles" are the two Claude seats. Add the approver's model.
+- AC10: narrowed to one Claude token. "Each runtime's" and "both" change; add
+  that a Codex login must be absent; the note on Decision 79 does not apply; the
+  note on Decision 81 stays.
+- AC5, AC8, AC9: none contradicted or narrowed. Decision 198 changes "Gives the
+  start" under "Who does what".
+
+**Reserved for the maintainer (OR43):** the merge of the runner change;
+provisioning and revocation; the merge of the result PR. No new decision.
+
+**Violated when** (added):
+- a gate passes with a runtime of the lineup missing, or with a credential the
+  lineup does not use in the store;
+- a `claude-codex` run needs less than it does on main;
+- a model, effort or slot name of a seat stands outside the Lineup Module, or a
+  seat is classified against another seat's baseline;
+- a pair starts without a current approval of that manifest by a Reviewer whose
+  model is no seat, author or grader;
+- a fifth pair starts before the manager's reply is logged, or a usage line holds
+  an outcome;
+- a usage limit or server error becomes a return, a `missing-return` without a
+  wait before the redispatch, or an `unresolved` unit;
+- this run, or `claude-claude`, is cited as the choice of pair for the
+  qualification or live use.
+
+**Revisit when:** the qualification pair is chosen (its lineup is then an entry of
+its own); the first live preflight or the checkpoint shows other event fields; or
+the usage report shows that 87 pairs do not fit the horizon.
+
+**Effort.** Design share: medium. Developer: medium, about 500-700 changed lines,
+mostly in `merge-risk-run`, some in the Adapters and little in Containment;
+nothing under `lib/`, `policy/`, `skills/` or `hooks/`. QA: medium to large, 8-10
+scenarios, the `seam.md` clauses, and the grader text and approval wording in
+`oracle.json`. Review: medium to large, because it checks gates.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
