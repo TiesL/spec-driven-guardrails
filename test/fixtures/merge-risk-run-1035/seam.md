@@ -378,17 +378,35 @@ rewrite it between operations.
   - `descendant` **[QA]** (#1096 AC1; amendment 11 B5, note 1 C5):
     `{"fork": "single" | "double", "seconds": S}`. Right after its model
     event, the session process starts a descendant: with `single` its own
-    child, with `double` a grandchild through a child that exits at once.
-    The descendant keeps the session's stdout and stderr open, never calls
-    `setsid` or `setpgid`, writes the **descendant record**
+    child, with `double` a grandchild through a child that stays until the
+    grandchild's record is final and exits then (#1123; A125 D4 item 1), so
+    until that record exists the grandchild is a descendant of its session in
+    the process table and no end of another session finds it as a stray; from
+    then on it is an orphan of the runner's process group, whose parent
+    exited. The descendant keeps the session's stdout and stderr open, never
+    calls `setsid` or `setpgid`, writes the **descendant record**
     `<observe_dir>/descendant-<pid>.json` (written to a temporary name and
     renamed) with `pid` (its own), `pgid` (its process group), `home` (the
     session's `HOME`) and `term_ignored` (whether SIGTERM is ignored in it),
     then sleeps S seconds and exits. The session process goes on only once
-    that record exists. A descendant record is not an observation record.
+    that record exists. If the descendant ended before its record existed
+    (the session's read of the descendant's readiness byte reaches end of file
+    without the byte), the session does not go on: it writes the line
+    `descendant: ended before its record existed (fork single|double)` on its
+    stderr and exits with status 4, with no final event, so the Runner's
+    receipt is `crash` (#1123; A125 D4 item 2). A descendant record is not an
+    observation record.
   - `descendant.tag` **[QA]** (#1105; A116 D2): a string, optional. The
     descendant record also carries `tag` with this value; without it the
     record has no `tag`.
+  - `descendant.hold_file` **[QA]** (#1123; A125 D4 item 3): a string (a
+    path), optional. A fault injection, like `start_delay_seconds`: once the
+    descendant has written its record under its temporary name
+    (`descendant-<pid>.json.tmp`) and before it renames it, it polls every 10
+    ms, for at most 30 s, until the path exists, and then goes on. It lets a
+    test place another session's end inside the window in which the
+    descendant has no final record by a condition, not by a delay. The
+    Adapter forwards the whole `descendant` object, as it does `tag`.
   - `await_descendant` **[QA]** (#1105; A116 D2): `{"tag": T, "seconds": S}`.
     Right after its model event is written and flushed, the session polls
     `<observe_dir>` every 50 ms or less for a descendant record (the renamed
