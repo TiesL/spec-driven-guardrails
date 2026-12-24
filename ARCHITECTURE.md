@@ -40477,3 +40477,27 @@ row for one of the six; a Claude Reviewer is launched without the checks of D2.
 
 **Revisit when:** a Reviewer's copy and a gate's later result differ; `scenario-gate.sh` changes its warning prefix; the
 checks of D2 are skipped once (then weigh the launcher refusal).
+
+#### A127 Addendum 1 — The OR15 sentence does not name the launcher (#1131, #1134; corrects D1) — Planning 2026-12-24
+
+**Finding** (Developer, OR19; class design, confirmed as such). D1's last sentence names `role-process.sh`. S751 (#716)
+requires that no session text file names `role-process`, and `ORCHESTRATOR.md` is session text. D1 missed this; S751
+stands unchanged, so the sentence gives way.
+
+**Decision.** D1's last sentence is replaced by the one below. The rest of the quoted text is unchanged.
+
+> Claude Reviewer launched as a separate process: first do `$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, "Before a Claude Reviewer".
+
+"Launched as a separate process" keeps D1's scope (a Claude Reviewer not dispatched with the agent tool) without the
+Module's name. The page it points to stands in "Launching a role: `role-process.sh`" and may name the launcher: it is
+not one of the five files S751 reads. D2 is unchanged.
+
+**Changes.** QA: the S1262 `launch-route` pin and the control line in
+`test/cases/s1260_s1262_or15_reviewer_gate_results.sh`, the OR15 literal in
+`test/fixtures/backlog-1131-substitutions.json`, and the Then of S1262 in `TEST-SCENARIOS.md`. S1260, S1261 and S751
+are unchanged. Developer: the same sentence in OR15; the rest of the saved patch stands.
+
+**AC consistency:** no AC is contradicted or narrowed.
+
+**Violated when:** OR15, or another of the files S751 reads, names `role-process`; OR15 no longer sends a
+separate-process Claude Reviewer launch to the D2 checks.
