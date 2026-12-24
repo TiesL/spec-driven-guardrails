@@ -121,7 +121,7 @@ for id in quality-review-before-merge process-model-choice; do
 done
 
 # #953 AC11, superseded by #1023 (D208): both rows are closed, so the register holds neither. Their
-# history is the CHANGELOG bullet (S1287). The fixture alias lookup and its missing-map control are in S190.
+# history is the CHANGELOG bullet. The fixture alias lookup and its missing-map control are in S190.
 debt_errors() {
   local debt
   debt="$(awk '/^##+ Technical debt/{d=1; next} d && /^##+ /{exit} d')"

@@ -131,7 +131,7 @@ a33="$(awk '/^### A33( |$)/ { f = 1; next } f && /^### / { exit } f { print }' "
 grep -q 'neither chosen nor checked' <<<"$a33" || fail "S191/#424 — A33 must state the limit: effort is neither chosen nor checked"
 grep -q 'when the dispatch tool gains an effort parameter' <<<"$a33" || fail "S191/#424 — A33 must carry the revisit trigger"
 
-# the short-alias debt (human decision 4) is closed by #1023 (D208): the row is gone; S1287 pins its history
+# the short-alias debt (human decision 4) is closed by #1023 (D208): the row is gone
 # alias_closed <PRD file>: one line per problem
 alias_closed() {
   local debt

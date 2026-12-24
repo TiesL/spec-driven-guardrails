@@ -2880,8 +2880,8 @@ something new is being added.
   `(meaning v4)` and cites #424; `ARCHITECTURE.md` has A24 (floor-basis), A25
   (`lib/model-record.sh`, `low < medium < high`, marked superseded) and A33
   (the limit and the revisit trigger); `PRD.md`'s Technical debt register no
-  longer has the row on short model aliases (closed by #1023; its history is
-  S1287's); the adopter-facing re-surfacing is S141, the
+  longer has the row on short model aliases (closed by #1023); the
+  adopter-facing re-surfacing is S141, the
   `process-model-choice` equivalent is S239 and the snapshot sync is S90
 
 - Amendment #735 (A95 "The limit, restated", A97 "Meaning versions", addendum 4 finding 3): the
