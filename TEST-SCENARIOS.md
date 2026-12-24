@@ -8905,9 +8905,10 @@ and S380's #590 live-evidence boundary.
 
 - Given: Developer returned a committed head and a selected QA report; a main merge or owner-resolved change may have occurred.
 - When: Loaded OR46(c) and detailed role-contract comparison instructions are checked.
-- Then: Inputs identify repository, selected report, full head and applicable base; git show and git apply reconstruct outside the repository with both hashes verified. Whole-file byte comparison returns 0 match, 1 different, 2 unusable; only 0 permits Review. Main merges require re-application, differences require findings and owning-role resolution plus a new QA artifact and matching comparison. Each attempt logs the exact A49 QA provenance fields, using unavailable for unknown identities.
+- Then: Inputs identify repository, selected report, full head and applicable base; git show and git apply reconstruct outside the repository with both hashes verified. Whole-file byte comparison returns 0 match, 1 different, 2 unusable; only 0 permits Review. Main merges require re-application, differences require findings and owning-role resolution plus a new QA artifact and matching comparison. Each attempt logs the exact A49 QA provenance fields, using unavailable for unknown identities. Those fields are, in order, `command`, `script_sha256`, then the eleven the comparison command prints (`artifact`, `original_base`, `original_base_sha256`, `original_qa_sha256`, `base`, `base_sha256`, `qa_sha256`, `head`, `committed_sha256`, `exit`, `result`), then `findings` and `supersedes`; the three `original_*` fields are in every record (equal to the base fields when no main merge happened), `script_sha256` is the SHA-256 of the script text of the fence (the lines between the `python3 - ... <<'PY'` line and the closing `PY` line, each with its newline) and a file copy with other bytes is unresolved, and the shape applies to lines logged after #1010 and #1108 reached main (earlier lines stay valid in the shape of their time).
 - Evidence boundary: The command belongs in role-contract text; the orchestrator authors no reconciliation patch. Detailed instruction syntax is pinned here, not duplicated into the injected core.
 - Amended by #684 (A72 D4, addendum 1 D9): OR46's pre-Review clause also names QA test-file provenance, appended after the pinned literal (`, then check QA test provenance (`SKILL.md`)`), and the role-contract comparison section adds the `qa_commits`/`qa_tests` report lines, the `git log --no-merges` command and the `QA test provenance:` log line (S804, S805). The scenario comparison above, its script and its pins stay `TEST-SCENARIOS.md`-only; the `no-agent-compare-head` pin (and `wip-promotion-706.py` `each-round-artifact`) is unchanged: the literal `before each Review compare applicable QA artifact to that head` stays byte-identical in OR46.
+- Amended by #1010, #1108 (A128 D2.1, D2.2, D5 item 2; D205): the `QA provenance:` line shape was `command`, `artifact`, `base`, `base_sha256`, `qa_sha256`, `head`, `committed_sha256`, `exit`, `result`, `findings`, `supersedes` (A49) and carried the original base and result identities of a main merge as a second obligation in prose, and named no script. It now has `script_sha256` after `command` and the three `original_*` fields after `artifact`, in the script's own print order, in every record; the prose obligation is replaced by their definitions. Four pins are added to the pin file beside the unchanged `compare-log` (each anchored on the line-shape prefix or on the prose it pins, so the script's own `print`, which carries the `original_*` names too, cannot satisfy them): `compare-log-script-hash` (the shape has `script_sha256=` between `command=` and `artifact=`), `compare-log-original` (the three `original_*` names in order between `artifact=` and `base=`), `compare-script-hash-bytes` (the hashed bytes and the unresolved copy) and `compare-log-retroactive` (the shape applies to lines logged after the change reached main). S1271 checks the shape against the script's printed fields. `compare-log`, `compare-unknown`, `compare-rebase` and `compare-inputs` stay as they are and stay green; no pin is relaxed.
 
 ### S467 — Comparison reference rejects byte changes and unusable artifacts
 
@@ -15647,13 +15648,17 @@ from the first work item after this one merges, S800 applies.
   item that touches test files, the commits of superseded reports included)
   and exactly one `qa_tests: <path>[, <path>...]` line. Before each Review
   round the orchestrator runs, read-only,
-  `git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`
-  on the confirmed PR head. Every printed SHA in `qa_commits`: `match`. Any
+  `git log --no-merges --format=%H <PR head> ^<applicable base> ^<main tip> -- <qa_tests paths>`
+  on the confirmed PR head. `<applicable base>` is the SHA the scenario
+  comparison used, never a commit of the branch itself; `<main tip>` is the
+  full SHA of `origin/main` after the fetch that confirmed the PR head, always
+  in the command, so the commits of `main` that came in through a `main`
+  merge are not listed. Every printed SHA in `qa_commits`: `match`. Any
   other printed SHA: `different`, Review blocked, one finding per such commit,
   routed by OR17. A listed SHA that is not an ancestor of the head, or a
   missing, duplicate or malformed `qa_commits`/`qa_tests` line: `unresolved`,
   Review blocked, QA dispatched. One Pipeline log line of the exact shape
-  `QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+  `QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; main=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
   The check compares commit identity, not authorship or test quality; test
   fidelity stays the Reviewer's. The base-merge residual is stated: a
   merge commit's own conflict resolution in a QA path is not listed, and the
@@ -15678,20 +15683,35 @@ from the first work item after this one merges, S800 applies.
   S460 `or19-*` pins, `no-agent-compare-head` (S466) and
   `wip-promotion-706.py` `each-round-artifact` stay green unchanged.
 - Falsifiers: deleting any one clause from its witness fails that pin;
-  dropping `--no-merges` or `^<applicable base>` from the documented command
-  fails the command pin; widening the comparison script to a second
+  dropping `--no-merges`, `^<applicable base>` or `^<main tip>` from the
+  documented command fails the command pin; widening the comparison script to a second
   file header fails S468 and this pin; one changed byte in the OR40 line
   fails the OR40 byte pin; the provenance words placed inside the pinned
   OR46 literal (between "artifact" and "to that head") fail
-  `no-agent-compare-head`.
+  `no-agent-compare-head`; deleting the `<applicable base>` sentence or the
+  `<main tip>` definition fails its own pin (`applicable-base-invariant`,
+  `main-tip-definition`); dropping `main=<SHA>` from the log line fails the
+  `log-line` pin.
+- Amended by #1010, #1108 (A128 D2.3, D5 item 3; D205 D-A (a') and D-A2): the command was
+  `git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`, the
+  base for a branch that merged `main` was undefined in the text (the records chose three
+  different ones), and the log line was
+  `QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.
+  It now carries one fixed extra term `^<main tip>`, the two sentences above, and `main=<SHA>`
+  after `base=<SHA>`; the `command` and `log-line` pins follow by their constants and two pins
+  are added (`applicable-base-invariant`, `main-tip-definition`). S805 gains the
+  `<main tip>` placeholder and the `stale-base-main-merge` case; S1270 runs the command on a
+  release-based graph with a `main` merge. A branch with no main merge prints the same set as
+  before (the added term excludes nothing the base had not).
 - Case file: `test/cases/s800_s804_qa_engineer_contract.sh`. Red on
   460335b: no `qa_commits` line, command or log line exists.
 
-### S805 — The documented provenance command lists exactly the non-merge commits since the applicable base that touch a QA test path (#684 AC4; A72 D4)
+### S805 — The documented provenance command lists exactly the non-merge commits since the applicable base that touch a QA test path (#684 AC4; A72 D4; #1010 AC5; A128 D5 item 4)
 **Covers:** F60
 - Given: the provenance command extracted unchanged from `SKILL.md` (the
-  only substitutions are its `<PR head>`, `<applicable base>` and
-  `<qa_tests paths>` placeholders) and a disposable repository with real
+  only substitutions are its `<PR head>`, `<applicable base>`, `<main tip>` and
+  `<qa_tests paths>` placeholders; `<main tip>` is T, the tip of `main`, in
+  every case) and a disposable repository with real
   commits. On `main`: B0 creates `test/cases/s0_old.sh`; B is the work item's
   base. On the branch from B: QA commit Q1 adds `test/cases/s1_new.sh` and
   changes `s0_old.sh`; QA commit Q2 changes `s1_new.sh` (a superseding
@@ -15709,13 +15729,26 @@ from the first work item after this one merges, S800 applies.
   change is empty (commit identity, not net diff). Head M, base T (the
   applicable base after the main merge): {Q1, Q2, D2, D3, D4}; M is not
   printed (`--no-merges`, the stated residual) and B0 and M0 are not
-  printed (`^<applicable base>`). D1 is never printed. The working tree,
-  index and refs are byte-identical afterwards (read-only).
+  printed (`^<applicable base>`; T is also the main tip here). D1 is never
+  printed. The working tree, index and refs are byte-identical afterwards
+  (read-only).
+- And (#1010, A128 D5 item 4): head M, base B (the base the PR was cut from,
+  not the new `main` tip), main tip T: {Q1, Q2, D2, D3, D4}, the same set; M0, a
+  `main` commit that touches `s0_old.sh` and came in through the merge M, is
+  not printed (`^<main tip>`). In the other four cases the added term prints
+  nothing more: every base there is already an ancestor of T.
 - Falsifiers (applied to the extracted command in memory): dropping
-  `--no-merges` prints M; dropping `^<applicable base>` prints B0 and M0;
+  `--no-merges` prints M; dropping `^<main tip>` prints M0 at head M with
+  base B (`stale-base-main-merge`, and exactly M0 beyond the expected set);
   replacing `git log` with `git diff --name-only <base> <head>` loses D3/D4
   and cannot name a commit. Each mutant must fail its named assertion while
-  the unmodified command passes.
+  the unmodified command passes. The mutant that dropped `^<applicable base>`
+  moved to S1270: with `^<main tip>` present and every base here already an
+  ancestor of T it prints the same sets, so this graph cannot kill it.
+- Amended by #1010, #1108 (A128 D2.3, D5 item 4; D205): the command carries `^<main tip>` (one
+  placeholder, one more substitution), the Then text lists the `stale-base-main-merge` case, and
+  "base T (the applicable base after the main merge)" stays what it was: T is also the main tip,
+  which is why the four earlier cases print what they printed.
 - Limit: the set comparison with `qa_commits`, the ancestor check and
   malformed lines are orchestrator judgment pinned as text (S804) and
   exercised by OB98; this case tests the command's output only.
@@ -20328,3 +20361,23 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Falsifier: a control optional or missing an outcome; the launch without `role-process.sh`; a role removing the scratch tree; a clone after the base moves; `TMPDIR` inside a work tree; a step dropped or reordered, a refused command dropped or reworded, a group moved; a pass condition weakened (a refusal that is not a `permission_denials` entry, a refused chain gating list B, an extension continuing, a hook refusing the conflict commit, an unverified digest, a role running it, evidence not bound to the head); a PASS with a field `none` or implausible; list A recorded with a fired trigger or list B with none; UNRUN with evidence; a FAIL with a list.
 - Seam: protocol file structure plus the existence of the launcher and the linked settings file; case `test/cases/s1217_role_base_merge_live_protocol.sh`. The live result itself is the orchestrator's recorded claim (OR48(1) behavior evidence for #1076), not established by any case; it is phase P1 of A119 addendum 1 E16, run on the Developer's head. The profile and argument seams are S743, S745, S746, S748 and S752.
 - Red-before-green: this case checks a procedure, not launcher behavior, and is green at QA's commit, which adds the protocol (UNRUN). Its falsifiability is its mutants, each red against the complete PASS baseline in the same run; the behavior red and green are the live run's (on the base head the children's `git fetch origin` and `git merge origin/main` are refused and QA's `shasum` is refused; on the Developer's head they run).
+
+### S1270 — A release-based item that merged `main` after QA's handoff: the documented QA test provenance command prints exactly the item's own commits, never a `main` commit and never a release-only one (#1010 AC3, AC4; A128 D6)
+**Covers:** F60
+- Given: the provenance command extracted unchanged from `SKILL.md` (the only substitutions are its `<PR head>`, `<applicable base>`, `<main tip>` and `<qa_tests paths>` placeholders) and a disposable repository with real commits. On `main`: B0 and X, each touching a QA path, X the tip. A release branch from B0: R1 touching a QA path, then R touching none (R is the PR base). The work branch from R: Q (a QA commit), D0 (a Developer commit touching a QA path, before the merge), D1 (touching no QA path), M (a merge of X) and D2 (a Developer commit touching a QA path). This is #1009's shape in miniature: a PR whose base is not `main`'s tip.
+- When: the command runs from the repository with the four `qa_tests` paths, per case on the named head, base and main tip.
+- Then: head M, base R, main tip X: exactly {Q, D0}. Head D2: {Q, D0, D2}. X, R1, R and B0 are never printed, and M is not (`--no-merges`). D0 is printed although it is not a QA commit (commit identity: the orchestrator would call it `different`), and no commit of `main` is. The working tree, index and refs are byte-identical afterwards (read-only).
+- Falsifiers (applied to the extracted command in memory, each for its own reason): dropping `^<main tip>` prints X as well ({Q, D0, X} at head M); dropping `^<applicable base>` prints R1 as well ({Q, D0, R1}), the control S805 can no longer carry because every base in its graph is already an ancestor of its main tip; a stale `<main tip>` (B0, a fetch that missed X) prints X as well, more and never fewer, so the stale case is `different`, the safe side. Each mutant must fail the `merge-head` assertion and print exactly the one extra commit named, while the unmodified command passes. Asserted as a documented hazard, not as a mutant: with the merge commit M as `<applicable base>`, head D2 prints only {D2}, hiding Q and D0 (a false `match`); the contract's `<applicable base>` sentence forbids it and its deletion fails `PINS[804]`'s `applicable-base-invariant`, not this case (a graph cannot see prose).
+- Limit: the command's output only. The comparison with `qa_commits`, the ancestor check and malformed lines are orchestrator judgment pinned as text (S804); no behavior run (A128 Q5 (1)).
+- Seam: the command against a real git graph; no gh, no network. Case: `test/cases/s1270_qa_test_provenance_release_based_main_merge.sh`.
+- Red-before-green: red at QA's committed head because `SKILL.md` documents no `^<main tip>` term, so the extraction fails (`S1270/extract: placeholder <main tip> must occur exactly once`). Exact command, exit and failing line are recorded in the Test report; green is the Developer's text (A128 D2.3).
+
+### S1271 — The `QA provenance:` line shape names the comparison script's printed fields in its print order, and `script_sha256` is the hash of the script text of the fence (#1108 AC1, AC2; #1010; A128 D2.1, D2.2, D6)
+**Covers:** F60
+- Given: the published comparison fence of `SKILL.md`, extracted as S468 extracts it, run on a small offline graph (a disposable repository with real commits, a fake `gh` that serves one raw comment), once with no main merge since the handoff and once with one (the applicable base differs from the recorded base); the `QA provenance:` line shape of `SKILL.md`; and a shell pipeline over the file's lines.
+- When: the case reads the printed fields, the shape's names and two independent hashes of the script text.
+- Then: the keys the script prints, in order, equal the shape's names from `artifact` to `result` (`artifact`, `original_base`, `original_base_sha256`, `original_qa_sha256`, `base`, `base_sha256`, `qa_sha256`, `head`, `committed_sha256`, `exit`, `result`); the shape's first two names are `command` and `script_sha256` and its last two `findings` and `supersedes`. The printed `original_*` values equal the base values when no main merge happened and differ from them after one, each equal to independently computed identities. The hashed bytes are the extracted block minus its first and last line, each line with its newline (A128 D2.2): the Python slice and a shell pipeline (`sed` over the file's lines, then a SHA-256) agree; a file copy of those bytes runs the same script, prints the same line and hashes the same; a copy with one byte changed does not.
+- Falsifiers: two fields of the shape reordered (`base`, `base_sha256`; `command`, `script_sha256`), `script_sha256` dropped from the shape, an `original_*` name dropped (each of three), each caught by the shape check on a reference shape built from the printed keys; the block hashed with its `PY` line, with its `python3` line, whole, or without its last newline, each different from the reference; a changed byte in the copy. The shape check on the real `SKILL.md` is the one that depends on the contract text; the controls hold with the old and the new text alike.
+- Limit: the shape against the script. It does not show that an orchestrator writes the shape (A128 Q5 (1)); the prose that defines the hashed bytes and the retroactivity sentence are pinned by S466's `compare-script-hash-bytes` and `compare-log-retroactive`.
+- Seam: the fence run offline, the shape read from `SKILL.md`, the hash by two routes. Case: `test/cases/s1271_qa_provenance_line_shape_matches_script.sh`.
+- Red-before-green: red at QA's committed head because the committed shape has neither `script_sha256` nor the three `original_*` names (`S1271/shape: the first two names are ...`, `S1271/shape: artifact..result is ...`); the two hash routes, the file-copy checks and every control are green there. Exact command, exit and failing lines are recorded in the Test report; green is the Developer's text (A128 D2.1).

@@ -1,4 +1,4 @@
-"""QA's exact four-pair A78 freeze on the shared #706 table base, then the A80, A77, #735, #699, #988, A92, #1076, #1065 and #981 allowances in order."""
+"""QA's exact four-pair A78 freeze on the shared #706 table base, then the A80, A77, #735, #699, #988, A92, #1010, #1076, #1065 and #981 allowances in order."""
 import json
 from pathlib import Path
 import runpy
@@ -120,6 +120,41 @@ assert list(a762) == [path] and len(a762[path]) == 1, 'S849: A92 allowance is ex
 expected_988 = expected
 expected = apply_exact(expected_988, a762[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 762)), link2) == expected, 'S849: A92 chain differs from composed prefix'
+# #1010, #1108 / A128 D2 and D5 items 5 and 6 (D205): the QA provenance line shape, the prose after it, the QA test provenance
+# command with its two added sentences, and the QA test provenance log line, four count-1 pairs on SKILL.md, written out here
+# (copied from A128 D2.1-D2.3, never derived from the pair file or from the candidate) so the pin does not trust the pair file.
+# All four lie inside the QA scenario comparison section. Hunks 1 and 2 are in the #706 baseline text and enter the composed table
+# as pairs of their own; hunk 3's two `old` texts lie inside the #684 pair's `new` and fold into it. #1010 registers directly after
+# #762 and before #1076, #1065 and #981, which stays last (A119 addendum 3 part 2, rule C1 of A108 addendum 10 amendment 2). `compose`
+# has no #1010 prefix (E13 item 2), so the composed cross-check of these pairs is the `compose(path, 1065)` one below, which runs
+# through #1010, #1076 and #1065. `expected_762` stays the name of the state after #762; the #1076 step starts from `expected_1010`.
+a1010 = json.loads((root / 'test/fixtures/backlog-1010-substitutions.json').read_text())['changes']
+a1010_pairs = [
+    ('`QA provenance: command=<exact invocation>; artifact=<comment URL>; base=<SHA>; base_sha256=<hash>; qa_sha256=<hash>; head=<SHA>; committed_sha256=<hash>; exit=<status>; result=match|different|unresolved; findings=<links or none>; supersedes=<artifact URL or none>`',
+     '`QA provenance: command=<exact invocation>; script_sha256=<hash>; artifact=<comment URL>; original_base=<SHA>; original_base_sha256=<hash>; original_qa_sha256=<hash>; base=<SHA>; base_sha256=<hash>; qa_sha256=<hash>; head=<SHA>; committed_sha256=<hash>; exit=<status>; result=match|different|unresolved; findings=<links or none>; supersedes=<artifact URL or none>`'),
+    ('Unknown identities use `unavailable`. For a main merge also retain the original\nbase/result identities and log the applicable new base and reconstructed result',
+     "`script_sha256` is the SHA-256 of the script text of the fence above: the lines after the\n"
+     "`python3 - ... <<'PY'` line and before the closing `PY` line, each with its newline. Run the fence,\n"
+     "or a file copy of exactly those bytes; a file copy with other bytes is `unresolved`, not a match.\n"
+     "`original_base`, `original_base_sha256` and `original_qa_sha256` are the artifact's recorded base\n"
+     "and result identities as the script prints them; with no main merge they equal `base`,\n"
+     "`base_sha256` and `qa_sha256`. These shapes apply to lines logged after this text reached `main`;\n"
+     "earlier lines stay valid in the shape of their time. Unknown identities use `unavailable`. After a\n"
+     "main merge `base`, `base_sha256` and `qa_sha256` are the applicable new base, its hash and the\n"
+     "reconstructed result"),
+    ('`git log --no-merges --format=%H <PR head> ^<applicable base> -- <qa_tests paths>`.\n',
+     '`git log --no-merges --format=%H <PR head> ^<applicable base> ^<main tip> -- <qa_tests paths>`.\n'
+     '`<applicable base>` is the SHA the scenario comparison used, never a commit of the branch itself.\n'
+     '`<main tip>` is the full SHA of `origin/main` after the fetch that confirmed the PR head, always in\n'
+     'the command, so the commits of `main` that came in through a `main` merge are not listed.\n'),
+    ('`QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.\n',
+     '`QA test provenance: command=<exact>; artifact=<URL>; head=<SHA>; base=<SHA>; main=<SHA>; foreign=<SHAs or none>; result=match|different|unresolved`.\n'),
+]
+assert list(a1010) == [path] and a1010[path] == [list(pair) for pair in a1010_pairs], 'S849: #1010 pairs differ from the accepted A128 D2 wordings'
+expected_1010 = apply_exact(expected, a1010_pairs)
+assert expected_1010 != expected, 'S849: the #1010 pairs changed nothing'
+assert expected.count(b'script_sha256') == 0 and expected_1010.count(b'script_sha256') == 2, 'S849: the #1010 script_sha256 text is not in the allowed file exactly twice (shape, definition)'
+assert expected.count(b'^<main tip>') == 0 and expected_1010.count(b'^<main tip>') == 1 and expected_1010.count(b'main=<SHA>') == 1, 'S849: the #1010 command term and log field are not in the allowed file exactly once'
 # #1076 / A119 addendum 1 (E13 item 4, E14; D180 option (a), "180: 1"): the three SKILL.md wordings of D180, three count-1
 # pairs between #762 and #1065, written out here (copied from E13's JSON and E14's bytes, never derived from the pair file
 # or from the candidate) so the pin does not trust the pair file. The QA and Developer anchors lie inside the #684 and
@@ -138,7 +173,7 @@ a1076_pairs = [
 ]
 assert a1076[path] == [list(pair) for pair in a1076_pairs], 'S849: #1076 pairs differ from the accepted D180 wordings (A119 addendum 1 E14)'
 expected_762 = expected
-expected_1076 = apply_exact(expected_762, a1076_pairs)
+expected_1076 = apply_exact(expected_1010, a1076_pairs)
 assert expected_1076.count(b'as the profile permits') == 2, 'S849: the two A4 clauses are not both in the #1076 text'
 # #1065 / A108 addendum 10 (Decision 149): one pair, the whole "Temporary role resources" subsection replaced by the accepted
 # text, applied after #762 and #1076's pairs and before #981 (the twelve M7 and seven addendum 9 pairs are retired with the text
@@ -171,8 +206,57 @@ assert a981[path] == [[a981_old, a981_new]], 'S849: A93 addendum 1 pair differs 
 expected_1065 = expected
 expected = apply_exact(expected_1065, a981[path])
 assert apply_exact(apply_exact(original, table['compose'](path, 981)), link2) == expected, 'S849: #981 chain differs from composed prefix'
+# Place control for #1010 (A128 D5 item 5, the falsifying check for the place): its four regions are disjoint from every other
+# link's pairs, so the composed bytes are the same with the link directly after #762 (where it stands) and directly before #1076
+# (after #1047). A region that overlapped another link's pair would make the two orders differ, and the link would have to move
+# after that link. The negative control puts the link before #684, whose `new` holds hunk 3's `old`: that must refuse.
+compose_all = table['compose']
+chain_globals = compose_all.__globals__
+saved_chain = chain_globals['AMENDMENT_CHAIN']
+own_1010 = tuple(entry for entry in saved_chain if entry[0] == 1010)
+others = tuple(entry for entry in saved_chain if entry[0] != 1010)
+assert len(own_1010) == 1 and len(others) == len(saved_chain) - 1, 'S849: AMENDMENT_CHAIN must list #1010 exactly once'
+numbers = [entry[0] for entry in others]
+# The place is a property, never a neighbour (A119 addendum 3 part 2, rule C1): after #684, before #1076, #1065 and #981.
+saved_numbers = [entry[0] for entry in saved_chain]
+assert saved_numbers.index(684) < saved_numbers.index(1010) < min(saved_numbers.index(n) for n in (1076, 1065, 981)), 'S849: #1010 must register after #684 and before #1076, #1065 and #981 (rule C1)'
+
+
+def composed_with(order):
+    chain_globals['AMENDMENT_CHAIN'] = order
+    try:
+        return apply_exact(apply_exact(original, compose_all(path, 981)), link2)
+    finally:
+        chain_globals['AMENDMENT_CHAIN'] = saved_chain
+
+
+at_1076, at_684 = numbers.index(1076), numbers.index(684)
+before_1076 = others[:at_1076] + own_1010 + others[at_1076:]
+assert before_1076 != saved_chain, 'S849: the place control moved nothing'
+assert composed_with(before_1076) == expected, 'S849: #1010 place control: the composed bytes differ with the link directly before #1076'
+try:
+    composed_with(others[:at_684] + own_1010 + others[at_684:])
+except AssertionError:
+    pass
+else:
+    raise AssertionError('S849: #1010 place control: the link before #684 was accepted, but hunk 3 needs #684')
+# #1010 controls, run before the candidate comparison so they are exercised at QA's head too (the others below only run once
+# the candidate equals the allowance): leaving out any one of the four pairs, then applying #1076's, #1065's and #981's, is not the
+# candidate; undoing the four in reverse order from the state after them gives the #762 state back, and each undo needs its new text
+# exactly once (the count is over the whole file, so the new texts may stand nowhere else).
 actual = (root / 'skills/role-contracts/SKILL.md').read_bytes()
-assert actual == expected, 'S849: candidate differs from the A78, A80, A77, #735, #699, #988, A92, #1076, #1065 and #981 exact allowances'
+for omitted in range(len(a1010_pairs)):
+    partial = apply_exact(expected_762, [pair for n, pair in enumerate(a1010_pairs) if n != omitted])
+    assert apply_exact(apply_exact(apply_exact(partial, a1076_pairs), a1065[path]), a981[path]) != expected, 'S849: #1010 pair %d omission control escaped' % (omitted + 1)
+undone = expected_1010
+for old, new in reversed(a1010_pairs):
+    assert undone.count(new.encode()) == 1, 'S849: #1010 reverse control: the new text is not there exactly once: ' + new[:40]
+    undone = undone.replace(new.encode(), old.encode(), 1)
+assert undone == expected_762, 'S849: #1010 reverse control escaped'
+for old, new in a1010_pairs:
+    assert expected_1010.replace(new.encode(), old.encode(), 1) != expected_1010, 'S849: #1010 single-pair reverse control escaped'
+assert expected_1010 + b'X' != expected_1010, 'S849: #1010 extra-byte control escaped'
+assert actual == expected, 'S849: candidate differs from the A78, A80, A77, #735, #699, #988, A92, #1010, #1076, #1065 and #981 exact allowances'
 assert expected_698 != expected_807 and expected_807 != expected_695 and expected_695 != expected_735 and expected_735 != expected_699 and expected_699 != expected_988, 'S849: paragraph, QA-scope, #735, #699 or #988 control escaped'
 assert expected_695.replace(a80_new.encode(), a80_old.encode(), 1) == apply_exact(expected_698, a77[path]), 'S849: A80 reverse control escaped'
 assert expected_695.replace(a77_new.encode(), a77_old.encode(), 1) == expected_807, 'S849: A77 reverse control escaped'
@@ -186,19 +270,21 @@ assert expected_807 != actual, 'S849: A77 omission control escaped'
 assert expected_988 != actual, 'S849: A92 omission control escaped'
 assert expected_1065 != actual, 'S849: #981 omission control escaped'
 assert expected_1076 != actual and expected_1076 != expected_1065, 'S849: #1065 omission control escaped'
-assert expected_762 != actual and expected_762 != expected_1076, 'S849: #1076 omission control escaped'
+assert expected_1010 != actual and expected_1010 != expected_1076, 'S849: #1076 omission control escaped'
+assert expected_762 != actual and expected_762 != expected_1010, 'S849: #1010 omission control escaped'
 assert expected_762.replace(a762[path][0][1].encode(), a762[path][0][0].encode(), 1) == expected_988, 'S849: A92 reverse control escaped'
 assert actual.replace(a981_new.encode(), a981_old.encode(), 1) == expected_1065, 'S849: #981 reverse control escaped'
 # #1076: leaving out any one of the three D180 pairs, then applying #1065's pair and #981's, is not the candidate; undoing the
-# three in reverse order from the state after them gives the #762 state back, and each undo needs its new text exactly once.
+# three in reverse order from the state after them gives the #1010 state back (the state before #1076), and each undo needs its
+# new text exactly once.
 for omitted in range(len(a1076_pairs)):
-    partial = apply_exact(expected_762, [pair for n, pair in enumerate(a1076_pairs) if n != omitted])
+    partial = apply_exact(expected_1010, [pair for n, pair in enumerate(a1076_pairs) if n != omitted])
     assert apply_exact(apply_exact(partial, a1065[path]), a981[path]) != actual, 'S849: #1076 pair %d omission control escaped' % (omitted + 1)
 undone = expected_1076
 for old, new in reversed(a1076_pairs):
     assert undone.count(new.encode()) == 1, 'S849: #1076 reverse control: the new text is not there exactly once: ' + new[:40]
     undone = undone.replace(new.encode(), old.encode(), 1)
-assert undone == expected_762, 'S849: #1076 reverse control escaped'
+assert undone == expected_1010, 'S849: #1076 reverse control escaped'
 for old, new in a1076_pairs:
     assert expected_1076.replace(new.encode(), old.encode(), 1) != expected_1076, 'S849: #1076 single-pair reverse control escaped'
 assert expected_1076 + b'X' != expected_1076, 'S849: #1076 extra-byte control escaped'
@@ -211,4 +297,4 @@ for omitted in range(len(pairs)):
 for old, new in pairs:
     assert expected.replace(new.encode(), old.encode(), 1) != expected, 'S849: reverse control escaped'
 assert expected + b'X' != expected, 'S849: extra-byte control escaped'
-print('S849: four exact A78 substitutions plus A80, A77, #735, #699, #988, A92, #1076, #1065 and #981 pairs, all mutation controls passed')
+print('S849: four exact A78 substitutions plus A80, A77, #735, #699, #988, A92, #1010, #1076, #1065 and #981 pairs, all mutation controls passed')

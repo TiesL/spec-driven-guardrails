@@ -46,6 +46,10 @@ AMENDMENTS_953 = json.loads(Path(__file__).with_name('backlog-953-substitutions.
 AMENDMENTS_988 = json.loads(Path(__file__).with_name('backlog-988-substitutions.json').read_text())['changes']
 # #762 (A92 D4, addendum 3): the read-restriction and literal-path paragraphs in Shared, one literal pair.
 AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.json').read_text())['changes']
+# #1010, #1108 (A128 D2, D5 item 5; D205): the QA provenance line shape and its prose, and the QA test provenance command and log
+# line, four literal pairs on SKILL.md only; directly after #762 and before #1076, #1065 and #981 (rule C1 of A108 addendum 10
+# amendment 2: after #684, whose `new` holds the command's `old`; before #1076, #1065 and #981, which stays last).
+AMENDMENTS_1010 = json.loads(Path(__file__).with_name('backlog-1010-substitutions.json').read_text())['changes']
 # #981 (A93 addendum 1): the Shared D6 sentence, OR46(e) and OR48(2) carry D6's condition and exception,
 # the OR46 and OR48 covered_by cells name OB105 and OB106, and the scenario file gains both. Literal JSON.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
@@ -67,6 +71,7 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (699, AMENDMENTS_699), (953, AMENDMENTS_953),
                    (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
+                   (1010, AMENDMENTS_1010),
                    (1047, AMENDMENTS_1047),
                    (1076, AMENDMENTS_1076),
                    (1065, AMENDMENTS_1065),
