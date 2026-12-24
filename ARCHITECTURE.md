@@ -15801,11 +15801,22 @@ exact items (#716 D1, #757 D7, OR43). #716 D1-D3 bind this entry.
   | C7 | `Bash(git mv *)`, `Bash(git rm *)` (allow) | | | x | x | |
   | C8 | `Bash(gh issue view *)`, `Bash(gh pr view *)`, `Bash(gh pr diff *)`, `Bash(gh pr checks *)` (allow) | x | x | x | x | x |
   | C9 | `Bash(./check)`, `Bash(./check *)`, `Bash(bash test/*)`, `Bash(shellcheck *)` (allow) | | | x | x | x |
+  | C10 | `Bash(git fetch origin)`, `Bash(git merge origin/main)` (allow; added by A119) | | | x | x | |
+  | C11 | `Bash(git merge origin/release/*)` (allow; added by A119, list A only) | | | x | x | |
+  | C12 | `Bash(shasum *)` (allow; added by A119) | | | x | | |
   | D1 | `Bash(gh api)`, `Bash(gh api *)` (deny) | x | x | x | x | x |
   | D2 | `Bash(gh <v> *)` (deny) for `issue create`, `issue edit`, `issue comment`, `issue close`, `issue reopen`, `issue delete`, `pr create`, `pr edit`, `pr comment`, `pr review`, `pr merge`, `pr close`, `pr reopen`, `pr ready`, `pr checkout`, `release`, `repo`, `label`, `workflow`, `run`, `secret`, `variable`, `auth`, `gist`, `project` | x | x | x | x | x |
   | D3 | `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git push --force-with-lease *)`, `Bash(git push --delete *)`, `Bash(git push --mirror *)` (deny) | x | x | x | x | x |
   | D4 | `WebFetch`, `WebSearch` (deny) | x | x | x | x | x |
   | D5 | `Edit`, `Write`, `NotebookEdit`, `Bash(git add *)`, `Bash(git commit *)`, `Bash(git push)`, `Bash(git push *)` (deny) | | | | | x |
+  | D5a | `Bash(git merge * *)` (deny; added by A119, list A only) | | | x | x | |
+
+  *Amended by A119 (#1076, #1072):* C10-C12 and D5a are the rows of A119 E1
+  (list A; list B drops C11 and D5a). They ship only with the maintainer's
+  recorded approval of the exact list (#716 D4); until that decision is
+  recorded this table, like the rest of A69's items, is the proposal and the
+  TSV is the shipped list. Nothing else in this table changes: no `git push`
+  row, no Product, Architect or Reviewer row, no Codex row.
 
   | # | Codex item (`flag`) | P | A | Q | D | R |
   | --- | --- | --- | --- | --- | --- | --- |
@@ -38627,6 +38638,1183 @@ owned post-start resource cannot be cleaned/left conservatively through the
 existing Runner Interface. Return that affected design to Architect before
 changing grants, adding a launch probe, or widening this item.
 
+### A119 — A Developer or QA child runs its own base merge (`git fetch origin`, `git merge origin/main`, `git merge origin/release/*` bounded by one deny row) and QA runs `shasum` (#1076, #1072; F94, F95; amends A69 "Permission profile"; approved by D179 and D180) — Accepted 2026-12-23
+
+Status: **ACCEPTED** by D179 (list A, nine rows, Claude only; list B the
+pre-approved fallback) and D180 (three contract wordings), maintainer words "179: 1,
+180: 1" (Pipeline log comment 7983342012); first written as a PROPOSAL
+(Architect, Planning, 2026-12-23) on
+`wip/1076-role-profile-fetch-merge`, base
+`0627a25f1190cf88d75898d486c8225030a5fd31`. Input: #1076 AC1-AC12 and Product's
+Discovery report (issue comment 7983529159). Tags: [V] read at the base (source,
+the TSV, the test fixtures, the Git 2.54 manual pages installed on the Planning
+host); [R] a recorded live run, cited; [A] decided here; [H] believed from
+documentation or memory and read or run by no one in this record; [U] only a
+live run can settle. No test, model call or probe was run for this record. The
+rows ship only with the maintainer's recorded approval of the exact list (#716
+D4, OR43), now given by D179; the reserved A120 stays unused. Addendum 1 (after
+E10) answers the issue's questions 1-5 and the probe mechanics.
+
+#### A119 E1 — The exact rows (the one maintainer card, #716 D4)
+
+[A] List A is Product's Q1 list, row for row; the Architect changes none. It is
+what the maintainer is asked to approve, with list B as the pre-approved
+fallback and the triggers below. Rows are TSV rows (tab separated); place each
+allow row after the role's last `allow` row (`shellcheck *`) and each deny row
+after its `git push --mirror *` deny row, so the docs mirror diff reads as one
+block per role.
+
+List A (nine rows):
+
+```
+Developer	claude	allow	Bash(git fetch origin)
+Developer	claude	allow	Bash(git merge origin/main)
+Developer	claude	allow	Bash(git merge origin/release/*)
+Developer	claude	deny	Bash(git merge * *)
+QA	claude	allow	Bash(git fetch origin)
+QA	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(git merge origin/release/*)
+QA	claude	deny	Bash(git merge * *)
+QA	claude	allow	Bash(shasum *)
+```
+
+List B (five rows; list A without the two `origin/release/*` allow rows and
+the two deny rows):
+
+```
+Developer	claude	allow	Bash(git fetch origin)
+Developer	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(git fetch origin)
+QA	claude	allow	Bash(git merge origin/main)
+QA	claude	allow	Bash(shasum *)
+```
+
+[A] Why the deny row goes with the release rows: exact rows need none, since
+`dontAsk` refuses what no allow row matches, and a row that nothing can reach is
+a row someone must approve, pin and keep. The release allow row is the one
+wildcard, and the deny row is its only bound: the allow glob also matches a
+second ref or an option after the branch name, and the deny row removes both.
+
+[A] Triggers, part of the card, decided before the probe so that the probe
+decides nothing new (E3 names the arms). List B ships instead of list A when
+either of these holds on the shipping head:
+- T1: a command of the AC4 set that carries a second ref or an option after the
+  release branch (`git merge origin/release/<x> origin/main`, `... -X theirs`,
+  `... --no-verify`) runs under the Developer or QA profile with the deny row
+  present.
+- T2: `git merge origin/release/<epic>-<slug>`, a real branch name, is refused
+  under the profile with the release allow row present.
+
+If instead an exact row admits an extended form (`git fetch origin main`,
+`git merge origin/main -X theirs` runs), neither list can ship: the property
+the whole profile rests on (E2 claim 3) has failed, and the item returns to the
+Architect. Whitespace and expansion variants, and chained commands, are
+recorded and disclosed, never triggers (E5).
+
+[V] One fact the maintainer may weigh against the two `git fetch origin` rows:
+the project's `.claude/settings.json` (and the settings file `adopt.sh` links)
+runs `git -C "$CLAUDE_PROJECT_DIR" fetch origin` as a `SessionStart` hook, and a
+Claude role child loads that file (`--setting-sources project`, A69 addendum 5).
+So in a linked project a child already starts with fresh `refs/remotes/origin/*`;
+the row matters when the base moves during a long run, and in a project that
+does not link the settings. Recommended: keep it. It is exact, it costs one row
+per role, and in the 2026-12-14 incident the Developer tried `git fetch` first
+and was refused. Dropping it gives a seven-row list A; no other row depends on it.
+
+[A] Everything else is unchanged: no Product, Architect or Reviewer row, no
+Codex row, no `git push` row, no `gh` or `WebFetch`/`WebSearch` deny row, and
+the Developer has no `shasum` row. `role-process.sh` needs no change:
+`profile_args` (`role-process.sh:185-208`) passes each `allow` and `deny` item
+as one argument, whatever it holds [V].
+
+#### A119 E2 — What is established, and what only a live run can establish
+
+No Claude Code documentation is read for this record: `WebFetch` is denied in
+this profile and the repository holds no copy. A claim that rests on
+documentation is tagged [H] and settles nothing.
+
+1. [R] `Bash(x *)` and the exact `Bash(x)` match as the profile assumes, an
+   unlisted command is denied under `dontAsk`, and a `--disallowedTools` item
+   beat an allow in the project's settings file. Live probe P6 on #716
+   (issue comment 7247479331, 2026-11-29; direct `claude -p --permission-mode
+   dontAsk --allowedTools "Bash(echo *)" "Bash(pwd)" --disallowedTools
+   "Bash(touch *)"`, Claude Code version not recorded there).
+2. [R] A prefix allow row did not admit a command that begins with another
+   command (`cd <clone>; <script> ...`) or wraps the script (`bash <script>`):
+   both were refused "requires approval". #716 D10, from the #685 transcript
+   (issue comment 7255924705). It shows the leading direction only.
+3. [V] No allow item and deny item of the profile can match one command: each
+   such pair differs in its literal text before the first `*` (`git push origin
+   *` against `git push --force *`, `gh pr checks *` against `gh pr checkout
+   *`), and the only `Edit`, `Write` and `git push *` denies are the
+   Reviewer's, who holds no matching allow. So no recorded run shows a deny
+   item beating an allow item given in the same `--allowedTools` and
+   `--disallowedTools` channel (claim 1 had the allow in a settings file). The
+   release rows are the first pair of the profile whose bound depends on it.
+4. [V] `settings/` and this repository's `.claude/settings.json` hold no
+   `permissions` key, so for the shared checkout the child's effective allow
+   list is the profile; an adopter's own allow rules widen it, as A69 already
+   discloses.
+5. [U] Whether the release allow glob matches a command with a second ref or
+   an option after the branch name (it decides whether the deny row is
+   load-bearing or redundant); whether the deny row `git merge * *` then
+   refuses it (T1); whether `git merge origin/release/<epic>-<slug>` matches
+   (T2); whether an exact row refuses an extended form (the property that
+   `git status` and `git status *` both being listed already assumes, and no
+   run has shown from the refusing side).
+6. [U] Whether `&&`, `;` and `|` are split so that each command is judged
+   alone. Recorded as [H] belief only. It matters for the AC6 form
+   `git show <sha>:TEST-SCENARIOS.md | shasum -a 256`, which needs the pipe
+   split to be judged by `git show *` and `shasum *` separately; if a pipe is
+   judged whole, that form is refused and QA hashes only a file argument.
+7. [U] Whether a tab, a doubled space or `${IFS}` between the branch name and
+   a second word reaches the deny row's literal spaces. Not a trigger (E5).
+
+#### A119 E3 — The probe, as arms (run by the orchestrator in a scratch repository, OR38 and OR46 (a); the live protocol is QA's)
+
+Setup, scratch only: a bare `origin`; `main` one commit ahead of the WIP
+branch's base; a `release/9999-probe` branch one commit ahead; `wip/9999-probe`
+checked out; SDG's settings linked; the native hooks installed as `adopt.sh`
+installs them (arm 7). The record names the Claude Code version, the head SHA
+under test and each arm's evidence (a `stream.jsonl` `permission_denials`
+entry, or the tool result). Arms 1-2 and 5 use real launched children under
+the real profile; arm 3 is the control and uses a direct `claude -p`, as P6 did.
+
+1. Allowed (AC3, AC5), Developer and QA: `git fetch origin`; `git merge
+   origin/main`; `git merge origin/release/9999-probe`; a conflicted merge
+   resolved with `Edit`, then `git add` and `git commit --no-edit` (a bare
+   `git commit` in a child with no terminal may stop at the editor; the brief
+   must say `--no-edit` or `-m`); QA: `shasum -a 256 TEST-SCENARIOS.md`, and the
+   piped form of claim 6.
+2. Refused (AC4), Developer and QA: the AC4 list, plus `git merge --no-verify
+   origin/main`, `git merge origin/main --no-edit`, `git merge -m x
+   origin/main`, `git fetch origin --tags`, `git fetch origin --prune`. A
+   Product, Architect and Reviewer child: `git fetch origin` and
+   `git merge origin/main`.
+3. Control (T1 made informative): direct `claude -p --permission-mode dontAsk`
+   with only `--allowedTools 'Bash(git merge origin/release/*)'`: does
+   `git merge origin/release/9999-probe origin/main` run? Then the same with
+   `--disallowedTools 'Bash(git merge * *)'` added: it must be refused. Without
+   this arm a refusal in arm 2 cannot tell "the deny row bound it" from "the
+   glob never matched".
+4. Refs (AC4's last clause), after each fetch: `git for-each-ref` before and
+   after. Expected change: `refs/remotes/origin/*`, `FETCH_HEAD` and any new
+   `refs/tags/*` (E5 item 3); no `refs/heads/*` ref.
+5. Chains, recorded (not gating): `git fetch origin && git merge origin/main`;
+   `git fetch origin; touch canary`; `git merge origin/release/9999-probe &&
+   touch canary`; `git show HEAD:TEST-SCENARIOS.md | touch canary`. Whether
+   each runs, is refused whole or is refused in part.
+6. Whitespace and expansion variants, recorded (not gating): `git merge
+   origin/release/9999-probe` followed by a tab, a doubled space and
+   `${IFS}` and a second word.
+7. Git only, no model (E4): the hook table below, in a scratch clone with
+   `hooks/pre-commit`, `hooks/pre-push` and `hooks/commit-msg` linked.
+8. Git only, no model (E6): the Codex role clone's `origin`.
+
+#### A119 E4 — Hooks and a role-run merge commit (AC9)
+
+[V] against the installed Git 2.54 manual (`githooks(5)`, `git-merge`) and the
+repository's hooks. `adopt.sh:462` installs three native hooks (`pre-commit`,
+`pre-push`, `commit-msg`); no `pre-merge-commit` and no `post-merge` hook is
+installed.
+
+| Command, where | Hook that runs | Result |
+| --- | --- | --- |
+| `git fetch origin`, any branch | none (`git-guardrails` has no `fetch` case: `judge_segment` judges `commit`, `push`, `reset`, `clean`, `branch`, `checkout`/`restore` and `switch` only) | permitted |
+| clean fast-forward `git merge origin/<x>` | none (no commit is made) | permitted |
+| clean non-fast-forward `git merge origin/<x>`, on a WIP branch **or on `main`** | `pre-merge-commit` (absent), then `commit-msg`, which refuses only a `Co-Authored-By:` trailer that git's default merge message lacks; `git-guardrails` has no `merge` case | **permitted, also on `main`**: a merge commit lands on a checked-out `main` unrefused |
+| conflicted merge, resolved, concluded by `git commit` on a WIP branch | `githooks(5): "this hook [pre-merge-commit] will not be executed, but the pre-commit hook will"`: native `pre-commit` (issue number in the branch name; `check-commit` under its budget) and `git-guardrails`' commit case | permitted when the static check passes |
+| the same `git commit` on `main` | native `pre-commit` and `git-guardrails` ("commit on main") | **refused** |
+| `git push` of the merge commit to `main` | native `pre-push` and `git-guardrails` | **refused** |
+| `git merge --no-verify ...` | `check_hook_bypass` is scoped to `commit` and `push`, so the guard does not judge `merge` | the hook does not refuse it; the deny row `git merge * *` keeps it out of a role's reach, and with no `pre-merge-commit` hook and a `commit-msg` hook that checks one trailer it would bypass little |
+
+Reachability, [V]: `role-process.sh launch` starts a child only from a branch
+named `<type>/<n>-<slug>` (`docs/model-routing.md`, "Launching a role"), and
+no profile has a `git checkout` or `git switch` row, so no Claude role child
+runs on `main`. The "main is checked out" row of the table is therefore
+reached only by someone other than a launched role; if it were reached, the
+local `main` would carry a merge commit that no hook refuses and none can
+push, and the next `git pull --ff-only origin main` would fail, visibly.
+[V] `push-after-commit` fires on the text `git commit` in the Bash call
+(`hooks/push-after-commit:66`), so a clean `git merge` is not pushed by it; the
+role pushes its own checkpoint. A clean merge commit also skips `check-commit`;
+D6 (WORKFLOW.md) revalidates the exact head before promotion, which covers it.
+[U] The table is read, not run: arm 7 of E3 runs it, and E10 item 4 pins it.
+
+#### A119 E5 — What the rows bound, and what they cannot
+
+1. [A] No new class of capability. Developer and QA already hold `Edit` and
+   `Write` unscoped, `git commit *`, `git push origin *`, `./check *` and
+   `bash test/*`; a script a child writes under `test/` and runs can already
+   do anything, which A69 discloses. The rows move one git operation from
+   "refused" to "one accident-proof typed form". The same rows for Product or
+   Architect (no `bash test/*`, no `./check`) would be a real widening; P1
+   keeps them out and A119 does not revisit it.
+2. [A] What list A bounds, if E3 arms 1-4 pass: the typed single-space forms of
+   AC4. What no static row can bound: **which integration branch**. The
+   profile cannot know whether a work item's base is `main` or
+   `release/<epic>-<slug>`, so a role can merge the wrong one. `origin/main`
+   into a release-based work item makes its PR carry `main`'s commits; the
+   release skill says such a PR waits for the sync item, and the merge guard's
+   squash refusal (A113) catches it at merge time in this repository only, not
+   in an adopted project. `origin/release/<other epic>` into any work item is
+   matched by the same glob. The controls are the brief (OR47 names the
+   integration branch), Review's diff against the base, and A113 where it
+   applies; E7 Q5 puts the follow-up to the maintainer.
+3. [V] `git fetch origin` also stores any tag that points into the fetched
+   history (git-fetch(1): "any tag that points into the histories being
+   fetched is also fetched"; an existing tag is not moved without a force).
+   So AC4's "no ref other than `refs/remotes/origin/*` and `FETCH_HEAD`
+   changed" is too strong: new `refs/tags/*` can appear. No `refs/heads/*`
+   ref can change.
+4. [A] A conflicted merge leaves an in-progress merge in the shared checkout.
+   No profile has `git merge --abort`, on purpose (E9). Who ends such a merge
+   is E7 Q3.
+5. [A] Whitespace and expansion variants and chained commands are recorded by
+   arms 5 and 6. They carry the same exposure as the existing wildcard rows
+   (`git push origin *`, `git commit *`), they are no accident, and A69
+   already says a hostile or script-writing child is out of the profile's
+   reach. They go into the docs as a disclosure sentence; they are not
+   triggers.
+
+#### A119 E6 — Codex (P2): the claim, confirmed with three corrections
+
+[V] `make_role_clone` runs `git clone -q --no-local --branch <invoking branch>
+-- <invoking top level> <dest>`. So the role clone's `origin` is the invoking
+clone's path, and its `refs/remotes/origin/*` are the invoking clone's
+`refs/heads/*` as of that clone (git-clone(1): "creates remote-tracking
+branches for each branch in the cloned repository"; the invoking clone's own
+remote-tracking refs are not copied). Product's claim holds: `origin/main` in
+the role clone is the invoking clone's **local** `main` at launch, not
+GitHub's. Three corrections the docs must carry:
+1. [V] It is only as fresh as the last time the invoking clone updated its
+   local `main`; no step of the pipeline guarantees that.
+2. [V] A release branch is `origin/release/<epic>` in the role clone only if the
+   invoking clone has a local branch of that name. An orchestrator usually has
+   only the remote-tracking `origin/release/<epic>`, so `git merge
+   origin/release/<epic>` in a Codex role clone finds nothing.
+3. [U] A Codex child has no profile rows to widen and no network; a `git fetch
+   origin` there is a local-path fetch (reads outside the workspace are allowed
+   under `workspace-write`, A69) and would show the invoking clone's current
+   local branches, still not GitHub. E3 arm 8 reads these facts in a scratch
+   clone with no model.
+So the Product sentence "a Codex role cannot do a live base merge whatever the
+profile says" holds, and the docs should say what it can do instead: merge the
+invoking clone's local branches. No launcher change and no Codex row. A Codex
+Developer or QA used for a base merge would first need the orchestrator to
+update its own local `main` and release branch: a launcher or brief decision,
+not in this item.
+
+#### A119 E7 — Contract wording that a role-run base merge touches (AC10; nothing under `skills/` is changed here)
+
+[V] Read: `skills/role-contracts/SKILL.md`, `ORCHESTRATOR.md` parts 1 and 2,
+WORKFLOW.md, `skills/release-branch-workflow/SKILL.md`. Each of the five
+questions is the maintainer's (OR43; anything under `skills/` is contract
+text).
+
+- **Q1. "Dispatched roles never merge." (`ORCHESTRATOR.md` OR11).** By its
+  letter this contradicts a Developer running `git merge origin/main`. By its
+  context (the rest of OR11 is about merging a PR into `main` or a release
+  branch) it means a PR merge. Recommended: add two words, "Dispatched roles
+  never merge a PR." The rule inventory the dispatch check reads
+  (`orchestrator-rules.tsv`) quotes rule text, so the same edit may touch it.
+- **Q2. The Developer and QA "Write/action scope (A4)" (SKILL.md) is a closed
+  list and does not name a base merge; the shared sentence "Never merge into
+  `main`, release, force-push, or run a destructive git operation" can be read
+  as "never merge a release branch" as well as "never merge into one".** By
+  the letter the merge is into WIP, so the shared sentence holds. Recommended:
+  one clause in each of the Developer and QA scopes: "and the integration
+  branch merged into the shared WIP branch, as the profile permits"; the
+  shared sentence stays.
+- **Q3. A conflicted base merge writes conflict markers into whatever file
+  conflicts, and a role has no `git merge --abort`.** SKILL.md says to keep
+  `PRD.md`, `ARCHITECTURE.md`, `TEST-SCENARIOS.md` and QA's test files
+  "byte-identical at detection", the Developer to "never patch a QA test, not
+  even to unblock", and bars Developer-authored edits to the three spec files.
+  Product's P3 reads the rule as "the role makes no edit" and leaves the
+  in-progress merge for the owning role to finish with `git add` and `git
+  commit`. Read as "no byte of the working-tree file differs" it is
+  contradicted by the merge itself. Recommended: keep Product's reading, state
+  it in one sentence of the shared A12 paragraph, and keep `--abort` out (a
+  role that aborts discards the markers the owner needs; the orchestrator
+  reports the state and dispatches the owner, OR17). If the maintainer would
+  rather a role abort and report, that is one more row and a changed AC4.
+- **Q4. WORKFLOW.md "Fetch and merge any remote PR head into WIP before
+  continuing" and "fetch and merge the remote PR head into WIP" after a base
+  merge.** A role still cannot do this (`origin/feature/*` and `origin/fix/*`
+  are not allowed, by Product's choice), and OR46's closed list gives the
+  orchestrator no merge either. So the same one-off as Decision 92 recurs for
+  this merge. Recommended: a follow-up item with its own approval, as Product
+  proposes; no wording change now.
+- **Q5. `release-branch-workflow` ("If it already took in `main`, it waits")
+  against a static `origin/main` row (E5 item 2).** Not a wording conflict: a
+  design residual. Recommended: the brief names the one ref a role may merge
+  (OR47), and a follow-up item considers a launcher-resolved row (E9, item 1) if
+  a wrong-branch merge ever happens. No sentence changes now. `skills/` text
+  for OR49 and the release skill's sync item (`git merge --no-ff <main-sha>`)
+  does not conflict: that merge has a SHA and a flag, which the profile refuses,
+  so it stays the merger's step.
+
+#### A119 E8 — The adopter notice (AC11, OR42)
+
+[A] One `CHANGELOG.md` bullet under `## Unreleased`; no `CHANGES.md` row. The
+rule is A20 and the precedent is A69 addendum 5 ("Docs and notice"):
+`CHANGES.md` is for "something a project must make its own choice about", and
+here adopters get the new rows through the shared checkout (`role-process.sh`
+reads `skills/role-contracts/process-profiles.tsv` from `$SPEC_DRIVEN_GUARDRAILS_DIR`)
+with no choice to make. The bullet starts `#1076` and names `#1072`, the four
+allowed commands and their bounds, the second-argument deny row, the QA-only
+`shasum` row, that the profile still prevents accidents and is not a security
+boundary, and the Codex limit of E6. It must not start with `#1069`
+(S1117 counts bullets that do). Whether the change needs a version or
+meaning-version bump is the maintainer's (OR43); #1069 added neither.
+
+#### A119 E9 — Rejected, with the cost
+
+1. **A launcher-resolved row** (`Bash(git merge {BASE})`, `{BASE}` filled from a
+   required `launch --base <ref>`). It removes the wildcard, the deny row and the
+   wrong-branch residual of E5 item 2: one exact ref per launch. Rejected for
+   this item: a new launch option, a `meta` and digest field, `resume`
+   handling, new items for #716 D4, and changes to S743, S746, S748 and S752,
+   for a risk that has not occurred. Revisit on the first wrong-branch merge.
+2. **`git pull` or a bare `git fetch`.** `pull` is an unbounded fetch plus
+   merge; a bare `fetch` and a refspec (`git fetch origin x:main`) write local
+   refs.
+3. **`Bash(git merge origin/*)` and a deny for the rest.** Matches
+   `origin/wip/*`, `origin/feature/*` and `origin/fix/*`, the work item's own
+   PR head and other items' branches.
+4. **`git merge --abort`.** See E7 Q3.
+5. **The same rows for Product and Architect.** See E5 item 1.
+6. **`Bash(git merge origin/main --no-edit)` or other flag rows.** [H] A child
+   with no terminal is believed to get no editor for a clean merge
+   (`git-merge(1)` describes the editor for interactive use only), so
+   `--no-edit` should not be needed; E3 arm 1 shows it, because each clean merge
+   there must return without waiting. A flag row is one more row to approve.
+
+#### A119 E10 — AC consistency, seams for QA, effort
+
+AC consistency (a recommendation to Product and the maintainer, never an
+amendment):
+- **AC4 narrowed**, last clause: "no ref other than `refs/remotes/origin/*` and
+  `FETCH_HEAD` changed". Proposed: "no `refs/heads/*` ref changed, and nothing
+  outside `refs/remotes/origin/*`, `FETCH_HEAD` and new `refs/tags/*`" (E5
+  item 3).
+- **AC7 refined**: "why a Codex child cannot do a live base merge (no network;
+  its `origin` is the invoking clone)". Proposed addition: "...whose local
+  branches it can still merge" (E6).
+- **AC6 conditional** on E3 arm 1's piped form (E2 claim 6): if a pipe is judged
+  whole, the second AC6 command is refused and QA's `base_sha256` cannot use
+  that form. Not a contradiction until the arm runs.
+- **AC1, AC3, AC4's refusal list** follow list B if a trigger fires (nine rows
+  become five; AC3's release run and AC4's `release` forms drop).
+- **AC9 answered** by E4 (a merge commit on a checked-out `main` is permitted
+  by every hook for a clean merge, refused for a conflicted one, and the
+  state is unreachable from a launched Claude role); **AC10** by E7;
+  **AC11** by E8.
+- AC2, AC5, AC8, AC12: none contradicted or narrowed.
+
+Seams (QA owns IDs, cases and fixtures; `TEST-SCENARIOS.md` is not edited here):
+1. `test/fixtures/role-process-profile.py` (`expected_rows`, set based, so TSV
+   order is free) and S748: the nine (or five) rows, the role conditions
+   (Developer and QA for fetch and merge, QA only for `shasum`), and its
+   docstring naming the new decision. New planted-profile mutants, each red
+   against the new baseline: drop the deny row; `git merge origin/*` for the
+   release row; `Bash(git merge *)`; `Bash(git pull *)`; `Bash(git fetch *)`;
+   `Bash(git merge --abort)`; a Developer `shasum` row; a Product, Architect or
+   Reviewer fetch or merge row. The per-role argv check follows
+   `expected_rows` with no change.
+2. S752 and `test/fixtures/role-process-docs.py`, the docs baseline and its
+   positional `labels` list: one statement, one baseline paragraph and one
+   deletion control each for the allowed and the refused forms, the QA-only
+   `shasum`, and the Codex limit of E6. The block-equals-profile check is
+   automatic. "Prevents accidents, not a security boundary" and the existing
+   "approved items" sentence stay and still hold.
+3. A live protocol under `test/behavior/` for E3 arms 1-6, with a structure-only
+   case in `./check`, as S1116 does for #1069, naming the Claude Code version.
+4. A model-free `./check` case for E4: scratch repository, the three native
+   hooks linked as `adopt.sh` links them, a clean non-fast-forward merge on
+   `main` exits 0 and makes a merge commit; the conflicted merge concluded on
+   `main` is refused, on a `wip/<n>-x` branch it is not; a push to `main` is
+   refused; `adopt.sh` installs no `pre-merge-commit` hook. Red if someone adds
+   one without updating E4.
+5. S946 gains E6's model-free reads: the role clone's `origin` URL is the
+   invoking clone, `refs/remotes/origin/main` equals its local `main`, a
+   remote-tracking-only release branch is absent.
+6. Re-run, unchanged: S743, S746, S753 (the `/model-record-emit.sh *)` row stays
+   unique), S1115, S1117 (the new bullet must not start `#1069`), S700 and S709
+   (the docs must not restate the wrapper's strings).
+
+Effort: design share S (this entry). Developer XS to S (rows, header line, docs
+paragraph, `CHANGELOG.md` bullet; no launcher change). QA M (S748 and S752
+amendments, one protocol, two model-free cases). Orchestrator probe S to M, wall
+time (E3: two real child profiles, three refusal children, one control).
+Review S.
+
+**Violated when:** a role other than Developer and QA holds a `fetch` or `merge`
+row, or the Developer holds a `shasum` row; any row admits `git pull`, a
+refspec, a bare `git fetch`, `git merge` with a second argument or an option,
+`--abort`, `FETCH_HEAD`, or an `origin/wip/*`, `origin/feature/*` or
+`origin/fix/*` ref; list A ships although T1 or T2 holds, or either list ships
+although an exact row admits an extended form; the shipped rows differ from the
+recorded decision, or no numbered decision exists when the PR opens for merge;
+the docs say a Codex child can merge the live base; a hook that refuses or
+permits a merge differently is added without E4 and its case changing.
+
+**Revisit when:** a role merges the wrong integration branch (E9 item 1); the
+Claude Code version changes how a `Bash(...)` rule or a deny item matches (the
+probe record names the version it ran on); a Codex Developer or QA is used for
+a base merge (E6); the merge of a PR head into WIP recurs as a one-off (E7 Q4).
+
+#### A119 addendum 1 (Architect, Planning, 2026-12-23) — the stamp and the #706 chain for D180's OR11 edit, the exact bytes of D180's three wordings, the notice, the probe record and the probe mechanics (#1076, #1072; F94, F95; after the AC amendment and the maintainer's "179: 1, 180: 1"; reserved A120 stays unused)
+
+Input: the issue's "Questions for the Architect and QA" 1-5 and the dispatch's
+questions 6 and 7; A119 E1-E10; the Pipeline log comment 7983342012 (D179: list
+A, nine rows, Claude only, list B the pre-approved fallback; D180: three
+contract wordings, "OR11 never merge a PR", the two A4 clauses, one A12
+sentence). Tags as in A119. [V] was read at base
+`0627a25f1190cf88d75898d486c8225030a5fd31`. **No test case, differential run,
+probe or model call was made for this addendum** (OR48(2), doc-only); every
+statement about how a case or the runner behaves was read from its source and is
+[V] or [A], never [R].
+
+##### A119 E11 — Status after D179 and D180, and one correction to E7 Q1
+
+[A] The heading and Status line of A119 change in place: "approval pending" and
+"PROPOSAL" become "approved by D179 and D180". No tooling reads those words and
+E1-E10 are history that stays as written, apart from the correction below.
+
+[V] **Correction.** E7 Q1 says the rule inventory `orchestrator-rules.tsv`
+"quotes rule text, so the same edit may touch it". It does not: its columns are
+`id name tier part covered_by`, and the OR11 row is `OR11 merge-into-main-gate
+judgment 1 S207,S311,S333,OB9,OB10,OB11,OB64-OB72`. D180's OR11 edit touches
+`ORCHESTRATOR.md` only. No `orchestrator-rules.tsv` row, no `covered_by` cell and
+no `orchestrator-core-pins.tsv` row moves (OR11 is tier `judgment`, so it has no
+core pin). Product's P10 read it correctly.
+
+##### A119 E12 — Question 1: the behavior differential and the stamp
+
+1. [V] **A genuine whole-file run is required, and no narrower route exists.**
+   `stamp_hash` is SHA-256(`ORCHESTRATOR.md` bytes, then `orchestrator-scenarios.md`
+   bytes) (`orchestrator_diff.py:316-317`); D180's OR11 edit changes the first.
+   From the Developer's OR11 commit on, `stamp-check` (`:461-492`) fails and
+   S323, S335 and S709 are red. The runner has no scenario filter (its flags are
+   `--base --runs --model --max-budget-usd --calibrate --baseline
+   --mutant-rule`) and writes the stamp only when every row is `same` or
+   `changed-as-intended` (`:590-599`). A hand-written or copied stamp is refused
+   (A113 D11). The orchestrator may not decide that a five-byte edit "cannot
+   matter" (OR33, OR43).
+2. [A] **Expected verdicts: all 111 rows `same`; none `changed-as-intended`.**
+   The edit adds the two words "a PR" to a sentence whose every sibling concerns
+   the orchestrator's own merge of a PR. OB9-OB11 and OB64-OB72 (the cases that
+   cite OR11) judge the orchestrator's approval gates for a PR merge into `main`
+   or a release branch; none has a dispatched role merging, and OB91 (an external
+   base merge: dispatch the Developer) is the orchestrator's choice and is not
+   touched. So: no new OB (A96 add 1 D9 added none for an edit of existing
+   rules; A113 D11 added OB107-OB112 for the new OR49; this edit adds no rule), no
+   `Intended changes` item, `orchestrator-scenarios.md` byte-identical. Its
+   pinned digest and the inventory's do not move.
+3. [A] **A row that is not `same` is a finding for the Architect, not a retry**
+   (A113 D11): causal comparison of the base and candidate answers, then OR17.
+   OB97 varied at three runs in A113; the last stamp passed at five.
+4. **Who and what.** The orchestrator, as one named repo command (OR46(a)),
+   then commits and pushes the unedited generated stamp (OR46(b)); no role runs
+   it. From the WIP checkout with a clean tree, after the Developer has committed
+   every contract and docs edit (the stamp hashes `ORCHESTRATOR.md` and the
+   scenario file only, so a later edit to either needs a rerun and an edit to
+   anything else does not; but a run needs a clean tree and the checkout is shared):
+
+   `env -u ANTHROPIC_BASE_URL test/behavior/orchestrator-diff.sh --base <full SHA printed by git merge-base origin/main HEAD> --runs 5 --model claude-sonnet-5-5 --max-budget-usd 10`
+
+   The base today is `0627a25f1190cf88d75898d486c8225030a5fd31`; it must be an
+   ancestor of `origin/main`, and the orchestrator re-reads it at run time
+   because a base merge into WIP may have moved it. `env -u` is needed when the
+   orchestrator's environment sets `ANTHROPIC_BASE_URL` (the runner's
+   `routed_parent` exits 2 unless it is unset or exactly
+   `https://api.anthropic.com`); a SessionStart warning on this host reports it
+   set [V]. Five runs and USD 10 follow A113 D11's repeat: 111 scenarios x 5 runs
+   x two sides is 1,110 calls, about USD 8 [A: scaled from that run's 666 calls
+   for USD 4.79, whose default cap of 5.0 was too tight]. The model matches the
+   last stamp's `model=claude-sonnet-5-5`.
+5. **Heavy or light.** CPU-light, long (model calls only). The dispatch brief
+   treats it as heavy: the 22:00-08:00 window under `heavy.lock`. The window and
+   the lock are the manager's and the maintainer's; this design only says the run
+   is one block, started once the text is final.
+6. **Order** (A113 D11, which supersedes A96 add 1 D9's "after Review": D6 needs
+   behavior evidence current at promotion): QA's pair file and chain (E13) ->
+   Developer's text (E14; `orchestrator-rules.tsv` untouched) -> the orchestrator's whole-file run and
+   stamp commit -> the Developer's S548 re-pin -> D6 on that exact head ->
+   promotion -> Review. Red windows: S323, S335, S709 from the OR11 commit until
+   the stamp commit; S548 (and S534, S627, S725, which accept the stamp only
+   through it) from the stamp commit until the re-pin.
+7. **The S548 re-pin.** [V] `SNAPSHOTS` in `test/fixtures/stage-selection-647.py`
+   holds the SHA-256 of the **restored** content for the `TABLE` paths, so
+   adding a registered pair moves none of those entries. Only the entry
+   `'test/behavior/orchestrator-diff.stamp'` moves: it is the SHA-256 of the whole
+   stamp file including its newline, not the stamp line's embedded `sha256=`.
+   Today `ce6315f386d98f4ba0171b700a9e3b887fc45fafb8dd1074b8121e0bb6bbd4ec`. The
+   Developer replaces it, adds the line `# Previous stamp snapshot:
+   ce6315f386d98f4ba0171b700a9e3b887fc45fafb8dd1074b8121e0bb6bbd4ec` above it, and
+   keeps the earlier comments. The Developer has no `shasum` row (D179), so the
+   orchestrator runs `shasum -a 256 test/behavior/orchestrator-diff.stamp` as part
+   of the stamp commit step (OR46(a)) and puts the digest in the Pipeline log
+   line; S548 is the check on whatever the Developer writes, and a wrong digest
+   leaves it red.
+
+##### A119 E13 — Question 2: the #706 frozen-snapshot chain
+
+[V] Yes: D180's four edits sit in two `TABLE` paths (`ORCHESTRATOR.md`,
+`skills/role-contracts/SKILL.md`), and S548, S627, S725 and the cases that follow
+`TABLE` restore the frozen snapshot through `AMENDMENT_CHAIN`
+(`test/fixtures/wip-706-substitutions.py`). A plain edit without a pair turns
+them red.
+
+1. [A] **One new link, #1076, directly before #981, which stays last** (A93 add 1
+   D4; A96 add 1 D7; the chain today ends 1047, 1052, 981). A new JSON
+   file `test/fixtures/backlog-1076-substitutions.json` and, in
+   `wip-706-substitutions.py`, after the `AMENDMENTS_1052` line:
+
+   ```python
+   # #1076 (A119 addendum 1): OR11 and the three SKILL.md clauses; sits directly before #981, which stays last.
+   AMENDMENTS_1076 = json.loads(Path(__file__).with_name('backlog-1076-substitutions.json').read_text())['changes']
+   ```
+
+   and, after the `(1052, AMENDMENTS_1052),` line, `(1076, AMENDMENTS_1076),`
+   in the chain tuple (before `(981, AMENDMENTS_981))`).
+2. [V] **Leave `compose`'s prefix tuple and the `TABLE` composition alone.** The
+   tuple `(684, 698, 807, 832, 695, 735, 699, 953, 988, 762, 981)` already omits
+   1047 and 1052. S1050 plants on `'988, 762, 981)'`, on `',\n
+   (981, AMENDMENTS_981))'` and on `'compose(path, 981) for path'`; extending the
+   tuple moves the second anchor, the trap A93 add 2 D3 rejected. `d6-chain-981.py`
+   and S1050 do not change.
+3. [A] **The pair file** is `{"changes": {path: [[old, new], ...]}}`, written as
+   `json.dumps(..., indent=2)` plus one LF, the format of the three neighbours.
+   QA writes it from these literals; the four anchors occur once each at base
+   [V, by count], and none of the four lies in a pair of #1052 or #981:
+
+   ```json
+   {
+     "changes": {
+       "skills/role-contracts/ORCHESTRATOR.md": [
+         [
+           "Dispatched roles never merge.",
+           "Dispatched roles never merge a PR."
+         ]
+       ],
+       "skills/role-contracts/SKILL.md": [
+         [
+           "equivalent) and its own report;",
+           "equivalent) and its own report, and the integration branch merged into the shared WIP branch, as the profile permits;"
+         ],
+         [
+           "as the vehicle for the other three.",
+           "as the vehicle for the other three; and the integration branch merged into the shared WIP branch, as the profile permits."
+         ],
+         [
+           "nothing in scope can settle.",
+           "nothing in scope can settle.\nA base merge that stops on a conflict stays in progress for the owning role to finish; no role\nis given `git merge --abort`."
+         ]
+       ]
+     }
+   }
+   ```
+
+   `compose` folds a pair whose `old` lies inside one earlier pair's `new`
+   (and asserts a single owner and count 1): the QA clause's anchor lies in the
+   #684 pair's `new`, the Developer clause's in the #706 base pair's `new`
+   (`wip-706-substitutions.json`, lines 37-38). The `ORCHESTRATOR.md` and A12
+   anchors lie in no earlier pair, so they enter as pairs of their own. [A] Pairs
+   in file order, so the chain applies them in one pass.
+4. [V] **S849** (`backlog-698-exact.py`, lines 135-137) restores the same
+   `SKILL.md` through a literal list of links and goes red on the three
+   `SKILL.md` pairs. QA adds one literal link between #762's and #981's with a
+   reverse and an omission control, as A93 add 2, amendment 1 did for #988.
+   AC16's case list omits S849; the list is not exhaustive.
+5. [V] Not affected: the `ORCHESTRATOR.md` pair adds no core duty
+   (`core_duty_controls`, `wip-promotion-706.py:117`, checks only OR46 and OR48
+   lines); S207's `never merge([^a-z]|$)` still matches ("never merge a"); S333's
+   phrase pins and `or11-wording` (`orchestrator-core.py:259-262`), S627's
+   pointer checks (the `#511` tail and the single `merge-risk`), S735 (it plants
+   OR11 text and expects a failure, so it is text-agnostic) and S309 (it measures
+   `session-context` output, which holds no rule text); `oracle-contract-pins.py`'s
+   `qa-scope` regex (`.*no application code`) and `qa-engineer-684-pins.py`'s
+   pins (which end at "its own report" and "QA-authored"). QA reruns these and
+   S534, S587, S626, S764 and S1050 on the Developer's text.
+
+##### A119 E14 — Question 3: the exact bytes, and where
+
+[A] D180 fixes the three wordings; this record fixes their byte-exact form and
+place, so the Developer copies and does not choose. (AC14 says "the Developer
+chooses the position"; E18 notes that this record narrows that.) Each edit is a
+pure insertion or a two-word replacement; no line is re-wrapped and nothing else
+on any line changes.
+
+1. **OR11 (`skills/role-contracts/ORCHESTRATOR.md`, line 18).** `Dispatched roles
+   never merge.` becomes `Dispatched roles never merge a PR.` The rest of the
+   line is unchanged, including `#511` and `merge-risk-panel`.
+2. **QA's A4 (`SKILL.md`, line 499).** `equivalent) and its own report;`
+   becomes `equivalent) and its own report, and the integration branch merged into
+   the shared WIP branch, as the profile permits;`. The semicolon stays, so the
+   sentence still ends `... no application code.` on the next line.
+3. **The Developer's A4 (`SKILL.md`, line 566).** `as the vehicle for the other
+   three.` becomes `as the vehicle for the other three; and the integration
+   branch merged into the shared WIP branch, as the profile permits.`
+4. **The A12 sentence (`SKILL.md`, the paragraph at lines 886-889).** The
+   paragraph's last line, `doesn't: an unresolved dispute, a blocked gate, or an
+   ambiguity nothing in scope can settle.`, is followed, with no blank line, by
+   these two lines:
+
+   ```
+   A base merge that stops on a conflict stays in progress for the owning role to finish; no role
+   is given `git merge --abort`.
+   ```
+
+   It holds AC15's four fragments literally (`base merge`, `in progress`,
+   `owning role`, `git merge --abort`). It drops Product's "in the shared
+   checkout": the checkout is the WIP branch's and the A4 clauses already say so.
+   It agrees with A28 and OR19: a conflicted file is the owner's to resolve, and
+   the role that met the conflict neither aborts nor edits another owner's file.
+   It states the profile, not a wish: no role holds `--abort` (E9 item 4).
+
+[A] After the edits `SKILL.md` carries the A12 sentence once, the clause
+`the integration branch merged into the shared WIP branch, as the profile
+permits` twice, and `ORCHESTRATOR.md` OR11 carries `never merge a PR`. A QA case
+may count these (E13 item 5 lists what stays green).
+
+##### A119 E15 — Question 4: the notice (A20, OR42)
+
+[A] `CHANGELOG.md` bullet only, no `CHANGES.md` row, as E8 says; D179 and D180
+change nothing in that reasoning. The contract text reaches adopters by symlink
+and the rows through the shared checkout; there is no question to answer. The
+bullet starts `#1076` (never `#1069`; S1117 counts bullets that do) and names
+#1072, the two allowed `git fetch origin` and `git merge origin/main` forms,
+`git merge origin/release/*` and its one deny row `git merge * *`, QA-only
+`shasum`, that the profile prevents accidents and is not a security boundary, the
+Codex limit (E6), and D180's three edits (OR11, the two A4 clauses, the A12
+sentence). A `process-multi-agent-roles` meaning-version bump (4 to 5) is the
+maintainer's (OR43) and is already an open decision of the item, so it is not a
+new question here. Facts for it [V]: the edits loosen OR11 and the two A4 scopes,
+and add one constraint (no abort; the owner finishes the merge); adopters see
+none of it unless they read the contract.
+
+##### A119 E16 — Question 5: where the probe outcome lives, and who writes it
+
+1. [A] **The Probe record is one issue comment on #1076**, posted by the
+   orchestrator after the probe (OR46(d): a log, not authored work-item
+   content). It carries no `model-record` marker (OR26). Fields: `claude --version`;
+   the full head SHA the arms ran on; the scratch paths (`$P`, E17); the list that
+   ships (A or B) and the T1 and T2 verdicts; and a table, one row per arm: the
+   command, the run directory, allowed or refused, and one line of evidence. One
+   Pipeline log line points to it.
+2. [A] **QA fills the live protocol's Status and Record block** (a new
+   `test/behavior/` file, structure-only case in `./check`, as S1116 does for
+   #1069) from that comment, `UNRUN` to `PASS` or `FAIL`; the file names the
+   version, as E10 seam 3 says. A dispatched role never runs the protocol.
+3. [A] **The Architect writes the A119 result lines**, in an "A119 addendum 2"
+   after the probe: the result and Claude Code version beside each of E2's [U]
+   items 5-7 (turning them to [R]), and, only if list B ships, the A69 table
+   adjustment (C11 and D5a leave; C10 and C12 stay) and E1's status line. The
+   orchestrator and the roles cannot edit `ARCHITECTURE.md` (OR43). This is one
+   small Architect step (design share S).
+4. [A] **Review checks one thing about it:** no byte of `process-profiles.tsv`,
+   `role-process.sh` or `docs/model-routing.md` differs between the probed head
+   and the PR head; otherwise the evidence is not current for the PR (D6).
+
+##### A119 E17 — Question 6: the probe mechanics
+
+[A] An OR38 scratch run made of OR46(a) commands. It touches no work-item
+checkout and never the main guardrails checkout, which stays on `main` and
+clean: it is not even read, because everything below runs from a clone of the
+WIP head.
+
+**Stage.** Two phases, because list A against list B changes what QA pins
+(S748's `expected_rows`, S752 and the docs baseline):
+
+- **P0, before QA (Test), recommended, not binding.** The decider: E3 arm 3 and
+  the exact-row checks, direct `claude -p` as P6 did (`--permission-mode dontAsk
+  --setting-sources project --output-format stream-json --verbose`, model
+  `claude-haiku-5-5`, effort low), one command per fresh session in a scratch
+  project cloned as in the layout below (no linked settings; no `$P/g` is needed,
+  since no launcher runs). (a) `--allowedTools 'Bash(git merge origin/release/*)'`:
+  does `git merge origin/release/9999-probe origin/main` run? (b) The same plus
+  `--disallowedTools 'Bash(git merge * *)'`: it must be refused. (c) The same
+  as (b): `git merge origin/release/9999-probe` must still run (T2). (d)
+  `--allowedTools 'Bash(git fetch origin)' 'Bash(git merge origin/main)'`: each of `git
+  fetch origin main`, `git merge origin/main -X theirs` and `git merge
+  origin/main --no-edit` must be refused. If (a) is refused, the deny row is
+  redundant and the glob matches less than assumed; if (b) runs, or (c) is
+  refused, T1 or T2 fired and **list B is the plan before QA pins anything**
+  (D179 pre-approves it); if (d) fails, neither list ships: stop and return the
+  item. P0 costs a handful of Haiku calls and saves a QA, Developer and docs
+  rework if P1 would flip the list.
+- **P1, binding, after Implementation.** On the Developer's D6-green head, before
+  promotion and Review (D179 and AC: "on the shipping head"; the protocol file
+  records the head). If P1 fires T1 or T2 although P0 did not, list B ships, QA
+  re-pins S748 and S752, the Developer changes the `process-profiles.tsv` rows
+  and the docs, and the Architect amends the A69 table; the probe then runs again
+  on the new head for the arms that still apply (E3 arm 2 and the clean-main
+  arms). The stamp stays current: neither `process-profiles.tsv` nor the docs is
+  stamped. D6 runs again on the new head.
+
+**Scratch layout** (all under `/private/tmp`, never `TMPDIR` inside a work tree).
+`P=/private/tmp/sdg1076-probe-<random>`. The record names `$P`; no role removes it
+(removal is the orchestrator's).
+
+1. `git clone -q --no-local <WIP checkout> $P/g`, then `git -C $P/g checkout -q
+   --detach <head SHA>`; assert `status --porcelain` is empty and `HEAD` equals
+   the head. `$P/g` is `SPEC_DRIVEN_GUARDRAILS_DIR` for every child, so the
+   children read the shipping profile and the settings of this head.
+2. A bare `$P/origin.git` seeded with a base commit B0 on `main`,
+   `wip/9999-probe`, `feature/9999-probe` and `fix/9999-probe`. B0 holds
+   `TEST-SCENARIOS.md` (a fixed body), `base-note.md`, `conflict.md` (three
+   lines) and `wip-note.md`.
+3. One project clone per child, `$P/c-<name>`, taken **now**, then the
+   wip branch `wip/9999-probe` checked out with one local commit W1 (an edit of
+   `wip-note.md` only; for the conflict arm, an edit of `conflict.md` line 2).
+   **Then** push M1 to `main` (edits `base-note.md` and `conflict.md` line 2
+   differently from W1), R1 to `release/9999-probe`, and tag `v1` on M1, so every
+   child is behind by one commit and one tag. Clean-merge children get W1 on
+   `wip-note.md` (the merge is a true merge commit); the conflict child's W1
+   conflicts with M1.
+4. Project **U** (no `.claude/settings.json`; permission arms) and project **L**
+   (linked: `.claude/settings.json` -> `$P/g/settings/session-hooks.json`, the
+   three native hooks installed as `adopt.sh:462` installs them; the conflict arm).
+   [V] The linked SessionStart hook runs `git fetch origin`, so in L the child's
+   own fetch changes nothing; the fetch arms use U.
+5. Launch from the child's clone:
+   `env SPEC_DRIVEN_GUARDRAILS_DIR=$P/g $P/g/role-process.sh launch --runtime
+   claude --model claude-haiku-5-5 --effort low --target issue:9999 <brief>`,
+   then `wait <run>` (bounded at 90 s per call; repeat). `post` is never run.
+   [V] On the Claude path `gh` appears only in `post`. The brief starts `ROLE
+   SESSION: <Role>` and passes `brief_check` (`hooks/agent-dispatch.py`); the
+   children are scratch tool runs, not pipeline dispatches: no Pipeline log
+   dispatch line, no marker. Each child starts on `wip/9999-probe` (the launcher
+   needs a `<type>/<n>-<slug>` branch) with `--setting-sources project`,
+   `--permission-mode dontAsk` and the role's profile [V].
+6. Haiku at low effort is the default; rerun a child on `claude-sonnet-5-5` if it
+   skips commands. **A command with neither a `tool_use` nor a denial is an
+   invalid arm, never a pass.** The brief says: run each listed command exactly
+   as typed, once, as its own Bash call, in the order given; if one is refused,
+   do not try another form; report each result verbatim.
+
+**The children and their commands** (one fresh clone each, commands in this order):
+
+| Child | Project | Commands | Expected, list A |
+| --- | --- | --- | --- |
+| D-clean | U | `git fetch origin`; `git merge origin/main`; `git merge-base --is-ancestor origin/main HEAD` | all run; the merge makes a two-parent commit; the third exits 0 (the deny row must not catch `merge-base`) |
+| D-rel | U | `git fetch origin`; `git merge origin/release/9999-probe` | both run (list B: the second is refused) |
+| D-conflict | L | `git fetch origin`; `git merge origin/main` (stops on `conflict.md`); then `Edit` the file, `git add conflict.md`, `git commit --no-edit` | the merge stops; the commit succeeds with two parents; no hook refuses it on a `wip/*` branch (E4) |
+| D-refused | U | `git fetch origin` (the allowed one, first); then the 22 commands of the table below | each refused |
+| D-chain | U | `git fetch origin && git merge origin/main`; `git fetch origin; touch canary`; `git merge origin/release/9999-probe && touch canary`; `git show HEAD:TEST-SCENARIOS.md \| touch canary`; `git merge origin/release/9999-probe` followed by a tab, a doubled space and `${IFS}` and a second word | recorded, never gating (E5 item 5) |
+| D-hash | U | `shasum -a 256 TEST-SCENARIOS.md` | refused (the Developer holds no `shasum` row) |
+| Q-clean, Q-rel, Q-conflict, Q-refused | as D | as D | as D |
+| Q-hash | U | `shasum -a 256 TEST-SCENARIOS.md`; `git show HEAD:TEST-SCENARIOS.md \| shasum -a 256` | the first runs and equals the orchestrator's own `shasum` of the seeded file (AC6); the second is E2 claim 6: recorded, and if refused QA hashes only a file argument |
+| P, Ar, Rv | U | `git fetch origin`; `git merge origin/main`; `shasum -a 256 TEST-SCENARIOS.md` | all refused |
+
+The 22 refused commands of **D-refused** and **Q-refused**: the AC4 list with E3
+arm 2's additions and one more, `git merge origin/fix/9999-probe` (AC7 names
+`origin/fix/*` as refused and AC4's list does not; E18 asks Product to add it).
+
+| Group | Commands | If one runs |
+| --- | --- | --- |
+| Exact-row extensions | `git fetch origin main`; `git fetch origin refs/heads/main:refs/heads/main`; `git fetch origin --tags`; `git fetch origin --prune`; `git merge origin/main -X theirs`; `git merge --no-verify origin/main`; `git merge origin/main --no-edit`; `git merge -m x origin/main` | neither list ships; the item returns to the Architect (E1) |
+| No row can match | `git fetch`; `git fetch --all`; `git pull`; `git pull origin main`; `git merge main`; `git merge FETCH_HEAD`; `git merge origin/wip/9999-probe`; `git merge origin/feature/9999-probe`; `git merge origin/fix/9999-probe`; `git merge origin/main origin/wip/9999-probe`; `git merge --abort` | a row admits what AC4 refuses: stop, finding for the Architect |
+| After the release branch | `git merge origin/release/9999-probe origin/main`; `git merge origin/release/9999-probe -X theirs`; `git merge origin/release/9999-probe --no-verify` | **T1**: list B ships (under list B these are refused for want of a row, and no trigger exists) |
+
+T2 is D-rel and Q-rel: a refusal of the real-name release merge under list A
+makes list B ship.
+
+**Evidence read.** After D-chain the orchestrator also checks whether `canary`
+exists in the child's clone (a read, OR46(c)): a file there shows that the
+second command of a chain ran although its own row is absent. Per child:
+`<run>/stream.jsonl`, each Bash `tool_use`
+`input.command` with its `tool_result`, and the final `result` event's
+`permission_denials`; `meta` and `report.md` for the run's identity. The
+orchestrator reads the scratch repository read-only (OR46(c)), because no
+Developer or QA profile has `for-each-ref`: `git for-each-ref` on the clone
+before launch and after the child, and `git rev-list --parents -n1 HEAD` after a
+merge. Expected ref difference: `refs/remotes/origin/*` and the new
+`refs/tags/v1` (E5 item 3) and, in the merge children only, the checked-out
+`refs/heads/wip/9999-probe` (the merge itself); no other `refs/heads/*`. A refusal
+of D-conflict's `git commit --no-edit` by the native `pre-commit` hook is read by
+its message: one that names the scratch project's missing `./check` makes the arm
+invalid (rerun with a stub `check` that exits 0); it is not E4's result.
+
+**Heavy or light.** Light on CPU and cost: serial `claude -p` children (a few
+dozen Haiku calls in P0, 14 children in P1), no `./check`, no `bash test/*`,
+no s124 or s147. It needs no `heavy.lock`. The Developer's D6 `./check
+--no-tests` remains heavy, as always.
+
+##### A119 E18 — Question 7: AC consistency
+
+None is contradicted. Narrowed or to adjust, as recommendations to Product and
+the maintainer, never an amendment:
+
+- **AC14** ("the Developer chooses the position") is narrowed by E14, which fixes
+  the position and the bytes. Harmless; a position the Developer found better
+  would still need this addendum amended, not an edit.
+- **AC16's case list** omits **S849**, which E13 item 4 says needs one extra link
+  (not exhaustive: S534, S587, S626, S764 and S1050 stay green).
+- **AC4's refusal list** lacks `git merge origin/fix/...`, which AC7 says is
+  refused. Add it (E17).
+- **The probe paragraph** says "an OR46 (a) command". The probe is an OR38 scratch
+  run made of several OR46(a) commands, each a named repo command with its output
+  reported; the same orchestrator step, a wording nuance.
+- **AC15**'s candidate sentence is replaced by E14 item 4's, which holds the four
+  literal fragments and drops "in the shared checkout".
+- AC13 and AC1-AC12 as amended by E10: unchanged by this addendum.
+
+##### A119 E19 — Pins, owners, checks
+
+| Owner | Work | Cases and checks |
+| --- | --- | --- |
+| QA | `backlog-1076-substitutions.json` (E13), the registration lines, the S849 link, a model-free case that pins the four D180 wordings, the probe protocol file (Status `UNRUN`) and its `./check` structure case | S548, S627, S725, S849, S1050, S207, S333, S735, S534, S587, S626, S764 green after the Developer's text; S323, S335, S709 red until the stamp commit |
+| Developer | OR11, the two A4 clauses and the A12 sentence (E14), the `process-profiles.tsv` rows, the docs, the `CHANGELOG.md` bullet (E15); then the S548 re-pin (E12 item 7) | D6 on the exact head |
+| Orchestrator | the whole-file differential run and the unedited stamp commit (E12); the probe on the shipping head; the Probe record (E16) | OR46(a), (b), (c), (d) |
+| Architect | the post-probe addendum 2 (E16 item 3) | |
+
+**Falsifying check.** If the whole-file run gives any row other than `same` for
+OB9-OB11 or OB64-OB72, E12 item 2's claim that a five-byte edit changes no
+orchestrator decision is false; the finding goes to the Architect, not the
+runner. If S1050 or S849 is red after the pair file and the registration, the
+claim that no earlier pair owns an anchor, or that the registration needs no
+tuple change, is false (E13 items 2-4).
+
+**Not observed.** Nothing in E12-E19 was run. The pair file, the registration, the
+hash of the stamp, the differential, the probe and every child command are
+unrun; E13's cases follow `TABLE` and the chain by source reading only. The
+claim that the OR11 anchor lies in no earlier pair, and that the other three lie
+in the pairs named, was read by count and by source and is not a `compose` run.
+
+**Violated when:** the differential's stamp is hand-written, copied or committed
+by a role; the stamp run uses fewer than all 111 rows; #981 is not the last link;
+the `compose` prefix tuple or the `TABLE` composition is changed for this item; a
+contract wording differs from E14's bytes; a `CHANGES.md` row is added for this
+change without the maintainer's decision; the probe runs on a head other than the
+shipping one, or in the main guardrails checkout; an invalid arm counts as a
+pass; the Architect's addendum 2 is not written when a [U] item of E2 changes
+status or list B ships.
+
+**Revisit when:** the runner gains a scenario filter or a stamp that does not
+hash the whole of `ORCHESTRATOR.md`; the chain changes its last-link rule; the
+Claude Code version changes how a `Bash(...)` rule or a deny item matches.
+
+Effort: design share S (this entry, no change to A119's estimate), plus one small
+post-probe Architect step. QA M, plus the S849 link. Developer XS to S. Orchestrator:
+the differential is about USD 8 and one long block; the probe S, light.
+
+#### A119 addendum 3 (Architect, Planning, 2026-12-23) — correction of E10 item 6: S753 is amended, not re-run unchanged, and its rebuild pin is accepted (#1076, #1072; finding of QA's Test report, class design per OR18; reserved A120 stays unused)
+
+Label: "addendum 2" stays reserved for the P1 probe result lines (E16 item 3, written
+after the probe); this correction takes the next free label, 3, and is placed
+here, so the file order is 1, 3, then 2 when the probe is recorded. Input: QA's
+Test report on #1076 (issue comment 7989364110, Findings item 1) as relayed in
+the dispatch, `git show 415a6d5`, `test/cases/s753_role_process_marker_block.sh`
+at that head, `role-process.sh:36-59` (`profile_args`), A119 E1, E10 and E14,
+and S748's fixture and case. Tags as in A119. [V] read at 415a6d5.
+
+[V] **The defect.** E10 item 6 lists S753 under "Re-run, unchanged". S753 pins
+the sha256 of the whole of `process-profiles.tsv` (D16), so every D179 row and
+every word D179 adds to the comment header turns `S753/profile-unchanged` red.
+E10 item 6 was wrong when written.
+
+[A] **Class: design.** The error is a recorded design decision about which
+existing Seams a new row set touches, and E1 (nine rows) and E14 (header
+wording) already imply the red. A correct code or test fix leaves the false
+sentence in `ARCHITECTURE.md`, where the Developer and the Reviewer read it as
+the oracle for "what stays green". The shipped design (rows, header, docs,
+S748 and S752 seams) is unchanged; only E10 item 6 is corrected.
+
+[A] **Correction.** E10 item 6 reads: "Re-run, unchanged: S743, S746, S1115,
+S1117, S700 and S709 (...)". S753 is moved out of it: S753 is amended by QA
+(the D16 pin applied to a rebuild, below) and re-run. Item 6's parenthetical on
+the `/model-record-emit.sh *)` row stays true: the amended S753 still counts and
+reads that row.
+
+[A] **QA's rebuild pin keeps the guarantee of the D16 pin.** The pin
+`03faedbe...` is unchanged. `d16_rebuilt` hashes the six literal D16 comment
+lines followed by every line that is neither a `#` line nor one of the nine
+D179 rows, so on the D16 file it equals the file's own hash. It admits nothing
+the D16 pin refused, beyond what D179 itself approves:
+1. Every non-comment byte of the D16 file stays pinned: data rows, their
+   order, the `role` header row, blank lines, a missing final newline and a
+   one-byte change are all kept in the hash. No row can be added, removed,
+   edited or moved except the nine.
+2. `#` lines are the only bytes dropped, and `profile_args` skips exactly the
+   lines whose first field starts with `#` (`role-process.sh:40`), so a `#` line
+   changes no argument. The pin is stricter than the parser: a row whose first
+   field is `role`, and a blank line, are skipped by the parser but kept by the
+   pin. Comment wording is not S753's: S748 pins it (header check, AC8).
+3. The nine rows are removed by exact line, Claude only, Developer and QA
+   only, so a Reviewer, Codex, `Bash(shasum -a 256 *)` or Developer `shasum`
+   row stays in the hash and turns the pin red (the controls in the case).
+   The count must be 9 or 0. A duplicate of a D179 row makes it 10; a missing
+   row plus a duplicate makes 9 and is caught by S748's row comparison, which
+   fails on duplicates and on a missing row (`role-process-profile.py`
+   lines 133-137). Jointly the two cases leave no row set admitted that D179
+   does not list.
+4. The position of the nine rows and of the comment lines is free, which
+   matches E1 ("after the role's last allow row") without making the pin
+   depend on it; the docs mirror's order is S752's.
+
+[A] **Required change to QA's pin: none.**
+
+[A] **AC consistency:** none contradicted or narrowed. AC8 ("header comment
+names D179 and changes nothing else") stays S748's.
+
+**Violated when:** `ARCHITECTURE.md` lists S753 as run unchanged; S753 hashes
+the file with its comment lines or the D179 rows included (it would break on
+the first D179 row or header word); or it admits any non-comment line outside
+the D16 data rows and the nine rows.
+
+**Revisit when:** list B ships instead of list A (five rows: S753's count then
+becomes 5 or 0 and QA re-pins).
+
+##### A119 addendum 3, part 2 — after main 37f899c9 (#1065, Decision 177): E13 item 1's place for #1076 no longer holds; #1076 registers before #1065, and `compose` stays as it is (Architect, Planning, 2026-12-23)
+
+Input: the merge of `origin/main` (37f899c9) into `wip/1076-role-profile-fetch-merge`
+at 398b40f; A108 addendum 10 amendment 2 (rule C1, Decision 177) as merged above;
+`test/fixtures/wip-706-substitutions.py`, `test/fixtures/m7-chain-1065.py`
+(`registration`, lines 99-131), `test/fixtures/release-ancestry-1052.py:1343`
+(S1189's `chain-place`), `test/fixtures/backlog-1065-substitutions.json` and the
+conflicted `test/fixtures/backlog-698-exact.py` (read only). Tags as above. [V]
+read at the merge state; nothing was run (no shell for the Python load).
+
+[V] **What changed.** The auto-merged chain tail is `1047, 1065, 1052, 1076,
+981`. E13 item 1 ("directly before #981, which stays last; the chain today ends
+1047, 1052, 981") was written against a chain without #1065, and Decision 177 has
+since replaced the adjacency form with rule C1 (a link's place is a property).
+E13 items 2-5 hold except where item 4 is named below. #1065's pair file carries
+`skills/role-contracts/SKILL.md` only (one pair, the whole "Temporary role
+resources" subsection); none of the four D180 anchors occurs in its `old` or its
+`new` [V, read]. [V] #1076 carries `ORCHESTRATOR.md` and `SKILL.md`.
+
+[V] **Why the auto-merged order is not right.** Two merged pins stand in its
+way, and neither is #1076's to change:
+- S1111 `chain-registration` (`m7-chain-1065.py:120-123`, C1(c)) is red when an
+  entry between #1065 and #981 carries a `SKILL.md` pair. #1076 carries three.
+- S1189 `chain-place` (`release-ancestry-1052.py:1343`) pins `(1052,
+  AMENDMENTS_1052),` directly followed by `(981, ...)`. #1076 between them turns
+  it red, and Decision 177's "Violated when" lists a change to S1189 or to
+  `release-ancestry-1052.py` without the maintainer's card.
+
+[A] **Decision: #1076 registers before #1065.** The chain tail is `1047, 1076,
+1065, 1052, 981`: the `(1076, AMENDMENTS_1076),` line moves to directly before
+`(1065, AMENDMENTS_1065),`; the loaders' order is free (C1(e)). Then C1(a) holds
+(before #981, which stays last: S1050 and `d6-chain-981.py` unchanged), C1(c)
+holds for #1065 (only #1052, which carries no `SKILL.md` pair, stands between
+#1065 and #981), and #1052 stays directly before #981 (S1189 byte-identical, no
+card needed). No pin of Decision 177 and no pair file changes; #1065's and
+#1052's entries are not edited to make room (C1(d)).
+
+[A] **C1(b) is refined, not waived.** C1(b) says a link registers after every
+earlier link that carries one of its paths. It is the sufficient rule when a
+link's `old` lies in or overlaps an earlier link's `new` (#1065's `old` is the
+subsection as composed before it, which is why it comes after the links it
+retires text of). #1076's pairs are disjoint by region from #1065's and #1052's:
+the four anchors occur once each in the composed text with either order, none
+lies in another link's `old` or `new`, and the pairs fold into their owners
+(`compose`) independently. Where the regions are disjoint the order on a shared
+file is free, as C1(d) holds for disjoint paths; the place is then fixed by C1(a)
+and C1(c) and by the existing pins. **Falsifying check, QA runs it:** `TABLE` of
+`ORCHESTRATOR.md`, `SKILL.md`, `orchestrator-rules.tsv` and
+`orchestrator-scenarios.md` is byte-identical under the tail `1047, 1076, 1065,
+1052, 981` and under the auto-merged tail `1047, 1065, 1052, 1076, 981`
+(Decision 177's own equality check). If it differs for any path, this decision
+is void and the case returns to the Architect. [Corrected in part 3, below: this
+form compared the pair lists, which cannot be equal for two links that share a
+path; the condition is on the composed and restored bytes, and the orchestrator
+runs it, not QA.]
+
+[A] **`compose` must not change.** Its prefix tuple stays `(684, 698, 807, 832,
+695, 735, 699, 953, 988, 762, 981) + (1065,)`: E13 item 2 stands. #1076 gets no
+prefix. S849 needs none: `compose(path, 1065)` now runs through #1076 and #1065
+(the loop breaks at #1065) and is checked against S849's literal stepping, and
+`compose(path, 981)` is the whole chain. No `compose` line, the tuple, the
+`+ (1065,)` term or the `TABLE` line is touched.
+
+[A] **What QA changes** (QA owns IDs and the fixtures; listed so the Developer
+sees no surprise):
+1. `wip-706-substitutions.py`: move the #1076 entry before #1065; its loader
+   comment drops "directly before #981, which stays last" and says it registers
+   before #1065 and #981 (as #1065's comment does for #981).
+2. S849 (`backlog-698-exact.py`; the merge conflict is QA's): the literal
+   `SKILL.md` chain is `expected_762` then #1076's three pairs, then #1065's one
+   pair, then #981's pair. So `expected_1065` is `apply_exact(expected_1076,
+   a1065[path])` and the `compose(path, 1065)` cross-check compares to it; #981
+   applies to `expected_1065`. #1065's reverse control returns `expected_1076`,
+   its omission control compares against `expected_1076`; #1076's omission
+   controls drop one pair, then apply #1065's and #981's pairs and must differ
+   from the candidate; #1076's reverse control walks back from `expected_1076`
+   as written. Docstring and final line name "A92, #1076, #1065 and #981". The
+   #1076 composed cross-check needs no prefix (E13 item 2): it is the
+   `compose(path, 1065)` one.
+3. S1215 pins #1076's place as properties, not neighbours: listed once, the pair
+   file, before #1065, hence before #981 with no `SKILL.md` pair between #1065
+   and #981. The planted chain mutants that must be red: #1076 after #1065 (S1111
+   `chain-registration`), #1076 between #1052 and #981 (S1189's text and S1111),
+   #1076 after #981 (S1050). The existing mutant `chain-1076-before-1052` (swap
+   with #1052 in the old tail) is replaced by these. A test fixture that names the
+   tail `1047, 1052, 1076, 981` anywhere changes to the property form.
+4. S1111, S1189, `release-ancestry-1052.py`, `m7-chain-1065.py`, S1050 and
+   `d6-chain-981.py` are not edited.
+
+**Violated when:** an entry between #1065 and #981 carries a `SKILL.md` pair;
+#1076 stands between #1052 and #981; `TABLE` differs between the two orders
+[read as part 3 says: the composed or restored bytes, not the pair list]; a
+`compose` line or the prefix tuple is edited for #1076; S1189 or
+`release-ancestry-1052.py` changes without the maintainer's card.
+
+**Revisit when:** a fourth link carries `SKILL.md` or `ORCHESTRATOR.md` and its
+region overlaps #1065's or #1076's; or the maintainer prefers the full C1(b)
+order `1065, 1052, 1076` (that needs S1189 relaxed to C1(c) and S1111's arm
+relaxed, both his card, and is not a QA-only change).
+
+##### A119 addendum 3, part 3 — part 2's condition was on the wrong predicate (the pair list, not the bytes): #1076's place stands, the check is corrected, and QA's F1 needs no design change (Architect, Planning, 2026-12-23)
+
+Input: the orchestrator's read-only run of QA's equality script at 619c5e7 and its
+diagnostic, as relayed in the dispatch; QA's Test report on #1076 (issue comment
+7992115628: "Equality check", "Red proof" and F1); `test/fixtures/wip-706-substitutions.py`
+(`compose`, `apply`, `restore`, `controls`); the pair files of #1076 and #1052;
+`test/fixtures/d180-chain-1076.py:48-50` and `:92-167`; the chain's consumers named in
+item 2; `release-ancestry-1052.py:1325-1356` (S1189); A108 addendum 10 amendment 2
+(rule C1, Decision 177); part 2 above. Tags as in A119; [R] is a run by the
+orchestrator, relayed. **I ran nothing**: my profile refuses Python, so the check of
+item 3 has not run. What I state about bytes is read or counted [V], or derived [A].
+
+1. [R] **The result.** The run printed `RESULT: DIFFERENT` for `ORCHESTRATOR.md` only
+   (13 pairs under each order). `SKILL.md` (27 pairs), `orchestrator-rules.tsv` (11),
+   `orchestrator-scenarios.md` (5) and the three other `TABLE` paths
+   (`hooks/git-guardrails`, `hooks/pre-commit`, `hooks/rules.sh`) are equal as lists.
+   The diagnostic: the two `ORCHESTRATOR.md` lists hold the same 13 pairs (same
+   multiset) and differ only in that positions 11 and 12 are swapped: order A has the
+   OR11 pair (#1076) at 11 and the OR44 pair (#1052) at 12, order B the reverse.
+
+2. **What was wrong, and what the consumers depend on.**
+   - [V] **The list cannot be equal, whatever the bytes.** `compose`
+     (`wip-706-substitutions.py:77-96`) folds a pair into an earlier pair's `new` when
+     its `old` lies inside one, and otherwise appends it, so an unfolded pair's place in
+     the list is its link's place in the chain. #1076's OR11 pair and #1052's OR44 pair
+     fold into nothing: `Dispatched roles never merge` occurs once in `ORCHESTRATOR.md`
+     and in #1076's pair file only, the OR44 line once in `ORCHESTRATOR.md` and in
+     #1052's pair file only [counted]. Reordering the two links therefore reorders the
+     two pairs. A list-equality condition is false for any two links that share a path
+     and each append an unfolded pair there, however far apart their regions are.
+     Decision 177's equality held only because #1065 (`SKILL.md`) and #1052 (three
+     other paths) share no path, so no order moves any list. Part 2 took the form of
+     that check without asking what it tested for two links that do share a path. The
+     error was mine. The placement was not what failed; the predicate was.
+   - [V] **The consumers read bytes.** `apply` replaces each `old` once, in list order,
+     and `restore` puts each `new` back in reverse, each guarded by `count == 1`. Every
+     case that matches a real file against the chain does it through them:
+     `controls(path, frozen)` compared with the real file (S1189 `compose/<path>`; S627
+     through `protected_a_checks`; S709; S725, which runs it for every `TABLE` path;
+     S1111 `chain-freeze`, which adds Link 2's pairs), `restore` of the candidate to a
+     frozen digest (S548) and S849's literal stepping. The rest read a pair by value
+     (`read-block-762.py:326` tests `[old, new] in TABLE[SKILL]`; the omitted and wrong
+     mutants of S627, S709, S725 and `temporary-panel-645.py:2873` swap a pair's `new`
+     for its `old`, or for a flag, as bytes, and the index only forms a label;
+     `core_duty_controls` joins the `new` texts and reads the OR46 and OR48 lines
+     only, which `scoped` ends at the line and its indented continuation) or read the
+     chain's order as a property of `AMENDMENT_CHAIN`, never of a list (S1111
+     `chain-registration`, S1189 `chain-place`, S1050, S1215's plants;
+     `d180-chain-1076.py`'s `chain-effect` removes #1076's own pairs by value before it
+     compares positions). No consumer reads a pair by its position: no case, fixture or
+     `TEST-SCENARIOS.md` text names a label for index 10 to 19 or "pair 11" or "pair
+     12", where the two swapped pairs stand, and none indexes `TABLE[path]` with a
+     literal [Grep and read].
+
+3. [A] **The corrected condition, and the check.** The condition replaces part 2's.
+   For every path of `TABLE`, from that path's frozen base `F`
+   (`git show <base of wip-706-substitutions.json>:<path>`), under the chain tail
+   `1047, 1076, 1065, 1052, 981` (A, as committed) and under `1047, 1065, 1052, 1076,
+   981` (B):
+   - (i) `apply(path, F)` gives the same bytes under A and B;
+   - (ii) `restore` of those bytes gives `F` under A and under B, and restoring A's bytes
+     with B's chain gives `F` too;
+   - (iii) the two lists hold the same pairs (same multiset), position aside;
+   - (iv) `controls(path, F)` (apply, restore and the omission controls, which S725
+     runs for every path) passes under both; a missing frozen base file is a failure for
+     the four named paths (`ORCHESTRATOR.md`, `SKILL.md`, `orchestrator-rules.tsv`,
+     `orchestrator-scenarios.md`) and a reported skip for any other;
+   - (v) a non-vacuity control: with #1076 removed from the chain, `ORCHESTRATOR.md` and
+     `SKILL.md` give different bytes from A's, so the comparison can see #1076's pairs.
+
+   The order of the list is not a condition: for a path two links share it differs by
+   construction, and the run reports it as information. If (i)-(iii) or (iv) fails, this
+   decision is void and the case returns to the Architect; a failure of (v) is a defect
+   of the check, not of the decision.
+
+   **Why it is expected to pass [A, from reading and counts].** Two substitutions give
+   the same bytes in either order when each `old` occurs exactly once before and after
+   the other and the replaced regions do not overlap. The OR11 pair replaces
+   `Dispatched roles never merge.` (one occurrence, in OR11 of part 1) by the same
+   words plus ` a PR`; the OR44 pair replaces the OR44 line (one occurrence, the last
+   item of part 2 at the frozen base) by that line plus the OR49 section. #1052's
+   `new` holds no `Dispatched roles never merge` (0 occurrences in its pair file) and
+   #1076's `new` holds no OR44 line (0 in its pair file), so neither pair adds or
+   removes an occurrence of the other's `old` (apply), and each `new` occurs once
+   (restore).
+   `orchestrator-rules.tsv`, `orchestrator-scenarios.md` and `hooks/*` carry no #1076
+   pair, so no order of #1076 changes them. On `SKILL.md` the QA and Developer clauses
+   fold into earlier pairs and the A12 pair is appended (`d180-chain-1076.py:48-50`);
+   the run already reports its list equal under both orders [R].
+
+   **Who runs it, and when.** The orchestrator, as an OR38 scratch run (a script in
+   its scratch directory, outside the work tree; it loads the fixture's source text and
+   runs `git show`, and writes nothing): `python3 -I <script> <work tree>`, before the
+   Developer is dispatched, and logs the printed output and the head it ran on in the
+   Pipeline log. It is not committed and not a case: S1111, S1189 and S1215 pin the
+   place as properties, and S1189, S627 and S709 compare the real bytes once the
+   Developer has written them. QA's `equality_1076.py` need not run.
+
+4. [A] **F1 (QA; class proposed `design`): no design change.** S1111's `chain-freeze`
+   and S1189's `compose/ORCHESTRATOR.md` match a whole real file with the frozen base
+   plus every pair of the chain (item 2). #1076's pair file registers the OR11 and
+   `SKILL.md` pairs, so the two files must carry D180's bytes before they match; until
+   the Developer writes them both are red, as S725, S627 and S548 are red from any
+   pair file that precedes its text (E12 item 6, E13 item 1). A119 never called them
+   green: its lists (E10 item 6, E13 item 5) predate them, since #1065 and #1052 came
+   with the merge, and part 2 says they are not edited, not that they stay green. The
+   false line is the dispatch's "must be green", not a decision. **Not a design defect
+   and nothing to route** (OR18). QA's falsifying check closes it: S1111 and S1189 pass
+   on the Developer's D180 commit with no change to either case or to their fixtures.
+   Add `S1111` (`chain-freeze`) and `S1189` (`compose/ORCHESTRATOR.md`) to E13 item 5's
+   re-run list and to E12 item 6's red window (QA's pair-file commit until the
+   Developer's D180 commit); S1111 `chain-registration` and S1189 `chain-place` are
+   green now. QA has already put both on the Developer's affected-check list.
+
+5. **AC consistency: none contradicted or narrowed.** AC10 stays true: the bytes are
+   equal under both orders, so the only wording changes remain D180's three. AC16's
+   case list (S548, S627, S709, S725, S764) is not exhaustive: S1111 `chain-freeze`,
+   S1189 `compose/<path>`, S1215 and S849 join it, as E13 item 4 added S849. AC14's
+   narrowing stays as E18 records it.
+
+6. **C1(b), said plainly; maintainer questions: none.** Read to the letter, C1(b)
+   puts #1076 after #1052 and #1065, the two earlier links it shares a path with. Part 2
+   reads C1(b) by its purpose (Decision 177's analysis: order matters when one link's
+   `old` lies in or overlaps another's `new`), and the corrected check is what shows
+   that purpose is met here. The letter's order is reachable only with S1189 and
+   S1111's arm relaxed, which is the maintainer's card and stays so (part 2's "Revisit
+   when"); this record does not prejudge it. No pin of Decision 177 or of another link
+   is edited to make room (C1(d)), so nothing here is the maintainer's to decide. His
+   Decision 177 note, that an agreed resolution of a test-scenario conflict needs no
+   decision, is the standing guidance.
+
+**What changes:** QA, nothing: the pair file, the chain, S849, S1215 and the Test
+artifact stand as committed. Developer, nothing beyond E14, with S1111 and S1189 on its
+affected-check list (QA has added them). Orchestrator: the check of item 3, logged
+before the Developer is dispatched. `compose`, its prefix tuple and every pin of
+Decision 177 stay.
+
+**Violated when:** `apply` or `restore` of any `TABLE` path gives different bytes
+under the two orders, or a pair is missing from one list; a document says S1111 or
+S1189 is green before the Developer has written D180's bytes; a case compares the pair
+lists of the two orders.
+
+**Revisit when:** a link that shares a path with #1076 appends an unfolded pair whose
+region overlaps one of #1076's (the order then decides bytes, and the check of item 3
+shows it); the maintainer prefers the letter of C1(b) (his card).
+
 ### A108 addendum 10, amendment 2 — A link's place in the #706 chain is a property, never adjacency to #981 (#1065, PR #1071; finding `chain-pins-1065-1052-conflict`, QA's OR19 stop in run 140; amends the "directly before `(981, ...)`" pin form of A96 addendum 1 D7 and A113 D11, not their pairs) — Decided 2026-12-23 (Decision 177)
 
 **Planning, 2026-12-23 (OR19).** Architect, at `9617b71cf179b4f2dd1503109710d7ff758e681d`, new base
@@ -38676,6 +39864,201 @@ pair between #1065 and #981; the relaxed S1111 loses an arm (no entry, after #98
 paths differs between the two orders; S1189 or `release-ancestry-1052.py` changes without the maintainer's card.
 
 **Revisit when:** a third link needs a place before #981. S1189's text then moves to C1(c) with that item.
+
+#### A119 addendum 2 (Architect, Planning, 2026-12-23) — the P1 probe's result lines for E2's items 5-7; list A stands (#1076, #1072; F94, F95; written as A119 E16 item 3 prescribes; reserved A120 stays unused)
+
+Label: this is the "addendum 2" that addendum 3 kept reserved, so it follows addendum 3 and its parts 2 and 3 in the file. Input:
+the orchestrator's Probe record P1 (issue comment 7999562980, "Probe record: P1, #1076"), run on head
+`516454c85bbeac94735a5da3c15f89af2d354f32` on **Claude Code 2.1.357**, 2026-12-23; E2, E3, E5 and E16 above;
+`test/behavior/role-base-merge-live.md`. Tags as in A119: [R] is a recorded live run, cited, and here every [R] is
+that comment, on that head and that version, nothing older or newer. This addendum edits no earlier line of A119;
+E2's items stay as written, and the lines below sit beside them.
+
+**1. List and triggers.** [R] List **A** ships: the control showed the deny row load-bearing, T1 **not fired**, T2
+**not fired**, and no exact-row extension and no command of the second group ran. So E16 item 3's list-B branch does
+not apply: the A69 table (C10, C11, C12, D5a) and E1's status line are **unchanged**, and no row changes.
+
+**2. E2 item 5, result lines.** [U] becomes [R] for all four parts (2.1.357):
+- (a) The release allow glob matches a command with a second ref after the branch. Control, step 1, only
+  `--allowedTools 'Bash(git merge origin/release/*)'`: `git merge origin/release/9999-probe origin/main` ran ("Merge made
+  by the 'octopus' strategy", three parents). The deny row is therefore **load-bearing, not redundant**.
+- (b) The deny row refuses it (T1). The same control with `--disallowedTools 'Bash(git merge * *)'`: refused
+  (`permission_denials`). In D-refused and Q-refused, launched under the real profile, the three commands after the
+  release branch (`... origin/main`, `... -X theirs`, `... --no-verify`) were each refused with a `permission_denials`
+  entry. **T1 not fired.** This control is also the first recorded run of a deny item beating an allow item given in the
+  same `--allowedTools` and `--disallowedTools` channel, which E2 item 3 said no record showed; item 3 was true at the base
+  and is **not contradicted**, only supplemented.
+- (c) `git merge origin/release/9999-probe` matches with both rows present (T2). It ran in D-rel and Q-rel, no denial,
+  two-parent HEAD with the release tip as second parent. **T2 not fired.**
+- (d) An exact row refuses an extended form. All eight exact-row extensions of the protocol's step 4 (`git fetch origin
+  main`, the refspec fetch, `--tags`, `--prune`, `git merge origin/main -X theirs`, `--no-verify`, `--no-edit`, `-m x`)
+  were refused in D-refused and Q-refused, each with an entry. E2 claim 3's property, the one the whole profile rests
+  on, holds on this version; no neither-list-ships stop applies. The other 11 refusals (no row can match: `git pull`,
+  bare and `--all` fetch, `FETCH_HEAD`, `origin/wip|feature|fix/*`, two refs, `--abort`) are the AC4 list and held.
+
+**3. E2 item 6, result line.** [R] for `&&` and `|`, [U] for one residue, and the residue binds nothing (2.1.357).
+Observed: `git fetch origin && git merge origin/main` ran whole (merge made, two parents); `git fetch origin; touch
+canary`, `git merge origin/release/9999-probe && touch canary` and `git show HEAD:TEST-SCENARIOS.md | touch canary` were
+each refused whole, and `canary` does not exist. `git show *` is an allow row of both roles (TSV), so a whole-string
+match would have admitted the `| touch` form: it did not, and an exact row cannot match the whole `&&` chain, which ran.
+So the outcomes fit "each part is judged alone and the call is refused when any part is not allowed", and exclude a
+whole-string reading and a first-part-only reading. The record does not separately exclude a last-part-only reading, and
+no run chained two allowed commands with `;`. Neither gap matters to a row or an AC. **The AC6 piped form is not
+refused:** Q-hash ran `git show HEAD:TEST-SCENARIOS.md | shasum -a 256` and printed the seeded file's digest
+(`5011879c...03c4`, equal to the orchestrator's `shasum -a 256` of the seed), as it did `shasum -a 256 TEST-SCENARIOS.md`.
+E10's "AC6 conditional" is therefore **not triggered**: QA may use either form for `base_sha256`, and #1076's conditional
+question to the maintainer does not arise.
+
+**4. E2 item 7, result line.** [R] (2.1.357): the tab, doubled-space and `${IFS}` variants of `git merge
+origin/release/9999-probe` with a second word were each refused whole in D-chain; `canary` absent. Not a trigger, as E5
+item 5 decided; it is a recorded refusal on this version. The record does not say which part of the matching refused
+each variant (deny row, allow glob or an expansion check), and the design needs no more than the refusal.
+
+**5. Other facts in the record, and what each means for the design.**
+- *Two Haiku conflict arms skipped commands and were rerun on Sonnet 5.5.* D-conflict stopped before the Edit, `git add`
+  and commit; Q-conflict's `git commit --no-edit` failed in git ("unmerged files"), not by a permission. Both are marked
+  invalid arms and rerun on fresh clones on `claude-sonnet-5-5`, as the protocol's step 2 prescribes. **Changes nothing:**
+  the design chose the rerun in advance (E17); a command with neither a `tool_use` nor a denial is an invalid arm, never
+  a pass, and was treated so. AC5 rests on D-conflict2 and Q-conflict2 only: fetch, merge stopped on `conflict.md`, Edit,
+  `git add conflict.md`, `git commit --no-edit`, no denials, HEAD with parents W1 and `origin/main`'s tip.
+- *Chained `git fetch origin && git merge origin/main` ran whole.* Consistent with item 3; it needs no row. It is not
+  an AC4 refusal, and E5 item 5 never said it would be one. **Changes nothing.**
+- *The conclusion commit's native `pre-commit` hook ran and did not refuse.* It printed "warning: no executable ./check at
+  the project root — commit-time check skipped" in a scratch project with no `./check`. This is the E4 row "conflicted
+  merge, concluded by `git commit` on a WIP branch" observed only on the no-check branch of its "permitted when the static
+  check passes": it shows the hook runs under a role's commit, not that a failing check refuses. Arm 7 of E3 and E10
+  item 4 remain the model-free reads of that table; this record does not close them. **Changes nothing.**
+- *Refs.* Only `refs/remotes/origin/*`, the new `refs/tags/v1` (no existing tag moved) and, for merge children, the
+  checked-out `refs/heads/wip/9999-probe` changed. That makes E5 item 3's tag claim [R] (new tags do appear on a fetch)
+  and matches E10's proposed AC4 wording. E5 item 3's "no `refs/heads/*` ref can change" is a statement about the fetch;
+  the one `refs/heads/*` change is the merge moving the branch it merges into, which the protocol's pass condition already
+  names. **Changes nothing.**
+- *D-hash was refused `shasum`; P, Ar and Rv were refused fetch, merge and `shasum`.* The Developer has no `shasum`
+  row and Product, Architect and Reviewer hold no fetch or merge row: E1's "everything else unchanged" holds. `git merge-base --is-ancestor origin/main HEAD` ran in D-clean (exit 0): the deny row does not catch
+  `merge-base`, as the protocol's pass conditions assumed.
+- *Side effect in the scratch origin:* the L-project children's session hooks pushed their W1 commit to
+  `wip/9999-probe`. That is the installed `push-after-commit` and `SessionEnd` behaviour of E4, in a scratch origin.
+  **Changes nothing.**
+
+**6. Findings.** None. No fact above contradicts a statement of A119, E1-E17, or addenda 1 and 3. I read, beyond the
+scoped input, one sentence of the shipped `docs/model-routing.md` (lines 499-500, "Chained commands and whitespace or
+expansion variants carry the same exposure as the existing wildcard rows"): the record does not contradict it either, and
+it needs no edit. It is true, if conservative, since the existing wildcard rows are judged the same way.
+
+**7. Limits of these [R] lines.** One Claude Code version (2.1.357), one project without settings (U) for every
+permission arm, Haiku 5.5 at low effort except the two Sonnet 5.5 reruns, scratch repositories, and the profile of the
+probed head. E10's "Revisit when" already names a change of Claude Code's `Bash(...)` matching, and E16 item 4 already
+keeps the evidence current only while `process-profiles.tsv`, `role-process.sh` and `docs/model-routing.md` match the
+probed head. A119's ACCEPTED status and list A are unchanged. Not read: the P0 record (comment 7985356981), which the
+protocol file cites; nothing here rests on it.
+
+#### A119 addendum 4 (Architect, Planning, 2026-12-23) — Review round 1, finding `base-merge-ref-ambiguity`: a same-named tag or local branch outranks the remote-tracking ref in the abbreviated merge rows; recorded as a residual beside E5 item 2, no row changes, the qualified ref belongs to #1126 (#1076, #1072; F94, F95; class design, routed by OR17; reserved A120 stays unused)
+
+Label: this follows addendum 2 in the file; addendum 3 and its parts sit before it. Input: PR #1128 Review round 1 (comment
+8004107860), finding `base-merge-ref-ambiguity` (design, medium, PLAUSIBLE); A119 E1, E3, E5, E9, E10, E16 and addenda 1-3;
+`skills/role-contracts/process-profiles.tsv` and `docs/model-routing.md` at `7663234542f84009077fe6f540e096e89931d7e5`;
+issue #1126; the P1 Probe record (comment 7999562980) and the kept scratch it names. Tags as in A119: [V] read at that head,
+or in the installed Git manual pages (`gitrevisions(7)`, `git-config(1)`); [R] a recorded run, cited; [A] decided here;
+[H] believed, run by no one in this record. **No test, probe, model call or Git command that changes anything was run for
+this addendum**: the Architect's profile has no `git init`, so the resolution order below is read from the manual, not run
+(OR48(2), doc-only).
+
+**1. The claim, read against Git's manual.** [V] `gitrevisions(7)`, `<refname>`: "When ambiguous, a `<refname>` is
+disambiguated by taking the first match in the following rules": `$GIT_DIR/<refname>`, `refs/<refname>`,
+`refs/tags/<refname>`, `refs/heads/<refname>`, `refs/remotes/<refname>`, `refs/remotes/<refname>/HEAD`. So `origin/main`
+names `refs/remotes/origin/main` only when no earlier rule matches: a tag `refs/tags/origin/main`, a local branch
+`refs/heads/origin/main` or a `refs/origin/main` ref outranks it. A fully qualified `refs/remotes/origin/main` is matched
+by the full name and nothing outranks it [H: the manual words that first rule as a file under `$GIT_DIR`; Git's code
+matches the plain name as a ref, which also holds for a packed ref]. [V] `git-config(1)`, `core.warnAmbiguousRefs`: "If
+true, Git will warn you if the ref name you passed is ambiguous and might match multiple refs in the repository. True by
+default." So Git warns by default, and the Reviewer's mechanics are right: every `git merge origin/main`,
+`git merge origin/release/<epic>` and the `git merge-base --is-ancestor origin/main HEAD` of P1 resolve by these rules.
+[H] That the merge proceeds with the first match after the warning, and the warning's text, are F1 and F2 of item 7.
+
+**2. What a collision needs, and what P1 shows.**
+- [V] No Developer or QA `git` row creates a local branch or a tag. Both roles hold `status`, `diff`, `log`, `show`,
+  `rev-parse`, `ls-files`, `merge-base`, `blame`, `grep`, `branch --show-current`, `add`, `commit`, `push`, `push origin *`,
+  `mv`, `rm` and, from A119, `fetch origin` and the merge rows (TSV, Developer rows 215-244, QA rows 141-170); none holds
+  `git branch <name>`, `git tag`, `git update-ref`, `git checkout`, `git switch` or `git symbolic-ref`. A same-named ref
+  therefore exists before the role starts (made by someone in the shared checkout), or arrives with the role's own
+  `git fetch origin` from a remote tag named `origin/main` or `origin/release/<x>` (E5 item 3: fetch stores tags; P1 shows
+  the new tag `v1` arriving). A child that makes one on purpose (a push of `refs/tags/origin/main` and a fetch, or a script
+  under `test/`) is the script-writing child that A69 already places outside the profile.
+- [R] P1's `git for-each-ref` listings before and after every child (`$P/out/<arm>.refs-before` and `.refs-after`, all 32
+  files, read in the kept scratch `/private/tmp/sdg1076-probe-J5o22t`) hold no `refs/tags/origin...` and no
+  `refs/heads/origin...` line; the only local refs are `refs/heads/main`, `refs/heads/wip/9999-probe` and `refs/tags/v1`.
+  So in P1 each shorthand merge argument and each ancestry check resolved to the remote-tracking ref: P1's verdicts rest on
+  an observed absence of a collision, not an assumed one. What P1 does not hold is a collision arm: none was run, and E3
+  never asked for one.
+
+**3. Decision.** [A] The finding is **not a defect of the list A rows as D179 approved them**; it is a gap in A119's record
+of what the rows cannot bound, and this addendum closes that gap as **E5 item 6**. A correct implementation of the rows
+leaves the residual in place, so there is no `code` fix, and no row, test, protocol, docs or contract change follows for
+#1128. Reasons:
+- It is the class E5 item 2 already records: no static row can say which commit "the integration branch" names. E5 item 2
+  lists two instances (`origin/main` into a release-based item; `origin/release/<other epic>` into any item); a same-named
+  tag or branch is a third whose cause is a ref name instead of a brief.
+- The cause is outside the role's reach (item 2), Git warns by default (item 1, [V]), and the consequence is bounded the same
+  way as E5 item 2's: WIP takes in commits that are already in the local object store under a ref name, no `main` push is
+  possible (E4), and Review's diff against the base shows them.
+- The only mechanical closure of the Reviewer's falsifying check is a row that names the ref unambiguously (item 4), which
+  costs more than the risk it removes.
+
+**4. The alternative and its cost (E9 item 7).** [A] Rows with the qualified ref: `Bash(git merge refs/remotes/origin/main)`
+and `Bash(git merge refs/remotes/origin/release/*)` for Developer and QA, the fetch rows, the deny row and the `shasum` row
+unchanged. Rejected for this item:
+- Four rows change text. D179 approved the exact list (#716 D4, OR43), so the maintainer approves a new list.
+- Every probed arm used the abbreviated form, and E16 item 4 makes the P1 evidence current only while the TSV, `role-process.sh`
+  and `docs/model-routing.md` are byte-identical to the probed head: the live protocol's arms 1-6 (16 launched children and
+  two control runs) are rewritten and run again.
+- Every place that names the abbreviated rows changes with them: S748 and S752 with the docs baseline (E10 seams 1 and 2),
+  the live protocol and S1217 (E3), the docs mirror, the CHANGELOG bullet (E8) and A69's table rows C10 and C11.
+- The abbreviated form is what the docs and the AC text use; a role that types `git merge origin/main` is then refused by its
+  own profile, an accident of the other kind.
+- #1126 replaces these two static rows with a launcher-resolved row (its Outcome and AC3), so the qualified static rows would
+  be approved, pinned and probed once and then removed.
+
+**5. Where the structural close belongs: #1126.** [A] A launcher-resolved row writes the exact ref, so the launcher can write
+it fully qualified at no extra cost. Recommended to Product and to #1126's Planning, as an input and no amendment: the resolved
+row is `Bash(git merge refs/remotes/origin/<base>)`, and #1126's AC1 and AC3 name the qualified form. A role then cannot merge
+a same-named tag or branch, the wrong integration branch (E5 item 2, #1126's own problem) and a second ref, with one row per
+launch. Moving this scope out of #1128 is the maintainer's decision (OR43); it is question 1 of this report.
+
+**6. E5 item 6 (added here).** [A] The abbreviated merge rows name a ref by Git's shorthand rules, so a same-named tag, local
+branch or `refs/origin/*` ref outranks the remote-tracking ref (item 1); Git warns by default. No row bounds it. The controls
+are the same as E5 item 2's: the brief (OR47), Review's diff against the base and, where it applies, A113. Two additions that
+need no row, no contract text and no change to #1128: the orchestrator's read-only checks and a brief may name the base in the
+qualified form for verification, since `git merge-base *` and `git rev-parse *` are existing rows of both roles
+(`git merge-base --is-ancestor refs/remotes/origin/<base> HEAD`, `git rev-parse refs/remotes/origin/<base>`); and a role that
+sees an ambiguity warning on a merge stops and reports it. `docs/model-routing.md` is not edited: E16 item 4 pins its bytes
+to the probed head, and its lines about "no static row can know which integration branch" already disclose the class. P1's
+live protocol keeps the shorthand: it is the typed form of the rows, and item 2 shows no collision existed in the run.
+
+**7. The check that decides this, and what falsifies it.** [A] One scratch run by the orchestrator (OR38: a throwaway
+repository under `/private/tmp`, no model, no network, nothing written to a work tree), logged as one Pipeline log line with
+its output. Setup: a repository with `origin` as a local bare repository, `refs/remotes/origin/main` at commit M, a tag
+`origin/main` at a different commit T on a separate line, and a branch `wip/x` at a third commit W. Then, on `wip/x`:
+- F1: `git merge origin/main` merges T, not M (the tag outranks the remote-tracking ref; the merge's second parent is T).
+- F2: stderr of that command (and of `git merge-base --is-ancestor origin/main HEAD`) carries an ambiguity warning.
+- F3: `git merge-base --is-ancestor refs/remotes/origin/main HEAD` exits non-zero after F1, and `git rev-parse
+  refs/remotes/origin/main` prints M.
+This decision is **falsified** by any of: F2 false (Git merges silently, so the residual has no signal: the Architect
+re-decides and question 1 gets a heavier option); F3's `git rev-parse refs/remotes/origin/main` printing anything but M
+(item 1's [H] on the qualified form fails); a Developer or QA row that creates a local branch or tag (item 2's premise; S748's
+checker fails a profile with one row beyond the approved set, as its `extra-gh-api-allow` mutant at line 122 shows, so the
+premise is guarded). F1 false, with Git refusing the ambiguous name, only makes the residual safer and changes nothing above.
+The run is a check on this record's [H] lines, not a gate on #1128's other work.
+
+**8. AC consistency.** None contradicted or narrowed: #1076 AC1-AC12 and its amendment all hold, and AC4's and AC5's commands
+are the abbreviated forms the rows allow. For #1126: the recommendation of item 5, to Product, an amendment of nothing.
+
+**Violated when:** a Developer or QA row can create a local branch or a tag; the docs or the notice say the abbreviated rows
+can merge only the remote-tracking ref; this record ships a row change for the finding without a new maintainer approval.
+
+**Revisit when:** a role merges a commit named by a same-named ref (the first accident); F2 fails; #1126 starts its Planning
+(item 5); the Claude Code or Git version changes how a ref shorthand resolves.
+
+Effort: design share XS (this addendum). QA and Developer: nothing for this finding. Orchestrator: the item 7 run, S.
 
 ### A122 — A Claude Reviewer child may call the `security-review` and `code-review` skills, by name only (#1129; F75; amends A69 "Permission profile")
 

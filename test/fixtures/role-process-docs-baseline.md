@@ -60,6 +60,28 @@ Such an `env` value, for example an API key, a provider switch, a proxy or an ex
 
 If one of those settings files exists but is not JSON, is not an object or has an `env` that is not an object, the run fails closed as `failed reason=exit` and no child starts.
 
+The Developer and the QA may run `git fetch origin`, `git merge origin/main` and `git merge origin/release/*`, so a role does its own base merge.
+
+The one `deny` row `git merge * *` removes a second argument or an option after the release branch, which the release row's glob would also match.
+
+Every other form stays refused: `git pull`, a bare `git fetch`, a refspec fetch, `git merge` with a second argument or an option, `git merge --abort`, `FETCH_HEAD`, and the refs `origin/wip/*`, `origin/feature/*` and `origin/fix/*`.
+
+The `shasum` row belongs to the QA only, so no other role computes a hash.
+
+Chained commands and whitespace or expansion variants carry the same exposure as the existing wildcard rows.
+
+No static row can know which integration branch a work item is based on, so the brief that names it (OR47) is the control, and a launcher-resolved row is a follow-up item.
+
+A Codex child cannot do a live base merge: it has no network and its `origin` is the invoking clone.
+
+In a Codex role clone `origin/main` is the invoking clone's local `main` at launch, only as fresh as that clone's last update.
+
+The ref `origin/release/<epic>` exists in a Codex role clone only if the invoking clone has a local branch of that name.
+
+A Codex child can still merge the invoking clone's local branches.
+
+The Codex rows are unchanged by the base-merge rows.
+
 The Claude Reviewer may call the `security-review` skill.
 
 `code-review` already runs without a row.

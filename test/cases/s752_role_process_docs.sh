@@ -23,6 +23,22 @@
 # child's environment even when the launching session holds it (`user-env-removed`); such a value
 # belongs in the shell profile or the project's `.claude/settings.json` (`user-env-belongs`); a
 # malformed source fails the run closed (`user-env-fail-closed`).
+# Amendment #1076 (F94, F95; D179, A119 E10 seam 2; AC7): eleven more statements, each one sentence with
+# its baseline paragraph and deletion control, in this order: `base-merge-allowed` (Developer and QA may
+# run `git fetch origin`, `git merge origin/main` and `git merge origin/release/*`),
+# `base-merge-deny-row` (the `deny` row `git merge * *` removes a second argument or an option),
+# `base-merge-refused` (`git pull`, a bare fetch, a refspec fetch, `--abort`, `FETCH_HEAD` and the refs
+# `origin/wip/*`, `origin/feature/*` and `origin/fix/*` stay refused), `shasum-qa-only`,
+# `base-merge-chained-variants` (chained commands and whitespace or expansion variants carry the same
+# exposure as the existing wildcard rows), `base-merge-integration-branch` (no static row can know the
+# integration branch, the brief names it under OR47, a launcher-resolved row is a follow-up),
+# and five Codex statements of A119 E6: `codex-no-live-base-merge` (no network; its `origin` is the invoking
+# clone), `codex-origin-main-local` (its `origin/main` is the invoking clone's local `main` at launch, only
+# as fresh as its last update), `codex-origin-release-local-branch` (`origin/release/<epic>` exists only if
+# the invoking clone has a local branch of that name), `codex-can-merge-local-branches` (P7) and
+# `codex-rows-unchanged`. "Prevents accidents, not a security boundary" stays (`not-a-security-boundary`).
+# The block-equals-profile check is unchanged and follows the TSV, so it is red until the Developer
+# mirrors the nine rows into the docs.
 # Amendment #1129 (AC6; F75; A122 addendum 1; Decision 193): eight more statements, each with its
 # baseline paragraph and deletion control: the Claude Reviewer may call `security-review`;
 # `code-review` needs no row; a Codex Reviewer gets neither; a project skill shadows the built-in one
@@ -71,7 +87,7 @@ grep -q 'route-child.sh" claude -- claude -p' "$DOCS" || fail "S752/keeps-raw-wr
 
 # --- deletion controls on the synthetic baseline ---------------------------------------------------------------------------------
 [ -z "$(python3 -I "$DF" missing "$BASE")" ] || fail "S752/control-baseline-passes — the synthetic baseline fails its own checker: $(python3 -I "$DF" missing "$BASE" | tr '\n' ' ')"
-labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write setting-sources-project user-deny-hooks-dropped user-rules-in-brief setting-sources-version user-env-removed user-env-belongs user-env-fail-closed reviewer-security-review-grant reviewer-code-review-no-row codex-reviewer-no-skills skill-shadowing shadowing-outward-not-denied ultra-not-blocked skill-cost reviewer-skills-stopgap"
+labels="verbs launch-effort run-directory-local metered-uncut no-savings-claim orchestrator-not-told codex-orchestrator-direct codex-input-export codex-launcher codex-launcher-doc codex-fresh-clone codex-clone-untrusted codex-fetch-ref codex-orchestrator-pushes-and-removes codex-drift codex-role-commits codex-never-resumed codex-orchestrator-limit not-a-security-boundary settings-allow-merged children-run-scripts dontask-explicit-edit-write setting-sources-project user-deny-hooks-dropped user-rules-in-brief setting-sources-version user-env-removed user-env-belongs user-env-fail-closed base-merge-allowed base-merge-deny-row base-merge-refused shasum-qa-only base-merge-chained-variants base-merge-integration-branch codex-no-live-base-merge codex-origin-main-local codex-origin-release-local-branch codex-can-merge-local-branches codex-rows-unchanged reviewer-security-review-grant reviewer-code-review-no-row codex-reviewer-no-skills skill-shadowing shadowing-outward-not-denied ultra-not-blocked skill-cost reviewer-skills-stopgap"
 k=0
 for label in $labels; do
   k=$((k + 1))
