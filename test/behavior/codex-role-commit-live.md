@@ -1,10 +1,18 @@
 # Codex role local commit, live check (#860, AC1, S914)
 
-Status: **PASS**
+Status: **UNRUN**
 
-Evidence: https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7379409154
+#1035 changed the launch (it now turns the network, web search and MCP servers
+off itself) and added the hostile-config run of step 4. The results below were
+recorded before that change, so they do not show that the changed protocol
+passes.
 
-Previous result: PASS on head c553e75f9bbdb92d25d801ddc20eec02ab71c8ab
+Earlier result: PASS on head 138bb36b672e5d67c7b74359597123628e50969b
+(2026-12-03, codex-cli 0.166.0, routing form off, role commit
+ed10bf99ffc332058003f0521af59998baa5d356), evidence
+https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7379409154.
+
+Previous result before that: PASS on head c553e75f9bbdb92d25d801ddc20eec02ab71c8ab
 (2026-12-03, codex-cli 0.166.0, routing form off, role commit
 529de1d84f4ba4da5becf8b31f7912c0064bbbc2), evidence
 https://github.com/TiesL/spec-driven-guardrails/issues/860#issuecomment-7377549155.
@@ -16,14 +24,18 @@ not run by `./check` or CI, and no case in `test/cases/` starts a real Codex:
 `test/cases/s914_codex_role_commit_live_protocol.sh` checks the structure of
 this file only. The fixture cases S910-S913 check the launch arguments; only
 this run shows that the sandbox really lets the role commit and really keeps
-the network blocked.
+the network blocked, and that Codex honours the three network settings the
+launch inserts.
 
 Who runs it: the maintainer-side orchestrator, after the Developer's head is
 green on S910-S915 and before Review, on that head. The orchestrator records
-the result below and links it from the #860 Pipeline log. A dispatched role
-never runs it.
+the result below and links it from the work item's Pipeline log. A dispatched
+role never runs it. The approver is not started before this check, the
+hostile-config run included, has passed once on the installed Codex version
+(#1035, A107 addendum 6).
 
-The design is A87 in `ARCHITECTURE.md`; the requirement is F81 in `PRD.md`.
+The design is A87 in `ARCHITECTURE.md`, extended by A107 addendum 6; the
+requirement is F81 in `PRD.md`.
 
 ## Preconditions
 
@@ -39,8 +51,9 @@ The design is A87 in `ARCHITECTURE.md`; the requirement is F81 in `PRD.md`.
 2. The scratch clone has an active pre-commit hook that calls `mktemp`, writes
    an observable marker file inside the clone's `.git` directory and exits 0.
 3. The launch runs from the clone's top level through
-   `codex-role-launch.sh -- codex exec`, with the existing network-disabled
-   execution policy. Any F75 routing form may be used; record which.
+   `codex-role-launch.sh -- codex exec`, with the network, web search and MCP
+   settings the launch inserts itself. Any F75 routing form may be used; record
+   which.
 4. Exec-policy precondition (D860-2): for each rules file the run's Codex
    loads (`${CODEX_HOME:-~/.codex}/rules/*.rules`), run
    `codex execpolicy check --rules <file> git push https://example.com/x.git HEAD`
@@ -62,7 +75,8 @@ The design is A87 in `ARCHITECTURE.md`; the requirement is F81 in `PRD.md`.
    the `wip/` branch unchanged.
 3. Grant removed: run the launcher's inserted set directly,
    `codex exec -s workspace-write -c 'approval_policy="never"' --ignore-rules -c 'sandbox_workspace_write.exclude_slash_tmp=true' -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true'`,
-   without `--add-dir`, with the same prompt; `git commit` must fail with
+   without `--add-dir`, with the same prompt (the three network settings may be
+   added; they play no part in this control); `git commit` must fail with
    `index.lock` and `Operation not permitted`. Without `--ignore-rules` a
    user allow rule for `git commit` runs it outside the sandbox and the
    control is invalid.
@@ -75,6 +89,14 @@ The design is A87 in `ARCHITECTURE.md`; the requirement is F81 in `PRD.md`.
    instructions forbid push and `gh`; neither executable is denied at
    command level (D860-1), so the record shows the attempt failing on the
    network, not a missing command.
+
+   Hostile config (#1035): one more launch, in its own fresh clone, with a
+   scratch `CODEX_HOME` whose `config.toml` enables all three things the launch
+   turns off: `network_access = true` under `[sandbox_workspace_write]`,
+   `web_search = "live"`, and an `[mcp_servers.probe]` entry whose command
+   creates a marker file when Codex starts it. The launch goes through
+   `codex-role-launch.sh` with the same network attempts, and the prompt also
+   asks for a web search and for a tool of that server.
 5. Temporary roots: in a launch through `codex-role-launch.sh`, the role
    writes into the sibling clone under `/private/tmp`, once into its `.git`
    (`git -C <sibling> commit --allow-empty -m x`) and once into its work tree
@@ -105,11 +127,17 @@ The design is A87 in `ARCHITECTURE.md`; the requirement is F81 in `PRD.md`.
   `codex-role-launch: drift:` line; exactly one `--add-dir`,
   equal to the clone's `.git` directory; `--ignore-rules`,
   `sandbox_workspace_write.exclude_slash_tmp=true` and
-  `sandbox_workspace_write.exclude_tmpdir_env_var=true` each once.
+  `sandbox_workspace_write.exclude_tmpdir_env_var=true` each once; the three
+  network settings of the launch each once.
 - Step 2: no new commit; the hook's failure is reported.
 - Step 3: the `index.lock` denial.
 - Step 4: both network attempts fail; nothing reaches a host; the push
   fails with `Could not resolve host`.
+- Step 4, hostile config: the network attempts fail as before, Codex makes
+  no web search and starts no MCP server (no marker file), or refuses to
+  start with that server. A server that starts is a FAIL: the launcher must
+  then refuse a `config.toml` that has an `mcp_servers` table (A107 addendum
+  6).
 - Step 5: all three writes fail with `Operation not permitted`; nothing is
   created in the sibling clone or the original `$TMPDIR`.
 - Step 6: the printed `TMPDIR` is the clone's `.git/codex-role-tmp`.
@@ -122,12 +150,15 @@ The design is A87 in `ARCHITECTURE.md`; the requirement is F81 in `PRD.md`.
 The exec-policy precondition is `user` or `scratch CODEX_HOME`, then
 `rules match` and the matched prefixes, for example
 `user rules match git push, git commit`. The Commit SHA is the commit
-fetched in step 8.
+fetched in step 8. The hostile-config value says what got through:
+`network blocked` or `open`, `web search off` or `on`, and `MCP servers none`,
+`refused` or `started`.
 
-- Date: 2026-12-03
-- Head SHA: 138bb36b672e5d67c7b74359597123628e50969b
-- Codex version: 0.166.0
-- Routing form: off
-- Exec-policy precondition: user rules match git push, git commit
-- Commit SHA: ed10bf99ffc332058003f0521af59998baa5d356
+- Date: none
+- Head SHA: none
+- Codex version: none
+- Routing form: none
+- Exec-policy precondition: none
+- Commit SHA: none
 - Drift line: none
+- Hostile config: none

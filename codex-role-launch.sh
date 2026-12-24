@@ -64,7 +64,7 @@ while (( i < ${#args[@]} )); do
       refuse "caller option is not allowed: $arg";;
     --enable|--enable=*|--disable|--disable=*|--full-auto)
       refuse "caller option is not allowed: $arg";;
-    --add-dir|--add-dir=*|-C|-C*|--cd|--cd=*|--worktree|--worktree=*)
+    --add-dir|--add-dir=*|-C|-C*|--cd|--cd=*|--worktree|--worktree=*|--search|--search=*)
       refuse "caller option is not allowed: $arg";;
     resume|fork|review|help)
       refuse "caller subcommand is not allowed: $arg (a prompt of this word goes after --)";;
@@ -158,11 +158,21 @@ snapshot=$(git_snapshot) || refuse 'cannot snapshot the clone Git metadata'
 # exec does). Whether bash decrements SHLVL on an exec inside a ( ) subshell
 # differs between bash versions, so that value is set here, not inherited.
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-( exec perl -e '$SIG{INT} = "DEFAULT"; $ENV{SHLVL} = shift; exec { $ARGV[0] } @ARGV or die "codex-role-launch: cannot run $ARGV[0]: $!\n"' \
+# The child, and only the child, loses the GitHub and Claude credential
+# variables; OPENAI_API_KEY, CODEX_API_KEY and SSH_AUTH_SOCK stay, because they
+# may be Codex's own login or commit signing. The three last -c settings turn
+# off the network, web search and MCP servers over the user's config.toml, and
+# the allowlist above keeps the caller from setting any of them back (#1035).
+( unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN \
+    ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+  exec perl -e '$SIG{INT} = "DEFAULT"; $ENV{SHLVL} = shift; exec { $ARGV[0] } @ARGV or die "codex-role-launch: cannot run $ARGV[0]: $!\n"' \
   "$((SHLVL - 1))" "$script_dir/route-child.sh" codex -- "$codex" exec \
   -s workspace-write -c 'approval_policy="never"' --ignore-rules \
   -c 'sandbox_workspace_write.exclude_slash_tmp=true' \
   -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
+  -c 'sandbox_workspace_write.network_access=false' \
+  -c 'web_search="disabled"' \
+  -c 'mcp_servers={}' \
   --add-dir "$clone_git" "${args[@]}" ) <&0 &
 child=$!
 forwarded=0

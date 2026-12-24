@@ -13,6 +13,9 @@ Run the launch from the top level of the role's isolated clone:
 -s workspace-write -c 'approval_policy="never"' --ignore-rules \
   -c 'sandbox_workspace_write.exclude_slash_tmp=true' \
   -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
+  -c 'sandbox_workspace_write.network_access=false' \
+  -c 'web_search="disabled"' \
+  -c 'mcp_servers={}' \
   --add-dir <canonical clone .git>
 ```
 
@@ -40,6 +43,7 @@ or Codex starts:
 - `--dangerously-bypass-hook-trust`, `--enable` and `--disable`;
 - `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--full-auto`, `--add-dir`,
   `-C`/`--cd` and `--worktree`;
+- `--search`, also as `--search=...`, which turns web search on;
 - the subcommand words `resume`, `fork`, `review` and `help` before a lone
   `--`; a prompt that is only such a word goes after `--`.
 
@@ -64,10 +68,24 @@ existing grant). A symlinked or non-directory `codex-role-tmp` is refused. The
 launch never deletes `codex-role-tmp`; it is removed with the clone when the
 orchestrator removes the clone.
 
-The network stays blocked by the role's execution policy. The role rules
-forbid push and `gh`; neither is denied at command level. The launch adds no
-network permission. With F75 enabled, `route-child.sh` handles the existing
-loopback proxy route separately from this Git grant.
+The network stays blocked: the launch adds no network permission and turns the
+network, web search and MCP servers off itself. The settings
+`sandbox_workspace_write.network_access=false`, `web_search="disabled"` and
+`mcp_servers={}` override the user's `config.toml`, and the caller cannot set
+them back, because none of those keys is on the `-c` allowlist and `--search`
+is refused. That Codex honours the three values, and that `mcp_servers={}`
+empties the table instead of merging with it, is what the live protocol checks
+(`test/behavior/codex-role-commit-live.md`). The role rules forbid push and
+`gh`; neither is denied at command level. With F75 enabled, `route-child.sh`
+handles the existing loopback proxy route separately from this Git grant.
+
+The launch removes `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
+`GITHUB_ENTERPRISE_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and
+`CLAUDE_CODE_OAUTH_TOKEN` from the child's environment; the launcher's own
+environment and its callers' are unchanged. `OPENAI_API_KEY` and
+`CODEX_API_KEY` stay, because they may be Codex's own login, and
+`SSH_AUTH_SOCK` stays for commit signing. This holds for every Codex role
+child.
 
 An adopter using its own launch command can copy the grant: resolve its own
 isolated clone's `.git` directory immediately before launch and add only that
@@ -75,8 +93,9 @@ path with `--add-dir`, alongside `workspace-write` and approval `never`.
 Adopters who copy the grant also copy `--ignore-rules` and both
 `sandbox_workspace_write.exclude_slash_tmp=true` and
 `sandbox_workspace_write.exclude_tmpdir_env_var=true`, and set `TMPDIR` to a
-private directory inside the granted `.git`. They also treat the role clone as
-untrusted after the run and use the fetch-out below.
+private directory inside the granted `.git`. They also copy the three network
+settings above, remove the same credential variables from the child, treat the
+role clone as untrusted after the run and use the fetch-out below.
 
 ## Integrity check after the run
 
