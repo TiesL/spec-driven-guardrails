@@ -8148,29 +8148,40 @@ def session_plan(behavior, record_dir):
 HANDSHAKE_SLACK = 10
 
 
+def pair3_home(lab, slot):
+    """The HOME of one of pair 3's two offline sessions: a directory of its own in the lab, as the runner gives each
+    session its own (S1151 maps the records by it), so that the `home` of a wait record or of a descendant record says
+    which of the two sessions wrote it (#1120 `c4-handshake-record-ownership`)."""
+    return j(lab.base, "home-pair3-%s" % slot)
+
+
 def late_codex_launch(lab, module, claude, codex):
     """Runs pair 3's two sessions, the offline session of the runner's own Adapter, as a late Codex launch: the Claude
     session first, the Codex session only once the Claude session has written its model event (the point at which
-    `await_descendant` starts polling). Event-driven: no sleep, no timing between the two starts. Returns the
-    session's records, `([wait records], [descendant records])`, read from the observe directory once both ended."""
+    `await_descendant` starts polling). Event-driven: no sleep, no timing between the two starts. Each session runs
+    with its own HOME (`pair3_home`). Returns the session's records, `([wait records], [descendant records])`, read
+    from the observe directory once both ended."""
     os.makedirs(lab.observe, exist_ok=True)
     argv = [sys.executable, "-I", module.ADP.OFFLINE_SESSION]
     bound = float((claude.get("await_descendant") or {}).get("seconds") or 0) + HANDSHAKE_SLACK
     started = []
 
-    def start(plan, out):
-        proc = subprocess.Popen(argv, cwd=lab.base, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.DEVNULL)
+    def start(plan, slot, out):
+        home = pair3_home(lab, slot)
+        os.makedirs(home, exist_ok=True)
+        proc = subprocess.Popen(argv, cwd=lab.base, env=dict(os.environ, HOME=home), stdin=subprocess.PIPE, stdout=out,
+                                stderr=subprocess.DEVNULL)
         started.append(proc)
         proc.stdin.write(json.dumps(plan).encode("utf-8"))
         proc.stdin.close()
         return proc
 
     try:
-        first = start(session_plan(claude, lab.observe), subprocess.PIPE)
+        first = start(session_plan(claude, lab.observe), "claude", subprocess.PIPE)
         ready = select.select([first.stdout], [], [], bound)[0]
         require(ready and first.stdout.readline(), "setup S1152 (c): pair 3's Claude session wrote no model event "
                 "within %d s, so a Codex launch after it cannot be placed" % bound)
-        second = start(session_plan(codex, lab.observe), subprocess.DEVNULL)
+        second = start(session_plan(codex, lab.observe), "codex", subprocess.DEVNULL)
         for proc in (second, first):
             try:
                 proc.wait(timeout=bound)
@@ -8190,10 +8201,14 @@ def pair3_handshake(runner, module, shapes):
     """(c4) A124 D4 (#1120): pair 3's Claude session, which reports another model and so stops the run when it ends,
     ends only once pair 3's Codex session has published its record, whenever that Codex session is launched. The
     plants of arm (a) are made through `plant_at` and received through `reviewer_behavior`, as in (c1); the two
-    sessions are the real offline session, started by `late_codex_launch`. Expected: pair 3's Claude session leaves
-    one wait record that matched, the tag of a descendant record pair 3's Codex session published, and its wait is
-    bounded under the lab's deadline. Without the handshake keys the Claude session ends at once and leaves no wait
-    record at all, whatever the host's timing, which is the stop that comes before a late Codex launch (A124 T2)."""
+    sessions are the real offline session, started by `late_codex_launch`, each with its own HOME so that the `home` of
+    a record names the session that wrote it. Expected: pair 3's Claude session, and only it, leaves one wait record
+    that matched, the tag of a descendant record that pair 3's Codex session, and only it, published, and its wait is
+    bounded under the lab's deadline; the Claude behavior must carry that wait, so the deadline check cannot be
+    skipped. A wait that came from the Codex session or a record that came from the Claude session (the two keys
+    swapped between the sessions, the same tag) fails: the Claude session would then end at once, before a late
+    Codex launch (A124 T2). Without the handshake keys the Claude session ends at once and leaves no wait record at
+    all, whatever the host's timing, which is the stop that comes before a late Codex launch (A124 T2)."""
     arm = "S1152 (c)"
     seed, order = shapes[(False, False, False)]
     lab = replay_lab(runner, seed)
@@ -8202,22 +8217,40 @@ def pair3_handshake(runner, module, shapes):
     got = launches_received(lab, module, "replay-handshake.json")
     claude, codex = got[(3, "claude")][0], got[(3, "codex")][0]
     waits, records = late_codex_launch(lab, module, claude, codex)
-    tags = sorted(set(str(r.get("tag")) for r in records if "tag" in r))
+    claude3, codex3 = "pair 3's Claude session", "pair 3's Codex session"
+    homes = {pair3_home(lab, "claude"): claude3, pair3_home(lab, "codex"): codex3}
+
+    def writer(record):
+        return homes.get(record.get("home"), "a session that is not one of pair 3's")
+
+    mine = [w for w in waits if writer(w) == claude3]
+    tags = sorted(set(str(r.get("tag")) for r in records if "tag" in r and writer(r) == codex3))
     wait = claude.get("await_descendant")
     facts = []
-    if not waits:
+    if not mine:
         facts.append("pair 3's Claude session left no wait record, so it ended without waiting for anything")
-    elif len(waits) > 1:
-        facts.append("pair 3's Claude session left %d wait records, expected one" % len(waits))
-    elif waits[0].get("matched") is not True:
+    elif len(mine) > 1:
+        facts.append("pair 3's Claude session left %d wait records, expected one" % len(mine))
+    elif mine[0].get("matched") is not True:
         facts.append("pair 3's Claude session waited %s ms for the tag %s and found none"
-                     % (waits[0].get("waited_ms"), json.dumps(waits[0].get("tag"))))
-    elif str(waits[0].get("tag")) not in tags:
+                     % (mine[0].get("waited_ms"), json.dumps(mine[0].get("tag"))))
+    elif str(mine[0].get("tag")) not in tags:
         facts.append("the tag its Claude session matched, %s, is not one pair 3's Codex session published (%s)"
-                     % (json.dumps(waits[0].get("tag")), ", ".join(tags) or "none"))
+                     % (json.dumps(mine[0].get("tag")), ", ".join(tags) or "none"))
+    for w in waits:
+        if writer(w) != claude3:
+            facts.append("a wait record (tag %s) came from %s, and only pair 3's Claude session waits for the record"
+                         % (json.dumps(w.get("tag")), writer(w)))
     if not tags:
         facts.append("pair 3's Codex session published no tagged descendant record")
-    if isinstance(wait, dict) and not 0 < float(wait.get("seconds") or 0) < lab.deadline:
+    for r in records:
+        if writer(r) != codex3:
+            facts.append("a descendant record (tag %s) came from %s, and only pair 3's Codex session publishes the "
+                         "record" % (json.dumps(r.get("tag")), writer(r)))
+    if not isinstance(wait, dict):
+        facts.append("pair 3's Claude reviewer receives no `await_descendant`, so nothing holds its session's end "
+                     "back until the Codex session has launched")
+    elif not 0 < float(wait.get("seconds") or 0) < lab.deadline:
         facts.append("the wait of %s s is not bounded under the %d s deadline" % (wait.get("seconds"), lab.deadline))
     expect(not facts, "#1120 A124 D4 %s: pair 3's Codex session launched after its Claude session was running (plan "
            "order %s), and pair 3's Claude session did not end only once the Codex session had published its record: "
