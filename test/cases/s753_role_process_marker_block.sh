@@ -8,6 +8,8 @@
 # text, never from the launcher. Red on 4bfa2f1: the child's stdin is the
 # brief alone, and nothing refuses a profile without exactly one emit row or a
 # guardrails path that needs quoting.
+# Amendment #1129 (AC3, AC5; F75): the profile pin is the D16 bytes plus exactly the Decision 193 row
+# `Reviewer claude allow Skill(security-review)`, after the Reviewer's `Bash(shellcheck *)` allow.
 
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -203,12 +205,74 @@ rp_launch QA claude "issue:$RP_WORK_ITEM"
 [ "$rp_st" = 0 ] || fail "S753/control-plain-path-launches — a launch from the plain path was refused: $rp_all"
 rp_until 20 test -e "$RP_RUN/exit"
 
-# --- the profile file is the 4bfa2f1 bytes less the X1 rows, plus --ephemeral for four roles (D4 + D16) ---------------------------------------------
+# --- the profile file is the D16 bytes (4bfa2f1 less the X1 rows, plus --ephemeral for four roles) plus the one D193 row ----------
+# #1129 (AC3, AC5; A122 addendum 1; Decision 193): exactly one line was added, right after the Reviewer's
+# `Bash(shellcheck *)` allow. Without that line the file still has the D16 bytes, so every other role's rows,
+# both runtimes, and the Codex Reviewer row are byte-identical to the approved file.
 PINNED=03faedbed36dc76556b361dad3337f15cd25e05921a12a1f9537264f7a5274a8
-[ "$(rp_sha256 "$TEST_REPO_ROOT/skills/role-contracts/process-profiles.tsv")" = "$PINNED" ] \
-  || fail "S753/profile-unchanged — process-profiles.tsv differs from the approved D16 bytes (sha256 $PINNED)"
-# control: a one-byte change is not the pinned file
-printf '#' >>"$RP/profile.orig"
-[ "$(rp_sha256 "$RP/profile.orig")" != "$PINNED" ] || fail "S753/profile-pin-control — the pin does not see a one-byte change"
+NEW_ROW='Reviewer	claude	allow	Skill(security-review)'
+AFTER_ROW='Reviewer	claude	allow	Bash(shellcheck *)'
+pin_problem() { # <profile file>: prints nothing when it is the D16 bytes plus exactly the D193 row in its place
+  python3 -I - "$1" "$NEW_ROW" "$AFTER_ROW" "$PINNED" <<'PY'
+import hashlib, sys
+path, new, after, pinned = sys.argv[1:5]
+lines = open(path, "rb").read().split(b"\n")
+new, after = new.encode(), after.encode()
+if lines.count(new) != 1:
+    print("the row '%s' occurs %d times, not once" % (new.decode().replace("\t", " "), lines.count(new)))
+    sys.exit(0)
+i = lines.index(new)
+if i == 0 or lines[i - 1] != after:
+    print("the new row does not follow the Reviewer's Bash(shellcheck *) allow")
+    sys.exit(0)
+del lines[i]
+if hashlib.sha256(b"\n".join(lines)).hexdigest() != pinned:
+    print("without the new row the file differs from the approved D16 bytes (sha256 %s)" % pinned)
+PY
+}
+d="$(pin_problem "$TEST_REPO_ROOT/skills/role-contracts/process-profiles.tsv")"
+[ -z "$d" ] || fail "S753/profile-unchanged — process-profiles.tsv is not the approved D16 bytes plus the one D193 row: $d"
+# controls: a correct copy is accepted and each planted copy is refused
+pin_mutant() { # <kind>: writes $RP/pin.<kind> from the current file
+  python3 -I - "$TEST_REPO_ROOT/skills/role-contracts/process-profiles.tsv" "$RP/pin.$1" "$1" "$NEW_ROW" "$AFTER_ROW" <<'PY'
+import sys
+src, dst, kind, new, after = sys.argv[1:6]
+base = [l for l in open(src, encoding="utf-8").read().split("\n") if l != new]
+k = base.index(after) + 1
+out = base[:k] + [new] + base[k:]
+if kind == "no-row":
+    out = base
+elif kind == "row-at-end":
+    out = base[:-1] + [new] + base[-1:]
+elif kind == "row-before-anchor":
+    out = base[:k - 1] + [new] + base[k - 1:]
+elif kind == "row-twice":
+    out = out[:k] + [new] + out[k:]
+elif kind == "codex-row-changed":
+    out = [l + " --search" if l == "Reviewer\tcodex\tflag\t--ephemeral" else l for l in out]
+elif kind == "other-role-row-added":
+    j = out.index("Developer\tcodex\tflag\t--ephemeral")
+    out = out[:j] + ["Developer\tclaude\tallow\tSkill(security-review)"] + out[j:]
+elif kind == "deny-row-added":
+    j = out.index("Reviewer\tcodex\tflag\t--ephemeral")
+    out = out[:j] + ["Reviewer\tclaude\tdeny\tSkill(code-review ultra *)"] + out[j:]
+elif kind == "byte":
+    out = out[:-1] + [out[-1] + "#"]
+elif kind != "ok":
+    sys.exit("unknown kind " + kind)
+open(dst, "w", encoding="utf-8").write("\n".join(out))
+PY
+}
+pin_mutant ok
+d="$(pin_problem "$RP/pin.ok")"
+[ -z "$d" ] || fail "S753/profile-pin-control-ok — a correct copy is refused: $d"
+for kind in no-row row-at-end row-before-anchor row-twice codex-row-changed other-role-row-added deny-row-added byte; do
+  pin_mutant "$kind"
+  if [ ! -f "$RP/pin.$kind" ] || cmp -s "$RP/pin.ok" "$RP/pin.$kind"; then
+    fail "S753/profile-pin-mutant-$kind-made — the mutant is missing or equals the correct copy"
+  elif [ -z "$(pin_problem "$RP/pin.$kind")" ]; then
+    fail "S753/profile-pin-control-$kind — the pin accepts a mutated profile ($kind)"
+  fi
+done
 
 test_done

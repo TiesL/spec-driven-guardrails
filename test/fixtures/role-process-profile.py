@@ -75,6 +75,9 @@ def expected_rows():
         if role in ("QA", "Developer", "Reviewer"):
             for i in C9:
                 c("allow", i)
+        if role == "Reviewer":
+            # Decision 193 (#1129, A122 addendum 1): the one Skill grant, by name
+            c("allow", "Skill(security-review)")
         c("deny", "Bash(gh api)")
         c("deny", "Bash(gh api *)")
         for v in GH_DENY_VERBS:

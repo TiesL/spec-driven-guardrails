@@ -60,6 +60,22 @@ Such an `env` value, for example an API key, a provider switch, a proxy or an ex
 
 If one of those settings files exists but is not JSON, is not an object or has an `env` that is not an object, the run fails closed as `failed reason=exit` and no child starts.
 
+The Claude Reviewer may call the `security-review` skill.
+
+`code-review` already runs without a row.
+
+A Codex Reviewer gets neither skill.
+
+A project skill named `security-review` replaces the built-in one and gains the `Bash` it declares.
+
+Only the deny rows limit it, so outward commands such as `curl` are not denied.
+
+Nothing mechanical blocks `code-review ultra`, a billed cloud review that uploads the code.
+
+Each skill review costs more tokens.
+
+The grant is a stopgap for Claude only; better security testing belongs to #748.
+
 <!-- BEGIN process-profiles -->
 ```
 Product	claude	mode	dontAsk

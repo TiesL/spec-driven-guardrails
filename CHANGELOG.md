@@ -13,6 +13,10 @@ point.
 
 ## Unreleased
 
+- #1129: A process-launched Claude Reviewer may now call the `security-review`
+  skill, through one new row in its permission profile. `code-review` already
+  ran without a row, and a Codex Reviewer gets neither skill. A stopgap; limits
+  in `docs/model-routing.md`, "Permission profile".
 - #1130: `test/run.sh` now sets `CHECK_SKIP_SHELLCHECK=1` for the cases it
   starts, so a nested `check` no longer shellchecks a whole copy of the tree
   when the caller sets nothing, as in the local macOS evidence run. `./check`
