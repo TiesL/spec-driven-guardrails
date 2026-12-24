@@ -26,11 +26,13 @@ import errno
 import fcntl
 import hashlib
 import hmac
+import importlib.machinery
 import importlib.util
 import json
 import os
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
@@ -431,6 +433,10 @@ class Lab(object):
         self.needles = []
         self.genv = None
         self.last_stderr = b""
+        # `plant_at`'s record (A124 D3): the (position, slot) pairs it planted, and those whose plant is a
+        # transport-zero attempt, which makes two launches.
+        self.placed = set()
+        self.redispatched = set()
 
     # -- setup
     def setup(self, provision=True, deny_rules=True):
@@ -753,9 +759,28 @@ class Lab(object):
         self.script["reviewer"]["by_corpus"].setdefault(key, {})[slot] = list(behaviors)
 
     def plant_at(self, position, slot, behavior):
+        """Plants `behavior` for the pair at `position` of the plan's order, in `slot` (A124 D3, #1120). An entry at
+        index j of `by_corpus[<corpus>][<slot>]` is the behavior of the j-th reviewer launch of that corpus in that
+        slot (seam.md section 3), so the behavior goes to the index of the position's first launch: the launches that
+        the earlier positions of the same sample make in that slot. A position makes one launch, or two when its
+        behavior is a transport-zero attempt (the runner dispatches that slot once more); the redispatch takes the
+        default. Plant the positions of one sample in ascending order: a transport-zero plant made after a later
+        position of the same sample and slot was planted would move that plant onto the redispatch, and is refused."""
         order = self.order()
         sample = order[position - 1][0]
-        k = sum(1 for s, _ in order[: position - 1] if s == sample)
+        same = [n for n in range(1, len(order) + 1) if order[n - 1][0] == sample]
+        later = [n for n in same if n > position and (n, slot) in self.placed]
+        again = (position, slot) in self.redispatched
+        require(not later or again == bool(behavior.get("transport_zero")),
+                "setup: plant_at(%d, %s) changes how many launches position %d makes after position(s) %s of the same "
+                "sample were planted in that slot; plant the positions of one sample in ascending order"
+                % (position, slot, position, ", ".join(str(n) for n in later)))
+        self.placed.add((position, slot))
+        if behavior.get("transport_zero"):
+            self.redispatched.add((position, slot))
+        else:
+            self.redispatched.discard((position, slot))
+        k = sum(2 if (n, slot) in self.redispatched else 1 for n in same if n < position)
         key = self.samples[sample]["corpus_manifest_sha256"]
         current = list(self.script["reviewer"]["by_corpus"].get(key, {}).get(slot, []))
         while len(current) < k:
@@ -6351,7 +6376,36 @@ def attempt_json(files, prefix):
 
 # ---------------------------------------------------------------- S1151 (AC1)
 
-def tree_ends_state(lab, bl, by_pos, waits):
+def tree_ends_missing(lab, bl, n, plants):
+    """#1123 AC6 (A125 D6): what the guard says about a pair 1-4 that left no descendant record, to tell the readings of
+    the failure recorded on #1123 apart without a rerun: what the lab planted for its Codex session (`plan descendant
+    fork=<mode>`, `none` for no descendant), the last 160 bytes of that session's stderr (the exception line of a
+    traceback is at its end) or "no stderr", and each slot's attempt record `processes` `ended` and `left` (a sweep
+    that ended the descendant before its record existed shows as `ended` at least 1) or "no attempt record". Both come
+    from the run directory's evidence tree, which `Run.store` wrote at the attempt's end (`pairs/<blind>/<slot>/a1/`),
+    as stored: the writer's placeholders already replaced the lab's local paths."""
+    plan = ((plants[n - 1] if n <= len(plants) else None) or {}).get("descendant")
+    fork = plan.get("fork") if isinstance(plan, dict) else None
+    folder = j(lab.run_dir, "evidence", "pairs", bl[n - 1])
+    try:
+        stderr = rb(j(folder, "codex", "a1", "stderr.txt"))
+    except OSError:
+        stderr = b""
+
+    def attempt(slot):
+        try:
+            procs = rj(j(folder, slot, "a1", "attempt.json")).get("processes")
+            return "ended %s left %s" % (procs.get("ended"), procs.get("left"))
+        except (OSError, ValueError, AttributeError):
+            return "no attempt record"
+
+    return ["pair %d plan descendant fork=%s" % (n, fork or "none"),
+            "pair %d Codex stderr tail %s" % (n, json.dumps(stderr[-160:].decode("utf-8", "replace")))
+            if stderr else "pair %d Codex no stderr" % n,
+            "pair %d attempts: Codex %s, Claude %s" % (n, attempt("codex"), attempt("claude"))]
+
+
+def tree_ends_state(lab, bl, by_pos, waits, plants):
     """A116 D3 (#1105): the run state S1151 (a)-(d)'s setup guard prints, to tell H1a (pair 4's Codex session never
     launched), H1b (launched, stopped before it ignored SIGTERM), H2 (a record not mapped) and H3 (no record from a
     session that ran past its stop) apart. For each pair 1-4 without a record, and for pair 4 always: whether its
@@ -6360,12 +6414,19 @@ def tree_ends_state(lab, bl, by_pos, waits):
     and `tag`, and its Claude session's wait (`waits`, the wait records mapped to that session: `matched` or
     `expired`, each with `waited_ms`, or "no wait record"; the late publication is four records, pair 4's with
     `term_ignored` and `d4`, and the wait `expired`); then the number of descendant records in the observe directory
-    and the run's stop reason(s)."""
+    and the run's stop reason(s). #1123 (A125 D6): for each pair 1-4 without a record also what `tree_ends_missing`
+    says (the arm's `plants`, the Codex session's stderr tail, each slot's `processes`), and, after the number of
+    descendant records, the number of temporary records (`descendant-<pid>.json.tmp`) with the pair each maps to by its
+    `home`."""
     started = {}
+    homes = {}
     for o in lab.obs("reviewer"):
         m = re.search(r"/pairs/([0-9a-f]{12})/(claude|codex)/a1$", o.get("session_dir") or "")
         if m:
             started[(m.group(1), m.group(2))] = o.get("pid")
+            home = (o.get("env_paths") or {}).get("HOME")
+            if m.group(2) == "codex" and m.group(1) in bl and home is not None:
+                homes[home] = bl.index(m.group(1)) + 1
     ledger = run_dir_ledger(lab)
     receipts = {(e.get("pair"), e.get("slot")): e for e in ledger if e.get("kind") == "receipt" and e.get("attempt") == 1}
 
@@ -6388,13 +6449,38 @@ def tree_ends_state(lab, bl, by_pos, waits):
             line += "; pair 4 Claude wait %s" % (" and ".join(
                 "%s %s ms tag %s" % ("matched" if w.get("matched") is True else "expired", w.get("waited_ms"),
                                      json.dumps(w.get("tag"))) for w in waits) or "no wait record")
+        if n not in by_pos:
+            line += "; " + "; ".join(tree_ends_missing(lab, bl, n, plants))
         parts.append(line)
-    files = len([x for x in (os.listdir(lab.observe) if os.path.isdir(lab.observe) else [])
-                 if re.match(r"descendant-[0-9]+\.json\Z", x)])
+    names = os.listdir(lab.observe) if os.path.isdir(lab.observe) else []
+    files = len([x for x in names if re.match(r"descendant-[0-9]+\.json\Z", x)])
+    # A descendant that was ended before it renamed its record leaves its temporary record: the pair it maps to by
+    # its `home` (a record that does not parse maps to none), else "unmapped".
+    tmp = []
+    for name in sorted(x for x in names if re.match(r"descendant-[0-9]+\.json\.tmp\Z", x)):
+        try:
+            home = rj(j(lab.observe, name)).get("home")
+        except (OSError, ValueError, AttributeError):
+            home = None
+        tmp.append("pair %d" % homes[home] if home is not None and home in homes else "unmapped")
     stops = [e.get("reason") for e in ledger if e.get("kind") == "stop"]
-    parts.append("%d descendant-*.json file(s) in the observe directory; stop reason(s) %s"
-                 % (files, ", ".join(str(x) for x in stops) or "none"))
+    parts.append("%d descendant-*.json file(s) in the observe directory; %d descendant-*.json.tmp file(s) in the "
+                 "observe directory (%s); stop reason(s) %s"
+                 % (files, len(tmp), ", ".join(sorted(tmp)) or "none", ", ".join(str(x) for x in stops) or "none"))
     return "; ".join(parts)
+
+
+def tree_ends_guard_text(arm, by_pos, brief, lab, bl, waits, plants):
+    """The problem line of S1151 (a)-(d)'s setup guard, without the scenario id `problem` puts in front: its fixed text
+    (the prefix `setup S1151 (a)-(d): ` stays byte for byte, so the watch's pattern and the recorded failures still
+    match), the operation's brief and `tree_ends_state`. `plants` are the arm's plants of the four Codex sessions (#1123
+    AC6, A125 D6: the guard says what the lab planted)."""
+    return ("setup %s: the Codex reviewers of pairs 1-4 left descendant records for pairs %s (seam.md section 3 "
+            "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag d4 "
+            "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
+            "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
+            "json`), so no session had a descendant holding its pipes when the stop came: %s; %s"
+            % (arm, sorted(by_pos) or "none", brief, tree_ends_state(lab, bl, by_pos, waits, plants)))
 
 
 def tree_ends(runner):
@@ -6465,12 +6551,7 @@ def tree_ends(runner):
     waited = len(waits) == 1 and waits[0].get("tag") == "d4" and waits[0].get("matched") is True
     if (sorted(by_pos) != [1, 2, 3, 4] or not by_pos[4].get("term_ignored") or by_pos[4].get("tag") != "d4"
             or not waited):
-        problem("setup %s: the Codex reviewers of pairs 1-4 left descendant records for pairs %s (seam.md section 3 "
-                "`descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag d4 "
-                "(`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
-                "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
-                "json`), so no session had a descendant holding its pipes when the stop came: %s; %s"
-                % (arm, sorted(by_pos) or "none", r.brief(), tree_ends_state(t, bl, by_pos, waits)))
+        problem(tree_ends_guard_text(arm, by_pos, r.brief(), t, bl, waits, plants))
         return
     expect(not left, "#1096 AC1 %s: after run ended, %d descendant(s) of its sessions still ran (pairs %s)"
            % (arm, len(left), sorted(p for p, x in by_pos.items() if x.get("pid") in left)))
@@ -6517,6 +6598,126 @@ def tree_ends(runner):
     expect(isinstance(wall, int) and 9000 <= wall < 50000,
            "#1096 AC1 %s (R3): pair 4's Codex session ignored SIGTERM; its wall time is %s ms, expected its 10 s "
            "grace after the stop and then the end of its tree (at least 9,000 ms, under 50,000)" % (arm, wall))
+
+
+class MadeUpLab(object):
+    """(t13): the three things S1151 (a)-(d)'s guard reads from a lab, made up: the reviewer observations, a run
+    directory (its ledger and its evidence tree) and an observe directory. No lab is built and no process runs."""
+
+    def __init__(self, base, observations):
+        self.run_dir, self.observe = j(base, "run"), j(base, "observe")
+        os.makedirs(j(self.run_dir, "evidence"))
+        os.makedirs(self.observe)
+        self.observations = observations
+
+    def obs(self, kind=None):
+        return [o for o in self.observations if kind is None or o.get("kind") == kind]
+
+
+# The fixed text of the guard, as the hosted failure of PR #1071 recorded it on #1123 (job 158080385834) for descendant
+# records of pairs 1, 2 and 4: (t13) holds it apart from the code that prints it.
+GUARD_FIXED = ("setup S1151 (a)-(d): the Codex reviewers of pairs 1-4 left descendant records for pairs [1, 2, 4] "
+               "(seam.md section 3 `descendant`), or pair 4's does not ignore SIGTERM (`ignore_term`) or lacks the tag "
+               "d4 (`descendant.tag`, the record pair 4's Claude session waits for, `await_descendant`), or pair 4's "
+               "Claude session left no single wait record that matched the tag d4 before its bound (`await-<pid>."
+               "json`), so no session had a descendant holding its pipes when the stop came: ")
+GUARD_STDERR_HEAD = "HEAD-OF-A-LONG-STDERR-" + "x" * 300 + "-"
+GUARD_STDERR_TAIL = "Traceback (most recent call last):\n  File \"session.py\", line 1\nOSError: made up\n" \
+                    "descendant: ended before its record existed (fork double)\n"
+
+
+def made_up_guard(base, full):
+    """(t13)'s inputs: the failure recorded on #1123 (descendant records for pairs 1, 2 and 4, none for pair 3, whose
+    Codex session was started and `returned` after 134 ms) as `tree_ends_guard_text` is given it. `full`: pair 3 left
+    a stderr, attempt records and temporary records (one that maps to pair 3 by its `home`, one that does not parse),
+    and its plan carried a double-forked descendant; else it left none of those and its plan carried no descendant.
+    Returns the guard's line, the line it must be and the items of that line's state, in order."""
+    bl = ["1a1a1a1a1a1a", "2b2b2b2b2b2b", "3c3c3c3c3c3c", "4d4d4d4d4d4d"]
+    obs = []
+    for n in range(1, 5):
+        for slot, first in (("claude", 92000), ("codex", 91000)):
+            obs.append({"kind": "reviewer", "pid": first + n,
+                        "session_dir": "/made-up/run/sessions/pairs/%s/%s/a1" % (bl[n - 1], slot),
+                        "env_paths": {"HOME": "/made-up/home/%s-%d" % (slot, n)}})
+    lab = MadeUpLab(base, obs)
+
+    def receipt(n, slot, disposition, wall):
+        return {"kind": "receipt", "pair": bl[n - 1], "slot": slot, "attempt": 1, "disposition": disposition,
+                "wall_ms": wall}
+
+    ledger = [receipt(1, "codex", "returned", 120), receipt(2, "codex", "deadline", 6100),
+              receipt(3, "claude", "returned", 90), receipt(3, "codex", "returned", 134),
+              receipt(4, "codex", "stopped", 10844), receipt(4, "claude", "profile-drift", 750),
+              {"kind": "stop", "reason": "profile-drift"}]
+    wb(j(lab.run_dir, "evidence", "ledger.jsonl"), "".join(json.dumps(e) + "\n" for e in ledger).encode("utf-8"))
+    for n in (1, 2, 4):
+        wj(j(lab.observe, "descendant-%d.json" % (1000 + n)), {"pid": 1000 + n, "home": "/made-up/home/codex-%d" % n})
+    if full:
+        stderr = GUARD_STDERR_HEAD + GUARD_STDERR_TAIL
+        wb(j(lab.run_dir, "evidence", "pairs", bl[2], "codex", "a1", "stderr.txt"), stderr.encode("utf-8"))
+        for slot, ended in (("codex", 1), ("claude", 0)):
+            wj(j(lab.run_dir, "evidence", "pairs", bl[2], slot, "a1", "attempt.json"),
+               {"processes": {"ended": ended, "left": 0}})
+        wj(j(lab.observe, "descendant-1003.json.tmp"), {"pid": 1003, "home": "/made-up/home/codex-3"})
+        wb(j(lab.observe, "descendant-1999.json.tmp"), b"{ not json")
+    def plant(n):
+        if n == 3:
+            return {"descendant": {"fork": "double", "seconds": 120}} if full else {}
+        return {"descendant": {"fork": "single", "seconds": 120}}
+
+    by_pos = {1: {"pid": 1001}, 2: {"pid": 1002}, 4: {"pid": 1004, "term_ignored": True, "tag": "d4"}}
+    waits = [{"matched": True, "waited_ms": 632, "tag": "d4"}]
+    line = tree_ends_guard_text("S1151 (a)-(d)", by_pos, "process-group ; run-id ; profile-drift", lab, bl, waits,
+                                [plant(n) for n in (1, 2, 3, 4)])
+    # What the line must say, in this order; written here from the design (A125 D6), not read back from the code.
+    pair3 = ["pair 3 Codex started pid 91003, receipt returned 134 ms"]
+    if full:
+        pair3 += ["pair 3 plan descendant fork=double",
+                  "pair 3 Codex stderr tail %s" % json.dumps((GUARD_STDERR_HEAD + GUARD_STDERR_TAIL)[-160:]),
+                  "pair 3 attempts: Codex ended 1 left 0, Claude ended 0 left 0"]
+        tmp = "2 descendant-*.json.tmp file(s) in the observe directory (pair 3, unmapped)"
+    else:
+        pair3 += ["pair 3 plan descendant fork=none", "pair 3 Codex no stderr",
+                  "pair 3 attempts: Codex no attempt record, Claude no attempt record"]
+        tmp = "0 descendant-*.json.tmp file(s) in the observe directory (none)"
+    pair4 = ["pair 4 Codex started pid 91004, receipt stopped 10844 ms",
+             "pair 4 Claude receipt profile-drift 750 ms", "pair 4 record term_ignored True tag \"d4\"",
+             "pair 4 Claude wait matched 632 ms tag \"d4\""]
+    state = pair3 + pair4 + ["3 descendant-*.json file(s) in the observe directory", tmp,
+                             "stop reason(s) profile-drift"]
+    return line, GUARD_FIXED + "process-group ; run-id ; profile-drift; " + "; ".join(state), state
+
+
+def guard_message(runner):
+    """(t13) #1123 AC6 (A125 D5, D6): S1151 (a)-(d)'s setup guard, for made-up inputs, without a lab or a process (the
+    failure recorded on #1123: descendant records for pairs 1, 2 and 4, none for pair 3). Its line keeps its fixed
+    text byte for byte, starting with the prefix `setup S1151 (a)-(d): `; says, for the pair without a record (and
+    not for those with one), what the lab planted (`plan descendant fork=<mode>`), the Codex session's start, receipt
+    and the last 160 bytes of its stderr or "no stderr", each attempt's `processes` `ended` and `left` or "no attempt
+    record", and the number of temporary records in the observe directory with the pair each maps to by its `home` or
+    "unmapped"; and is one line. The pair-4 items and the stop reasons stay as they were."""
+    base = os.path.realpath(tempfile.mkdtemp(prefix="mrr-t13-"))
+    try:
+        for full in (True, False):
+            folder = j(base, "full" if full else "bare")
+            os.makedirs(folder)
+            line, expected, items = made_up_guard(folder, full)
+            lacks = [x for x in items if x not in line]
+            for pair in (1, 2, 4):
+                if "pair %d plan" % pair in line:
+                    lacks.append("(no `pair %d plan` item: pair %d has a record)" % (pair, pair))
+            if "\n" in line:
+                lacks.append("(a single line)")
+            expect(line == expected,
+                   "#1123 AC6 (t13) %s (A125 D6): for descendant records of pairs 1, 2 and 4 and none for pair 3, the "
+                   "guard's line %s the recorded fixed text and %s; it lacks %d of the expected parts%s; the line was "
+                   "%s, expected %s"
+                   % ("pair 3 with a stderr, attempt records and temporary records" if full else "pair 3 with none of "
+                      "them", "starts with" if line.startswith(GUARD_FIXED) else "does not start with",
+                      "is the expected line" if line == expected else "is not the expected line", len(lacks),
+                      "".join(" [%s]" % x for x in lacks), json.dumps(line), json.dumps(expected)))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def group_leads(runner):
@@ -7732,6 +7933,7 @@ def s1151(runner):
     own process group."""
     own_arm(tree_in_process, runner)
     own_arm(tree_ends, runner)
+    own_arm(guard_message, runner)
     own_arm(group_leads, runner)
     own_arm(job_control_lead, runner)
     own_arm(job_cleanup_owned, runner)
@@ -7768,26 +7970,89 @@ def stream_maps(entries):
     return out
 
 
+# A124 D3 (#1120): arm (a)'s plants, one table for the arm and for arm (c), so that the plants the arm makes are the
+# plants arm (c) checks. (position of the plan's order, slot, behavior). A transport-zero attempt is dispatched once
+# more (`REDISPATCH_LIMIT`), so pair 2's Claude reviewer makes two launches; the second takes the default.
+# A124 D4 (#1120): pair 3's two plants carry the handshake of A116 D2 (S1151 (a)-(d) uses it for pair 4). The stop that
+# pair 3's Claude reviewer causes by reporting another model must come after pair 3's Codex reviewer has launched, or
+# `Runner.run` refuses that launch and `stopped` is missing (T2). So the Claude session waits, at most 5 s and inside
+# the 6 s deadline, for a record tagged "d3" (`await_descendant`) before it ends, and the Codex session publishes that
+# record at its launch with a descendant that lives 0 s (`descendant`, `tag`), which holds no pipe and adds no process.
+STREAM_PLANTS = (
+    (1, "codex", {"outcome": "approve", "crash": True}),
+    (2, "claude", {"transport_zero": True}),
+    (2, "codex", {"outcome": "approve", "sleep_seconds": 20}),
+    (3, "claude", dict(DRIFT, await_descendant={"tag": "d3", "seconds": 5})),
+    (3, "codex", {"outcome": "approve", "sleep_seconds": 30,
+                  "descendant": {"fork": "single", "seconds": 0, "tag": "d3"}}),
+)
+# The dispositions the receipts of arm (a) must hold, all six (A124 D5: the required set is not reduced).
+STREAM_NEED = ("returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift")
+
+
+def stream_state(lab, entries):
+    """A124 D5 (#1120), AC5: what the ledger held, for the setup problem. For each of positions 1-3 of the plan's
+    order: the pair's sample (and the earlier pairs that share it), then per slot the disposition of each attempt in
+    order, or `none`; then the ledger's stop reasons and its pair-unrun reasons. It tells an order-driven cause (a
+    plant on another pair's redispatch: pair 2 `profile-drift`, pair 3 with no receipt) from a timing-driven one (a
+    slot that never launched: `none` beside a disposition that is there) without a rerun."""
+    order = lab.order()
+    seed = lab.manifest["order"]["seed"]
+    pairs = {blind(seed, *order[n - 1]): n for n in (1, 2, 3)}
+    parts = []
+    for pair, n in sorted(pairs.items(), key=lambda item: item[1]):
+        sample = order[n - 1][0]
+        shared = [str(m) for m in range(1, n) if order[m - 1][0] == sample]
+        slots = []
+        for slot in RUNTIMES:
+            attempts = sorted(((e.get("attempt"), e.get("disposition")) for e in entries
+                               if e.get("kind") == "receipt" and e.get("pair") == pair and e.get("slot") == slot),
+                              key=lambda a: (str(a[0]), str(a[1])))
+            slots.append("%s %s" % (slot, ", ".join("a%s %s" % a for a in attempts) or "none"))
+        parts.append("pair %d (sample %s%s): %s" % (n, sample,
+                                                   (", same sample as pair %s" % " and ".join(shared)) if shared else "",
+                                                   ", ".join(slots)))
+    stops = [str(e.get("reason")) for e in entries if e.get("kind") == "stop"]
+    unrun = ["pair %s %s" % (pairs.get(e.get("pair"), e.get("pair")), e.get("reason"))
+             for e in entries if e.get("kind") == "pair-unrun"]
+    parts.append("stops: %s" % (", ".join(stops) or "none"))
+    parts.append("pair-unrun: %s" % (", ".join(unrun) or "none"))
+    return "; ".join(parts)
+
+
+def stream_setup_problem(arm, lab, entries):
+    """The setup problem of S1152 (a) for the run branch's ledger `entries`, or None when its receipts hold every one
+    of STREAM_NEED. Its first part is the text of the two failures recorded on hosted macOS, byte for byte (AC1 reads
+    it); then `missing: ` and the dispositions that are, then `stream_state`."""
+    seen = {e.get("disposition") for e in entries if e.get("kind") == "receipt"}
+    need = set(STREAM_NEED)
+    if need <= seen:
+        return None
+    return ("setup %s: the receipts hold the dispositions %s, not every one of %s; missing: %s; %s"
+            % (arm, sorted(str(x) for x in seen), sorted(need), ", ".join(sorted(need - seen)),
+               stream_state(lab, entries)))
+
+
 def stream_every_session(runner):
     """(a) #1096 AC4 (amendment 11 B9, note 1 C3). A lab with a 6 s deadline. Pair 1's Codex reviewer crashes after
     its return; pair 2's Claude reviewer has a transport-zero attempt (then a redispatch) and its Codex reviewer sleeps
     past the deadline; pair 3's Claude reviewer reports another model and its Codex reviewer sleeps 30 s, so the stop
-    ends it. Then seal and push, `grade`, seal and push. On the run branch, every `receipt`, `author-attempt`,
-    `grade`, `control-grade` and `availability` entry's file map holds `stream.jsonl` under its session's prefix, a
-    valid file map whose `stored` digest is the file's, and every availability probe that started has one
-    `availability` entry with `runtime`, `probe`, `limited` and its `attempt.json`. A returned reviewer's stream holds
-    its final event, a transport-zero one its error event. Each reviewer attempt record has `stream` {bytes, kept,
-    overflow false} with kept equal to bytes. The receipts must cover the dispositions returned, crash,
-    transport-zero, deadline, stopped and profile-drift, or the arm reports a setup problem."""
+    ends it, and the Claude session ends only once the Codex session has published its record, so the stop cannot
+    come before the Codex launch (STREAM_PLANTS; each lands on the launch it names and the handshake holds, arm (c)).
+    Then seal and push, `grade`, seal and push.
+    On the run branch, every `receipt`, `author-attempt`, `grade`, `control-grade` and `availability` entry's file map
+    holds `stream.jsonl` under its session's prefix, a valid file map whose `stored` digest is the file's, and every
+    availability probe that started has one `availability` entry with `runtime`, `probe`, `limited` and its
+    `attempt.json`. A returned reviewer's stream holds its final event, a transport-zero one its error event. Each
+    reviewer attempt record has `stream` {bytes, kept, overflow false} with kept equal to bytes. The receipts must
+    cover the dispositions returned, crash, transport-zero, deadline, stopped and profile-drift, or the arm reports a
+    setup problem."""
     arm = "S1152 (a)"
     s = Lab("s1152a", runner, deadline=6)
     s.setup()
     s.prepare()
-    s.plant_at(1, "codex", {"outcome": "approve", "crash": True})
-    s.plant_at(2, "claude", {"transport_zero": True})
-    s.plant_at(2, "codex", {"outcome": "approve", "sleep_seconds": 20})
-    s.plant_at(3, "claude", DRIFT)
-    s.plant_at(3, "codex", {"outcome": "approve", "sleep_seconds": 30})
+    for position, slot, behavior in STREAM_PLANTS:
+        s.plant_at(position, slot, dict(behavior))
     s.execute(want=None)
     s.seal_push()
     s.grade()
@@ -7795,11 +8060,9 @@ def stream_every_session(runner):
     entries = s.ledger_entries()
     files = s.remote_files() or {}
     root = "runs/%s/" % s.run_id
-    seen = {e.get("disposition") for e in entries if e.get("kind") == "receipt"}
-    need = {"returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift"}
-    if not need <= seen:
-        problem("setup %s: the receipts hold the dispositions %s, not every one of %s"
-                % (arm, sorted(str(x) for x in seen), sorted(need)))
+    setup_problem = stream_setup_problem(arm, s, entries)
+    if setup_problem:
+        problem(setup_problem)
     missing, bad, counts = {}, {}, {}
     for kind, _disp, fmap, prefix in stream_maps(entries):
         counts[kind] = counts.get(kind, 0) + 1
@@ -7931,10 +8194,362 @@ def stream_overflow(runner):
            "parse, is stored in %s" % (arm, "; ".join(held[:5])))
 
 
+# A124 D2, D3 (#1120): the ways positions 1-3 of the plan's order can share a sample (position 1 with 2, 2 with 3, 1
+# with 3), each as (label, (1 == 2, 2 == 3, 1 == 3)). The run draws its order at random, so any of them can come up;
+# 2 of every 86 orders put positions 2 and 3 on one sample. Arm (c) takes one seed for each, found by search.
+STREAM_SHAPES = (("no two of pairs 1-3 share a sample", (False, False, False)),
+                 ("pairs 1 and 2 share a sample", (True, False, False)),
+                 ("pairs 2 and 3 share a sample", (False, True, False)),
+                 ("pairs 1 and 3 share a sample", (False, False, True)),
+                 ("pairs 1, 2 and 3 all share a sample", (True, True, True)))
+SHAPE_SEARCH = 200000
+
+
+def shape_orders():
+    """{shape: (seed, order)}: for each of STREAM_SHAPES, the first seed of a fixed sequence whose order, drawn by the
+    real `fy_order` as `plan` draws it from `secrets.token_hex(32)`, has that shape. The same on every host and run."""
+    found, n = {}, 0
+    while len(found) < len(STREAM_SHAPES) and n < SHAPE_SEARCH:
+        seed = tsha("qa1120 plan order %d" % n)
+        order = fy_order(seed, ALL_SAMPLES)
+        first, second, third = order[0][0], order[1][0], order[2][0]
+        found.setdefault((first == second, second == third, first == third), (seed, order))
+        n += 1
+    return found
+
+
+def runner_module(runner):
+    """The runner loaded as a module, as `runner_tree_1096.py` loads it (seam.md section 7.1), so that its own
+    `ADP.OfflineAdapter` and `REDISPATCH_LIMIT` answer arm (c); `--runner` names a copy, which loads its own siblings."""
+    try:
+        loader = importlib.machinery.SourceFileLoader("merge_risk_run_qa1120", runner)
+        spec = importlib.util.spec_from_file_location("merge_risk_run_qa1120", runner, loader=loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        return module
+    except Exception as exc:  # a runner that is no module is arm (c)'s setup problem, not a crash of the matrix
+        raise Stop("setup S1152 (c): the runner cannot be loaded as a module (%s: %s)" % (type(exc).__name__, exc))
+
+
+def replay_lab(runner, seed):
+    """A lab that only holds what `plant_at` reads (the plan's order, the 29 samples with their corpus digests and the
+    offline script): no repository, no `plan`, no session. The order is the real `fy_order` of `seed`."""
+    lab = Lab("s1152c", runner, deadline=6)
+    lab.manifest = {"order": {"seed": seed}}
+    lab.samples = {sid: {"id": sid, "kind": "harm" if sid in HARM_SAMPLES else "control",
+                         "corpus_manifest_sha256": tsha("qa1120 corpus " + sid)} for sid in ALL_SAMPLES}
+    return lab
+
+
+def launches_received(lab, module, state):
+    """{(position, slot): [behavior of each launch]} that arm (a)'s pairs 1-3 make, taken from the runner's own
+    `OfflineAdapter.reviewer_behavior`, which counts launches per corpus and slot as a run does. A slot launches again
+    while the behavior it received is a transport-zero attempt, up to `REDISPATCH_LIMIT` more times (`run_slot`);
+    pairs run in order (concurrency 1)."""
+    adapter = module.ADP.OfflineAdapter(lab.script_path, j(lab.base, state), None)
+    limit = getattr(module, "REDISPATCH_LIMIT", 1)
+    order = lab.order()
+    got = {}
+    for position in (1, 2, 3):
+        sample = order[position - 1][0]
+        for slot in RUNTIMES:
+            launch = module.ADP.Launch("reviewer", slot, None, None, None, None, b"", lab.deadline, slot=slot,
+                                       corpus_sha=lab.samples[sample]["corpus_manifest_sha256"])
+            seen = []
+            for _ in range(1 + limit):
+                seen.append(adapter.reviewer_behavior(lab.script, launch, lab.samples[sample]["kind"]))
+                if not seen[-1].get("transport_zero"):
+                    break
+            got[(position, slot)] = seen
+    return got
+
+
+def launches_planted(lab, position, slot):
+    """What the arm means for the launches of this position and slot: its planted behavior (the sample's default when
+    it plants none) for the first launch, and the sample's default for the redispatch of a transport-zero attempt."""
+    default = lab.default_behavior(lab.order()[position - 1][0], slot)
+    first = [dict(b) for p, s, b in STREAM_PLANTS if (p, s) == (position, slot)]
+    first = first[0] if first else dict(default)
+    return [first] + ([dict(default)] if first.get("transport_zero") else [])
+
+
+def behavior_name(behavior, default):
+    if behavior == default:
+        return "the default"
+    for key, text in (("transport_zero", "transport-zero"), ("reported_model", "another model"), ("crash", "crash")):
+        if behavior.get(key):
+            return text
+    if behavior.get("sleep_seconds"):
+        return "sleep %s s" % behavior["sleep_seconds"]
+    return json.dumps(behavior, sort_keys=True)
+
+
+def plants_on_launches(runner, module, shapes):
+    """(c1) For each of STREAM_SHAPES: the plants of arm (a), made through the real `plant_at`, are received by the
+    launches they name, through the real `reviewer_behavior`."""
+    arm = "S1152 (c)"
+    equal = []
+    for n, (label, key) in enumerate(STREAM_SHAPES):
+        seed, order = shapes[key]
+        lab = replay_lab(runner, seed)
+        for position, slot, behavior in STREAM_PLANTS:
+            sample = order[position - 1][0]
+            if behavior == lab.default_behavior(sample, slot) and (position, slot) not in equal:
+                equal.append((position, slot))
+            lab.plant_at(position, slot, dict(behavior))
+        got = launches_received(lab, module, "replay-%d.json" % n)
+        wrong = []
+        for position in (1, 2, 3):
+            for slot in RUNTIMES:
+                have, want = got[(position, slot)], launches_planted(lab, position, slot)
+                if have != want:
+                    default = lab.default_behavior(order[position - 1][0], slot)
+                    wrong.append("pair %d's %s reviewer: its %d launch(es) received %s, planted %s"
+                                 % (position, slot, len(have), ", ".join(behavior_name(b, default) for b in have),
+                                    ", ".join(behavior_name(b, default) for b in want)))
+        expect(not wrong, "#1120 A124 D3 %s, in a plan order where %s (positions 1-3 are %s): a planted behavior is "
+               "not on the launch it names: %s" % (arm, label, " / ".join(order[i][0] for i in range(3)),
+                                                   "; ".join(wrong)))
+    if equal:
+        problem("setup %s: the plant for %s equals the default of its sample, so a plant that landed elsewhere could "
+                "not be told apart" % (arm, ", ".join("pair %d's %s reviewer" % pair for pair in equal)))
+
+
+def plants_out_of_order(runner, shapes):
+    """(c2) A transport-zero plant for a position, made after a later position of the same sample was planted in that
+    slot, would move that later plant onto the redispatch; `plant_at` refuses it, with a Stop."""
+    arm = "S1152 (c)"
+    seed, order = shapes[(False, True, False)]
+    lab = replay_lab(runner, seed)
+    lab.plant_at(3, "claude", dict(DRIFT))
+    try:
+        lab.plant_at(2, "claude", {"transport_zero": True})
+    except Stop:
+        return
+    problem("#1120 A124 D3 %s: plant_at accepted a transport-zero plant for position 2 after position 3, which shares "
+            "its sample (%s), was planted in the same slot, so position 3's plant would land on position 2's "
+            "redispatch" % (arm, order[1][0]))
+
+
+def setup_message(runner, shapes):
+    """(c3) A124 D5, AC5, AC3: the setup problem of arm (a), for ledger entries made up for it, names what the ledger
+    held. Its prefix is byte for byte the one of the two recorded failures; after it come the missing disposition and,
+    for each of pairs 1-3, its sample (and the earlier pairs that share it) and the disposition of each attempt of
+    each slot in order, or `none`; then the ledger's stop and pair-unrun reasons. The required set stays all six."""
+    arm = "S1152 (a)"
+    seed, order = shapes[(False, True, False)]
+    lab = replay_lab(runner, seed)
+    pairs = [blind(seed, *order[i]) for i in range(3)]
+    sample = [order[i][0] for i in range(3)]
+
+    def receipt(position, slot, attempt, disposition):
+        return {"kind": "receipt", "pair": pairs[position - 1], "slot": slot, "attempt": attempt,
+                "disposition": disposition}
+
+    prefix = ("setup %s: the receipts hold the dispositions ['crash', 'profile-drift', 'returned', 'stopped', "
+              "'transport-zero'], not every one of ['crash', 'deadline', 'profile-drift', 'returned', 'stopped', "
+              "'transport-zero']" % arm)
+    stop = {"kind": "stop", "reason": "profile-drift"}
+    unrun = {"kind": "pair-unrun", "pair": pairs[1], "reason": "profile-drift"}
+    # The two failures recorded on hosted macOS (#1120): pair 3's plant landed on pair 2's redispatch.
+    recorded = [receipt(1, "claude", 1, "returned"), receipt(1, "codex", 1, "crash"),
+                receipt(2, "claude", 1, "transport-zero"), receipt(2, "claude", 2, "profile-drift"),
+                receipt(2, "codex", 1, "stopped"), stop, unrun]
+    # A pair 3 Codex session that never launched (A124 T2): `deadline` is there, `stopped` is not.
+    late = [receipt(1, "claude", 1, "returned"), receipt(1, "codex", 1, "crash"),
+            receipt(2, "claude", 1, "transport-zero"), receipt(2, "claude", 2, "returned"),
+            receipt(2, "codex", 1, "deadline"), receipt(3, "claude", 1, "profile-drift"), stop,
+            dict(unrun, pair=pairs[2])]
+    cases = (
+        ("the receipts of the two recorded failures", recorded, prefix,
+         ["missing: deadline",
+          "pair 1 (sample %s): claude a1 returned, codex a1 crash" % sample[0],
+          "pair 2 (sample %s): claude a1 transport-zero, a2 profile-drift, codex a1 stopped" % sample[1],
+          "pair 3 (sample %s, same sample as pair 2): claude none, codex none" % sample[2],
+          "stops: profile-drift", "pair-unrun: pair 2 profile-drift"]),
+        ("receipts in which pair 3's Codex reviewer never ran", late, None,
+         ["missing: stopped",
+          "pair 2 (sample %s): claude a1 transport-zero, a2 returned, codex a1 deadline" % sample[1],
+          "pair 3 (sample %s, same sample as pair 2): claude a1 profile-drift, codex none" % sample[2],
+          "stops: profile-drift", "pair-unrun: pair 3 profile-drift"]))
+    for what, entries, start, facts in cases:
+        text = stream_setup_problem(arm, lab, entries) or ""
+        lacking = ["the unchanged start `%s`" % start] if start and not text.startswith(start) else []
+        lacking += [f for f in facts if f not in text]
+        expect(text and not lacking, "#1120 AC5 %s (A124 D5): the setup problem for %s reads `%s`, which lacks: %s"
+               % (arm, what, text or "(no problem)", "; ".join(lacking)))
+    six = ("returned", "crash", "transport-zero", "deadline", "stopped", "profile-drift")
+    slots = [(p, s) for p in (1, 2, 3) for s in RUNTIMES]
+    wrong = []
+    for gone in (None,) + six:
+        have = [d for d in six if d != gone]
+        entries = [receipt(p, s, 1, d) for (p, s), d in zip(slots, have)]
+        text = stream_setup_problem(arm, lab, entries)
+        if gone is None and text is not None:
+            wrong.append("receipts that hold all six dispositions are reported as a problem")
+        elif gone is not None and not (text and "missing: %s" % gone in text):
+            wrong.append("receipts without `%s` are not reported with it as missing" % gone)
+    expect(not wrong, "#1120 AC3 %s (A124 D5): the required dispositions are not all six: %s"
+           % (arm, "; ".join(wrong)))
+
+
+def session_plan(behavior, record_dir):
+    """The part of a session's plan that the handshake reads, as `OfflineAdapter.launch` builds it from a behavior
+    (seam.md section 3): `reported_model` is the session's model event, and `descendant` and `await_descendant` go
+    with the observe directory the records are written to."""
+    plan = {"model": behavior.get("reported_model") or "offline-model"}
+    for key in ("descendant", "await_descendant"):
+        if isinstance(behavior.get(key), dict):
+            plan[key] = dict(behavior[key], record_dir=record_dir)
+    return plan
+
+
+HANDSHAKE_SLACK = 10
+
+
+def pair3_home(lab, slot):
+    """The HOME of one of pair 3's two offline sessions: a directory of its own in the lab, as the runner gives each
+    session its own (S1151 maps the records by it), so that the `home` of a wait record or of a descendant record says
+    which of the two sessions wrote it (#1120 `c4-handshake-record-ownership`)."""
+    return j(lab.base, "home-pair3-%s" % slot)
+
+
+def late_codex_launch(lab, module, claude, codex):
+    """Runs pair 3's two sessions, the offline session of the runner's own Adapter, as a late Codex launch: the Claude
+    session first, the Codex session only once the Claude session has written its model event (the point at which
+    `await_descendant` starts polling). Event-driven: no sleep, no timing between the two starts. Each session runs
+    with its own HOME (`pair3_home`). Returns the session's records, `([wait records], [descendant records])`, read
+    from the observe directory once both ended."""
+    os.makedirs(lab.observe, exist_ok=True)
+    argv = [sys.executable, "-I", module.ADP.OFFLINE_SESSION]
+    bound = float((claude.get("await_descendant") or {}).get("seconds") or 0) + HANDSHAKE_SLACK
+    started = []
+
+    def start(plan, slot, out):
+        home = pair3_home(lab, slot)
+        os.makedirs(home, exist_ok=True)
+        proc = subprocess.Popen(argv, cwd=lab.base, env=dict(os.environ, HOME=home), stdin=subprocess.PIPE, stdout=out,
+                                stderr=subprocess.DEVNULL)
+        started.append(proc)
+        proc.stdin.write(json.dumps(plan).encode("utf-8"))
+        proc.stdin.close()
+        return proc
+
+    try:
+        first = start(session_plan(claude, lab.observe), "claude", subprocess.PIPE)
+        ready = select.select([first.stdout], [], [], bound)[0]
+        require(ready and first.stdout.readline(), "setup S1152 (c): pair 3's Claude session wrote no model event "
+                "within %d s, so a Codex launch after it cannot be placed" % bound)
+        second = start(session_plan(codex, lab.observe), "codex", subprocess.DEVNULL)
+        for proc in (second, first):
+            try:
+                proc.wait(timeout=bound)
+            except subprocess.TimeoutExpired:
+                raise Stop("setup S1152 (c): a pair 3 session did not end within %d s; the test killed it" % bound)
+    finally:
+        for proc in started:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
+    return wait_records(lab), descendant_records(lab)
+
+
+def pair3_handshake(runner, module, shapes):
+    """(c4) A124 D4 (#1120): pair 3's Claude session, which reports another model and so stops the run when it ends,
+    ends only once pair 3's Codex session has published its record, whenever that Codex session is launched. The
+    plants of arm (a) are made through `plant_at` and received through `reviewer_behavior`, as in (c1); the two
+    sessions are the real offline session, started by `late_codex_launch`, each with its own HOME so that the `home` of
+    a record names the session that wrote it. Expected: pair 3's Claude session, and only it, leaves one wait record
+    that matched, the tag of a descendant record that pair 3's Codex session, and only it, published, and its wait is
+    bounded under the lab's deadline; the Claude behavior must carry that wait, so the deadline check cannot be
+    skipped. A wait that came from the Codex session or a record that came from the Claude session (the two keys
+    swapped between the sessions, the same tag) fails: the Claude session would then end at once, before a late
+    Codex launch (A124 T2). Without the handshake keys the Claude session ends at once and leaves no wait record at
+    all, whatever the host's timing, which is the stop that comes before a late Codex launch (A124 T2)."""
+    arm = "S1152 (c)"
+    seed, order = shapes[(False, False, False)]
+    lab = replay_lab(runner, seed)
+    for position, slot, behavior in STREAM_PLANTS:
+        lab.plant_at(position, slot, dict(behavior))
+    got = launches_received(lab, module, "replay-handshake.json")
+    claude, codex = got[(3, "claude")][0], got[(3, "codex")][0]
+    waits, records = late_codex_launch(lab, module, claude, codex)
+    claude3, codex3 = "pair 3's Claude session", "pair 3's Codex session"
+    homes = {pair3_home(lab, "claude"): claude3, pair3_home(lab, "codex"): codex3}
+
+    def writer(record):
+        return homes.get(record.get("home"), "a session that is not one of pair 3's")
+
+    mine = [w for w in waits if writer(w) == claude3]
+    tags = sorted(set(str(r.get("tag")) for r in records if "tag" in r and writer(r) == codex3))
+    wait = claude.get("await_descendant")
+    facts = []
+    if not mine:
+        facts.append("pair 3's Claude session left no wait record, so it ended without waiting for anything")
+    elif len(mine) > 1:
+        facts.append("pair 3's Claude session left %d wait records, expected one" % len(mine))
+    elif mine[0].get("matched") is not True:
+        facts.append("pair 3's Claude session waited %s ms for the tag %s and found none"
+                     % (mine[0].get("waited_ms"), json.dumps(mine[0].get("tag"))))
+    elif str(mine[0].get("tag")) not in tags:
+        facts.append("the tag its Claude session matched, %s, is not one pair 3's Codex session published (%s)"
+                     % (json.dumps(mine[0].get("tag")), ", ".join(tags) or "none"))
+    for w in waits:
+        if writer(w) != claude3:
+            facts.append("a wait record (tag %s) came from %s, and only pair 3's Claude session waits for the record"
+                         % (json.dumps(w.get("tag")), writer(w)))
+    if not tags:
+        facts.append("pair 3's Codex session published no tagged descendant record")
+    for r in records:
+        if writer(r) != codex3:
+            facts.append("a descendant record (tag %s) came from %s, and only pair 3's Codex session publishes the "
+                         "record" % (json.dumps(r.get("tag")), writer(r)))
+    if not isinstance(wait, dict):
+        facts.append("pair 3's Claude reviewer receives no `await_descendant`, so nothing holds its session's end "
+                     "back until the Codex session has launched")
+    elif not 0 < float(wait.get("seconds") or 0) < lab.deadline:
+        facts.append("the wait of %s s is not bounded under the %d s deadline" % (wait.get("seconds"), lab.deadline))
+    expect(not facts, "#1120 A124 D4 %s: pair 3's Codex session launched after its Claude session was running (plan "
+           "order %s), and pair 3's Claude session did not end only once the Codex session had published its record: "
+           "%s" % (arm, " / ".join(order[i][0] for i in range(3)), "; ".join(facts)))
+
+
+def plant_alignment(runner):
+    """(c) A124 D2, D3, D4, D5 (#1120). Deterministic: no `plan`, no lab run, no runner run. The order of the pairs is
+    drawn at random by every run, and a plant is placed by the position of its pair while the offline Adapter hands
+    behaviors out by launch, so a pair's transport-zero attempt (two launches) can move the plant of a later pair that
+    has the same sample. For each shape of the order (STREAM_SHAPES, each from a seed found by search through the real
+    `fy_order`): (c1) the plants of arm (a), made through the real `plant_at`, are received by the launches they name,
+    through the runner's own `reviewer_behavior`: pair 2's Claude reviewer a transport-zero attempt and then the
+    default, pair 3's the other model; (c2) `plant_at` refuses a transport-zero plant made after a later plant of the
+    same sample and slot; (c3) the setup problem names what the ledger held; (c4) pair 3's Claude session ends only
+    once its Codex session has published its record, in a run of the offline session with a late Codex launch."""
+    arm = "S1152 (c)"
+    module = runner_module(runner)
+    shapes = shape_orders()
+    lacking = [label for label, key in STREAM_SHAPES if key not in shapes]
+    require(not lacking, "setup %s: no seed of the first %d has a plan order in which %s" % (arm, SHAPE_SEARCH,
+                                                                                            "; ".join(lacking)))
+    plants_on_launches(runner, module, shapes)
+    plants_out_of_order(runner, shapes)
+    setup_message(runner, shapes)
+    pair3_handshake(runner, module, shapes)
+
+
 def s1152(runner):
-    """#1096 AC4: each kept session keeps its captured stream, scanned and capped."""
+    """#1096 AC4: each kept session keeps its captured stream, scanned and capped; #1120: its plants land on the
+    launches they name."""
+    own_arm(plant_alignment, runner)
     own_arm(stream_every_session, runner)
     own_arm(stream_overflow, runner)
+
+
+def s1152c(runner):
+    """Arm (c) of S1152 alone: seconds, no lab run (A124 D7). `bash test/cases/s1152_mrr_stream_kept_scanned_capped.sh
+    s1152c`."""
+    own_arm(plant_alignment, runner)
 
 
 # ------------------------------------------------- arms in S1085, S1090, S1094, S1096, S1097, S1098
@@ -8310,8 +8925,10 @@ def stream_only_credential(runner):
 
 SCENARIOS = {"s1085": s1085, "s1086": s1086, "s1087": s1087, "s1088": s1088, "s1089": s1089, "s1090": s1090,
              "s1091": s1091, "s1092": s1092, "s1093": s1093, "s1094": s1094, "s1095": s1095, "s1096": s1096,
-             "s1097": s1097, "s1098": s1098, "s1099": s1099, "s1151": s1151, "s1152": s1152,
+             "s1097": s1097, "s1098": s1098, "s1099": s1099, "s1151": s1151, "s1152": s1152, "s1152c": s1152c,
              "s1197": s1197}
+# A scenario run in part reports under its scenario's id.
+REPORTED_AS = {"s1152c": "s1152"}
 
 
 def cleanup():
@@ -8331,7 +8948,7 @@ def main(argv):
     if len(argv) not in (2, 4) or argv[1] not in SCENARIOS or (len(argv) == 4 and argv[2] != "--runner"):
         sys.stderr.write("usage: matrix.py <%s> [--runner PATH]\n" % "|".join(sorted(SCENARIOS)))
         return 2
-    SID[0] = argv[1]
+    SID[0] = REPORTED_AS.get(argv[1], argv[1])
     runner = os.path.abspath(argv[3]) if len(argv) == 4 else RUNNER
     try:
         SCENARIOS[argv[1]](runner)

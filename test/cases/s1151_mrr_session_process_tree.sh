@@ -38,6 +38,13 @@
 # hand-over channel closed without done still runs the operation. (g3) group
 # and fork are green there; (g1) (2)'s record half (note 4 F2) checks the
 # test's own teardown and is green by design.
+# Red on 9c3642b's offline session (#1123, A125 D4-D6): (t12) — `descendant.hold_file`
+# is not honored, so no temporary record is held (a setup problem, never a pass);
+# (t14) — a session whose descendant ended before its record existed goes on and
+# exits 0 with its final event; (t13) — the guard's line does not say what pair 3
+# left (what the lab planted, its stderr, its attempt records, its temporary
+# records). (t12) and (t14) run in runner_tree_1096.py (`s1151-1123` runs them
+# alone), (t13) in matrix.py (`guard_message`, no lab and no process).
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR

@@ -17,6 +17,10 @@ event stream on stdout in the offline stream format:
 It executes no event: events are records only. For #1096 (A107 addendum 5
 amendment 11 B5) it can also ignore SIGTERM and start a descendant that keeps
 its stdout and stderr open (seam.md section 3 `descendant`, `ignore_term`).
+For #1123 (A125 D4) a `double` descendant stays in its session's process tree until
+its record exists, a descendant that ended before its record existed makes the
+session write one stderr line and exit 4, and `descendant.hold_file` holds the
+descendant before its rename (seam.md section 3 `descendant.hold_file`).
 For #1105 (A116 D2) the descendant record can carry a `tag`, a session can wait,
 bounded, for another session's tagged record before it goes on, and a session
 can start late (seam.md section 3 `descendant.tag`, `await_descendant`,
@@ -26,6 +30,7 @@ outcome (A116 D2 key 4).
 
 import json
 import os
+import select
 import signal
 import sys
 import time
@@ -36,14 +41,30 @@ AWAIT_POLL = 0.05
 
 def descendant(spec):
     """Start the descendant (seam.md section 3 `descendant`): the session's own child, or with `double` a grandchild
-    through a child that exits at once. It keeps stdout and stderr, never calls setsid or setpgid, writes its record
-    under a temporary name and renames it, and sleeps. The session goes on once that record exists."""
+    through a child C that stays until the grandchild's record is final or the grandchild is gone, so until then the
+    grandchild is a descendant of its session in the process table (A125 D4 item 1). The descendant keeps stdout and
+    stderr, never calls setsid or setpgid, writes its record under a temporary name, optionally waits for
+    `hold_file` to exist (at most 30 s, polling every 10 ms; a fault injection, A125 D4 item 3), renames the record,
+    writes a readiness byte and sleeps. The session goes on once that record exists. If its read of the readiness
+    byte reaches end of file, the descendant ended before its record existed: the session writes one stderr line,
+    `descendant: ended before its record existed (fork <single|double>)`, and exits with status 4 and no final
+    event (A125 D4 item 2). Nothing waits or retries."""
     ready_r, ready_w = os.pipe()
+    double = spec.get("fork") == "double"
     pid = os.fork()
     if pid == 0:
-        os.close(ready_r)
-        if spec.get("fork") == "double" and os.fork() != 0:
-            os._exit(0)
+        if double:
+            if os.fork() != 0:
+                # C keeps the read end and closes its copy of the write end (else end of file would never come
+                # if G died). It waits without consuming until the read end is readable (the byte, or end of
+                # file) and then exits. The session reads its byte only after waitpid of C.
+                os.close(ready_w)
+                select.select([ready_r], [], [])
+                os._exit(0)
+            # G closes the read end it inherited and keeps the write end.
+            os.close(ready_r)
+        else:
+            os.close(ready_r)
         me = os.getpid()
         path = os.path.join(spec["record_dir"], "descendant-%d.json" % me)
         record = {"pid": me, "pgid": os.getpgrp(), "home": os.environ.get("HOME"),
@@ -52,16 +73,25 @@ def descendant(spec):
             record["tag"] = spec["tag"]
         with open(path + ".tmp", "w") as stream:
             json.dump(record, stream, sort_keys=True)
+        hold = spec.get("hold_file")
+        if hold:
+            until = time.monotonic() + 30
+            while not os.path.exists(hold) and time.monotonic() < until:
+                time.sleep(0.01)
         os.rename(path + ".tmp", path)
         os.write(ready_w, b"1")
         os.close(ready_w)
         time.sleep(float(spec.get("seconds", 0)))
         os._exit(0)
     os.close(ready_w)
-    if spec.get("fork") == "double":
+    if double:
         os.waitpid(pid, 0)
-    os.read(ready_r, 1)
+    got = os.read(ready_r, 1)
     os.close(ready_r)
+    if not got:
+        sys.stderr.write("descendant: ended before its record existed (fork %s)\n" % ("double" if double else "single"))
+        sys.stderr.flush()
+        sys.exit(4)
 
 
 def tagged_record(folder, tag):
