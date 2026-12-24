@@ -40670,3 +40670,94 @@ Small to medium: this record, one Planning step; a finding route or an OR20 step
 **Falsifying check.** On main plus the hold key, (t12) V1 is red in 10 of 10 runs and V0 green in 10 of 10; at the fix head both green in 10 of 10, and with C's exit put back V1 red in 10 of 10; (t14) shows status 0 on main and 4 after; P2's S1 and S4 print the line in 5 of 5 and S2 and S3 in 0 of 5. Any of these not holding falsifies D2 or the fix (D3 says what follows).
 
 **Revisit when:** a `setup S1151 (a)-(d)` line appears after the fix (AC7's watch): read D6's message first. A pair 3 line with `ended` at least 1 and the D4 stderr line means the cause is back or D4 is incomplete (reopen D2); a stderr traceback with `ended` 0 is R2 (a host fork or disk fault: take it to the maintainer, not to a retry); `plan` without the stderr line is R1. Also when a second arm plants `double`, or when the Runner changes which strays an end finds.
+
+### A127 — The orchestrator supplies the six gate results in every Review brief (OR15), and the pre-launch checks for a Claude Reviewer live on the launch page (#1131, #1134; F75; applies Decision 204; amends A122 Addendum 1 "E4 addition") — Planning 2026-12-24
+
+**Context.** A role-process Claude Reviewer is refused five gate scripts and `gh run view`; a Codex Reviewer has no
+network. Decision 204 gives all six to the orchestrator and widens nothing. The three #1134 design lows are launch
+checks for a Claude Reviewer that no operating page states, or that the Decision 193 diff cannot see.
+
+#### D1 — The run rule: appended to OR15
+
+Source: `skills/role-contracts/ORCHESTRATOR.md`, the one file both runtimes' installed copies come from (the project's
+link for Claude, the block `adopt.sh` writes into `AGENTS.md` for Codex). No installed copy is edited by hand. OR15
+already lists the Reviewer brief's artifacts and OR47 keeps "Reviewer's fields" apart from links-only briefs, so
+pasted output needs no OR47 change. No new rule ID, inventory row or behavior scenario.
+
+OR15 keeps its text and gains, on the same line:
+
+> Before each Review dispatch, Claude or Codex Reviewer alike (the profile is not widened for these), run each yourself from a checkout at the PR head and put the result in the brief: `skills/pre-merge-review/model-record-gate.sh <pr>`, `classify-review-depth.sh <pr>`, `skills/pre-merge-review/scenario-gate.sh . <pr>`, `templates/check-pr-issue-link.sh <pr>`, `skills/pre-merge-review/issue-structure-gate.sh <pr>` (scripts under `$SPEC_DRIVEN_GUARDRAILS_DIR`), and `gh run view <run-id> --verbose` for each workflow run of that head. Per command: command as run, PR head SHA, exit code, all of stdout and stderr, also when it fails; never a summary. Only lines starting `warning: scenario-gate: #` may be left out, after the first 5, stated as `<n> lines left out`. Name each job still running or queued; no run for the head: say so. Claude Reviewer through `role-process.sh`: first do `$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, "Before a Claude Reviewer".
+
+- **All six, both runtimes.** `finding-carryforward-gate.sh` stays the Reviewer's own command (OR14).
+- **Full output** is every line of both streams. The one exception is the per-issue `**Covers:**` warning of
+  `scenario-gate.sh` (88 warnings in PR #1133 round 2), which is the known bulk and carries no verdict. Every other
+  warning, including "skipping" and "older issues are unread", and every `link2-*` line, stays.
+- **`gh run view --verbose`** lists jobs with their steps. That flag is from knowledge, not checked here (my profile
+  refuses `gh run`). The orchestrator confirms it on first use; if a job's steps are missing,
+  `gh run view --job <job-id>` supplies them. Run ids come from `gh run list --commit <head-sha>`.
+- `skills/pre-merge-review/SKILL.md` is unchanged: a Reviewer whose tools allow a gate may still run it.
+
+#### D2 — `docs/model-routing.md`, new section "Before a Claude Reviewer"
+
+A `###` section in "Launching a role", placed before "Permission profile". It does not repeat OR15's text. It holds,
+for the launching checkout's top directory, with the results logged:
+
+1. **The PR's own changes** (`shadow-control-undocumented`, Decision 193):
+   `git diff --name-only <base>...<head> -- .claude`; read every skill or command the PR adds or changes there.
+2. **What is on disk** (`claude-check-misses-installed-skills`): this sees installed (symlinked), ignored, untracked and
+   base-branch copies, which the diff does not.
+
+   ```bash
+   find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE '^name: *"?security-review"?[[:space:]]*$' {} \; \) -print
+   ```
+
+   A missing directory gives an error line on stderr, not a finding. The command has not been run yet (my profile
+   refused a trial); QA's fixture is its first run.
+3. **On a project `security-review` skill** (any path printed, or one added by the PR): do not launch; tell the
+   maintainer.
+4. **The range** (`security-review-range-undocumented`): `security-review` reads `origin/HEAD...HEAD` of the launching
+   checkout, not the PR. So `git rev-parse HEAD` equals the PR head, `git status --porcelain` is empty and
+   `git rev-parse --verify origin/HEAD` succeeds. For a release-branch target the range also holds the release branch's
+   commits, and the report states the range.
+
+**Rejected.** (a) A refusal in `role-process.sh`: it would reverse A122's "no launcher check", whose reason still holds
+(a PR that controls `.claude` also controls `CLAUDE.md`, settings and `test/`), and the launcher does not know the PR
+head without a new `gh` call. (b) A new rule OR50: it needs an inventory row, a part-list change and a new OB scenario
+for text that is one more field of OR15. (c) A paragraph in `role-contracts/SKILL.md` only: not a run rule (AC3), and
+that file is frozen byte-exact too.
+
+**Costs and limits.** Any `ORCHESTRATOR.md` byte change stales the behavior stamp: one full differential run
+(111 scenarios, both arms) before promotion, and one literal pair in the #706 chain. The pasted results are a copy made
+by the party the Review checks (the card's strongest argument against), accepted by Decision 204. The pre-launch checks
+are procedure, not mechanism. Skills outside `.claude/` at the checkout top (nested directories, user level) are not
+searched.
+
+**Violated when:** a Review is dispatched without the six results or with a summarised one; the shipped profile gains a
+row for one of the six; a Claude Reviewer is launched without the checks of D2.
+
+**Revisit when:** a Reviewer's copy and a gate's later result differ; `scenario-gate.sh` changes its warning prefix; the
+checks of D2 are skipped once (then weigh the launcher refusal).
+
+#### A127 Addendum 1 — The OR15 sentence does not name the launcher (#1131, #1134; corrects D1) — Planning 2026-12-24
+
+**Finding** (Developer, OR19; class design, confirmed as such). D1's last sentence names `role-process.sh`. S751 (#716)
+requires that no session text file names `role-process`, and `ORCHESTRATOR.md` is session text. D1 missed this; S751
+stands unchanged, so the sentence gives way.
+
+**Decision.** D1's last sentence is replaced by the one below. The rest of the quoted text is unchanged.
+
+> Claude Reviewer launched as a separate process: first do `$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, "Before a Claude Reviewer".
+
+"Launched as a separate process" keeps D1's scope (a Claude Reviewer not dispatched with the agent tool) without the
+Module's name. The page it points to stands in "Launching a role: `role-process.sh`" and may name the launcher: it is
+not one of the five files S751 reads. D2 is unchanged.
+
+**Changes.** QA: the S1262 `launch-route` pin and the control line in
+`test/cases/s1260_s1262_or15_reviewer_gate_results.sh`, the OR15 literal in
+`test/fixtures/backlog-1131-substitutions.json`, and the Then of S1262 in `TEST-SCENARIOS.md`. S1260, S1261 and S751
+are unchanged. Developer: the same sentence in OR15; the rest of the saved patch stands.
+
+**AC consistency:** no AC is contradicted or narrowed.
+
+**Violated when:** OR15, or another of the files S751 reads, names `role-process`; OR15 no longer sends a
+separate-process Claude Reviewer launch to the D2 checks.

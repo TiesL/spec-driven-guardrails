@@ -59,6 +59,9 @@ AMENDMENTS_1052 = json.loads(Path(__file__).with_name('backlog-1052-substitution
 # #1076 (A119 addendum 1): OR11 and the three SKILL.md clauses; registers before #1065 and #981, which stays last
 # (A119 addendum 3 part 2: its SKILL.md regions are disjoint from #1065's and #1052's, so the place is fixed by C1(a) and C1(c)).
 AMENDMENTS_1076 = json.loads(Path(__file__).with_name('backlog-1076-substitutions.json').read_text())['changes']
+# #1131 (A127 D1): the OR15 sentence on the orchestrator-run gate results. Literal JSON; registers before #981, which
+# stays last, and before #1076, so the pinned #1076/#1065/#1052/#981 neighbours keep their places.
+AMENDMENTS_1131 = json.loads(Path(__file__).with_name('backlog-1131-substitutions.json').read_text())['changes']
 AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (782, AMENDMENTS_782), (787, AMENDMENTS_787),
                    (684, AMENDMENTS_684), (698, AMENDMENTS_698),
@@ -68,6 +71,7 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
                    (1047, AMENDMENTS_1047),
+                   (1131, AMENDMENTS_1131),
                    (1076, AMENDMENTS_1076),
                    (1065, AMENDMENTS_1065),
                    (1052, AMENDMENTS_1052),
