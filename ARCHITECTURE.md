@@ -40410,3 +40410,70 @@ assignment; its static pin on that command line still does.
 runner or the record gains the variable; `./check` stops shellchecking the real tree before it starts the suite.
 
 **Revisit when:** `check`'s shellcheck step can fail a verdict, or a case needs the real linter on a copy.
+
+### A127 — The orchestrator supplies the six gate results in every Review brief (OR15), and the pre-launch checks for a Claude Reviewer live on the launch page (#1131, #1134; F75; applies Decision 204; amends A122 Addendum 1 "E4 addition") — Planning 2026-12-24
+
+**Context.** A role-process Claude Reviewer is refused five gate scripts and `gh run view`; a Codex Reviewer has no
+network. Decision 204 gives all six to the orchestrator and widens nothing. The three #1134 design lows are launch
+checks for a Claude Reviewer that no operating page states, or that the Decision 193 diff cannot see.
+
+#### D1 — The run rule: appended to OR15
+
+Source: `skills/role-contracts/ORCHESTRATOR.md`, the one file both runtimes' installed copies come from (the project's
+link for Claude, the block `adopt.sh` writes into `AGENTS.md` for Codex). No installed copy is edited by hand. OR15
+already lists the Reviewer brief's artifacts and OR47 keeps "Reviewer's fields" apart from links-only briefs, so
+pasted output needs no OR47 change. No new rule ID, inventory row or behavior scenario.
+
+OR15 keeps its text and gains, on the same line:
+
+> Before each Review dispatch, Claude or Codex Reviewer alike (the profile is not widened for these), run each yourself from a checkout at the PR head and put the result in the brief: `skills/pre-merge-review/model-record-gate.sh <pr>`, `classify-review-depth.sh <pr>`, `skills/pre-merge-review/scenario-gate.sh . <pr>`, `templates/check-pr-issue-link.sh <pr>`, `skills/pre-merge-review/issue-structure-gate.sh <pr>` (scripts under `$SPEC_DRIVEN_GUARDRAILS_DIR`), and `gh run view <run-id> --verbose` for each workflow run of that head. Per command: command as run, PR head SHA, exit code, all of stdout and stderr, also when it fails; never a summary. Only lines starting `warning: scenario-gate: #` may be left out, after the first 5, stated as `<n> lines left out`. Name each job still running or queued; no run for the head: say so. Claude Reviewer through `role-process.sh`: first do `$SPEC_DRIVEN_GUARDRAILS_DIR/docs/model-routing.md`, "Before a Claude Reviewer".
+
+- **All six, both runtimes.** `finding-carryforward-gate.sh` stays the Reviewer's own command (OR14).
+- **Full output** is every line of both streams. The one exception is the per-issue `**Covers:**` warning of
+  `scenario-gate.sh` (88 warnings in PR #1133 round 2), which is the known bulk and carries no verdict. Every other
+  warning, including "skipping" and "older issues are unread", and every `link2-*` line, stays.
+- **`gh run view --verbose`** lists jobs with their steps. That flag is from knowledge, not checked here (my profile
+  refuses `gh run`). The orchestrator confirms it on first use; if a job's steps are missing,
+  `gh run view --job <job-id>` supplies them. Run ids come from `gh run list --commit <head-sha>`.
+- `skills/pre-merge-review/SKILL.md` is unchanged: a Reviewer whose tools allow a gate may still run it.
+
+#### D2 — `docs/model-routing.md`, new section "Before a Claude Reviewer"
+
+A `###` section in "Launching a role", placed before "Permission profile". It does not repeat OR15's text. It holds,
+for the launching checkout's top directory, with the results logged:
+
+1. **The PR's own changes** (`shadow-control-undocumented`, Decision 193):
+   `git diff --name-only <base>...<head> -- .claude`; read every skill or command the PR adds or changes there.
+2. **What is on disk** (`claude-check-misses-installed-skills`): this sees installed (symlinked), ignored, untracked and
+   base-branch copies, which the diff does not.
+
+   ```bash
+   find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE '^name: *"?security-review"?[[:space:]]*$' {} \; \) -print
+   ```
+
+   A missing directory gives an error line on stderr, not a finding. The command has not been run yet (my profile
+   refused a trial); QA's fixture is its first run.
+3. **On a project `security-review` skill** (any path printed, or one added by the PR): do not launch; tell the
+   maintainer.
+4. **The range** (`security-review-range-undocumented`): `security-review` reads `origin/HEAD...HEAD` of the launching
+   checkout, not the PR. So `git rev-parse HEAD` equals the PR head, `git status --porcelain` is empty and
+   `git rev-parse --verify origin/HEAD` succeeds. For a release-branch target the range also holds the release branch's
+   commits, and the report states the range.
+
+**Rejected.** (a) A refusal in `role-process.sh`: it would reverse A122's "no launcher check", whose reason still holds
+(a PR that controls `.claude` also controls `CLAUDE.md`, settings and `test/`), and the launcher does not know the PR
+head without a new `gh` call. (b) A new rule OR50: it needs an inventory row, a part-list change and a new OB scenario
+for text that is one more field of OR15. (c) A paragraph in `role-contracts/SKILL.md` only: not a run rule (AC3), and
+that file is frozen byte-exact too.
+
+**Costs and limits.** Any `ORCHESTRATOR.md` byte change stales the behavior stamp: one full differential run
+(111 scenarios, both arms) before promotion, and one literal pair in the #706 chain. The pasted results are a copy made
+by the party the Review checks (the card's strongest argument against), accepted by Decision 204. The pre-launch checks
+are procedure, not mechanism. Skills outside `.claude/` at the checkout top (nested directories, user level) are not
+searched.
+
+**Violated when:** a Review is dispatched without the six results or with a summarised one; the shipped profile gains a
+row for one of the six; a Claude Reviewer is launched without the checks of D2.
+
+**Revisit when:** a Reviewer's copy and a gate's later result differ; `scenario-gate.sh` changes its warning prefix; the
+checks of D2 are skipped once (then weigh the launcher refusal).
