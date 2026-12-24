@@ -440,7 +440,7 @@ release. Estimate effort for Product's prioritization (§ Product, above), for t
 of the work.
 
 **Write/action scope (A4):** `TEST-SCENARIOS.md` entries, the test code that claims them (the
-case files and the fixtures those cases need, or the project's equivalent) and its own report;
+case files and the fixtures those cases need, or the project's equivalent) and its own report, and the integration branch merged into the shared WIP branch, as the profile permits;
 no application code. QA commits its scenario entries together with the case files whose header
 claims them, in its own commit, so the scenario/file sync gate passes on that commit without the
 Developer touching either.
@@ -507,7 +507,7 @@ by your own tests — are yours to add freely; the external seam is Architect's 
 
 **Write/action scope (A4):** application code, docs, and test code only in files that are not
 QA-authored, within Architect's decomposition, on the work item's shared WIP branch, and the pull request itself — opens/updates
-it as the vehicle for the other three. The Developer promotes a completed segment only after D6 passes; partial or failing segments only checkpoint; never introduces a new *external* seam Architect didn't
+it as the vehicle for the other three; and the integration branch merged into the shared WIP branch, as the profile permits. The Developer promotes a completed segment only after D6 passes; partial or failing segments only checkpoint; never introduces a new *external* seam Architect didn't
 decide (internal seams stay its own call, as above). Developer-authored docs edits
 exclude `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md`. QA-authored test files are every
 path that a QA commit listed in a QA report added or changed in this work item (the report's
@@ -831,6 +831,8 @@ the five-role pipeline the orchestrating session does that, never a dispatched r
 added 2026-09-29) — never committed or pushed, alongside the work item's own tracking
 artifact, so a human or resumed session can find and act on it. Covers the halted path A11
 doesn't: an unresolved dispute, a blocked gate, or an ambiguity nothing in scope can settle.
+A base merge that stops on a conflict stays in progress for the owning role to finish; no role
+is given `git merge --abort`.
 
 **A design defect, spec/scenario conflict or wrong QA test stops the affected change until the
 owning-role route resolves it** (OR19/OR17/A28). Keep `PRD.md`, `ARCHITECTURE.md`,
