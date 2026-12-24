@@ -32,6 +32,8 @@ RP_EFFORT="high"
 #   rc/proj     fixture project on branch wip/716-fixture, one commit, a bare
 #               remote `origin`
 rp_init() {
+  # the process group of the case's launchers (A130); never an inherited value
+  RP_GROUP=""
   rc_init
   RP="$RC"
   RP_SDG="$(sandbox_copy_repo rp-sdg)"
@@ -98,6 +100,8 @@ echo "$n" >"$d/claude.count"
 printf '%s\n' "$@" >"$d/claude.$n.argv"
 if [ -t 0 ]; then : >"$d/claude.$n.stdin"; else cat >"$d/claude.$n.stdin"; fi
 pwd >"$d/claude.$n.cwd"
+# for rp_kill_supervisor (A131), and before the env file rp_have_claude_call waits for
+echo "$$" >"$d/claude.$n.pid"
 env >"$d/claude.$n.env"
 # STUB_REJECT_FLAG (#1069 AC6): a CLI that does not know that option, as the real one
 # behaves: a usage error on stderr, nothing on stdout, exit 1, before any session output.
@@ -336,11 +340,46 @@ FAKE
   chmod +x "$RP_SDG/route-child.sh"
 }
 
+# rp_group_running <id>: true while <id> is a running job of this shell. The list
+# goes through a file: a command substitution has no job table of its own.
+rp_group_running() {
+  jobs -pr >"$RP/jobs"
+  grep -qx -- "$1" "$RP/jobs"
+}
+
+# rp_group_ensure (A130): holds one process group for the case's launchers, led
+# by a sleep that is a job of this shell (set -m gives it a group of its own, id
+# = its pid). While the leader runs, the id cannot go to another process.
+rp_group_ensure() {
+  [ -z "${RP_GROUP:-}" ] || ! rp_group_running "$RP_GROUP" || return 0
+  set -m
+  sleep 3600 </dev/null >/dev/null 2>&1 &
+  RP_GROUP=$!
+  set +m
+}
+
+# RP_JOIN_GROUP: python that joins the group argv[1] and execs argv[2:]. Python
+# ignores SIGPIPE and SIGXFSZ and an exec keeps an ignored signal ignored, so
+# both get their default back first.
+RP_JOIN_GROUP='
+import os, signal, sys
+try:
+    os.setpgid(0, int(sys.argv[1]))
+except (OSError, ValueError) as e:
+    sys.stderr.write("rp_run: cannot join process group %r: %s\n" % (sys.argv[1], e))
+    sys.exit(125)
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+os.execvp(sys.argv[2], sys.argv[2:])
+'
+
 # rp_run <args...>: runs role-process.sh in $RP_CWD under env -i with a 90 s
-# deadline; sets rp_st, rp_out (stdout), rp_err (stderr), rp_all (both).
+# deadline, in the case's process group (rp_cleanup ends it); sets rp_st, rp_out
+# (stdout), rp_err (stderr), rp_all (both).
 rp_run() {
   local pid n=0
-  (cd "$RP_CWD" && exec env -i "${RP_ENV[@]}" "$RP_SCRIPT" "$@") >"$RP/out" 2>"$RP/err" &
+  rp_group_ensure
+  (cd "$RP_CWD" && exec python3 -I -c "$RP_JOIN_GROUP" "$RP_GROUP" env -i "${RP_ENV[@]}" "$RP_SCRIPT" "$@") >"$RP/out" 2>"$RP/err" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 0.1
@@ -517,18 +556,66 @@ rp_gitlog() {
   python3 -I "$TEST_REPO_ROOT/test/fixtures/role-process-gitlog.py" "$1" "$RP/log/git.cwd.log" "$(rp_real "$2/clone")" "$(rp_real "$RP_PROJ")"
 }
 
-# rp_supervisor_pids <run>: pids of the detached supervisor of that run.
-rp_supervisor_pids() {
-  local b
-  b="$(basename "$1")"
-  ps -axo pid=,command= | grep -F -- "_supervise" | grep -F -- "/$b" | grep -v grep | awk '{print $1}'
+# rp_kill_supervisor <run> <n> (A131): kill -9 the supervisor that <run>/meta
+# records, only while it is the live parent of the run's held stub (the n-th
+# claude call), so a reused id is not signalled. Returns 0 once it is gone;
+# otherwise prints why and returns 1, with no signal sent if unconfirmed.
+rp_kill_supervisor() {
+  local sup stub parent i=0
+  sup="$(sed -n 's/^supervisor=//p' "$1/meta" 2>/dev/null | head -n 1)"
+  case "$sup" in
+    "" | *[!0-9]* | 0* | 1)
+      echo "rp_kill_supervisor: $1/meta holds no usable supervisor id: '$sup'" >&2
+      return 1 ;;
+  esac
+  stub="$(cat "$RP/stub/claude.$2.pid" 2>/dev/null)"
+  parent="$(ps -o ppid= -p "$stub" 2>/dev/null | tr -d ' ')"
+  if [ "$parent" != "$sup" ]; then
+    echo "rp_kill_supervisor: the recorded supervisor $sup is not the parent of the held stub '$stub' (parent '$parent'); nothing signalled" >&2
+    return 1
+  fi
+  kill -9 "$sup" 2>/dev/null
+  while kill -0 "$sup" 2>/dev/null; do
+    if [ "$i" -ge 100 ]; then
+      echo "rp_kill_supervisor: supervisor $sup is alive 10 s after kill -9" >&2
+      return 1
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 0
 }
 
-# rp_cleanup: end every process the case started (held stubs, supervisors).
+# rp_cleanup (A130): end every process the case started through rp_run (held
+# stubs, supervisors, their children) with one KILL to the case's process group,
+# sent only while its leader is a running job of this shell. No process is
+# selected by name. Returns 1, and says why, when processes of the group are left.
 rp_cleanup() {
+  local group="${RP_GROUP:-}" i=0
   : >"$RP/hold-release" 2>/dev/null
-  pkill -f -- "$SANDBOX" 2>/dev/null
-  return 0
+  [ -n "$group" ] || return 0
+  RP_GROUP=""
+  if rp_group_running "$group"; then
+    kill -KILL -- "-$group" 2>/dev/null
+    wait "$group" 2>/dev/null
+    while kill -0 -- "-$group" 2>/dev/null; do
+      if [ "$i" -ge 100 ]; then
+        echo "rp_cleanup: processes of group $group are alive 10 s after KILL" >&2
+        return 1
+      fi
+      sleep 0.1
+      i=$((i + 1))
+    done
+    return 0
+  fi
+  # The leader ended without this cleanup, so nothing is signalled (kill -0 sends
+  # no signal). No group with the id, or a process that now has it: nothing of
+  # the case is left. Otherwise the group has no leader and still has members.
+  wait "$group" 2>/dev/null
+  kill -0 -- "-$group" 2>/dev/null || return 0
+  kill -0 "$group" 2>/dev/null && return 0
+  echo "rp_cleanup: the leader of group $group ended; what is left of the group was not signalled" >&2
+  return 1
 }
 
 # rp_src_code: the launcher's source without comment-only lines; fails (prints
