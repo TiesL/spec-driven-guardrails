@@ -7,7 +7,9 @@
 # route-child.sh (F75) contains no writable-root grant. D860-2: the doc also
 # states --ignore-rules, both sandbox_workspace_write.exclude_* keys, the
 # TMPDIR redirect and why, and that adopters copy them; route-child.sh gains
-# none of them.
+# none of them. Changed (#1035; A107 addendum 6 §3): the doc also states the
+# three network, web search and MCP settings, the --search refusal, the seven
+# removed token variables and the two login variables that stay.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -45,6 +47,12 @@ need = [
     ("TMPDIR redirect", r"TMPDIR.{0,120}\.git/codex-role-tmp"),
     ("redirect removed with the clone", r"codex-role-tmp.{0,200}(removed|deleted|goes away).{0,80}clone"),
     ("adopters copy the inserted set", r"adopter.{0,400}cop(y|ies).{0,300}--ignore-rules.{0,300}(both|exclude_slash_tmp)"),
+    # #1035 (A107 addendum 6 §3).
+    ("network setting", r"sandbox_workspace_write\.network_access=false"),
+    ("web search setting", r'web_search="disabled"'),
+    ("MCP setting", r"mcp_servers=\{\}"),
+    ("adopters copy the network settings",
+     r"adopter.{0,900}(network_access=false.{0,300}web_search|three (network )?settings)"),
 ]
 for name, rx in need:
     if not re.search(rx, flat, re.I):
@@ -82,9 +90,20 @@ else:
             and re.search(r"security event", sec, re.I)):
         print("missing in fetch-out: drift rule (exit 97: remove without fetching, report a security event)")
 for o in ["--yolo", "--not-so-yolo", "--approve-for-me", "--dangerously-bypass-hook-trust",
-          "--enable", "--disable", "resume", "fork", "review", "help"]:
+          "--enable", "--disable", "--search", "resume", "fork", "review", "help"]:
     if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(o), flat):
         print("missing refused option: " + o)
+# #1035: which variables the child loses, and which stay.
+removed = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "ANTHROPIC_API_KEY",
+           "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]
+for v in removed + ["OPENAI_API_KEY", "CODEX_API_KEY"]:
+    if not re.search(r"(?<![A-Z_])%s(?![A-Z_])" % v, flat):
+        print("missing variable: " + v)
+if not in_one_sentence(r"\b(removed|removes|unset|unsets)\b", r"(?<![A-Z_])GH_TOKEN(?![A-Z_])",
+                       r"CLAUDE_CODE_OAUTH_TOKEN"):
+    print("missing: the sentence that says the token variables are removed from the child")
+if not in_one_sentence(r"\b(stay|stays|kept|keeps|remain|remains)\b", r"OPENAI_API_KEY", r"CODEX_API_KEY"):
+    print("missing: the sentence that says OPENAI_API_KEY and CODEX_API_KEY stay")
 for k in ["model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity", "project_doc_max_bytes"]:
     if not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(k), flat):
         print("missing -c allowlist key: " + k)
@@ -110,6 +129,9 @@ for name, rx in [
     ("exclude_slash_tmp", r"exclude_slash_tmp"),
     ("exclude_tmpdir_env_var", r"exclude_tmpdir_env_var"),
     ("codex-role-tmp", r"codex-role-tmp"),
+    ("network_access=false", r"network_access=false"),
+    ('web_search="disabled"', r'web_search="disabled"'),
+    ("mcp_servers={}", r"mcp_servers=\{\}"),
 ]:
     if re.search(rx, t, re.M):
         print(name)
@@ -136,7 +158,8 @@ else
     'git fetch file://<role-clone> refs/heads/<wip-branch>:refs/remotes/codex-role/<wip-branch>' \
     'codex-role-launch.sh -- codex exec --add-dir <canonical clone .git>' '--ignore-rules' \
     'sandbox_workspace_write.exclude_slash_tmp=true' 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
-    '.git/codex-role-tmp'; do
+    '.git/codex-role-tmp' 'sandbox_workspace_write.network_access=false' 'web_search="disabled"' \
+    'mcp_servers={}'; do
     i=$((i + 1))
     { cat "$R/docs/model-routing.md"; printf '\n%s\n' "$part"; } >"$SANDBOX/r$i.md"
     [ -n "$(s915_repeat_parts "$SANDBOX/r$i.md")" ] || fail "S915/repeat-$i — a doc repeating [$part] is still accepted"

@@ -637,6 +637,17 @@ def admission_fixture(R, run):
     return run.plan["manifest_sha256"]
 
 
+def approve_rebound(lab, name="rebound"):
+    """`admission_fixture` changes the manifest's bytes, so the plan's hash, so the approval: approve the new bytes
+    (A107 addendum 6 §3). It writes the same bytes each time it is called with the same stand-ins."""
+    M.approve_manifest(lab, name, manifest=M.rb(j(lab.run_dir, "evidence", "manifest.json")))
+
+
+def arm_bind(spec, R, result):
+    """`admission_fixture` alone, so that the parent can approve the bound manifest before the `admission` child."""
+    result["approved"] = admission_fixture(R, R.Run(spec["run_dir"]))
+
+
 def changed_profile_import(real_open, result):
     """Supply unreviewed bytes to the runner's import check, without changing Apple's file."""
     def open_file(path, *args, **kwargs):
@@ -888,7 +899,7 @@ CHILD_ARMS = {"adapters": arm_adapters, "rules": arm_rules, "tree": arm_tree, "o
               "admission": arm_admission, "unlisted-import": arm_unlisted_import, "dispatch": arm_dispatch,
               "live-checks": arm_live_checks, "survivor": arm_survivor, "fetch-record": arm_fetch_record,
               "import-check": arm_import_check, "import-launch": arm_import_launch, "tool-path": arm_tool_path,
-              "gate": arm_gate}
+              "gate": arm_gate, "bind": arm_bind}
 
 
 def child_main(spec_path):
@@ -1147,7 +1158,7 @@ def check_code(c):
         raise ValueError(kind)
     when = c.get("when")
     if when == "reviewer-tool-path":
-        return 'if [ "$baseline" = 0 ]; then case "$model" in *fable*) %s ;; esac; fi\n' % body
+        return 'if [ "$baseline" = 0 ]; then case "$model" in *claude-opus-5-6*) %s ;; esac; fi\n' % body
     if when == "tool-path":
         return 'if [ "$baseline" = 0 ]; then %s; fi\n' % body
     if when == "reviewer":
@@ -1263,8 +1274,9 @@ def clean_path(lab, first=()):
 # --------------------------------------------------------------- live labs
 
 def live_lab(tag, runner, planned=False, horizon=3600):
-    """A lab whose run directory is live: offline fetch (and, when planned, preflight, author, plan and preflight),
-    then `state/fetch.json` gets `mode` `live` (seam.md section 8)."""
+    """A lab whose run directory is live: offline fetch (and, when planned, preflight, author, plan, preflight and
+    the reviewer's approval), then `state/fetch.json` gets `mode` `live` (seam.md section 8). A planned lab is gated:
+    a live run has no `gates: null` (A107 addendum 6 §2)."""
     lab = M.Lab(tag, runner, horizon=horizon)
     lab.setup()
     write_exec(j(lab.bin, "gh"), HARMLESS_GH.replace("@MARK@", j(lab.base, "lab-gh-ran")))
@@ -1275,7 +1287,9 @@ def live_lab(tag, runner, planned=False, horizon=3600):
         with open(path, "w") as stream:
             stream.write(data)
     if planned:
+        lab.gated = True
         lab.prepare()
+        M.approve_manifest(lab)
     else:
         lab.fetch()
     state = j(lab.run_dir, "state", "fetch.json")
@@ -2464,8 +2478,11 @@ def check_admission(runner):
                                ("import-drift", "profile-import", "delivered-drift")):
         lab = live_lab("s1159-" + arm, runner, planned=True)
         bins = [install_standin(lab, rt, []) for rt in RUNTIMES]
+        path = clean_path(lab, bins)
+        inproc(lab, "bind", {}, path, label="bind-" + arm)
+        approve_rebound(lab)
         # The import-drift arm changes the import bytes the runner reads and expects its refusal: rule 5 exempts it.
-        out, result = inproc(lab, "admission", {"fault": fault}, clean_path(lab, bins), label=arm,
+        out, result = inproc(lab, "admission", {"fault": fault}, path, label=arm,
                              skew="exempt" if fault == "profile-import" else "check")
         _, entries = latest_preflight(lab)
         prefix = "S1159 (%s)" % arm
@@ -2921,6 +2938,7 @@ def tool_path_admission(runner):
             note("%s: %s cannot be shown on this host, so `run` cannot pass the gate and its half is not run"
                  % (arm, ", ".join(sorted(limited))))
             continue
+        approve_rebound(lab)
         gate_out, gate = inproc(lab, "gate", {"approved": res.get("approved")}, path, label="gate-" + label[1])
         _pre, entries = latest_preflight(lab)
         starts = [e for e in entries if e.get("kind") == "run-start"]

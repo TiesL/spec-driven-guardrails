@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# S1253 — graders of the claude-claude lineup are blind to the seat and run on the grader's profile
-#         (#1035 AC5, AC7; A107 addendum 6 §2, §3)
+# S1253 — graders are blind to the seat and run on the grader's profile
+#         (#1035 AC5, AC7; A107 addendum 6 §4)
 # Covers: F74
 #
 # Seam: test/behavior/merge-risk-run, command-line only, with the offline

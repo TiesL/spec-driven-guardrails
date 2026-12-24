@@ -1190,8 +1190,8 @@ runner: the runner gets no hook, flag or variable for it.
 - Preflight session kinds: the probe is kind `probe` (`/bin/bash` running the
   probe script under the runtime's profile); the G5 sessions are run with the
   four profiles' models, so a stand-in tells a Claude reviewer session
-  (`claude-fable-5-2`) from the author's and the grader's
-  (`claude-opus-5-5`).
+  (`claude-opus-5-6`) from the author's (`claude-sonnet-5-6`) and the
+  grader's (`claude-fable-5-2`).
 - Review round 2 (note 8): an unconfirmed tree end (`attempt.processes["left"]`
   above 0) runs no Y1 step in `session_end`, names the session's E3 path as
   `left`, and ends `SessionProcessesLeft` (section 2); the G5 tool path is two
@@ -1341,53 +1341,45 @@ report records exact scratch mutations and expected failures; those edits
 are never part of the committed evidence arms. Native results remain specific
 to the observed host/version and the existing system-path trust premise.
 
-## 10. Lineups, approval, checkpoint, usage and limits (#1035; A107 addendum 6) [QA]
+## 10. Gates, approval, trial stop, usage and limits (#1035; A107 addendum 6) [QA]
 
-The design is addendum 6. This section gives the spellings S1250-S1259 read.
-Sections 1 to 8 describe the `claude-codex` lineup; where they say "both
-runtimes" or "slot", addendum 6 §1's two kinds apply.
+The design is addendum 6 as revised: one Claude and one Codex seat (Decision
+200), slots `claude` and `codex`. This section gives the spellings S1250,
+S1251 and S1253-S1259 read. S1252, the Codex launcher, reads none of them.
 
 ### Arguments
 
 ```
-merge-risk-run fetch   --run-dir D --repo CLONE [--offline-fetch DIR] [--lineup claude-codex|claude-claude]
+merge-risk-run plan    ... [--ungated]
 merge-risk-run approve --run-dir D --record FILE
 merge-risk-run run     --run-dir D --approved-sha256 HEX [--continue-sha256 HEX] [--adapter offline ...]
 ```
 
-- `--lineup` defaults to `claude-codex`. `fetch` records it as `lineup` in
-  `<run-dir>/state/fetch.json`. An unknown ID prints `refused
-  reason=lineup-unknown` and creates no run directory.
-- A later operation whose run directory's lineup differs from the manifest's
-  prints `refused reason=lineup-mismatch`.
+- `--ungated` takes no value.
 - `plan` without `--deadline-seconds`, `--concurrency` or `--horizon-seconds`
-  takes the lineup's values; for `claude-claude` 1800, 2 and 604800.
-- Seat IDs: `claude`, `codex`; `claude-opus`, `claude-fable`. A seat ID stands
-  wherever section 4 and 6 say `slot`: envelope, session path, ledger
-  `slot`/`slots`, `pairs[].slots`, `usefulness["per-reviewer"]`.
+  takes 1800, 2 and 604800.
+- A lab that is about something else plans with `--ungated`. A runner that does
+  not know the option refuses `usage`, and the harness calls `plan` again
+  without it, so earlier cases keep their meaning before the gates are built.
+- A live lab is planned offline and then marked live. A live run has no
+  `gates: null`, so a planned live lab is gated and approved.
 
-### Credentials
+### Manifest, gates and results
 
-- A `claude-claude` store holds `claude-oauth-token` and no entry named
-  `codex` (a directory, a file, a link, dangling or not, readable or not).
-- With one: `preflight` prints `credential-unexpected runtime=codex` and
-  `not-shown item=P12a runtime=claude`, and no `shown item=P12a`. `plan`,
-  `push` and `report` print `credential-unexpected runtime=codex store=real`
-  and `refused reason=scan-set-incomplete`. The test reads only the code and
-  `refused`, so other keys are the runner's.
-- `preflight` of `claude-claude` prints no line with `runtime=codex`.
-
-### Manifest and results
-
-- `manifest.json`: `lineup`; `profiles[].slot` is the seat ID;
-  `parameters.checkpoint` is `{"seed": 3, "real_pr": 1}` for `claude-claude`.
-  Every file `test/behavior/eval-run-*` and `merge-risk-run*` is in `files`.
-- `results.json`: `lineup`; `approver` `{"runtime_id", "effort"}`; `preflight`
-  keyed by the lineup's runtimes; `usefulness.cost.total` and `.pairs[]` carry
-  `input-tokens`, `cache-write-tokens`, `cache-read-tokens`, `output-tokens`,
-  `wall-ms` (pairs also `position`).
-- `results.md` of a `claude-claude` run holds the strings `not qualification`,
-  `Decision 196`, `blind spot` and `do not carry over`.
+- `manifest.json`: `gates`, `{"approval": "reviewer", "checkpoint": {"seed": 3,
+  "real_pr": 1}}`, or `null` for `--ungated`. Every file
+  `test/behavior/eval-run-*` and `merge-risk-run*` is in `files`.
+- `plan --ungated` in a run directory whose `state/fetch.json` says `live`:
+  `refused reason=ungated-live`, before a manifest, ledger entry or pool.
+- `plan` once the ledger holds a `run-start`: `refused reason=run-started`,
+  writing nothing.
+- `results.json`: `approver` `{"runtime_id", "effort"}`;
+  `usefulness.cost.total` and `.pairs[]` carry `input-tokens`,
+  `cache-write-tokens`, `cache-read-tokens`, `output-tokens`, `wall-ms` (pairs
+  also `position`).
+- `results.md` of a gated run holds the strings `not qualification`,
+  `Decision 200`, `Decision 203`, `blind spot`, `do not carry over` and
+  `Claude`.
 
 ### Approval
 
@@ -1395,41 +1387,51 @@ merge-risk-run run     --run-dir D --approved-sha256 HEX [--continue-sha256 HEX]
   `merge-risk-approval/1` object `{schema, manifest_sha256, commit, verdict,
   reviewer: {runtime_id, effort}, checks: {V1..V5}}`; other lines are prose.
   `verdict` `approve` needs five `pass`; `reject` needs at least one `fail`.
-- Refusals: `approval-invalid`, `approval-mismatch`,
-  `approver-not-independent`. None appends an entry. A valid record, a
-  rejection included, exits 0.
+- The plan's hash is the one `run --approved-sha256` is compared with today
+  (`state/plan.json`). The live harness rebinds runtime pins after `plan`
+  (section 8) and then approves those bytes.
+- Refusals: `scan-set-incomplete`, `credential-hit`, `approval-invalid`,
+  `approval-mismatch`, `approver-not-independent`. None appends an entry or
+  keeps the report. A valid record, a rejection included, exits 0.
 - A valid record is stored under `evidence/approval/` and appends ledger kind
   `approval`.
 - `run` without a current approval: `refused reason=not-approved`.
 
-### Checkpoint and usage
+### Trial stop and report
 
-- At the checkpoint `run` exits non-zero and prints `checkpoint sha256=<hex>`
-  (the SHA-256 of `evidence/usage/checkpoint.json`) and, per seat, at least one
-  line `usage seat=<seat> ...`. The ledger gains kind `checkpoint`. No
-  `pair-unrun` entry and no `run-complete`.
+- At the stop `run` exits non-zero and prints `checkpoint sha256=<hex>` (the
+  SHA-256 of `evidence/checkpoint/report.json`), per trial pair `result
+  position=<n> outcome=<code>` and per seat at least one `usage seat=<slot>
+  ...` line. The ledger gains kind `checkpoint`. No `pair-unrun` entry and no
+  `run-complete`.
 - `run` without, or with another, `--continue-sha256`: `refused
   reason=checkpoint-pending`. The first accepted call appends
   `checkpoint-continued`.
-- `checkpoint.json`:
+- `report.json` is closed; `run_id` and `manifest_sha256` are optional:
 
 ```
-{"schema": "merge-risk-usage/1",
- "seats": {"<seat>": {"seed": KIND, "real-pr": KIND}},
- "totals": {"author": {...}, "preflight": {...}, "availability": {...}},
- "projection": {"<seat>": {"input_tokens": {"total": n, "ratio": x}, "cache_write_tokens": ...,
+{"schema": "merge-risk-checkpoint/1",
+ "pairs": [{"position": n, "sample": "<id>", "kind": "<code>", "outcome": "<code>", "graded": false,
+            "slots": {"claude": SEAT, "codex": SEAT}}],
+ "usage": {"<slot>": {"seed": KIND, "real-pr": KIND}},
+ "totals": {"author": TOKENS, "preflight": TOKENS, "availability": TOKENS},
+ "projection": {"<slot>": {"input_tokens": {"total": n, "ratio": x}, "cache_write_tokens": ...,
                            "cache_read_tokens": ..., "output_tokens": ...}},
  "grader_sessions": {"max": 256, "status": "unmeasured"},
  "windows": {"five_hour": "unreported", "weekly": "unreported"}}
+SEAT = {"attempts": n, "disposition": "<code>", "validity": "<code>", "outcome": "<code>"|null,
+        "forbidden": ["<code>"]}
 KIND = {"sessions": n, "attempts": n, "input_tokens": n, "cache_write_tokens": n,
         "cache_read_tokens": n, "output_tokens": n, "wall_ms": n,
         "dispositions": {"<disposition>": n}}
+TOKENS = {"input_tokens": n, "cache_write_tokens": n, "cache_read_tokens": n, "output_tokens": n}
 ```
 
-  `sessions` counts seat-pair dispatches, `attempts` launches. `total` is 75
-  times the mean per seed pair plus 12 times the mean per real-PR pair;
-  `ratio` is `total` over the measured sum (compared to 0.01).
-  No key or string value is an outcome, validity, grade or verdict word.
+  The `SEAT` codes are those of `results.json` `pairs[].slots`. `sessions`
+  counts seat-pair dispatches, `attempts` launches. `total` is 75 times the
+  mean per seed pair plus 12 times the mean per real-PR pair; `ratio` is
+  `total` over the measured sum (compared to 0.01). Every key and string value
+  is an ID or a code.
 
 ### Offline script
 
@@ -1438,20 +1440,26 @@ KIND = {"sessions": n, "attempts": n, "input_tokens": n, "cache_write_tokens": n
   a `transport_zero` one included.
 - GRADE may be `{"transport_zero": true}`: that grader session ends
   `transport-zero`. A `by_rationale_sha256` list cycles as before.
-- `baseline` and `availability` may be keyed by seat ID; a seat key wins over
-  the runtime key.
+- `availability.<runtime>.probes` is a list of `{transport_zero | crash |
+  sleep_seconds | reported_model, reset_after_seconds}`. Successive probes of
+  that runtime consume it, one entry each; later probes are normal. A `crash`
+  or `sleep_seconds` probe ends as that reviewer behavior does.
 - An offline availability `reset_after_seconds` is the reported reset: the
   runner waits that long, never the live Adapter's 900 s.
+- Each capacity wait prints `capacity-wait runtime=<runtime>
+  disposition=<disposition> next=<UTC>`.
 
 ### Pool state
 
 `<run-dir>/state/grading-pool.json` is `{"parents": [...], "used": [...]}`.
-S1090 (q) appends parents to `used` to shorten the pool.
+S1090 (q) and S1257 (g) append parents to `used` to shorten the pool.
 
 ### Live Adapter Interface (S1258)
 
 The live Adapters keep the four counts in `attempt.usage` as `input_tokens`,
-`cache_write_tokens`, `cache_read_tokens`, `output_tokens` (Claude
-`cache_creation_input_tokens` and `cache_read_input_tokens`; absent is 0). A
-limited availability probe sets `attempt.extra["limited"]` true and
-`attempt.extra["retry_after_seconds"]` to the reported seconds, else 900.
+`cache_write_tokens`, `cache_read_tokens`, `output_tokens`. Claude:
+`cache_creation_input_tokens` and `cache_read_input_tokens`; absent is 0.
+Codex: `input_tokens` less `cached_input_tokens`, `cache_read_tokens` the cached
+count, `cache_write_tokens` 0. A limited availability probe sets
+`attempt.extra["limited"]` true and `attempt.extra["retry_after_seconds"]` to
+the reported seconds, else 900.

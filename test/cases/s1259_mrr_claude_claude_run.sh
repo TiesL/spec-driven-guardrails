@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# S1259 — a claude-claude run reports its lineup, approver and limits and verifies, both after a stop reply
-#         and after going on (#1035 AC7, AC9; A107 addendum 6 §6, §10)
+# S1259 — a gated run reports its approver, seats and limits and verifies, both after a stop reply and after
+#         going on (#1035 AC7, AC9, AC11; A107 addendum 6 §5, §10)
 # Covers: F74
+#
+# The file keeps its earlier name; it now holds the one-Claude, one-Codex run.
 #
 # Seam: test/behavior/merge-risk-run, command-line only, with the offline
 # Adapter in a lab built by test/fixtures/merge-risk-run-1035/lineup_1035.py
-# (seam.md section 10): fetch to verify with a Claude-only store; results.json,
-# results.md, check-public.
+# (seam.md section 10): fetch to verify; results.json, results.md, the trial
+# report, the private run branch, check-public.
 #
 # Pass `quick` to skip the second arm, the whole 87-pair run.
 set -uo pipefail

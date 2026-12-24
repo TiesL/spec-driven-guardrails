@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# S1250 — the lineup is chosen at fetch; claude-claude binds two Claude seats and needs no other runtime
-#         (#1035 AC1, AC4, AC10; A107 addendum 6 §1-§5)
+# S1250 — `plan` binds one Claude and one Codex seat, the grader, the author, the parameters and the gates
+#         (#1035 AC1, AC4; A107 addendum 6 §2, §4)
 # Covers: F74
 #
 # Seam: test/behavior/merge-risk-run, command-line only, with the offline
 # Adapter in a lab built by test/fixtures/merge-risk-run-1035/lineup_1035.py
-# (seam.md section 10). `fetch --lineup claude-claude` with a Claude-only store;
-# observation records; the manifest; the run directory's lineup.
+# (seam.md section 10). Observation records; the manifest; plan/real-prs.json;
+# the grading pool; check-public.
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh

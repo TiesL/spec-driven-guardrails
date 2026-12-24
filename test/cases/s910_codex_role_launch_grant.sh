@@ -7,8 +7,11 @@
 # from route-child-helpers.sh recording the arguments and environment it gets.
 # No real Codex, proxy or network. D860-2: every form also gets the full
 # inserted set (--ignore-rules, both sandbox_workspace_write.exclude_* keys)
-# once, and TMPDIR replaced by the clone's .git/codex-role-tmp, so the only
-# environment difference beyond routing's own is exactly TMPDIR.
+# once, and TMPDIR replaced by the clone's .git/codex-role-tmp. Changed
+# (#1035; A107 addendum 6 §3): the set also holds network_access=false,
+# web_search="disabled" and mcp_servers={} once each, and the seven token
+# variables are gone, so the only environment difference beyond routing's own
+# is TMPDIR and those removals.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -33,14 +36,16 @@ ok = any(a[i] in ("-c", "--config") and a[i + 1] == "model_provider=\"openai\"" 
 sys.exit(0 if ok else 1)'
 }
 
-# Routed: answer yes, valid Caveman config, probe up.
+# Routed: answer yes, valid Caveman config, probe up. Every form's run
+# environment holds the token variables the launch removes (#1035).
 rc_answer yes
 rc_env_reset
+crl_set_tokens
 rc_direct "$RC/bin/codex" exec x
 crl_launch_ok "S910/routed" --ephemeral "a prompt with spaces"
 [ "$rc_probe_calls" -ge 1 ] || fail "S910/routed — the probe did not run, so the launch was not routed"
-[ "$(rc_env_diff)" = "$(crl_expected_env_diff "$(rc_expected_loopback_diff)")" ] \
-  || fail "S910/routed — the environment does not differ from a direct run in exactly the loopback and TMPDIR: got '$(rc_env_diff)'"
+[ "$(crl_env_diff)" = "$(crl_expected_env_diff "$(rc_expected_loopback_diff)")" ] \
+  || fail "S910/routed — the environment does not differ from a direct run in exactly the loopback, TMPDIR and the removed token variables: got '$(crl_env_diff)'"
 has_openai_override && fail "S910/routed — the routed child got the direct-provider override"
 
 # Off: answer yes, SDG_MODEL_ROUTE=off for this run. From here on the caller
@@ -52,18 +57,19 @@ rc_direct "$RC/bin/codex" exec x
 crl_launch_ok "S910/off" --ephemeral "a prompt with spaces"
 [ "$rc_probe_calls" = 0 ] || fail "S910/off — the probe ran"
 has_openai_override || fail "S910/off — the child lacks -c model_provider=\"openai\": $(crl_child_args | tr '\n' ' ')"
-[ "$(rc_env_diff)" = "$(crl_expected_env_diff)" ] || fail "S910/off — the environment does not differ from a direct run in exactly TMPDIR: $(rc_env_diff)"
+[ "$(crl_env_diff)" = "$(crl_expected_env_diff)" ] || fail "S910/off — the environment does not differ from a direct run in exactly TMPDIR and the removed token variables: $(crl_env_diff)"
 
 # Not yes: answers no and absent; the routing wrapper passes through.
 for answer in no absent; do
   rc_answer "$answer"
   rc_env_reset
+  crl_set_tokens
   rc_env_set "TMPDIR=$RC/caller-tmp/"
   rc_direct "$RC/bin/codex" exec x
   crl_launch_ok "S910/not-yes/$answer" --ephemeral "a prompt with spaces"
   [ "$rc_probe_calls" = 0 ] || fail "S910/not-yes/$answer — the probe ran"
   has_openai_override && fail "S910/not-yes/$answer — the child got the direct-provider override"
-  [ "$(rc_env_diff)" = "$(crl_expected_env_diff)" ] || fail "S910/not-yes/$answer — the environment does not differ from a direct run in exactly TMPDIR: $(rc_env_diff)"
+  [ "$(crl_env_diff)" = "$(crl_expected_env_diff)" ] || fail "S910/not-yes/$answer — the environment does not differ from a direct run in exactly TMPDIR and the removed token variables: $(crl_env_diff)"
 done
 
 # A clone whose path has a space, reached through a symlinked parent: the

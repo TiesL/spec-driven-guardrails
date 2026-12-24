@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# S1251 — the credential gates follow the lineup: an unused credential must be absent, a used one present,
-#         and no scan skips what the store holds (#1035 AC2, AC10; A107 addendum 6 §4)
+# S1251 — the gates cannot be planned around: `plan` after a run start is refused run-started, and a live run
+#         directory refuses `plan --ungated`, both with nothing written (#1035 AC1, AC11; A107 addendum 6 §2)
 # Covers: F74
+#
+# The file keeps its earlier name; it now holds the two `plan` refusals.
 #
 # Seam: test/behavior/merge-risk-run, command-line only, with the offline
 # Adapter in a lab built by test/fixtures/merge-risk-run-1035/lineup_1035.py
-# (seam.md section 10). Shapes of a `codex` entry in the lab store; preflight,
-# plan, push and report lines; the run clone and the private remote.
+# (seam.md section 10). `plan` refusal lines; the manifest, run-directory state
+# and ledger before and after; state/fetch.json `mode` set to live by the lab.
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh

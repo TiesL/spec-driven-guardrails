@@ -80,9 +80,18 @@ widening=(
   "--enable=x"
   "--disable|x"
   "--disable=x"
+  # #1035 (A107 addendum 6 §3): the option that turns web search on.
+  "--search"
+  "--search=true"
 )
-# -c keys outside D860-3's allowlist, each in the four -c/--config forms.
+# -c keys outside D860-3's allowlist, each in the four -c/--config forms. The
+# network_access, web_search and mcp_servers entries are the keys of the three
+# settings the launch inserts itself (#1035): the caller cannot set any of them
+# back.
 for kv in 'approvals_reviewer="auto_review"' 'features.hooks=true' \
+  'sandbox_workspace_write.network_access=false' 'web_search="live"' 'web_search="disabled"' \
+  'tools.web_search=true' 'mcp_servers={}' 'mcp_servers={x={command="/bin/sh"}}' \
+  'mcp_servers.y={command="/bin/sh"}' \
   'default_permissions="full"' 'projects."/x".trust_level="trusted"' \
   'notify=["/bin/sh","-c","x"]' 'mcp_servers.x.command="/bin/sh"' \
   ' approvals_reviewer = "auto_review"' '"approvals_reviewer"="auto_review"' \
