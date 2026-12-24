@@ -13,6 +13,18 @@ point.
 
 ## Unreleased
 
+- #1010, #1108: After a `main` merge the QA provenance checks name their base and
+  the QA provenance line names its script (Decision 205). The test-provenance
+  command gains one fixed term, `^<main tip>` (the full SHA of `origin/main` after
+  the fetch that confirmed the PR head), so the commits of `main` that came in
+  through a `main` merge are no longer listed as foreign on a PR whose base is
+  not `main`'s tip, and its log line gains `main=<SHA>`; `<applicable base>` is
+  now said to be the SHA the scenario comparison used, never a commit of the
+  branch. The `QA provenance:` line gains `script_sha256=` (the hash of the
+  comparison script's Python text) and the script's own `original_base=`,
+  `original_base_sha256=` and `original_qa_sha256=`, present in every record.
+  Lines logged before this change stay valid in the shape of their time. No
+  `CHANGES.md` entry and no meaning-version bump: an adopter chooses nothing.
 - #1076: A Developer or QA role child now does its own base merge, and a QA
   role child computes its own provenance hashes (closes #1072; Decisions 179
   and 180). The permission profile of Claude role children gains, for the
