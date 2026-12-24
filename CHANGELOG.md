@@ -18,7 +18,9 @@ point.
   recorded approval of the exact manifest (the new `approve` operation), stops
   after three seed pairs and one real-PR pair with a usage report, and goes on
   only with that report's hash. A usage limit, a server error or a failed Codex
-  turn is waited out and never counted as a return or a grade. A Codex role
+  turn is waited out and never counted as a return or a grade. From the second
+  replacement grader at one position on, `grade` waits at least 900 s and first
+  prints a `grader-wait` line with the next launch time. A Codex role
   launched with `codex-role-launch.sh` now has no GitHub, Anthropic or Claude
   token variable, no network, no web search and no MCP server, and `--search` is
   refused. The live behaviour of these settings is unverified until the protocol

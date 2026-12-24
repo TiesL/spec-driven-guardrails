@@ -132,7 +132,7 @@ REPETITIONS = 3
 DEFAULT_DEADLINE, DEFAULT_CONCURRENCY, DEFAULT_HORIZON = 1800, 2, 604800
 # A107 addendum 6 §7: an availability probe's deadline, the wait before the next one when no reset is reported (the
 # offline Adapter's stand-in waits are short), and the least time before a second replacement grader at one position.
-PROBE_DEADLINE, LIVE_PROBE_WAIT, OFFLINE_PROBE_WAIT, GRADER_REPLACEMENT_WAIT = 120, 900, 2, 900
+PROBE_DEADLINE, LIVE_PROBE_WAIT, OFFLINE_PROBE_WAIT = 120, 900, 2
 TOKEN_KEYS = ("input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens")
 COST_KEYS = tuple(key.replace("_", "-") for key in TOKEN_KEYS) + ("wall-ms",)  # their spelling in results.json
 # A107 addendum 6 §2, §5: what a gated manifest binds, and the pairs of the trial: the first seed pairs and the first
@@ -3352,6 +3352,8 @@ class Grading(object):
         self.rubrics, self.common = oracle["rubrics"]["cases"], oracle["rubrics"]["common"]
         self.count = self.manifest["grader"]["count"]
         self.deadline = self.manifest["parameters"]["deadline_seconds"]
+        # A107 addendum 6, amendment 1: the Adapter alone supplies the wait, read before the first launch.
+        self.replacement_wait = adapter.replacement_wait()
 
     def grade_one(self, root, sid, projection, rel_prefix, ledger_kind, **where):
         """One fresh grader: corpus copy, projection, key entry, rubric entry and the brief."""
@@ -3406,9 +3408,10 @@ class Grading(object):
     def position(self, sid, projection, prefix, ledger_kind, launched, **where):
         """One grader position of a control or unit (A107 addendum 6 §7). A grader that ends transport-zero gave no
         judgment, so a fresh one in a new pool parent replaces it once the grader's model answers, and from the second
-        replacement at this position on, not before GRADER_REPLACEMENT_WAIT has passed. `launched` graders of this
-        control or unit came before; returns (validity, label, grade, launched). Raises NoCapacity when no judgment can
-        follow: the waiting ended, or no parent is left beyond what the other positions need."""
+        replacement at this position on, not before the Adapter's replacement wait has passed; the next launch time is
+        printed before the pause. `launched` graders of this control or unit came before; returns (validity, label,
+        grade, launched). Raises NoCapacity when no judgment can follow: the waiting ended, or no parent is left
+        beyond what the other positions need."""
         self.positions -= 1
         zeros = 0
         while True:
@@ -3424,7 +3427,9 @@ class Grading(object):
             if len(unused_parents(self.run)[0]) <= self.positions:
                 raise NoCapacity()
             if zeros >= 2:
-                self.capacity.pause(ended + GRADER_REPLACEMENT_WAIT)
+                until = ended + self.replacement_wait
+                emit("grader-wait", runtime=GRADER["runtime"], next=utc(until))
+                self.capacity.pause(until)
             if not self.capacity.wait(GRADER):
                 raise NoCapacity()
 

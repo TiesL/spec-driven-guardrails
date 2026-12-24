@@ -33,6 +33,9 @@ CORE = None
 CONT = None
 
 RETURN_CAP = 65536
+# A107 addendum 6, amendment 1: the least time before the second and each later replacement grader at one position.
+# A live run always waits this long; only the offline script may name another number.
+REPLACEMENT_WAIT = 900
 # A107 addendum 5 amendment 11 B5: the capped capture, the stop's grace and the bounded drain.
 STREAM_CAP = 64 * 1024 * 1024
 TAIL_WINDOW = 4 * 1024 * 1024
@@ -510,6 +513,13 @@ class OfflineAdapter(object):
 
     def script(self):
         return CORE.read_json(self.script_path)
+
+    def replacement_wait(self):
+        """seam.md section 10 `grader.replacement_wait_seconds`: a positive whole number, absent means 900."""
+        seconds = self.script().get("grader", {}).get("replacement_wait_seconds", REPLACEMENT_WAIT)
+        if type(seconds) is not int or seconds <= 0:
+            raise CORE.Refused("usage", CORE.EXIT_USAGE)
+        return seconds
 
     def _state(self):
         if os.path.exists(self.state_path):
@@ -1152,6 +1162,9 @@ class LiveAdapters(object):
     def __init__(self, runner, located, containment):
         self.runner, self.located, self.containment = runner, located, containment
         self.probe = ProbeAdapter(runner)
+
+    def replacement_wait(self):
+        return REPLACEMENT_WAIT
 
     def adapter_for(self, launch):
         if launch.kind == "probe":
