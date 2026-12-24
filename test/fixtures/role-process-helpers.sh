@@ -353,6 +353,8 @@ rp_group_running() {
 rp_group_ensure() {
   [ -z "${RP_GROUP:-}" ] || ! rp_group_running "$RP_GROUP" || return 0
   set -m
+  # stdin too (A130): under set -m a background job does not get /dev/null by itself
+  # shellcheck disable=SC2217
   sleep 3600 </dev/null >/dev/null 2>&1 &
   RP_GROUP=$!
   set +m
