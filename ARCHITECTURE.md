@@ -42327,7 +42327,8 @@ directory, never a copy.
 - Not asserted: that the record is written before the child starts.
 
 **QA test provenance on this branch** (finding
-`provenance-lists-squashed-commits`).
+`provenance-lists-squashed-commits`). *(The waiver recommended here is withdrawn;
+Amendment 4 replaces it.)*
 
 - It is **not a design defect of #1148**. D1-D11 and the tests are untouched by
   it. It is a defect of the rule in `skills/role-contracts/SKILL.md`, tracked as
@@ -42383,3 +42384,90 @@ accepts a report without a matching record; the record holds more than the path;
 or a home's path reaches output, ledger, state or evidence.
 
 **Effort:** Developer small (about 10 lines), QA small.
+
+**Amendment 4, 2026-12-25 — the branch is replayed on `main` 17287a88, so QA test
+provenance runs as written; Amendment 3's waiver recommendation is withdrawn.**
+[V] means read at 970b6b40. The replay itself was not run.
+
+**Decision.** #1148's own commits are cherry-picked, in order and unedited, onto
+`17287a88` on a new branch, `wip/1148-trial-run-safety-2`, **before QA's next
+dispatch and without waiting for B's combined PR**. No contract rule is waived.
+
+- **Why it applies cleanly.** [V] `b31ca550`, the parent of the first #1148
+  commit, and `17287a88` have the same tree (`80d24abe`). The one merge in between,
+  `bf2530d8`, has the tree of its first parent `e2f46ea0` (`ee96b468`), so leaving
+  it out loses nothing. Every pick therefore starts from its original parent's
+  tree and must give the original commit's tree.
+- **Why it hides nothing.** What disappears from the history is #1035's commits,
+  whose whole tree is on `main` through PR #1142, and that merge. Any later commit
+  on a QA path is still printed by the unchanged provenance command.
+- **Why not after B's merge.** [V, `origin/fix/1119-guard-fixture-lows` at
+  c473f742] B appends to `ARCHITECTURE.md` and `TEST-SCENARIOS.md` exactly where
+  #1148 does, and both add to the same part of `CHANGELOG.md`. Picks onto that
+  `main` would be expected to conflict, in commits of three roles, and the
+  tree-by-tree proof would be gone. After the replay, B's merge comes in as one
+  ordinary `main` merge; each owning role resolves its own file. That merge does
+  not bring the finding back: `^<main tip>` excludes B's commits.
+
+**Steps, all by the orchestrator.** `OLD` is the WIP head that holds this
+amendment, `NEW` the replayed head.
+
+1. No role is at work on the branch, the tree is clean, and the remote WIP head is
+   `OLD`. `git log --reverse --no-merges --format='%H %T %s' OLD ^17287a88 ^b31ca550`
+   gives the list: the 13 commits from `0969d132` to `970b6b40`, then this
+   amendment's. The same range with `--merges` prints only `bf2530d8`.
+2. `git checkout -b wip/1148-trial-run-safety-2 17287a88708e7f256f2f8da4fea4c11bf700862d`.
+3. One `git cherry-pick -x <the listed SHAs, in order>`. `-x` puts each old SHA in
+   the new commit's message. No hook is switched off.
+4. Checks; all must hold:
+   - `git log --reverse --format='%T %s' 17287a88..NEW` equals step 1's trees and
+     subjects, line by line. This covers every commit, not only the head;
+   - `git diff --quiet OLD NEW` exits 0, and `git status --porcelain` is empty;
+   - `git merge-base --is-ancestor b31ca550 NEW` exits 1;
+   - the provenance command as written, on `NEW` with the `qa_tests` paths of QA
+     report 3, prints exactly the four replayed QA commits.
+5. Push without force; the remote head equals `NEW`. The Pipeline log gets the
+   old-to-new table with both heads and the results of step 4.
+
+A pick that stops, or a check that fails: nothing is resolved, skipped or pushed
+further, and it returns to the Architect. The waiver does not revive by itself.
+
+**OR46: within the closed list, as (a) and (b).** It is one named command whose
+unedited result is committed, as OR49 has the orchestrator commit a merge with its
+markers unedited under OR46(b). A42 calls content authored when a person's or
+model's judgment is in it; step 4 shows that none is. Once anything must be
+resolved, that no longer holds and the owning role gets it. [V] No role's profile
+in `docs/model-routing.md` allows `git cherry-pick`, and the commits belong to three
+roles.
+
+**QA artifact: a new record is needed, but no extra dispatch.**
+
+- QA report 3 stays usable for the scenario comparison: its base `17287a88` is an
+  ancestor of `NEW`, and both hashes hold. Its `qa_commits` line does not: the old
+  SHAs are no ancestors of `NEW`, which is `unresolved` by rule.
+- QA has to write a superseding report anyway for Amendment 3's arms. Its
+  `qa_commits` lists the four **new** SHAs plus QA's new commits, never the old
+  ones; the old-to-new pairs stand in prose. "The commits of superseded reports
+  included" is met by their replayed form: the line identifies commits of the head
+  under review, and the rule requires each to be its ancestor.
+- The red proofs keep their value: each old QA commit and its replay have the same
+  tree. The new report says so and names both SHAs.
+- After B's merge QA's artifact needs a new base, because its last hunk is at the
+  end of the file B extends. That was so without the replay too.
+
+**What names old SHAs.** Reports, the Pipeline log and the "[V] read at" notes in
+this entry are history and stay unedited; the table maps them. Nothing has
+been promoted, so no D6 promotion evidence is lost: the final D6 runs on the final
+head. Briefs from now on name the new branch and the new SHAs.
+
+**Branches.** `wip/1148-trial-run-safety-2` fits `wip/<issue>-<slug>`. The PR
+branch takes the same slug, `feature/1148-trial-run-safety-2`; [V] no
+`feature/1148-*` branch was known here. The old WIP ref is frozen at `OLD`: no
+commit, no promotion. It is removed after the PR's merge together with the new one,
+each under WORKFLOW.md's tip check, the old one against `OLD`.
+
+**Left open:** the rule itself (#1150). **AC consistency:** no AC is touched.
+
+**Violated when:** a replayed commit's tree differs from its original's; anything is
+committed on the old branch afterwards; or a QA report lists an old SHA in
+`qa_commits`.
