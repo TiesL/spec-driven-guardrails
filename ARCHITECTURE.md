@@ -42893,7 +42893,7 @@ The shell side runs `rm -rf` first and calls this file only when something is le
 - Fixtures that make a lab-like base with `mkdtemp` follow the same order.
 - `alongside` is only for arms that read both labs, each with a comment that says why.
 
-**D6. The record that proves ownership (AC8, AC9).** Records lie in `<base>/sdg-test-runs.<uid>/`. It must be a real directory of this user with mode 0700; otherwise the run warns and makes no record.
+**D6. The record that proves ownership (AC8, AC9).** Records lie in `<base>/sdg-test-runs.<uid>/`. It must be a real directory of this user with mode 0700; otherwise no record can be made (Amendment 1).
 
 1. The runner makes `run.XXXXXXXX` there with `mktemp`, opens it as descriptor 8 and calls `own_tree.py claim 8 <record>`.
 2. `claim` holds the registry lock while it works. It takes an exclusive `flock` on descriptor 8 and checks that the path is still that file. If a sweep took the file first, the runner retries, at most three times.
@@ -42901,7 +42901,7 @@ The shell side runs `rm -rf` first and calls this file only when something is le
 4. The lock belongs to the open file, so it holds as long as the runner, `xargs` or any worker has descriptor 8. The kernel frees it at a kill or a reboot. Cases run with descriptor 8 closed, as with 9 (A100), so a daemon that a case leaves behind cannot block the sweep.
 5. At a normal end the runner removes the root, then the record. If the root cannot be removed, the record stays for the next run.
 
-No process id, age or name decides whether a run is alive. The device number is not recorded, because it can change at a reboot. Without `python3`, or when `claim` fails, the run makes an unrecorded root, says so, and still cleans up at its own end.
+No process id, age or name decides whether a run is alive. The device number is not recorded, because it can change at a reboot. A run that cannot make its record does not start (Amendment 1, which replaces the unrecorded root first written here).
 
 **D7. The sweep.** It runs in `claim`, before any case starts, for a full and a filtered run. It removes a root only when all of these hold:
 
@@ -42910,7 +42910,7 @@ No process id, age or name decides whether a run is alive. The device number is 
 - the root is the record's own path plus `.d`, and a real directory of this user;
 - the root's inode and the token inside it equal the record's.
 
-If any check fails, the sweep leaves the root alone and prints its path. An incomplete record (a kill between steps 1 and 3) is removed; a directory beside it is reported, not removed. Nothing outside the registry is looked at, so leftovers from before this change stay (Q5).
+If any check fails, the sweep leaves the root alone and prints its path. An incomplete record (a kill between steps 1 and 3) is handled as Amendment 1 says. Nothing outside the registry is looked at, so leftovers from before this change stay (Q5).
 
 **D8. A stopped run.**
 
@@ -42976,7 +42976,7 @@ Together that is 160 to about 1400 s, or 1-9%. **On these estimates, 85% is not 
 | S1337 | after `KILL` of the group, the next full and the next filtered run remove the root before the first case starts | AC8 |
 | S1338 | unchanged after a sweep: foreign directories and files with the same name shape, a live run's root, a kept root, a root with a wrong token or inode, a malformed or linked record | AC9 |
 | S1339 | a tree with directories of mode 0 is removed, while the file and the directory its links point to keep content and mode; for `matrix.py`, both places in `safety_1148.py`, and the shell route; a removal that fails is named and changes no verdict | AC9 |
-| S1340 | the leak report names a leaking case and counts 0 for a clean one; without `python3` the run warns, runs and cleans up at its end | AC5, AC8 |
+| S1340 | the leak report names a leaking case and counts 0 for a clean one; a run that cannot make its record starts no case (arms in Amendment 1) | AC5, AC8 |
 
 **Work split.**
 
@@ -42999,3 +42999,56 @@ AC10 holds: neither A84 nor `local-macos-evidence.sh` changes. The new report li
 **Violated when:** a cleanup removes or changes something whose record, lock, inode and token were not all checked, or that the removing process did not make itself; a mode change follows a link; a case ends with its sandbox still there and no keep set; two labs are open without `alongside`; a failed removal changes a verdict; or a scenario loses an arm, control or assertion without the maintainer's decision.
 
 **Effort:** Developer medium (about 200-300 lines), QA large (seven scenarios and lab closing in the merge-risk fixtures).
+
+#### Amendment 1, 2026-12-25 — A run that cannot make its record does not start (#1160 AC8, AC9)
+
+**Gap.** D6 let a run without `python3`, or with a failed `claim`, go on with an unrecorded root. After `KILL` or a reboot nothing could prove whose files those were, so no later run would remove them. AC8 promises that the next run does.
+
+**Decision: a design change, not a stated limit.** `test/run.sh` makes its record before any other file. If it cannot, it starts no case:
+
+1. It removes only what this attempt made: its record file and, if `claim` got that far, the new root.
+2. It prints one message on stderr with the reason (`python3` not found, `own_tree.py` missing, the registry path that is not a private directory of this user, or `claim`'s own error) and the way out, `TEST_KEEP_SANDBOX=1`.
+3. It exits 1, so the run can never count as green.
+
+A failed sweep of an *older* root is not a failed claim: it is reported, and the run goes on.
+
+**Two runs go on without a record.**
+
+- *Keep (D9).* The user asked for the files to stay, and the run prints their paths. It is also the way to run a filter on a machine without `python3`.
+- *Nested, that is, `TEST_TMP_BASE` is set.* It still tries to make its record. If that fails, it says so and goes on, because its root lies inside the outer case's directory and goes with it. Only the harness sets this variable. Setting it by hand is not supported, and gives up this guarantee.
+
+**The same gap in small: a kill inside `claim`.** `claim` now writes the root's path and the token to the record first, then makes the root, puts the token in it, and completes the record with the inode. It returns only then, so an incomplete record never has case files behind it. For an incomplete record whose lock is free, the sweep does this:
+
+| Beside the record | Action |
+|---|---|
+| nothing | remove the record |
+| a real directory of this user that holds only the token file, with the record's token | remove that file, `rmdir` the directory, remove the record |
+| anything else, an empty directory included | leave both and print the path |
+
+**Limit that stays:** a `KILL` between making the root and writing its token leaves one empty directory and its record. Every later run reports them, and the user removes them by hand. Removing that directory would rest on its name alone. No sandbox or lab can be in it.
+
+**Why, under D143 (simple over watertight).**
+
+- Stopping is one branch, and it takes away a mode: every ordinary run has a record. AC8 then holds without an exception for such runs.
+- It costs almost nothing. A text count finds `python3` in 538 case files, and `check` and the evidence script need it too, so a full run without it is not green today. The other causes (a full disk, a wrong registry directory) need a repair anyway, and stopping names them before an hour is spent.
+- A stated limit would be less code by a few lines, but would leave gigabytes behind exactly when the disk is full.
+
+**Rejected.** A record written by the shell without a lock: the sweep could not tell a live run from a dead one. A second lock tool (`perl`, `lockf`): a second implementation for a machine that cannot pass the suite. Removal by name, age or place: AC9 forbids it.
+
+**Effect on the spec (Product decides).**
+
+- *AC8:* its `KILL` bullet needs no change.
+- *F117 draft:* its `KILL` clause needs no change. Recommended addition, because it is new visible behaviour: "A run that cannot record what it makes does not start, unless keep is set."
+- *Keep:* AC5 names keep as the only exception, but AC8 and F117's second paragraph do not repeat it. Recommended: say there that a run with keep leaves its files. This was already so under D9.
+- *Limits:* add the one empty directory above.
+
+AC9 is not weakened: the one new removal needs the lock, the recorded path and the matching token, and takes only that token file and an empty directory.
+
+**Work split, changes.**
+
+- *QA, S1340:* the arm "without `python3` the run warns, runs and cleans up" becomes: without `python3`, without `own_tree.py`, and with a registry path that is a link or has another mode, the run exits non-zero, names the cause, starts no case and leaves nothing new; with keep it runs; nested it runs and says so.
+- *QA, S1338:* add the three rows of the table above.
+- *QA, fixtures:* a nested run that starts with a cleaned environment is not seen as nested. S1236 (`env -i`) must pass `TEST_TMP_BASE` on, or its copied runner stops. S375 and `runner829.sh` keep the environment and need nothing for this.
+- *Developer:* the stop in `test/run.sh` and the order and incomplete-record rule in `own_tree.py`, about 20-30 lines. No new file, and no new scenario ID: S1341 stays free.
+
+**Violated when:** a run that is neither nested nor kept starts a case without a complete record; the stop removes something this attempt did not make; or the sweep removes the directory of an incomplete record without a matching token.
