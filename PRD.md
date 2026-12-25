@@ -4188,12 +4188,17 @@ protection stays; the growth stops.
 3. **What it must prove first.** The old freeze passes unchanged on the release commit, so the
    reset blesses only bytes the old chain already allowed. The new digests come from
    `git show <release commit>:<path>`, never from the working tree.
-4. **What is kept.** For each dropped link: its issue, its decision record, its paths and pair
-   count, listed for the Reviewer and kept in the repository. The pair files stay readable at
-   the release commit.
+4. **What is kept.** For each dropped link and each other dropped pair store (the base table's
+   pairs, the pairs applied beside the chain, and S593's inline groups): its issue, its decision
+   record, its paths and pair count, listed for the Reviewer and kept in the repository. The pair
+   files stay readable at the release commit. The pair-only pairs of `hooks/git-guardrails` are
+   not dropped: they stay as an invariant, so that no frozen path is loosened.
 5. **Where it is written.** One step in `skills/release-branch-workflow/SKILL.md`, in
    spec-driven-guardrails only (adopted projects have no such freeze). The wording is the
    maintainer's to accept.
+6. **What a later link adds.** A change merged after a reset adds a pair file, a loader line and
+   a chain entry, and nothing else: no scenario, seam fixture or pin on its presence or place.
+   Its registration is tested once, as a property, so the next reset retires no per-link case.
 
 **Out of scope for F115:** removing the freeze (card L5 option B) or keeping the growing chain
 (option C), any change to a frozen file's text, a gate that refuses a release without a reset,
