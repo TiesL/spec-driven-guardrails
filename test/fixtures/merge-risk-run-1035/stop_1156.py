@@ -562,6 +562,23 @@ def documented_text(label, text):
     expect(not GROUP_FORM.search(flat), "%s still names the group form `kill -TERM -- -<id>`" % label)
 
 
+def changelog_entry(text, issue):
+    """The one CHANGELOG bullet labelled `issue`, in whatever section it stands: a release moves it from
+    `## Unreleased` under its version heading."""
+    bullets, cur = [], None
+    for line in text.split("\n"):
+        if line.startswith("- "):
+            cur = [line]
+            bullets.append(cur)
+        elif cur is not None and line.startswith("  "):
+            cur.append(line)
+        else:
+            cur = None
+    mine = [" ".join(b) for b in bullets if re.match(r"- [^:]*#%d(?![0-9])" % issue, b[0])]
+    expect(len(mine) == 1, "CHANGELOG.md has %d bullets labelled #%d, not one" % (len(mine), issue))
+    return " ".join(mine)
+
+
 def section(text, heading, level):
     """The text of the heading that starts with `heading`, up to the next heading of its level."""
     start = text.find("\n" + heading)
@@ -582,7 +599,10 @@ def s1321_texts(runner, _form):
     require(lead and lead[0], "setup: no `lead_process_group` docstring")
     documented_text("`lead_process_group`'s docstring", lead[0])
     changelog = rb(j(M.ROOT, "CHANGELOG.md")).decode("utf-8")
-    documented_text("CHANGELOG.md's Unreleased section", section(changelog, "## Unreleased", 2))
+    documented_text("CHANGELOG.md's #1156 entry", changelog_entry(changelog, 1156))
+    # #1148's entry held the group form before this change; it need not repeat the pid form.
+    expect(not GROUP_FORM.search(" ".join(changelog_entry(changelog, 1148).split())),
+           "CHANGELOG.md's #1148 entry still names the group form `kill -TERM -- -<id>`")
     seam = rb(j(HERE, "seam.md")).decode("utf-8")
     documented_text("seam.md section 11", section(seam, "## 11.", 2))
 
