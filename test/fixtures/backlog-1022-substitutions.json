@@ -1,0 +1,15 @@
+{
+  "provenance": "#1022 (A134 D9 and D10, AC10): the two pointers of the review-only rule, one in the QA contract after its Red proof paragraph and one in the Reviewer contract after the paragraph on the actual test code, two exact count-1 pairs on SKILL.md. The first `old` lies inside #684's `new`, so `compose` folds it into #684's pair; the second is in the #706 baseline text. The wording is AC10's, accepted with the work item's issue body; a changed wording changes only `new` below.",
+  "changes": {
+    "skills/role-contracts/SKILL.md": [
+      [
+        "so D6 fails on a red QA head and that head only checkpoints to WIP.\n",
+        "so D6 fails on a red QA head and that head only checkpoints to WIP.\n\n**Which criteria get a test.** Before writing a case, sort each acceptance criterion by `write-spec`, \"Which criteria get a test\": behavior and structure rules get tests; a text-only criterion is group A, B or C there. Record the group and the guard in the scenario, as that section says. For C, add the rule-check row, or the test of the enforcing gate, in your own commit.\n"
+      ],
+      [
+        "in the standard path, so this check has nowhere else to live.\n",
+        "in the standard path, so this check has nowhere else to live.\n\n**Checks each review-only scenario** by `write-spec`, \"Which criteria get a test\": a wrong group, or a guard that does not cover the effect, is a `test` finding; then checks the text against the scenario's accepted words.\n"
+      ]
+    ]
+  }
+}

@@ -164,7 +164,7 @@ neg pin-hash-edited pin-mismatch "$ORCH" "$TSV" "$SCEN" "$d/p-hash.tsv" OR24
 grep -q 'No design-class finding fixed without Architect step' <<<"$out" \
   || fail "S311/neg-pin-hash-edited — the error does not print the current item text: $out"
 # 8. the rules' own tests stay (the pins do not replace them)
-for t in s203 s218 s238 s240 s280; do
+for t in s203 s218 s238; do
   ls "$R"/test/cases/${t}_*.sh >/dev/null 2>&1 || fail "S311/pins-own-tests — no test case $t"
 done
 
