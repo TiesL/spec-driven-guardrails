@@ -238,6 +238,10 @@ model-record command. The merge-risk panel is in preparation and not active.
   the project's `.claude/settings.json`: in an adopted project that is a link
   into the shared checkout (upgrade note 5). Needs a Claude Code version that
   accepts `--setting-sources` (2.1.334 or later); an older one fails the run.
+- #1154: the docs and the spec no longer name the project's
+  `.claude/settings.json` as a place for a variable a Claude role needs; upgrade
+  note 5 says where it goes. If you added one there, take it out of
+  `settings/session-hooks.json` in your shared checkout. No behaviour changes.
 - #1052: in spec-driven-guardrails itself, the merge guard now refuses a
   `gh pr merge` into a `release/*` branch by squash or rebase when the PR head
   holds commits of `main` that the release branch lacks: such a merge keeps the
@@ -285,12 +289,11 @@ model-record command. The merge-risk panel is in preparation and not active.
    role's environment. Do not add it to the project's `.claude/settings.json`: in
    a project adopted with `adopt.sh` that path is a git-ignored link to
    `settings/session-hooks.json` of the shared checkout, so an edit changes every
-   project that links it. `docs/model-routing.md` still names that file as a
-   destination; adopted projects must not follow it there (#1154). User deny
-   rules, user hooks, and the user's `CLAUDE.md` and rules no longer reach a
-   role. The user settings file and `.claude/settings.local.json`, where they
-   exist, must be readable and parseable (a JSON object whose `env`, if present,
-   is an object); otherwise the Claude role launch stops: no role child starts.
+   project that links it. User deny rules, user hooks, and the user's `CLAUDE.md`
+   and rules no longer reach a role. The user settings file and
+   `.claude/settings.local.json`, where they exist, must be readable and
+   parseable (a JSON object whose `env`, if present, is an object); otherwise the
+   Claude role launch stops: no role child starts.
 6. **Projects that launch Codex roles with `codex-role-launch.sh`:** remove
    GitHub, Anthropic and Claude token variables from the Codex `.env` and from
    `shell_environment_policy.set` in the user's or the clone's `config.toml`;
