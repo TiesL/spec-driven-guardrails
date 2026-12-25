@@ -119,7 +119,8 @@ model-record command. The merge-risk panel is in preparation and not active.
   "Before a Claude Reviewer": launch checks for the PR's `.claude` changes, a
   project `security-review` skill on disk, and the range `security-review` reads.
   The check for a project `security-review` skill is a documented step before
-  launch; no code enforces it.
+  launch; no code enforces it. With #1140, that documented check also finds a
+  `name:` value in single quotes and a name followed by a `#` comment.
 - #1076: A Developer or QA role child now does its own base merge, and a QA
   role child computes its own provenance hashes (closes #1072; Decisions 179
   and 180). The permission profile of Claude role children gains, for the
