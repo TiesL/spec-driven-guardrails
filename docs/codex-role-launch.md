@@ -109,6 +109,15 @@ empties the table instead of merging with it, is what the live protocol checks
 `gh`; neither is denied at command level. With F75 enabled, `route-child.sh`
 handles the existing loopback proxy route separately from this Git grant.
 
+The network, web search and MCP servers are not the only way a tool can reach
+the child. The launcher itself refuses neither plugins nor agent files: their
+format and effect are not established offline, and a guessed refusal would look
+like protection without being it. Whether a plugin, an agent file or a
+connector linked to the account still offers a tool is what the live protocol
+checks. That check shows one installed Codex version, one account and the
+sources it names. A connector linked later, or a source added by a later
+version, is not detected.
+
 The launch removes `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
 `GITHUB_ENTERPRISE_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and
 `CLAUDE_CODE_OAUTH_TOKEN` from the child's environment; the launcher's own
