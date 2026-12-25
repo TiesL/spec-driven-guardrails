@@ -41888,3 +41888,22 @@ Unchanged: `hooks/agent-dispatch.py` still reads `--effort` as a known flag so i
 **Violated when:** the page's command misses a name D1 lists or prints `security-review-extra`; guidance not marked superseded allows a working-file or `HEAD` digest as `base_sha256`; the emitter accepts `--effort`, or its bytes differ from D3 for a call without it.
 
 **Revisit when:** Claude Code resolves a skill name from a spelling D1 does not find, or a QA report passes the comparison with a `base_sha256` that is not the base digest.
+
+#### A132 addendum 1 — S981's panel pin allows D3's one replacement and nothing else (OR19, CI on c473f74; class `design`; amends S981's last clause) — Planning 2026-12-25
+
+**Conflict.** D3 orders one edit in `skills/merge-risk-panel/RISK-REVIEW.md`. S981 (#735 AC2) requires the whole folder to be byte-identical to `da9682f`. D3 did not name that pin, so S981 is red. `git diff --stat da9682f c473f74 -- skills/merge-risk-panel` shows that one line and nothing else.
+
+**Where the pin comes from.** A96 (D3-b) keeps the panel out of the strict-and-different Review comparison, and its "Violated when" limits the no-edit rule to #699's PR. #735 AC2 asks that F71's rules stay intact and does not speak of the folder's bytes. The replacement removes a mention of a removed flag. It changes no F71 rule, no comparison and no activation. So no accepted AC is narrowed, and #1023 AC5 stays as written.
+
+**Decision.** D3 stands. QA amends S981, scenario and case, so that against `da9682f`:
+
+1. no path under `skills/merge-risk-panel/` differs except `RISK-REVIEW.md`, and no file mode there differs;
+2. `RISK-REVIEW.md` equals its base bytes with exactly one replacement, `prompt/ignored emitter --effort/name/variant/` by `prompt/name/variant/`, where the old text occurs exactly once in the base.
+
+The F71 comparison and the rest of S981 do not change. The scenario heading stays; an amendment bullet records the exception and this addendum. S981 keeps its meaning (the panel is as it was at the base) with one named, reviewed exception. A later edit to the folder is red again and needs its own named replacement.
+
+**Rejected.** Reverting the line: live text would name an option that no longer exists, against #1023 AC5, which would need a Product step, and #1035's freeze, set after this PR merges, would bind that text. Replacing the folder pin by a check that the panel stays inert: it lets the reviewer procedure change unnoticed while the panel is inert, so it is a weaker guard and the maintainer's question, not this PR's. It belongs to the #646 rewrite.
+
+**Violated when:** S981 passes with any other difference in the folder, or this PR changes any other byte there.
+
+**Revisit when:** a second legitimate edit to the folder is needed, or #646 resumes.
