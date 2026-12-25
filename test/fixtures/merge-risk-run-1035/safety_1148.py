@@ -299,28 +299,47 @@ def manifest_live(runner):
     def live(*args):
         return lab.op(*args, env_extra={"PATH": path}, want=None, timeout=300)
 
+    author = ("author", "--run-dir", lab.run_dir, "--repo", lab.repo)
     calls = (("grade", ("grade", "--run-dir", lab.run_dir)),
              ("run", ("run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha)),
-             ("author", ("author", "--run-dir", lab.run_dir, "--repo", lab.repo)),
-             ("preflight", ("preflight", "--run-dir", lab.run_dir)))
+             ("author", author))
     ledger = j(lab.run_dir, "evidence", "ledger.jsonl")
-    for name, args in calls:
-        overwrite(stored, b'{"schema": "merge-risk-run/1", ')
-        before, held = len(lab.obs()), rb(ledger)
+    malformed = b'{"schema": "merge-risk-run/1", '
+
+    def refused_malformed(name, args):
+        overwrite(stored, malformed)
+        before = len(lab.obs())
         r = live(*args)
-        # A live `preflight` appends `preflight-start`, which retires the old admission, before it reads the
-        # manifest (`op_preflight`), so only the other three must leave the ledger as it was.
         expect(r.rc != 0 and r.has("refused", reason="approval-mismatch") and not r.has("internal-error")
-               and len(lab.obs()) == before and (name == "preflight" or rb(ledger) == held), "live `%s` on a "
-               "malformed stored manifest was not refused approval-mismatch with no session and nothing appended "
-               "(ledger %s): %s" % (name, "unchanged" if rb(ledger) == held else "changed", r.brief()))
+               and len(lab.obs()) == before, "live `%s` on a malformed stored manifest was not refused "
+               "approval-mismatch with no session: %s" % (name, r.brief()))
         overwrite(stored, approved)
-        # No restored-bytes call for preflight: it would go on into a live preflight's own checks.
-        if name != "preflight":
-            r = live(*args)
-            expect(r.rc != 0 and r.has("refused") and not r.has("refused", reason="approval-mismatch")
-                   and not r.has("internal-error"), "control: live `%s` on the restored manifest did not get past the "
-                   "manifest: %s" % (name, r.brief()))
+
+    for name, args in calls:
+        held = rb(ledger)
+        refused_malformed(name, args)
+        expect(rb(ledger) == held, "live `%s` on a malformed stored manifest appended to the ledger" % name)
+        r = live(*args)
+        expect(r.rc != 0 and r.has("refused") and not r.has("refused", reason="approval-mismatch")
+               and not r.has("internal-error"), "control: live `%s` on the restored manifest did not get past the "
+               "manifest: %s" % (name, r.brief()))
+
+    # A136 amendment 1: a live `preflight` retires the old admission before it reads the manifest. `author` is
+    # the probe: it checks the admission before runtime drift, and no runtime is on this PATH.
+    r = live(*author)
+    require(r.has("refused", reason="delivered-drift"), "setup: before the live `preflight` the old admission does "
+            "not take live `author` as far as runtime drift, so it cannot show a retired admission: %s" % r.brief())
+    held = rb(ledger)
+    refused_malformed("preflight", ("preflight", "--run-dir", lab.run_dir))
+    now = rb(ledger)
+    added = now[len(held):]
+    expect(now.startswith(held) and added.count(b"\n") == 1 and added.endswith(b"\n")
+           and json.loads(added.decode("utf-8")).get("kind") == "preflight-start",
+           "the refused live `preflight` did not leave the earlier ledger plus exactly one `preflight-start` entry "
+           "(%d byte(s) added)" % len(added))
+    r = live(*author)
+    expect(r.rc != 0 and r.has("refused", reason="preflight-not-shown"), "after the refused live `preflight`, with the "
+           "planned bytes restored, the old admission still admits live `author`: %s" % r.brief())
 
 
 def manifest_report(runner):
