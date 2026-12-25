@@ -81,14 +81,13 @@ done
 out="$(cd "$project" && .claude/skills/pre-merge-review/model-record-emit.sh --stage Planning --model claude-opus-5-5 2>&1)"
 [ $? -eq 0 ] || fail "S206 — .claude/skills/pre-merge-review/model-record-emit.sh must work from the project root: $out"
 [ "$out" = '<!-- model-record: stage=Planning model="claude-opus-5-5" -->' ] || fail "S206 — the documented way must print the effort-free line (#424), got: $out"
-# A stale prompt keeps working through the adopted path (A33a, #953 AC9).
+# A stale prompt gets a usage error through the adopted path (#1023).
 out="$(cd "$project" && .claude/skills/pre-merge-review/model-record-emit.sh --stage Planning --model claude-opus-5-5 --effort low 2>"$SANDBOX/legacy.err")"
 rc=$?
-[ "$rc" = 0 ] && [ "$out" = '<!-- model-record: stage=Planning model="claude-opus-5-5" -->' ] \
-  || fail "S206/#953 — adopted legacy call must keep its status and stdout, got rc=$rc: $out"
-printf '%s\n' 'model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.' >"$SANDBOX/legacy.want"
-cmp -s "$SANDBOX/legacy.want" "$SANDBOX/legacy.err" \
-  || fail "S206/#953 — adopted legacy call must give exactly one warning naming --launch-effort, got: $(cat "$SANDBOX/legacy.err")"
+[ "$rc" = 2 ] && [ -z "$out" ] \
+  || fail "S206/#1023 — adopted legacy call must be refused with exit 2 and no line, got rc=$rc: $out"
+grep -qF -- "unknown argument '--effort'. usage: model-record-emit.sh " "$SANDBOX/legacy.err" \
+  || fail "S206/#1023 — adopted legacy call must name --effort as unknown with the usage line, got: $(cat "$SANDBOX/legacy.err")"
 # ...and the texts must name that way (or the clone variable), not a bare skills/ path
 for f in "$pmr" "$mc"; do
   name="${f#"$project"/.claude/skills/}"

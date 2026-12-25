@@ -120,32 +120,23 @@ for id in quality-review-before-merge process-model-choice; do
   done
 done
 
-# #953 AC11: check the register itself, where a reader of the historic debt
-# lands. The fixture alias lookup and its missing-map control are in S190.
+# #953 AC11, superseded by #1023 (D208): both rows are closed, so the register holds neither. Their
+# history is the CHANGELOG bullet. The fixture alias lookup and its missing-map control are in S190.
 debt_errors() {
-  local debt floor_debt alias_debt required
+  local debt
   debt="$(awk '/^##+ Technical debt/{d=1; next} d && /^##+ /{exit} d')"
-  floor_debt="$(grep -iE '^\|.*(model-only Review floor|floor is judged on the model alone)' <<<"$debt")"
-  alias_debt="$(grep -iE '^\|.*Short model aliases' <<<"$debt")"
-  for required in 'supersed' 'F87/F88' 'launch-effort' 'trigger.*(fired|met|supersed)'; do
-    grep -qiE "$required" <<<"$floor_debt" || printf 'model-only debt must record supersession and the fired launch-effort trigger (missing %s)\n' "$required"
-  done
-  for required in 'history|historic' 'policy/model-ids\.tsv' 'exact' 'unmapped' '(cannot|can.t) establish a passing Review pair'; do
-    grep -qiE "$required" <<<"$alias_debt" || printf 'alias debt must name the exact mapping and remaining historic gap (missing %s)\n' "$required"
-  done
+  [ -n "$debt" ] || printf 'no Technical debt register to read\n'
+  ! grep -qiE '^\|.*(model-only Review floor|floor is judged on the model alone)' <<<"$debt" \
+    || printf 'model-only debt row is closed and must be gone\n'
+  ! grep -qiE '^\|.*Short model aliases' <<<"$debt" \
+    || printf 'alias debt row is closed and must be gone\n'
 }
 debt_result="$(debt_errors <"$R/PRD.md")"
 [ -z "$debt_result" ] || fail "S980/#953 — $debt_result"
-if old_prd="$(git -C "$R" show 480c71da224541674f2d77f64909df3821d7466a:PRD.md 2>/dev/null)"; then
-  before_errors="$(debt_errors <<<"$old_prd")"
-  for row in 'model-only debt' 'alias debt'; do
-    if grep -Fq "$row" <<<"$before_errors"; then
-      printf 'S980/#953 prior PRD rejected: %s\n' "$(grep -m1 -F "$row" <<<"$before_errors")"
-    else
-      fail "S980/#953 — prior PRD must fail the $row assertion"
-    fi
-  done
-fi
+for planted in '| Superseded model-only Review floor (A33a): x | w | t |' '| Short model aliases (`opus`) x | w | t |'; do
+  control_result="$(printf '## Technical debt\n\n%s\n' "$planted" | debt_errors)"
+  [ -n "$control_result" ] || fail "S980/#953 control — a planted closed row is not reported: $planted"
+done
 
 # no second copy of the table under skills/ (A95: Violated when a second copy exists)
 if grep -rqE '^\|[[:space:]]*(Anthropic|OpenAI)[[:space:]]*\|' "$R/skills" 2>/dev/null; then

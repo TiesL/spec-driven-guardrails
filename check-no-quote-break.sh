@@ -10,7 +10,7 @@
 # hooks/git-guardrails is also this session's own PreToolUse hook, so a
 # broken copy of it blocks every Bash tool call in the session, discovered
 # only by reading the file blind (no working Bash) until the apostrophe is
-# found by hand. See issue #228 and the matching PRD.md Technical debt row.
+# found by hand. See issue #228.
 #
 # The fix is always the same: reword the prose to drop the apostrophe (or
 # move it out of the single-quoted block entirely, into a bash comment

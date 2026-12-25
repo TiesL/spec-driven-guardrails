@@ -2041,6 +2041,30 @@ def s1213():
                    "unresolved target must stop before any gh/verifier read; got %r, %r" % (r.calls, r.verify))
 
 
+def s1278():
+    """#1119: a trailing line feed makes the expected head text that is not the head; the exact head in either
+    letter case stays accepted. P1 has no imported ancestry, so only the head operand decides."""
+    g = graph("P1")
+    proj = project(g)
+    ids, st = g.ids(), state_for(g)
+    h = ids["H"]
+
+    def entries(head):
+        yield "hook", hook(proj, merge_cmd("--squash --match-head-commit " + shlex.quote(head)), st)
+        yield "hook-equals", hook(proj, merge_cmd("--squash " + shlex.quote("--match-head-commit=" + head)), st)
+        yield "merge-only", hook(proj, merge_cmd("--squash --match-head-commit " + shlex.quote(head)), st,
+                                 mode="codex")
+        yield "preflight", preflight(proj, [str(PR), "--squash", "--match-head-commit", head], st)
+
+    for name, head in (("lower", h), ("upper", h.upper())):
+        for entry, r in entries(head):
+            expect_pass("exact-%s/%s" % (name, entry), r, "squash", ids)
+    for name, head in (("line-feed", h + "\n"), ("upper-line-feed", h.upper() + "\n"),
+                       ("two-line-feeds", h + "\n\n")):
+        for entry, r in entries(head):
+            expect_refuse("%s/%s" % (name, entry), r, "head")
+
+
 def main():
     fn = globals().get("s%d" % SCEN)
     if fn is None:
