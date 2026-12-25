@@ -32,8 +32,12 @@ by its evidence (B6). This repository's tests run the live path with stand-in
 runtimes, canary credentials and no network beyond loopback (B14); the real
 runtimes are [U] until #1035's first live preflight shows them.
 
-Stop `run` and `grade` by the printed `process-group id`: `kill -TERM -- -<id>`
-first, SIGKILL only after that failed, because a killed runner sweeps nothing.
+Stop `run`, `grade`, `author` and `preflight` by the printed
+`process-group id`: `kill -TERM -- -<id>`, then wait for the process to end; its
+session gets 10 s before it is killed. SIGKILL comes only if the process does
+not end, because a killed runner sweeps nothing. Do not stop with Ctrl-C or by
+closing the terminal. A stopped `grade` is an unfinished grading: `seal`, `push`
+and `grade` repeat it whole (#1148 A136 D12, D13).
 Limit L2 (#1148 A136): when the runner had to fork a relay (it led a shell
 job's group), a SIGKILL of the relay alone, or of the launching shell's group,
 leaves the operation running.
@@ -377,6 +381,24 @@ class Run(object):
         self.lock = threading.RLock()
         self.ledger = CORE.Ledger(self.paths.ledger, self.scan)
         self.writer = self.make_writer()
+        # #1148 A136 D12: whether an operator's SIGTERM was recorded (stop_on_sigterm).
+        self.stop_asked = False
+
+    def stop_on_sigterm(self, runner):
+        """#1148 A136 D12, for `grade`, `author` and `preflight`, whose sessions run on the main thread: the SIGTERM
+        handler only records the request (A107 addendum 5 amendment 8 X2), and a thread turns it into the Runner's
+        stop, so the session ends by the Runner's grace and tree end and `launch_session` sweeps it. The handler stays
+        until the process ends, so a second TERM cuts neither the sweep nor the exit sweep short."""
+        def record(_signum, _frame):
+            self.stop_asked = True
+
+        def relay():
+            while not self.stop_asked:
+                time.sleep(0.05)
+            runner.stop_all()
+
+        signal.signal(signal.SIGTERM, record)
+        CORE.guarded_thread(relay).start()
 
     @property
     def branch(self):
@@ -529,6 +551,9 @@ class Book(object):
                 self.controls.append(e)
             elif kind == "grading":
                 self.grading = e
+            elif kind == "grading-start":
+                # #1148 A136 D13: a new pass; only the judgments after it count. `entries` keeps every one.
+                self.grades, self.controls = {}, []
             elif kind == "stop":
                 self.stops.append(e)
             elif kind == "run-call":
@@ -620,6 +645,11 @@ class SessionProcessesLeft(Exception):
     the operation ends `internal-error type=SessionProcessesLeft`."""
 
 
+class OperatorStop(Exception):
+    """#1148 A136 D12: an operator's SIGTERM ended the operation (`launch_session`, or a capacity wait of `grade`).
+    It ends `stopped` with EXIT_STOPPED, and nothing of the cut session is judged or stored."""
+
+
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
                    where, visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
                    extra=None, sample_kind=None, artifacts=None, session=None):
@@ -690,6 +720,11 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
         attempt.records.update(contained.records())
     if left:
         raise SessionCopyLeft()
+    # #1148 A136 D12: the one place where an operator's stop ends a session's operation, after the sweep, its entries
+    # and the close. A left process or copy raised above, and an announced hit goes its own way. A Run that never
+    # called stop_on_sigterm has no stop asked.
+    if getattr(run, "stop_asked", False) and not CORE.hit_announced():
+        raise OperatorStop()
     return session, env, attempt, timed_out
 
 
@@ -1426,6 +1461,7 @@ def op_preflight(args):
         start = secrets.token_hex(16)
         run.append("preflight-start", start=start)
     runner = ADP.Runner()
+    run.stop_on_sigterm(runner)
     adapter = run.adapter(args, runner)
     if run.mode == "live":
         return preflight_live(run, adapter, start)
@@ -1969,6 +2005,7 @@ def op_author(args):
     if not args.get("repo") or CORE.resolved(args["repo"]) != run.repo:
         raise Refused("location")
     runner = ADP.Runner()
+    run.stop_on_sigterm(runner)
     adapter = run.adapter(args, runner)
     if not preflight_gate(Book(run.entries()), after_run_start=False):
         raise Refused("preflight-not-shown")
@@ -3216,10 +3253,11 @@ def op_run(args):
     # A107 addendum 6 §3: the typed hash approves nothing by itself; a gated manifest needs the approver's record.
     if manifest.get("gates") and not Book(run.entries()).approved(run.plan["manifest_sha256"]):
         raise Refused("not-approved")
-    # #1148 A136 D4: no pair once grading started, the partial entries of a grading that crashed included. Before the
-    # `run-call` entry, so a refused call leaves the ledger, and so the sealed copy, as it was.
+    # #1148 A136 D4, D13: no pair once grading started, the recorded start and the partial entries of a grading that
+    # crashed included. Before the `run-call` entry, so a refused call leaves the ledger, and so the sealed copy, as it
+    # was.
     book = Book(run.entries())
-    if book.has("grading") or book.has("grade") or book.has("control-grade"):
+    if book.has("grading-start") or book.has("grading") or book.has("grade") or book.has("control-grade"):
         raise Refused("already-graded")
     run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
     fetch_origin(run.repo)
@@ -3426,9 +3464,10 @@ class NoCapacity(Exception):
 
 
 class Grading(object):
-    def __init__(self, run, adapter, capacity, positions):
+    def __init__(self, run, adapter, capacity, positions, prefix):
         self.run, self.adapter, self.capacity = run, adapter, capacity
         self.positions = positions  # graders still to grade, controls included
+        self.prefix = prefix  # of every evidence path of this pass: "" for the first, `repeats/r<n>/` after it
         self.repo = run.repo
         self.manifest = run.manifest()
         self.samples = {s["id"]: s for s in self.manifest["samples"]}
@@ -3524,15 +3563,16 @@ class Grading(object):
         for k, control in enumerate(controls, 1):
             sid = "%s.%s" % (control["case"], control["variant"])
             projection = self.resolve(control["projection"], sid)
-            self.run.store({"controls/c%d/projection.json" % k: CORE.dump_json(projection)})
+            folder = "%scontrols/c%d/" % (self.prefix, k)
+            self.run.store({folder + "projection.json": CORE.dump_json(projection)})
             passed = True
             # A107 addendum 5 K2 as amendment 11 B7 replaces the parent: a control grader's root is named as a unit
             # grader's, sessions/grading/<parent-id>/<grader-id>; only the private ledger's control-grade entry
             # links the grader ID to its control.
             launched = 0
             for _position in range(self.count):
-                validity, label, grade, launched = self.position(sid, projection, "controls/c%d/" % k,
-                                                                 "control-grade", launched, control=k)
+                validity, label, grade, launched = self.position(sid, projection, folder, "control-grade", launched,
+                                                                 control=k)
                 constraints = control["label"].get("constraints", {})
                 if validity != "valid" or label != control["label"]["per_grade"] or any(
                         grade.get(f) != v for f, v in constraints.items()):
@@ -3587,6 +3627,7 @@ def op_grade(args):
     CORE.lead_process_group()
     run = Run(args.get("run-dir"))
     runner = ADP.Runner()
+    run.stop_on_sigterm(runner)
     adapter = run.adapter(args, runner)
     book = Book(run.entries())
     if not book.run_calls or not book.has("run-seal") or not sealed_on_remote(run):
@@ -3618,23 +3659,32 @@ def op_grade(args):
     # ended transport-zero.
     capacity = Capacity(run, adapter, runner, time.time() + manifest["parameters"]["horizon_seconds"],
                         lambda _reason: None)
-    grading = Grading(run, adapter, capacity, needed)
+    # #1148 A136 D13: a grading with no `grading` entry is unfinished and is repeated whole, under its own paths, so
+    # nothing is overwritten. Its start is recorded after the last opening check and before the first store or launch.
+    start = 1 + len([e for e in book.entries if e.get("kind") == "grading-start"])
+    grading = Grading(run, adapter, capacity, needed, "repeats/r%d/" % start if start > 1 else "")
+    run.append("grading-start", n=start)
     try:
         failed = grading.controls(controls)
         if failed is None:
             for sid, b, slot, n in units:
                 raw = CORE.read_bytes(j(run.paths.evidence, "pairs", b, slot, "a%d" % n, "return.txt"))
                 projection = projection_of(CORE.strict_json(raw))
-                run.store({"grading/%s/%s/projection.json" % (b, slot): CORE.dump_json(projection)})
+                folder = "%sgrading/%s/%s/" % (grading.prefix, b, slot)
+                run.store({folder + "projection.json": CORE.dump_json(projection)})
                 launched = 0
                 for _position in range(grading.count):
                     # A107 addendum 3 H2 as amendment 11 B7 replaces the parent: the session root carries no slot,
                     # no g<n> and no blinding ID; only the private ledger's grader_id links this grader to its slot.
-                    *_judgment, launched = grading.position(sid, projection, "grading/%s/%s/" % (b, slot), "grade",
-                                                            launched, pair=b, slot=slot)
+                    *_judgment, launched = grading.position(sid, projection, folder, "grade", launched, pair=b,
+                                                            slot=slot)
     except NoCapacity:
-        # A107 addendum 6 §7: never a FAIL, an unresolved unit or a failed control. Only a stop for a hit ends the
-        # Runner during grading.
+        # #1148 A136 D12: a stop during a wait is the operator's stop, never `capacity`, and leaves the grading
+        # unfinished.
+        if run.stop_asked and not CORE.hit_announced():
+            raise OperatorStop()
+        # A107 addendum 6 §7: never a FAIL, an unresolved unit or a failed control. Past the operator's stop, only a
+        # stop for a hit ends the Runner during grading.
         reason = capacity.reason or ("credential-hit" if runner.stop_time is not None else "capacity")
         run.append("grading", status=reason, control=None)
         emit(reason)
@@ -4218,6 +4268,10 @@ def main(argv):
             # E4: a withheld write ends the operation that made it (A107 addendum 5 amendment 4 P3). The
             # writer's latch announced the hit already (amendment 6 R1).
             raise Refused("credential-hit", CORE.EXIT_STOPPED)
+        except OperatorStop:
+            # #1148 A136 D12: the operator's stop, the outcome Ctrl-C has.
+            emit("stopped")
+            return CORE.EXIT_STOPPED
         finally:
             # B6: the operation's denial capture stops after its last contained process.
             CONT.close_captures()

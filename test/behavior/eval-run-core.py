@@ -111,6 +111,12 @@ def announce_hit():
         emit("revoke-due")
 
 
+def hit_announced():
+    """Whether this process announced a hit (announce_hit)."""
+    with _HIT:
+        return _hit_announced[0]
+
+
 _LED = [False]
 
 # Note 3 E1: what the relay forwards. SIGINT, SIGQUIT and SIGHUP go to the operation's group, as a terminal sends them
@@ -213,8 +219,12 @@ def lead_process_group():
     setpgid, or a hand-over channel that closes without the relay's done (note 4 F1 step 4), fails it before any
     session starts. The original process only relays (`_relay`) and never returns.
 
+    Stop rule (#1148 A136 D12): stop by `kill -TERM -- -<id>` with the printed `process-group id`, then wait for the
+    process to end; its session gets 10 s before it is killed, and SIGKILL comes only if the process does not end. Do
+    not stop with Ctrl-C or by closing the terminal.
+
     Limit L2 (#1148 A136): in case (3), a SIGKILL of the relay alone, or of the launching shell's group, leaves the
-    operation running, because SIGKILL cannot be forwarded. Stop by the printed `process-group id`, SIGTERM first."""
+    operation running, because SIGKILL cannot be forwarded."""
     me = os.getpid()
     if os.getpgrp() != me:
         os.setpgid(0, 0)
