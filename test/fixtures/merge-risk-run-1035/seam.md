@@ -1563,3 +1563,21 @@ The approver's login (A136 D7; S1310):
   `refused reason=scan-set-incomplete`.
 - the labs plant a synthetic login there (`Lab.setup`, mode 0600) with values no
   run store holds. No lab takes `HOME` or `CODEX_HOME` from the host.
+
+The launch's Codex home (A136 amendment 3; S946, S1310):
+
+- `<run>/codex-home`: `role-process.sh` writes it for every Codex run, the
+  resolved path (`os.path.realpath`) of the home the launcher uses,
+  `${CODEX_HOME:-$HOME/.codex}`, and one newline, nothing else. A relative value
+  resolves in the role clone. A home that is not a directory, or a failed write,
+  leaves it absent or empty. A Claude run has none.
+- `approve` reads `codex-home` in the directory of its `--record` file, after the
+  store's gate and before it reads any approver login. Bytes other than its own
+  resolved home and one newline, an absent or unreadable file or no home of its
+  own are `refused reason=approver-home-mismatch`, for an approval and a
+  rejection, with no `credential-*` line and nothing appended or kept. The
+  recorded path is compared, never opened or followed, and no home's path is in
+  output, the ledger, state, evidence or argv.
+- the labs write a matching record beside each report they give `approve`
+  (`record_file` in `matrix.py`, which takes the home when the call sets
+  `CODEX_HOME`).

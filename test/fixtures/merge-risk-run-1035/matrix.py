@@ -907,13 +907,24 @@ def record_object(lab, commit, model=APPROVER[0], effort=APPROVER[1], verdict="a
             "checks": checks if checks is not None else {c: "pass" for c in APPROVAL_CHECKS}}
 
 
-def record_file(lab, name, *objects):
-    """A report as the approving Reviewer writes it: prose, and each object (or raw string) as its own line."""
+def home_record(home):
+    """The bytes of the `codex-home` record a Codex launch writes beside its report (A136 amendment 3; S946): the
+    resolved path of the home and one newline."""
+    return (os.path.realpath(home) + "\n").encode("utf-8")
+
+
+def record_file(lab, name, *objects, home=None, folder=None):
+    """A report as the approving Reviewer writes it: prose, and each object (or raw string) as its own line. Beside
+    it, `codex-home` names the approver's Codex home, by default the lab HOME's `.codex`; an arm that runs `approve`
+    with CODEX_HOME set passes that home. `approve` reads the record from the report's directory (`folder`, default
+    the lab's base)."""
     lines = ["# Manifest approval", "", "Prose of the approving Reviewer. It names samples by ID only."]
     for obj in objects:
         lines.append(obj if isinstance(obj, str) else json.dumps(obj, sort_keys=True))
-    path = j(lab.base, "record-%s.md" % name)
+    folder = folder or lab.base
+    path = j(folder, "record-%s.md" % name)
     wb(path, ("\n".join(lines) + "\n").encode("utf-8"))
+    wb(j(folder, "codex-home"), home_record(home or j(lab.home, ".codex")))
     return path
 
 

@@ -570,10 +570,13 @@ def s1310(runner):
     count = [0]
 
     def approve(objects, env_extra=None):
-        """(result, whether the call appended to the ledger or kept a report)."""
+        """(result, whether the call appended to the ledger or kept a report). The record beside the report names the
+        home this call of `approve` uses."""
         count[0] += 1
-        record = M.record_file(lab, "s1310-%d" % count[0], *objects)
+        record = M.record_file(lab, "s1310-%d" % count[0], *objects, home=(env_extra or {}).get("CODEX_HOME"))
+        return call(record, env_extra)
 
+    def call(record, env_extra=None):
         def state():
             return rb(ledger_path), sorted(M.files_under(kept, skip_git=False))
 
@@ -621,6 +624,8 @@ def s1310(runner):
     require(argv, "setup: the wrapper saw no `git` call of `approve`, so no child's arguments were checked")
     values = [login[key] for key in keys]
     expect(not any(f in argv for f in M.all_forms(values)), "a value of the approver's login is in a child's arguments")
+    expect(home.encode("utf-8") not in argv and os.path.realpath(home).encode("utf-8") not in argv,
+           "the path of the approver's Codex home is in a child's arguments")
     found = holding(lab, values, path)
     expect(not found, "a value of the approver's login is in %d file(s): %s" % (len(found), ", ".join(found[:6])))
     expect(rb(path) == stored and os.stat(path).st_mode & 0o7777 == 0o600 and sorted(os.listdir(home)) == held,
@@ -659,6 +664,83 @@ def s1310(runner):
              [good, "Seen: " + login["access_token"]], {"CODEX_HOME": other})
     unread("an approval with CODEX_HOME naming a home without a login", "credential-missing", clean,
            {"CODEX_HOME": empty})
+
+    # Amendment 3: `approve` reads no login unless the launch's record beside the report names its own home. Home A
+    # is $HOME/.codex, home B is `other`; nothing below takes a home from outside the lab.
+    mine, theirs = M.home_record(home), M.home_record(other)
+    beside_reports = j(lab.base, "codex-home")
+
+    def reported(objects, data):
+        """A report whose directory records `data` as `codex-home`; None for no record."""
+        count[0] += 1
+        record = M.record_file(lab, "s1310-%d" % count[0], *objects)
+        os.remove(beside_reports)
+        if data is not None:
+            wb(beside_reports, data)
+        return record
+
+    def mismatched(label, record, env_extra=None):
+        r, changed = call(record, env_extra)
+        said = sorted(c for c, _ in r.lines if c.startswith("credential-") or c == "revoke-due")
+        expect(r.rc != 0 and r.has("refused", reason="approver-home-mismatch") and not changed and not said,
+               "%s was not refused approver-home-mismatch with nothing appended or kept and no credential line (%s, "
+               "credential lines: %s): %s" % (label, "something was appended or kept" if changed else "nothing was",
+                                              " ".join(said) or "none", r.brief()))
+
+    for label, data in (("no record", None), ("an empty record", b""),
+                        ("a record of two lines, approve's home first", mine + theirs),
+                        ("a record of two lines, another home first", theirs + mine),
+                        ("a record of two lines, the second empty", mine + b"\n"),
+                        ("a record without its newline", mine[:-1])):
+        mismatched("an approval with %s" % label, reported(clean, data))
+    record = reported(clean, mine)
+    os.chmod(beside_reports, 0)
+    require(not os.access(beside_reports, os.R_OK), "setup: a file of mode 0000 reads here")
+    mismatched("an approval with a record that cannot be read", record)
+    os.remove(beside_reports)
+
+    # The silent miss: the approver ran in home B, `approve` runs with home A, and the report holds a value of B's.
+    in_b = "Seen: " + second["access_token"]
+    mismatched("an approval recorded in home B and judged with home A, its report holding a value of B's login,",
+               reported([good, in_b], theirs))
+    mismatched("a rejection recorded in home B and judged with home A, its report holding a value of B's login,",
+               reported([reject, in_b], theirs))
+    mismatched("an approval recorded in home B and judged with a home without a login (the homes are compared first)",
+               reported(clean, theirs), {"CODEX_HOME": empty})
+
+    # A link as CODEX_HOME: both sides resolve it, and the record is compared, never followed.
+    elsewhere = M.new_approver_login()
+    lab.needles += list(elsewhere.values())
+    link, moved = j(lab.base, "approver-home-link"), j(lab.base, "moved-codex-home")
+    wb(j(moved, "auth.json"), M.approver_auth_bytes(elsewhere), 0o600)
+    os.symlink(other, link)
+    through = {"CODEX_HOME": link}
+    accepted("control: with CODEX_HOME a link to the recorded home, a clean report", clean, through)
+    expect(hit([good, in_b], through), "with CODEX_HOME a link to the recorded home, a value of that home's login was "
+           "not a credential hit")
+    mismatched("an approval whose record holds the link's own path, not the resolved one,",
+               reported(clean, (link + "\n").encode("utf-8")), through)
+    os.remove(link)
+    os.symlink(moved, link)
+    mismatched("an approval after the CODEX_HOME link was pointed elsewhere, its report holding a value of the "
+               "recorded home's login,", reported([good, in_b], theirs), through)
+
+    # The record is the one beside the report, not one in the directory `approve` runs in (the lab's base).
+    run_like = j(lab.base, "approver-run")
+    os.makedirs(run_like)
+    wb(beside_reports, theirs)
+    r, changed = call(M.record_file(lab, "s1310-beside", *clean, folder=run_like))
+    expect(r.rc == 0 and changed, "control: a report whose own directory records approve's home, while the directory "
+           "`approve` runs in records another, was not accepted: %s" % r.brief())
+    wb(beside_reports, mine)
+    mismatched("an approval whose report's directory records another home, while the directory `approve` runs in "
+               "records approve's own,", M.record_file(lab, "s1310-not-beside", *clean, folder=run_like, home=other))
+
+    # No path of a home reaches the ledger, state or evidence. (Output: `Lab.closed` refuses any path of the lab.)
+    named = [form.encode("utf-8") for p in (home, other, empty, moved, link) for form in (p, os.path.realpath(p))]
+    found = sorted(os.path.relpath(p, lab.base) for p in M.files_under(lab.run_dir, skip_git=False)
+                   if os.path.isfile(p) and not os.path.islink(p) and any(n in rb(p) for n in named))
+    expect(not found, "the path of a Codex home is in %d file(s): %s" % (len(found), ", ".join(found[:6])))
 
     # Control: the same record passes when the login holds other values, so the hit came from the login.
     record = [good] + ["Seen: " + login[key] for key in keys]
