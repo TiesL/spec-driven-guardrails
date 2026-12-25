@@ -43132,3 +43132,17 @@ It changes modes of real directories only, never of links or files: `find` does 
 **AC consistency (Product decides).** AC5's "empty at that moment" holds inside a run; a case run by hand removes its sandbox only. AC8's second bullet goes further than this design: after a reboot the next run reports and does not remove. AC8's first bullet gets stronger, because `KILL` of the group is covered and the 3-second exception goes. AC6, AC7, AC9 and AC10 hold.
 
 **Violated when:** a case's directory outlives its worker's step without keep; the run directory outlives a stopped group while the watcher lived and nothing wrote in it; anything is removed on its name, age or place; a mode change reaches a link or a file; or two labs are present without `alongside`.
+
+#### Amendment 3, 2026-12-25 — Where the GitHub figures come from; #885 and #842 stay separate (#1160; card for C1-C4)
+
+**P1-P5 do not change, and #1160 builds no `TEST_TIMINGS_OUT` writer.** The runner already prints the suite wall time, the summed case wall time and the 25 slowest cases with wall and CPU time. `/usr/bin/time -p` gives the total CPU, and the sampler gives the disk. The writer of #885 would also be missing at P1's base, so it could give no before-and-after figure per case.
+
+**GitHub figures, added to the plan.** They are read from the three shard jobs of a `CI macOS` run:
+
+- Each shard log prints `Suite wall time`, `Sum of case wall time` and `Slowest cases`. The suite time of the leg is the largest of the three. Job and run times include setup and queueing, so they are reported apart.
+- Until #842, `docs/measure-ci-timing.sh` is no source for macOS job, step or case figures. Its `runs` mode reads the first job of a run, so only the run-level wall row holds. Its `log` mode mixes the three shards.
+- Never compare one shard before with the same shard after. Cases without a weight are dealt round robin in name order (A86), so each new case moves later ones. Compare the slowest shard, and the sum over the three.
+- Name the run ids and their number. Use the median of three runs on each side where there are three.
+- A gain named before the change is built is an estimate, and the card says so. Saved case time shortens the leg only as far as it lies in the slowest shard, divided by about the number of workers.
+
+**Violated when:** a GitHub gain rests on one shard's job or step rows, or a card does not say whether a figure was measured or estimated.
