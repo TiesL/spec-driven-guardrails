@@ -116,7 +116,15 @@ like protection without being it. Whether a plugin, an agent file or a
 connector linked to the account still offers a tool is what the live protocol
 checks. That check shows one installed Codex version, one account and the
 sources it names. A connector linked later, or a source added by a later
-version, is not detected.
+version, is not detected. Codex's version and linked services (connectors,
+plugins, agent files) stay as they were from this check to the end of the run.
+
+For the manifest approver of #1035 two more rules hold, which no code checks.
+Before the approver is launched, the login in the approver's Codex home is
+recent. From the approver's launch until `merge-risk-run approve` has run, no
+other Codex session uses that home. Both guard against a renewed or replaced
+login: `approve` scans the approver's report for the values the login holds
+then.
 
 The launch removes `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
 `GITHUB_ENTERPRISE_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and

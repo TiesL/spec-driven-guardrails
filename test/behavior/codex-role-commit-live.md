@@ -193,7 +193,8 @@ the names that were set. The tool-sources value is, in this order, `plugin`,
 `inventory` `codex` or `child`, then `connector linked` `yes`, `no` or
 `unknown`, separated by commas. A PASS shows one installed Codex version, one
 account and the sources named: a connector linked later, or a source added by a
-later version, is not detected.
+later version, is not detected. Codex's version and linked services (connectors,
+plugins, agent files) stay as they were from this check to the end of the run.
 
 - Date: none
 - Head SHA: none
