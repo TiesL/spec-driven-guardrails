@@ -41785,16 +41785,15 @@ No decision remains for the maintainer: the hash's reference, the chain's place,
 
 ### A136 — Trial-run safety before #1035's controlled first run: approved bytes at every read, no pair after grading, a sweep and a tree end that say what they do not know, and a live check of Codex's other tool sources (#1148; F74, F81; amends A107 addendum 5 amendments 9 and 10, A107 addendum 6 §3 and §5, A118 D2) — Proposed 2026-12-25
 
-**Status.** Proposed. It rests on two maintainer answers that do not exist yet:
+**Status.** Proposed. The two maintainer answers it rested on are decided
+(Decisions 210 and 211, 2026-12-25; Amendment 2 at the end of this entry has
+the words):
 
-- **D210 (Q1), assumed yes:** the runner may read the approver's own Codex
+- **Decision 210 (Q1), yes:** the runner may read the approver's own Codex
   `auth.json`, read-only, to scan the approval report. Only D7 depends on it.
-- **D211 (Q2), assumed yes:** limits L1 and L3 are accepted. Only those two
-  rows of the limits table depend on it.
+- **Decision 211 (Q2), yes:** limits L1 and L3 are accepted.
 
-**No test and no code that reads the approver's login is written before the
-maintainer's verbatim answer to D210.** QA and the Developer do every other
-part first.
+D7 and S1310 are now written like the other parts.
 
 The bar is D143, "simple over watertight". [V] means read at b31ca550 (PR
 #1142's head); nothing was run. [U] means an unverified platform fact.
@@ -41989,7 +41988,7 @@ is frozen.
   from output, ledger, state, evidence and argv. Control: the same record
   passes when the login holds other values.
 
-**If D210 is no,** exactly these fall away: the reader, its one call in
+**If D210 is no** (not taken: Decision 210 is yes), exactly these fall away: the reader, its one call in
 `approve`, S1310, the synthetic approver login in the labs' scratch homes, the
 `store=approver` line in `seam.md`, and the CHANGELOG clause. The home helper
 may stay or be folded back. In their place comes a limit, stated here and in
@@ -42083,9 +42082,9 @@ statement; the CHANGELOG bullet points to it.
 
 | Limit | What is not covered | Also stated in |
 | --- | --- | --- |
-| L1 (D211) | A session copy that is a link or does not read is not scanned and not copied back. It is deleted or named `left`. | `session_end`'s docstring; `seam.md`. Visible in the run through D9's line. |
+| L1 (accepted, Decision 211) | A session copy that is a link or does not read is not scanned and not copied back. It is deleted or named `left`. | `session_end`'s docstring; `seam.md`. Visible in the run through D9's line. |
 | L2 | A SIGKILL of the relay, or of the launching shell's group, leaves the operation running. | Docstrings of `lead_process_group` and `_relay`; the runner's header; the operating rule below. |
-| L3 (D211) | D8 shows one installed version, one account and the sources named. A connector linked later or a new source is not detected, and the launcher refuses neither plugins nor agent files. | `docs/codex-role-launch.md`; the protocol's Record text. |
+| L3 (accepted, Decision 211) | D8 shows one installed version, one account and the sources named. A connector linked later or a new source is not detected, and the launcher refuses neither plugins nor agent files. | `docs/codex-role-launch.md`; the protocol's Record text; the operating rule for L3 below (A107 addendum 6 §5's pre-checks). |
 | L4 | An interrupt between the child's creation and the runner holding its handle leaves no tree end. D10 makes that attempt unconfirmed instead of ended, so the sweep does not touch its copy. | `Runner`'s docstring. |
 | L5 | A corpus, or a delivered file in `grade`, changed while the call is under way is not promised to be detected. | `check_corpora`'s docstring. |
 
@@ -42095,6 +42094,27 @@ printed `process-group id` when `run` or `grade` starts. Stop with
 after that failed: a killed runner sweeps nothing, so its session copies stay
 (amendment 9 Y4). L2 was checked against the finding's original text (PR #1099,
 Review round 1), which Product could not read; the limit's wording holds.
+
+**Operating rule for L3, added to A107 addendum 6 §5's pre-checks** (Amendment
+2). **Codex's version and linked services (connectors, plugins, agent files)
+stay as they were from the D8 live check to the end of the run**, `grade`
+included.
+
+- In that time nobody installs, upgrades or downgrades Codex on the run host
+  (other sessions on the host and package managers included), links or unlinks
+  a connector on the approver's account, adds, changes or removes a plugin or an
+  agent file in the approver's Codex home, or changes which Codex home or login
+  the approver uses.
+- After `plan` and before the approver is started, the orchestrator compares
+  the live check's Record `Codex version` with `runtimes.codex.version` in the
+  run's `manifest.json`, and logs both. They must name the same version.
+- If they differ, or something on the list changed: the approver is not started,
+  no `run` or `grade` is called, and a call under way is stopped as under L2.
+  The live check is repeated and must be a PASS. A Codex binary that changed
+  after `plan` is refused by the runner as well (`delivered-drift`); the way out
+  is the planned binary again, or §5's restart.
+- The rule cannot hold what the vendor changes on its side, such as a connector
+  or tool it adds to the account. That stays undetected, within L3.
 
 **Rejected.** (a) A manifest comparison at each caller: the next caller forgets
 it. (b) Rehashing a corpus at each copy: cost per session for a writer who can
@@ -42131,10 +42151,98 @@ protocol record whose tool sources are not all `none`.
 **Falsifying check:** the one named under each decision. For D8's claim about
 the real Codex only the live run can falsify it, and it is unrun.
 
-**Revisit when:** D210 or D211 is answered no; the live run shows a source as
-`offered` or `not shown`; #1035's run prints `credential-file-unscanned
+**Revisit when:** the maintainer withdraws Decision 210 or 211; the live run
+shows a source as `offered` or `not shown`; #1035's run prints `credential-file-unscanned
 code=link` for a session that did not try to make one; or Codex documents a
 setting that turns a tool source off.
 
 **Effort:** Developer medium (about 150-250 lines), QA medium to large, Review
 medium.
+
+**Amendment 2, 2026-12-25 — Decisions 210 and 211 recorded, the L3 operating
+rule, and the Codex version record.** [V] means read at bf2530d8; nothing was
+run.
+
+**The decisions**, relayed verbatim by the manager:
+
+- **Decision 210:** "D210: 1". As presented to the maintainer: the runner may
+  read the approver's own Codex login (`auth.json` in the Codex home the
+  approver uses), read-only, only to scan the approval report before it is
+  posted; "the program reads that login, changes nothing, and blocks the report
+  if any of it appears in there."
+- **Decision 211:** "D211: 1". L1 and L3 are accepted. The maintainer was told
+  that L3 relies on not updating Codex and not linking anything new between the
+  check and the run.
+
+With Decision 211 the manager instructed that the run instructions say Codex's
+version and linked services stay as they were from the live check to the end of
+the run, and that the runner records the Codex version if that is cheap.
+
+**D7 is unchanged.** Its one reader, its one call in `approve`, its read-only
+open and its refusals are what was decided. Two statements make its reach
+exact; neither changes code:
+
+- "Any of it" means the login's secret values, by the rule that already covers
+  the run store's login [V `eval-run-core.py:555-568`]: `id_token`,
+  `access_token`, `refresh_token` and `OPENAI_API_KEY`, each whole, raw, in
+  base64 or with JSON escapes. A fragment of a value, another encoding and the
+  other fields of the file (the account ID among them) are not found.
+- The runner looks in the Codex home of its own environment (`CODEX_HOME`, else
+  `$HOME/.codex`). **Operating rule for #1035:** `approve` runs with the same
+  `CODEX_HOME` and `HOME` the approver was launched with. Otherwise it scans
+  for another login and does not notice.
+
+**L3** has its operating rule above, next to L2's. The Developer writes its
+first sentence into `docs/codex-role-launch.md` (after "is not detected") and
+into the Record text of `codex-role-commit-live.md` (the same place), there as:
+"Codex's version and linked services (connectors, plugins, agent files) stay as
+they were from this check to the end of the run."
+
+**The Codex version record: already there, so no runner code.**
+
+- [V] Read: the live preflight's contained probe runs `codex --version`
+  (`eval-run-containment.py:1431`, parsed at `:1512-1516`). No new call, no new
+  session, no credential read.
+- [V] Recorded: `runtimes.codex.version`, beside the binary's `digest`, in the
+  preflight record (`merge-risk-run:1767`, `:1630`) and, through `plan`, in the
+  manifest (`:2101`), which the approval's hash binds.
+- [V] Unreadable or of another shape: no runtime entry and P10 not shown
+  (`:1772`, `:1784`), so `author` and `plan` refuse `preflight-not-shown`.
+- [V] A change after `plan`: `run` and `grade` refuse `delivered-drift` on the
+  digest (`:3219`, `:3594`), and a later preflight withholds P10 when version or
+  digest differs from the manifest (`:1783`). The digest covers the package's
+  executables and the interpreter, not its other files.
+- A difference from the **live check's** version: the runner does not compare.
+  The operating rule above does, once, and refuses. Rejected: a comparison in
+  the runner. It would have to parse the protocol document, which the manifest
+  does not bind, or take a new argument, in a bound file, for one comparison the
+  orchestrator makes anyway.
+- Limits: the version names what is on the runner's `PATH`; the live check and
+  the approver must be started with the same `PATH`. Two installs of one version
+  are not told apart between the live check and the preflight.
+- **Falsifying check, in the existing S1159 (no new ID):** arm (b) asserts that
+  the preflight record's `runtimes.codex.version` is the string the Codex
+  stand-in prints for `--version` (`9.9.9-standin`, `live_1063.py:1038`). Red
+  when the runner records a constant or another value. The behavior exists, so
+  it is shown red by a mutant, not at QA's commit. S1159's arm "a changed bound
+  version withholds P10" already covers the manifest side.
+
+**Shares, added to those above.**
+
+- QA: S1310 (the line "S1310 is not used" goes); the synthetic approver login in
+  the lab's scratch Codex home, for every case that calls `approve`; the
+  `store=approver` line in `seam.md`; the S1159 assertion; and in S914 a rule
+  that the Record text says version and linked services stay as they were to
+  the end of the run, with a mutant that removes it. The lab's environment is
+  an allow-list that takes no `CODEX_HOME` from the host [V `matrix.py:533-542`];
+  it stays so, and no case runs `approve` outside it.
+- Developer: D7 in `eval-run-containment.py` and `merge-risk-run` (the reader,
+  the shared home helper, the call in `approve`), the CHANGELOG clause, and the
+  L3 sentence in the two documents. Nothing for the version record.
+- Affected cases: S1310 (new); the cases whose lab calls `approve` (through
+  `matrix.py`, `lineup_1035.py` and `safety_1148.py`, among them S1254, S1305
+  and S1308; an arm that sets `CODEX_HOME` needs the login there too); S914;
+  S1159.
+
+**AC consistency.** No AC is contradicted, narrowed or widened by this
+amendment. AC7 is now in force as written.
