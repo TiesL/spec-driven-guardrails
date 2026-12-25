@@ -42839,3 +42839,163 @@ exists; a judgment from before the latest `grading-start` reaches a result; or a
 repeat overwrites a file of an earlier pass.
 
 **Effort:** Developer small to medium (about 60-90 lines), QA medium.
+
+### A143 — Every file a suite run makes lies in one run root with a locked record; each level removes what the level below left, and the next run removes what a kill left (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
+
+Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open).
+
+Decisions in force (manager, 2026-12-25; not the maintainer's words): 85% is a working target that Product resets from the profile (Q1); no numeric disk cap (Q2); a failed case's sandbox goes too, with an opt-in keep, and cleanup covers a stopped run (Q4); no guessing about older leftovers (Q5). Q3 stays reserved: this entry approves no coverage change.
+
+**Causes, read from the code.**
+
+- `sandbox_create` (`test/lib.sh:72`) sets no removal, so a case without its own trap keeps its sandbox after it ends.
+- Labs live until the scenario ends (`matrix.py:8994`). One lab is a checkout of this repository, a bare clone, a second clone and a private repository pair. S1098 builds more than twenty.
+- A bare `mktemp -d` on macOS ignores `TMPDIR` (S1109's header), so the files of one run lie loose among those of other programs. Nothing can prove afterwards whose they are.
+
+**D1. One run root.** `test/run.sh` makes one directory, mode 0700, that holds everything the run makes:
+
+| Path | Content | Removed by |
+|---|---|---|
+| `<root>/results/` | today's results directory | the runner, last |
+| `<root>/c.XXXXXX/home` | the HOME-leak sentinel of one case | that case's worker |
+| `<root>/c.XXXXXX/tmp` | the case's `TMPDIR`; its sandbox lies here | the case itself, then its worker |
+
+- The worker starts the case with `TMPDIR` and `TEST_TMP_BASE` set to its `tmp`. A nested `test/run.sh` puts its root and its records under `TEST_TMP_BASE`, so inside the outer case.
+- Without `TEST_TMP_BASE`, the base is `getconf DARWIN_USER_TEMP_DIR` where that answers, else `${TMPDIR:-/tmp}`. The evidence script clears the environment, so a base that depended on `TMPDIR` alone would hide its leftovers from a run by hand.
+- Every `mktemp` call of the harness gets an explicit template. No `mktemp` shim goes on `PATH`: that would change the platform the suite tests.
+
+**D2. The case removes its own sandbox (AC5).** In `test/lib.sh`:
+
+- Sourcing the file sets `trap sandbox_destroy EXIT`. A case that sets its own trap later replaces it, as the existing ones do, and must call `sandbox_destroy` there.
+- `sandbox_create` makes `SANDBOX` below `TMPDIR` and stops the case if that fails. It then exports `TMPDIR` and `TEST_TMP_BASE` as `$SANDBOX/.case-tmp`, so Python's `tempfile` and nested runs also land inside the sandbox.
+- `sandbox_destroy` removes only a sandbox that this shell made. It remembers that path in a variable that is not exported. `SANDBOX` is exported, so without this a nested case that makes no sandbox would remove its parent's.
+- A second `sandbox_create` in the same shell first removes the previous sandbox (AC6). A case that needs both at once uses two directories inside one sandbox.
+
+**D3. One removal routine (AC9).** A new file `test/own_tree.py` holds the only code that removes a tree after changing modes:
+
+1. Refuse a path that is a symbolic link or not a directory.
+2. Try the plain removal, which never follows links.
+3. If that fails, give `u+rwx` to real directories only, judged by `lstat`, top down, and never to a link or a file. Then remove again.
+4. If anything is left, print the path and return a failure. The caller reports it and leaves its verdict as it was.
+
+The shell side runs `rm -rf` first and calls this file only when something is left, so an ordinary case starts no extra Python process.
+
+**D4. The `chmod` in the matrix is a defect, class `code`; replace it.** `matrix.py:8971-8974` walks with `os.walk`, which lists a symbolic link to a directory among the directories. `os.chmod` follows that link, so a lab that holds a link to an outside directory sets that directory to 0700. That breaks AC9.
+
+- `safety_1148.py:782-785` and `:1448-1451` do the same.
+- All three call D3's routine instead.
+- Verdict: PLAUSIBLE. It follows from the code and Python's documented behaviour; the probe to reproduce it was refused, and no lab with such an outside link was searched for. S1339 must show it red first.
+
+**D5. One open lab at a time (AC6).** `Lab` gets `close()`, which removes the lab's directory and its snapshot.
+
+- The constructor stops the scenario when another lab is still open, unless the call names it: `alongside=[lab]`. A forgotten `close()` is then a red case, not a silent disk cost.
+- A closed lab stays in `LABS`, because `redact` still needs its canaries.
+- Fixtures that make a lab-like base with `mkdtemp` follow the same order.
+- `alongside` is only for arms that read both labs, each with a comment that says why.
+
+**D6. The record that proves ownership (AC8, AC9).** Records lie in `<base>/sdg-test-runs.<uid>/`. It must be a real directory of this user with mode 0700; otherwise the run warns and makes no record.
+
+1. The runner makes `run.XXXXXXXX` there with `mktemp`, opens it as descriptor 8 and calls `own_tree.py claim 8 <record>`.
+2. `claim` holds the registry lock while it works. It takes an exclusive `flock` on descriptor 8 and checks that the path is still that file. If a sweep took the file first, the runner retries, at most three times.
+3. It sweeps the older records (D7). Then it makes the root with `mkdir` at `<record>.d`, puts a random token in a file inside it, and writes the root's path, inode and the same token into the record.
+4. The lock belongs to the open file, so it holds as long as the runner, `xargs` or any worker has descriptor 8. The kernel frees it at a kill or a reboot. Cases run with descriptor 8 closed, as with 9 (A100), so a daemon that a case leaves behind cannot block the sweep.
+5. At a normal end the runner removes the root, then the record. If the root cannot be removed, the record stays for the next run.
+
+No process id, age or name decides whether a run is alive. The device number is not recorded, because it can change at a reboot. Without `python3`, or when `claim` fails, the run makes an unrecorded root, says so, and still cleans up at its own end.
+
+**D7. The sweep.** It runs in `claim`, before any case starts, for a full and a filtered run. It removes a root only when all of these hold:
+
+- the record is a regular file of this user and parses exactly;
+- its lock can be taken;
+- the root is the record's own path plus `.d`, and a real directory of this user;
+- the root's inode and the token inside it equal the record's.
+
+If any check fails, the sweep leaves the root alone and prints its path. An incomplete record (a kill between steps 1 and 3) is removed; a directory beside it is reported, not removed. Nothing outside the registry is looked at, so leftovers from before this change stay (Q5).
+
+**D8. A stopped run.**
+
+- *Case:* its `EXIT` trap removes the sandbox, as today.
+- *Worker:* it catches `INT`, `TERM` and `HUP`, so bash runs the handler only after the case has ended. It then removes the case directory and exits without writing a status, which keeps A100's message for a case that ended without one.
+- *Runner:* its signals stay untrapped, so a signal to the runner alone still ends it at once. Its `EXIT` trap writes a `stop` file, which makes a new worker exit 255 and so ends `xargs`. It then waits at most 3 seconds for the `c.*` directories to go, and removes the root and the record.
+- *Still busy after 3 seconds:* the runner leaves the root and its record and prints the path. The next run removes it once the lock is free. Three seconds stays below the 5 that `local-macos-evidence.sh` allows between `TERM` and `KILL`.
+- No process is looked up or signalled by the cleanup.
+
+This rests on two properties that QA must pin on `/bin/bash` 3.2 and on bash 5 before the Developer builds on them: a fatal signal during a foreground pipeline runs the `EXIT` trap, and an `flock` taken by a child on an inherited descriptor outlives that child. My probes of both were refused, so both are unverified here.
+
+**D9. Opt-in keep.** `TEST_KEEP_SANDBOX=1`, or today's `MRR_KEEP`, keeps every sandbox, lab and the run root, and prints the paths. A run with keep makes no record, so no later sweep can claim its files. The user removes them by hand.
+
+**D10. The runner reports leaks.** After a case ends, the worker lists what is still in the case's `tmp` before it removes it. The end report prints `Cases that left temporary files: <n>` with their names. It does not turn a case red: that would change every scenario's verdict rule and belongs with C1 below.
+
+**Module check.** `own_tree.py` has a small Interface (`claim`, `remove`) over the lock, the record, the sweep and link-safe removal. Deleting it would bring that logic back in the runner, `lib.sh` and three fixtures. There is no adapter: no second implementation exists.
+
+**Rejected.** Removal by name pattern or age: it cannot tell foreign files apart. Process ids with start times: ids are reused, and a reboot needs a second rule. A background sweeper: outside the issue's limits. A trap in each of the cases that lack one: the next new case forgets it again.
+
+**Profiling plan.** The orchestrator runs P1, P2, P3 and P5 under `heavy.lock`, with no other heavy run alongside, in a scratch clone with full history at the named SHA. It records the SHA, UTC times, `sysctl -n vm.loadavg` before and after, and the exit code. No measured run is left out.
+
+| Run | Command | Records | Heavy | Runs |
+|---|---|---|---|---|
+| P1 baseline | `/usr/bin/time -p /bin/bash test/run.sh > suite.out 2>&1`, `TEST_JOBS` and `TEST_SHARD` unset, with the sampler below | suite wall, summed case wall, total CPU, wall and CPU of the 25 slowest cases, S1105's own progress marks, peak disk | yes, about 70 minutes or more | 1 |
+| P2 per case | `TEST_JOBS=1 /bin/bash test/run.sh <id>_` for S1095-S1098 and S1250-S1259, one at a time, with the sampler at 1 second | wall, CPU and peak disk of each case alone | yes, est. 30-60 minutes | 1 each |
+| P3 inside a case | `TMPDIR=<scratch> python3 -I -m cProfile -o <id>.prof test/fixtures/merge-risk-run-1035/matrix.py <id>` for s1096, s1097, s1098, then `python3 -m pstats <id>.prof` | time in `Lab.build_repos`, `Lab.setup`, `Lab.prepare`, `Lab.op`, `cleanup`, and the number of calls | yes, est. 25 minutes | 1 each |
+| P4 `check` | `/usr/bin/time -p ./check --no-tests`, then each validator it starts, timed alone | which validator costs the time that S274 pays 18 times | no | 3 |
+| P5 after | P1 at the PR head that contains the same base, on the same day as a P1 | the same figures | yes | 1 |
+
+- Sampler, in a second shell, stopped by its own process id: `while :; do echo "$(date +%s) $(df -k "$(getconf DARWIN_USER_TEMP_DIR)" | tail -1)"; sleep 5; done > df.log`. Peak use is the free space at the start minus the lowest free space.
+- If an AC1 ratio of P5 lies within 3 points of the target, repeat both P1 and P5 and report all four.
+- P1 serves for the profile. If P5 falls on a later day, AC1 needs a new P1 on that day.
+- `test/macos-case-times.tsv` holds hosted CPU times from 2026-12-03 and has no row for the merge-risk run cases. It is a hint for P4's targets, not a baseline.
+
+**Candidates that keep coverage.** The base is 16362 s of summed case time (manager, 2026-12-24), so 15% is about 2450 s. The savings are estimates, not measurements.
+
+| # | Change | Expected saving, case time | Confirmed by |
+|---|---|---|---|
+| K1 | Early removal (D2, D5): less disk pressure, less to delete at once | 0-490 s | P1 against P5, `cleanup` in P3 |
+| K2 | Build the repositories of a lab once per case, and copy them for each next lab with its own paths written in; every lab stays separate | 160-490 s | time and calls of `build_repos` in P3 |
+| K3 | S1105: shorten setup that its arms repeat, no arm or assertion removed. S1109 runs it again, so a saving counts twice | 0-400 s | S1105's progress marks in P1 |
+
+Together that is 160 to about 1400 s, or 1-9%. **On these estimates, 85% is not reachable without a coverage or scope change.** Build K2 or K3 only if the profile shows at least 150 s for it.
+
+**Changes that need their own card (Q3 or the issue's limits); none is approved.**
+
+| # | Change | Expected saving, case time | What would no longer be checked |
+|---|---|---|---|
+| C1 | S1109 stops running its sixteen scenarios again. D10's report becomes the witness for every case in its own run, and turns red on a leak. The planted controls stay | 600-725 s, plus less load on the other workers | a leak through a bare `mktemp` on macOS, unless the shim is kept; the scenarios' second run under load; a run of S1109 alone would prove only the controls |
+| C2 | S274 plants several faults in one tree, so it needs fewer than its 18 `check` runs | 200-260 s | that each fault alone makes `check` fail, and that the tree is green again after each one |
+| C3 | Labs of one case start from one prepared state (`fetch`, `preflight`, `author`, `plan` run once) | 300-900 s | those four operations running again before each arm |
+| C4 | Make the validators behind `check --no-tests` faster. S274, S895 and about twenty other cases call it | not estimated; P4 decides | nothing, but it changes production scripts, which the issue's limits exclude |
+
+**Order.** P1-P4 come first. Product then resets AC1. If the target needs C1-C4, the maintainer decides before QA and the Developer start, as the issue says. D1-D10 do not depend on that answer, so I recommend building them in any case.
+
+**Scenarios claimed: S1334-S1340.** S1341 stays free for K2 or K3.
+
+| ID | Shows | AC |
+|---|---|---|
+| S1334 | a passing case, a failing case and one without its own trap each leave an empty `TMPDIR`; a nested case does not remove its parent's sandbox; keep keeps and names it | AC5 |
+| S1335 | the earlier lab is gone before the next is built; a forgotten `close()` turns the case red; `alongside` allows two | AC6 |
+| S1336 | `INT`, `TERM` and `HUP` to the process group leave no root and no record; a case that ignores `TERM` leaves both, reported, and the next run removes them; a signal to the runner alone still ends it promptly | AC8 |
+| S1337 | after `KILL` of the group, the next full and the next filtered run remove the root before the first case starts | AC8 |
+| S1338 | unchanged after a sweep: foreign directories and files with the same name shape, a live run's root, a kept root, a root with a wrong token or inode, a malformed or linked record | AC9 |
+| S1339 | a tree with directories of mode 0 is removed, while the file and the directory its links point to keep content and mode; for `matrix.py`, both places in `safety_1148.py`, and the shell route; a removal that fails is named and changes no verdict | AC9 |
+| S1340 | the leak report names a leaking case and counts 0 for a clean one; without `python3` the run warns, runs and cleans up at its end | AC5, AC8 |
+
+**Work split.**
+
+- *QA:* S1334-S1340 with their cases, red first, and the two bash and lock properties of D8. The `close()` and `alongside` calls and D4's replacement in the merge-risk fixtures. The cases and fixtures that call `mktemp` without a template (S191, S192, S210, S238, S239, `agent-dispatch-helpers.sh`) or `mkdtemp` without removal; D10's report finds the rest. The copy of `own_tree.py` into `runner829.sh`'s fixture where a case needs the sweep.
+- *Developer:* `test/run.sh`, `test/lib.sh`, `test/own_tree.py`, the CHANGELOG bullet, and K2 if the profile supports it.
+- *Affected cases:* S3, S165, S168 and S708 (`lib.sh`); S838-S841, S1052-S1055, S1068, S1069, S1236 and S375 (`run.sh`); S736 and S1107 (`TMPDIR`); S1109 (its text and controls do not change); the merge-risk run cases S1085-S1099, S1125, S1136, S1151, S1152, S1155-S1161, S1197-S1209, S1250-S1259, S1304-S1313, S1318 and S1319.
+- The runner keeps calling `rm` through `PATH` with the root as argument, because `runner829.sh` copies the timing files at that call.
+- The PR follows #1156 and the #1035 manifest freeze, as already ordered.
+
+**AC consistency.** None is contradicted. Product decides on these differences:
+
+1. **AC1:** probably not reachable as written; see the candidates.
+2. **AC5:** "that directory is empty" covers files made through `TMPDIR`. A production script under test that calls a bare `mktemp` on macOS writes outside it.
+3. **AC6:** read as sandboxes and labs. Several repository copies inside one sandbox go with that sandbox.
+4. **AC8, stopped run:** a case that does not end within 3 seconds leaves its files until the next run. AC8 now promises no leftover for every `INT`, `TERM` and `HUP`.
+5. **AC8, single case:** a case run by hand and then killed has no record, so nothing removes its sandbox later. The issue's limits say only that such a run does not sweep.
+
+AC10 holds: neither A84 nor `local-macos-evidence.sh` changes. The new report line matches neither summary line that script reads (`Cases run: N`, `Tests: N passed.`).
+
+**Violated when:** a cleanup removes or changes something whose record, lock, inode and token were not all checked, or that the removing process did not make itself; a mode change follows a link; a case ends with its sandbox still there and no keep set; two labs are open without `alongside`; a failed removal changes a verdict; or a scenario loses an arm, control or assertion without the maintainer's decision.
+
+**Effort:** Developer medium (about 200-300 lines), QA large (seven scenarios and lab closing in the merge-risk fixtures).
