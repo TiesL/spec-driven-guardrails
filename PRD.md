@@ -4165,6 +4165,40 @@ judgment, but a role writes its own report.
 (`sha256sum`, `openssl`, `python3`), and QA's comparison script, which uses
 `gh api` (every profile denies it) and stays an orchestrator step (OR46 (c)).
 
+### F115 — At each release the contract-text freeze restarts from the released bytes (issue #1028; follows #1022)
+
+**Covered by:** pending (#1028)
+
+**Serves:** #1028; Human decision 10 on #1004 (option A, "L5 A"; card L5).
+**Status: PROPOSED, not built.**
+
+The exact-bytes freeze on contract text compares each frozen file with a historical base plus a
+chain of approved changes. Every approved edit adds one link, so the chain only grows: 21 links
+today over one base, and every edit and every long branch has to reconcile all of them. The
+protection stays; the growth stops.
+
+1. **What restarts.** At each release, QA takes the commit that carries the release tag as the new
+   base for every freeze that applies approved changes to a historical base, empties the chain
+   of the changes made up to that commit, and re-pins the digests of the frozen files from that
+   commit's bytes, once. A change merged after the release commit stays a link on the new base.
+2. **What does not change.** The frozen files, the comparison (exact bytes, count-one pairs), the
+   mutation controls and the structural authority assertions. Between releases the freeze works as
+   it does now: an edit of a frozen file is accepted only with its own approved link. The reset
+   changes no byte of any frozen file, so no behavior run and no new stamp are needed.
+3. **What it must prove first.** The old freeze passes unchanged on the release commit, so the
+   reset blesses only bytes the old chain already allowed. The new digests come from
+   `git show <release commit>:<path>`, never from the working tree.
+4. **What is kept.** For each dropped link: its issue, its decision record, its paths and pair
+   count, listed for the Reviewer and kept in the repository. The pair files stay readable at
+   the release commit.
+5. **Where it is written.** One step in `skills/release-branch-workflow/SKILL.md`, in
+   spec-driven-guardrails only (adopted projects have no such freeze). The wording is the
+   maintainer's to accept.
+
+**Out of scope for F115:** removing the freeze (card L5 option B) or keeping the growing chain
+(option C), any change to a frozen file's text, a gate that refuses a release without a reset,
+and the stamp or a paid behavior run.
+
 ## Non-functional characteristics
 
 ### Security
