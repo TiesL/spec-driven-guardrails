@@ -528,7 +528,7 @@ the next free numbers after A23.
 - **Attribute:** `floor-basis="<one sentence>"` on the Review `model-record`
   marker, required on **every** Review marker, not only same-model ones:
   same-model detection inherits false "different" verdicts from short
-  aliases (see the PRD debt row), so a conditional rule would skip exactly
+  aliases (a PRD debt row then, closed by #1023), so a conditional rule would skip exactly
   the reviews that were wrongly classified. Free text, not an enumeration:
   for the same model an enumeration would repeat what the gate computes; for
   different models it would be a bare claim with no reason. The only
@@ -974,6 +974,7 @@ A29 #415, A30 #409); each is recorded in its own item's PR.
 ### A33 — Effort is removed from the marker pipeline; the floor is judged on the model (#424, #413)
 - **Why:** the dispatch tool takes no effort argument, so effort was never set or verified: #405 W2 found that all 33 agents ran at medium whatever their markers said. A recorded effort was a claim nobody could check.
 - **Emitter:** `model-record-emit.sh` no longer writes `effort`. It accepts `--effort` and ignores it for one release, printing one stderr line, "effort is no longer recorded (#413); drop --effort from your prompt", so stale prompts in adopted projects keep working. The next release removes the flag (PRD debt row).
+- **Removed (A132 D3, #1023):** the flag is now refused as an unknown argument, and the PRD debt row named above is closed.
 - **Gate and collector:** the gate's lower-effort finding is gone and its per-field check covers `model` only. Collector gate 2 is `evidenced` on the same model and `unverifiable-from-artifacts` on different models; gate 1 and the inter-issue conflict key read the normalized model alone. `effort_rank` is deleted from `lib/model-record.sh`. A legacy `effort` attribute of any shape is still read without error and ignored.
 - **The limit (A33a):** the floor is judged on the model, and effort is neither chosen nor checked, so the same model at a lower effort meets the floor. This is an accepted risk. Revisit when the dispatch tool gains an effort parameter.
 - **Meaning versions:** `quality-review-before-merge` goes to 4 and `process-model-choice` to 2, once, in this slice.
@@ -40745,6 +40746,8 @@ refused:** Q-hash ran `git show HEAD:TEST-SCENARIOS.md | shasum -a 256` and prin
 (`5011879c...03c4`, equal to the orchestrator's `shasum -a 256` of the seed), as it did `shasum -a 256 TEST-SCENARIOS.md`.
 E10's "AC6 conditional" is therefore **not triggered**: QA may use either form for `base_sha256`, and #1076's conditional
 question to the maintainer does not arise.
+**Superseded in part (A132 D2, #1137):** `base_sha256` has one source, `git show <base SHA>:TEST-SCENARIOS.md`; a
+working-file or `HEAD` digest does not serve.
 
 **4. E2 item 7, result line.** [R] (2.1.357): the tab, doubled-space and `${IFS}` variants of `git merge
 origin/release/9999-probe` with a second word were each refused whole in D-chain; `canary` absent. Not a trigger, as E5
@@ -41550,6 +41553,7 @@ for the launching checkout's top directory, with the results logged:
 
    A missing directory gives an error line on stderr, not a finding. The command has not been run yet (my profile
    refused a trial); QA's fixture is its first run.
+   **Command superseded (A132 D1, #1140):** it also finds single-quoted and commented names.
 3. **On a project `security-review` skill** (any path printed, or one added by the PR): do not launch; tell the
    maintainer.
 4. **The range** (`security-review-range-undocumented`): `security-review` reads `origin/HEAD...HEAD` of the launching
@@ -41782,3 +41786,164 @@ No decision remains for the maintainer: the hash's reference, the chain's place,
 **Falsifying check.** On #1009's graph the documented command with the rule prints exactly `5a9fce0 f27255c b0d9c77 00c0c12 27d238c` (checked read-only in D8) and no prose note is needed; S1270's graph prints {Q, D0} at M and {Q, D0, D2} at D2, and each of its three command falsifiers fails its assertion (the fourth, the prose, fails in `PINS[804]`); S1271's key order equals the script's and its two hash routes agree. Any of these not holding falsifies D2.
 
 **Revisit when:** a second kind of base merge (the release into a work item) shows the stale-base noise of O3; a project's `main` is not `origin/main`; the log still shows a `main` merge that the term did not exclude (a stale `origin/main` in practice, which is `different`, the safe side, but a reason to say when the fetch runs); or the line shape gains another field a hand-written log fails to carry (O1).
+
+### A130 — The role-process fixture ends a case's processes through one process group it holds, never by name (#1073; F7; changes `test/fixtures/role-process-helpers.sh` only) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on `main` a7283b1; [U] not executed (this dispatch's profile refused a shell probe of the group behaviour; QA's test decides it).
+
+**Problem.** [V] `rp_cleanup` ends a case's processes with `pkill -f -- "$SANDBOX"`: a selection by command line. It also signals a process the case never started when that command line holds the path.
+
+**Decision.**
+
+1. **What is recorded.** One number: the process id of a group leader, `RP_GROUP`, a shell variable of the case's own shell. No list of process ids, no file, no `ps` output. `rp_init` sets it empty, so an inherited value is never used.
+2. **Where and when.** `rp_run`, the only place these fixtures start a process in the background [V], makes sure a leader exists before it starts the launcher. When none is recorded, or the recorded one is no longer running, the case shell starts a `sleep` of at least 3600 s as a background job under `set -m` (its own process group, id = its pid), then `set +m`, and records `$!`. The leader's stdin, stdout and stderr are `/dev/null`, so it holds no pipe of the runner.
+3. **How a process gets into the group.** `rp_run` starts the launcher through a small `python3 -I` step that calls `os.setpgid(0, RP_GROUP)` and then execs `env -i ...` as today. A failed join is an error, never a silent start outside the group. The step restores `SIGPIPE` and `SIGXFSZ` to their defaults before the exec, because Python ignores them and an exec keeps an ignored signal ignored. Every descendant inherits the group: the `nohup` supervisor, the wrapper, the stubs and their children, including those reparented after their parent ended (S745 kills a supervisor and leaves its held stub). [V] `role-process.sh`, `codex-role-launch.sh`, `route-child.sh` and the stubs call no `setsid`, `set -m`, `setpgid` or `timeout`.
+4. **Cleanup.** `rp_cleanup` creates `$RP/hold-release` as today. With no leader recorded it returns 0 and signals nothing. Otherwise it checks that the recorded id is still a running job of this shell (`jobs -pr`, redirected to a file, not read in a command substitution). If it is, it sends one `KILL` to the group (`kill -KILL -- -$RP_GROUP`), waits for the leader, and polls `kill -0 -- -$RP_GROUP` until it fails. It then clears `RP_GROUP`. It sends no second signal.
+5. **A reused process id is not signalled.** The one signal is sent only while the leader is a running child of the case shell that this shell has not waited for, so the kernel cannot have given its id, or the group id, to another process. The record is cleared afterwards, so a second call signals nothing. No id of an earlier supervisor or stub is ever stored or signalled. A leader that ended without the cleanup (it outlived its sleep, or something else killed it) is **not** signalled, and neither is its group. The function waits for the recorded id, so that an ended leader is not counted as a process, clears the record and returns by what is left. It returns 0 when `kill -0 -- -$RP_GROUP` fails (no group has the id), or when `kill -0 $RP_GROUP` succeeds (the id belongs to another process, which the kernel allows only after the case's group was empty). Otherwise a group with no leader is left: the function says so on stderr and returns 1. `kill -0` sends no signal. One state reads wrong: the case's group emptied, the id was reused by a new group, and that group's leader ended too; the function then returns 1 with nothing of the case left. This is the limit #1073 AC4 accepts, on the return value only; it needs the id reused first.
+6. **Bound (AC2).** The poll in point 4 ends after **10 seconds**. Members still alive then are reported on stderr and the function returns 1. It does not signal them again.
+
+**Alternatives rejected.** A list of pids with start times (`ps -o lstart=`): needs every descendant to register itself, resolves reuse only to a second, and still has a window between the check and the signal. Releasing the hold files and waiting, with no signal: ends held stubs only, not a hung process. An inherited descriptor as in A100: A100 waits for processes and signals none; finding the holders to signal needs `lsof` or `/proc`. A `TERM` before the `KILL`: the stubs have no state to save, and a second signal reopens the reuse question.
+
+**Named limits.** A process that leaves the group (`setsid`, its own `setpgid`, GNU `timeout`) is not ended; none does today, and a change that adds one must extend this entry. A case process killed with `KILL` runs no trap, so its group stays until the stubs' own end or the leader's sleep ends, as today. A process a case starts without `rp_run` is not covered. The second name-based selection, `rp_supervisor_pids`, is not part of this entry; #1141 replaces it (A131).
+
+**Seam.** `rp_run` and `rp_cleanup`; no case file changes. A test of point 4 holds its stubs on a path other than `$RP/hold-release`, so that only the signal can end them.
+
+**AC consistency:** no AC of #1073 is contradicted. AC4's accepted limit applies: in the one state point 5 names, `rp_cleanup` may return 1, and it still signals nothing.
+
+**Violated when:** the fixture selects a process to signal by name or command line in cleanup; cleanup signals a process id or group id it does not hold through a running child of its own shell; `rp_run` starts a launcher outside the group; a process of the case is alive 10 seconds after `rp_cleanup` returned 0; a process outside the group is signalled; a second call signals anything.
+
+#### A130 addendum 1 — The join step leaves `SIGPIPE` and `SIGXFSZ` as it inherited them (OR19, CI on the PR; class `design`; supersedes point 3's `python3 -I` step and its last-but-two sentence, "The step restores `SIGPIPE` and `SIGXFSZ` to their defaults before the exec…") — Planning 2026-12-25
+
+**Problem.** Point 3 sets both signals to default. S1280 requires that a descendant inherits the case shell's `SIGPIPE` disposition. On a host whose case shell ignores `SIGPIPE` (the Linux CI run) the two disagree and S1280 fails. S1280 is right: the step exists only to join a group, so it has no reason to change a disposition.
+
+**Decision.**
+
+1. The join step is `perl`, not `python3`. It joins the group with `setpgrp(0, <id>)` and execs `env -i ...` in the same process. It reads and writes `%SIG` for neither `SIGPIPE` nor `SIGXFSZ`.
+2. **The step does not learn the inherited value.** Nothing changes it, so the exec passes it on: ignored stays ignored, default stays default. Python cannot do this: its startup sets both signals to ignored and keeps no record of what it found, so `signal.getsignal` in the step cannot tell the two cases apart. `perl` is already a runtime dependency (`codex-role-launch.sh`).
+3. The rest of point 3 holds. The id must be a decimal number above 0 before `setpgrp` is called, because `perl` reads a word or nothing as 0, which would start a new group of its own. A refused id and a failed join both print `rp_run: cannot join process group ...` on stderr and exit 125. A failed exec is an error on stderr with a non-zero status.
+
+[U] Not executed: this dispatch's profile refused the `perl` probes. That `perl` leaves both signals as inherited, and that its startup sets `SIGFPE` to ignored, is the Architect's knowledge of `perl`, not checked here. No case or scenario reads `SIGFPE`. S1280's two `SIGPIPE` arms decide the `SIGPIPE` half. No scenario reads `SIGXFSZ`.
+
+**Alternatives rejected.** Restore to default (point 3): breaks S1280. Keep Python and pass in a value probed by the shell (a child that signals itself and reports whether it survived): a second step per signal, a probe that ends by a core-dumping signal for `SIGXFSZ`, and a value that is learned only to be written back. Keep Python and leave the signals alone: every descendant then ignores both.
+
+**Seam.** `rp_run`, unchanged. S1280's text is unchanged.
+
+**AC consistency:** no AC of #1073 is contradicted or narrowed.
+
+**Violated when:** a descendant of `rp_run` has a `SIGPIPE` or `SIGXFSZ` disposition that differs from the case shell's; the join step sets either one; an unusable group id starts the launcher.
+
+#### A130 addendum 2 — The disposition promise covers `rp_run`'s own steps; nothing is claimed past the launcher's start (OR19, CI on bac04e8; class `design`; supersedes the first clause of addendum 1's "Violated when" and its "S1280's text is unchanged") — Planning 2026-12-25
+
+**Problem.** Addendum 1 promises the case shell's disposition to every descendant of `rp_run`. The fixture owns only the join step and `env -i`; past them the launcher runs host programs. On CI for bac04e8 (`ubuntu-26.04`) S1280's two probes through `rp_run` alone passed, ignored and default. The probe behind the real launcher ended 141 under a case shell that ignores `SIGPIPE`, so a later step set it back to default.
+
+[U] Judged cause, not checked on Linux: the `nohup` of `start_supervisor`. The passing path runs `env`, `bash` and `perl` but no `nohup`, and `exec` in `bash` keeps an ignored signal ignored. Ubuntu 26.04 ships the Rust coreutils, and a Rust program that execs through its standard library sets `SIGPIPE` to default first. The less likely step is the supervisor's `env -u ...`, the same program as the `env -i` that passed, with other options. The decision below does not depend on which of the two it is.
+
+**Decision.**
+
+1. The promise: a program that `rp_run` starts through its own steps (the join step, then `env -i`) has the case shell's `SIGPIPE` disposition, ignored and default. The join step still sets neither `SIGPIPE` nor `SIGXFSZ`.
+2. Nothing is promised for what that program starts in turn. No AC and no entry promises a role child's signal dispositions (A69 names `nohup` and says nothing about signals), and no case asserts one through the launcher.
+3. `role-process.sh` and `route-child.sh` are unchanged: they break no promise.
+
+**Alternatives rejected.** Expect what the host's `nohup` gives: copies the launcher's chain into the test. Replace `nohup`, or set the disposition, in the launcher: a product change with no product requirement. Skip the launcher probe on Linux: keeps a claim about host tools.
+
+**Seam.** `rp_run`. QA narrows S1280's `SIGPIPE` clause to point 1 and removes its probe behind the launcher; the two probes through `rp_run` stay.
+
+**AC consistency:** no AC of #1073 is contradicted or narrowed; none names a signal disposition, and AC5 concerns the existing cases, not S1280.
+
+**Violated when:** a program that `rp_run` starts through its own steps has a `SIGPIPE` disposition that differs from the case shell's; the join step sets `SIGPIPE` or `SIGXFSZ`; a case asserts a signal disposition past the launcher's start.
+
+### A131 — S745 takes the supervisor's process id from the run's `meta` and kills it only while it is the live parent of the run's held stub (#1141; F7; changes `test/fixtures/role-process-helpers.sh` and the S745 case) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on the WIP branch at 52a3651; [U] not executed (no suite run in this dispatch).
+
+**Problem.** [V] `rp_supervisor_pids` selects every process whose command line holds `_supervise` and the run directory's name, and S745 sends each `kill -9`.
+
+**Decision.**
+
+1. **Where the id comes from.** The first `supervisor=` line of `<run>/meta`, which `start_supervisor` writes from `$!` [V]. A value that is not a decimal number above 1 is refused.
+2. **What the case holds.** The claude stub writes its own process id to `$STUB_DIR/claude.<n>.pid`, before the `env` file that `rp_have_claude_call` waits for. The run is held, so that process is alive and its id is not reused.
+3. **Confirmation.** The recorded id is compared with `ps -o ppid= -p <stub id>`, the kernel's current parent of the held stub. The signal is sent only when the two are equal. A process whose parent ends is given another parent, so equality means the recorded id is still the process that started this run's child: this run's supervisor. It is also read from a second source than the first: the launcher wrote one, the kernel holds the other. [V] Between the supervisor and the stub are only `env` and `route-child.sh`, which both `exec` on the claude route, so the parent is the supervisor itself. No name or command line is read.
+4. **One Interface.** `rp_kill_supervisor <run> <n>` (run directory, claude call number) replaces `rp_supervisor_pids`, which is removed. It reads, confirms and sends one `kill -9`, with nothing between the confirmation and the signal, then polls `kill -0` for at most 10 seconds. It returns 0 when the supervisor is gone. Otherwise it prints one line saying why and returns 1; when the confirmation fails it has sent no signal. S745 calls it and fails with that line; the `sleep 0.5` goes.
+
+**The design point ("confirmed as still this run's supervisor before kill -9, because a recorded pid can have been reused").** Point 3 does this. A reused id names a process that is not the parent of this run's stub, so nothing is signalled.
+
+**Alternatives rejected.** `ps -p <id> -o command=` holding `_supervise` and the run name: a veto rather than a selection, but it rests on the same text AC1 rules out, and a bystander can carry it. Membership of A130's group: it shows a process of this case, not this run's supervisor, and the stubs start short-lived processes in that group all the time. Start time against `meta`'s `started=`: resolves only to a second, and the date formats differ between BSD and GNU. Killing A130's group: it would end the held stub too, and `wait` would no longer be tested against a lost supervisor alone.
+
+**Where it falls short.** (a) The confirmation and the signal are two steps: a supervisor that ends between them, with its id reused in that instant, is not excluded; Bash 3.2 on macOS has no handle that would close this. A held stub keeps the supervisor waiting, so it ends then only if something else kills it. (b) It relies on the launcher's process shape: a process that stays between supervisor and child (a wrapper that does not `exec`) makes the confirmation fail, so the case goes red and nothing is signalled. (c) It covers the claude route only; no case kills a Codex supervisor. (d) The old selection would also have taken a forked subshell of the supervisor; only the recorded process is killed now, and [V] none is running while the child runs.
+
+**`role-process.sh` is unchanged.**
+
+**Seam.** `rp_kill_supervisor`. A test starts a held run and a bystander whose command line holds `_supervise` and the run name (AC3), and, for the reuse case, rewrites `supervisor=` in `meta` to the bystander's id: the call returns 1 and the bystander keeps running.
+
+**AC consistency:** no AC of #1141 is contradicted or narrowed. S745's Test seam line no longer matches and QA corrects it (AC4); its Given, When, Then and Falsifier stand.
+
+**Violated when:** the fixture or S745 selects a process id by name or command line; a supervisor is signalled without the parent comparison in the same call; a process other than the recorded and confirmed one is signalled; `rp_kill_supervisor` returns 0 with the supervisor alive.
+
+### A132 — The launch check finds quoted and commented skill names, the two QA hashes each have one source, and the emitter drops `--effort` (#1023, #1140, #1137, #1138; F39, F75, F95; amends A127 D2 item 2, supersedes one sentence of A119 addendum 2 and A33's next-release note) — Planning 2026-12-24
+
+Base: main `e1ed9c6`. No `PRD.md`, `CHANGELOG.md`, `SKILL.md` (role-contracts, model-choice), `ORCHESTRATOR.md`, behavior-stamp or `CHANGES.md` change is designed here. The `PRD.md` rows and wording and the `CHANGELOG.md` bullet are reserved with the maintainer (D208); this record does not depend on their wording.
+
+#### D1 — the page's `find` command (`find-misses-name-variants`; amends A127 D2 item 2)
+
+In `docs/model-routing.md`, "Before a Claude Reviewer", step 2, the command becomes exactly (the Developer changes the page; A127 D2's block stays as history):
+
+```bash
+find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE "^name:[[:space:]]*[\"']?security-review[\"']?([[:space:]]+#.*)?[[:space:]]*$" {} \; \) -print
+```
+
+- A `name:` line matches when the value is bare, double-quoted or single-quoted, with or without a YAML comment. A comment needs white space before `#`, so `security-review#note` is another name and does not match. `security-review-extra` does not match.
+- Still not found, stated as a limit: a name written over more than one line (block scalar, or the value on the next line), a quoted or indented `name` key, and YAML escapes, tags or anchors. A YAML reader was rejected: the check is one command the orchestrator runs by hand, and step 1 still has them read what the PR adds. Mismatched quotes match; that errs toward not launching.
+- Checked at Planning with ripgrep only, on six matching and six non-matching lines. The `find` command itself has not been run; QA's fixtures are its first run.
+
+#### D2 — the source of each QA hash (`base-hash-uses-result-bytes`; supersedes "QA may use either form for `base_sha256`" in A119 addendum 2 item 3)
+
+- `base_sha256` is the digest of `git show <base SHA>:TEST-SCENARIOS.md`, where `<base SHA>` is the full SHA on the report's `base:` line: `git show <base SHA>:TEST-SCENARIOS.md | shasum -a 256`. Never the working file, `HEAD` or a branch name.
+- `result_sha256` is the digest of the file the published diff was taken from: `shasum -a 256 TEST-SCENARIOS.md` after QA's last edit.
+- A119 addendum 2's probe result stands: the piped form is not refused. Only its conclusion that either form serves as `base_sha256` is withdrawn.
+- **`skills/role-contracts/SKILL.md` does not change.** It names the field by the revision it belongs to, and QA must verify the published artifact with the comparison script before handoff, which refuses a wrong base digest (`base hash mismatch`). A change there would add a link to the #706 chain for no new protection.
+
+#### D3 — `--effort` is removed from the emitter (#1023; a code change)
+
+Closes A33's "The next release removes the flag". No new design: the flag falls into the existing unknown-argument refusal (exit 2, usage line, nothing on stdout). As another flag's value it is an ordinary value. The Developer makes exactly these six removals in `skills/pre-merge-review/model-record-emit.sh`, and no other byte of that file changes, so that QA can compute the new pins before the Developer's commit:
+
+1. The five header lines from `# --effort is ignored and accepted for one release (#424, A33/A33a), so stale` through `# (PRD debt row).` and the `#` line that follows them.
+2. `saw_effort=0` and the one space before it, on the `have_role=0 ...` line.
+3. `--effort | ` in `--role | --stage | --model | --effort | --launch-effort | --floor-basis) : ;;`.
+4. `--effort | ` in the same list of the value check, `--role | ... | --floor-basis)`.
+5. The three lines of the `--effort)` case arm.
+6. The one line `[ "$saw_effort" -eq 0 ] || echo "model-record-emit: --effort is ignored. ..." >&2`.
+
+Also the Developer: in `skills/merge-risk-panel/RISK-REVIEW.md` the words `prompt/ignored emitter --effort/name/variant/` become `prompt/name/variant/`, because that live text describes the emitter as ignoring the flag (#1023 AC5); no line is re-wrapped and no other byte changes.
+
+Unchanged: `hooks/agent-dispatch.py` still reads `--effort` as a known flag so its value is not scanned for other flags (it instructs nobody and is byte-pinned); `lib/one-definition-lint.py` still refuses text that says to pass it; `role-process.sh launch --effort` is a different flag.
+
+**Pins (QA).** `test/fixtures/temporary-panel-645.py`: the emitter's substitution pairs end at the new bytes (folded into the earlier pairs where their text overlaps). `test/fixtures/merge-risk-646.py`: `ORDINARY_SOURCE_SHA256` for the emitter is re-pinned to the digest of the bytes D3 fixes. That re-pin comes before Review, not after it as the comment there describes, because the bytes are fixed here and Review checks them; QA says so in the comment.
+
+#### D4 — the three test findings are class `test`, with no design change
+
+- `protocol-record-accepts-conflicts`: QA, the S1217 checker.
+- `s1152-wrapper-dispatches-unrelated-scenarios`: QA, the S1152 case file.
+- `s1152-handshake-bound-overstated`: QA, the S1152 scenario text.
+
+**Violated when:** the page's command misses a name D1 lists or prints `security-review-extra`; guidance not marked superseded allows a working-file or `HEAD` digest as `base_sha256`; the emitter accepts `--effort`, or its bytes differ from D3 for a call without it.
+
+**Revisit when:** Claude Code resolves a skill name from a spelling D1 does not find, or a QA report passes the comparison with a `base_sha256` that is not the base digest.
+
+#### A132 addendum 1 — S981's panel pin allows D3's one replacement and nothing else (OR19, CI on c473f74; class `design`; amends S981's last clause) — Planning 2026-12-25
+
+**Conflict.** D3 orders one edit in `skills/merge-risk-panel/RISK-REVIEW.md`. S981 (#735 AC2) requires the whole folder to be byte-identical to `da9682f`. D3 did not name that pin, so S981 is red. `git diff --stat da9682f c473f74 -- skills/merge-risk-panel` shows that one line and nothing else.
+
+**Where the pin comes from.** A96 (D3-b) keeps the panel out of the strict-and-different Review comparison, and its "Violated when" limits the no-edit rule to #699's PR. #735 AC2 asks that F71's rules stay intact and does not speak of the folder's bytes. The replacement removes a mention of a removed flag. It changes no F71 rule, no comparison and no activation. So no accepted AC is narrowed, and #1023 AC5 stays as written.
+
+**Decision.** D3 stands. QA amends S981, scenario and case, so that against `da9682f`:
+
+1. no path under `skills/merge-risk-panel/` differs except `RISK-REVIEW.md`, and no file mode there differs;
+2. `RISK-REVIEW.md` equals its base bytes with exactly one replacement, `prompt/ignored emitter --effort/name/variant/` by `prompt/name/variant/`, where the old text occurs exactly once in the base.
+
+The F71 comparison and the rest of S981 do not change. The scenario heading stays; an amendment bullet records the exception and this addendum. S981 keeps its meaning (the panel is as it was at the base) with one named, reviewed exception. A later edit to the folder is red again and needs its own named replacement.
+
+**Rejected.** Reverting the line: live text would name an option that no longer exists, against #1023 AC5, which would need a Product step, and #1035's freeze, set after this PR merges, would bind that text. Replacing the folder pin by a check that the panel stays inert: it lets the reviewer procedure change unnoticed while the panel is inert, so it is a weaker guard and the maintainer's question, not this PR's. It belongs to the #646 rewrite.
+
+**Violated when:** S981 passes with any other difference in the folder, or this PR changes any other byte there.
+
+**Revisit when:** a second legitimate edit to the folder is needed, or #646 resumes.

@@ -6,8 +6,10 @@
 # by paragraph (a rule counts only when ONE paragraph holds it, so scattered words cannot satisfy it). The per-role record is tested as contract text (Architect finding F2):
 # whether a dispatch wrote it is a judged item, not a gated one. No exact sentence is pinned, only that the required ideas stand together. D5's file name sits in
 # ONE function, `d5_text_arms`; the table's path is required to be ONE path, `policy/MODEL-SCORES.md` (D7, decided). The inert F71 text and skills/merge-risk-panel/ are compared with the base
-# commit, so a change there is red whatever else is true.
+# commit, so a change there is red whatever else is true,
+# except the one replacement A132 addendum 1 names in the panel's RISK-REVIEW.md (#1023).
 
+# shellcheck disable=SC2329
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh
@@ -172,9 +174,70 @@ if git -C "$R" cat-file -e "$base:PRD.md" 2>/dev/null; then
   now="$(sec <"$R/PRD.md" | shasum -a 256)"
   [ "$was" = "$now" ] || fail "S981 AC2 — the PRD.md F71 section changed against the base ($base)"
   [ -n "$(sec <"$R/PRD.md")" ] || fail "S981 — the PRD.md F71 section was not found"
-  if ! git -C "$R" diff --quiet "$base" -- skills/merge-risk-panel 2>/dev/null; then
-    fail "S981 AC2 — skills/merge-risk-panel/ changed against the base ($base)"
-  fi
+  # A132 addendum 1: the panel folder is as it was at the base, with ONE named replacement in RISK-REVIEW.md.
+  panel=skills/merge-risk-panel
+  risk="$panel/RISK-REVIEW.md"
+  old_words='prompt/ignored emitter --effort/name/variant/'
+  new_words='prompt/name/variant/'
+  panel_problem() { # <repo dir> <base rev>; prints why the folder differs beyond the decided replacement
+    local raw meta path om nm
+    raw="$(git -C "$1" diff --raw --no-renames "$2" -- "$panel")" || { echo "git diff failed"; return 0; }
+    while IFS=$'\t' read -r meta path; do
+      [ -n "$meta" ] || continue
+      read -r om nm _ <<<"${meta#:}"
+      [ "$path" = "$risk" ] || { echo "$path differs"; return 0; }
+      [ "$om" = "$nm" ] || { echo "$path changed mode $om to $nm"; return 0; }
+    done <<<"$raw"
+    python3 -I - "$1" "$2" "$risk" "$old_words" "$new_words" <<'PY' || echo "the comparison of $risk could not run"
+import subprocess, sys
+repo, rev, path, old, new = sys.argv[1:]
+was = subprocess.run(["git", "-C", repo, "show", rev + ":" + path], check=True, capture_output=True).stdout
+with open(repo + "/" + path, "rb") as f:
+    now = f.read()
+if was.count(old.encode()) != 1:
+    print("%s: the old words occur %d times in the base, expected once" % (path, was.count(old.encode())))
+elif now != was.replace(old.encode(), new.encode()):
+    print("%s is not its base bytes with exactly the decided replacement" % path)
+PY
+  }
+  why="$(panel_problem "$R" "$base")"
+  [ -z "$why" ] || fail "S981 AC2 — skills/merge-risk-panel/ differs from the base ($base) beyond A132 addendum 1's replacement: $why"
+
+  # Red proof, on a copy of the base folder: the decided replacement alone is green, each planted difference is red.
+  sandbox_create
+  trap sandbox_destroy EXIT
+  plant="$SANDBOX/panel"
+  git init -q "$plant"
+  other=""
+  while IFS= read -r p; do
+    mkdir -p "$plant/$(dirname "$p")"
+    git -C "$R" show "$base:$p" >"$plant/$p"
+    [ "$p" = "$risk" ] || other="$p"
+  done < <(git -C "$R" ls-tree -r --name-only "$base" -- "$panel")
+  git -C "$plant" add -A
+  git -C "$plant" commit -q -m base
+  [ -n "$other" ] || fail "S981/panel-fixture — the base folder holds no second file"
+  replace() { # <new words>: the base file with the old words replaced
+    git -C "$plant" checkout -q -- .
+    python3 -I -c 'import sys; p, o, n = sys.argv[1:]; b = open(p, "rb").read(); open(p, "wb").write(b.replace(o.encode(), n.encode()))' \
+      "$plant/$risk" "$old_words" "$1"
+  }
+  red() {
+    local found
+    found="$(panel_problem "$plant" HEAD)"
+    if [ -n "$found" ]; then printf 'S981 panel plant rejected: %s (%s)\n' "$1" "$found"; else fail "S981/panel-plant — $1 is not red"; fi
+  }
+  replace "$new_words"
+  why="$(panel_problem "$plant" HEAD)"
+  [ -z "$why" ] || fail "S981/panel-plant — the decided replacement alone is red: $why"
+  git -C "$plant" checkout -q -- .
+  red 'the folder without the replacement'
+  replace "$new_words"; echo 'planted' >>"$plant/$risk"; red 'a second difference in RISK-REVIEW.md'
+  replace "$new_words"; echo 'planted' >>"$plant/$other"; red 'a difference in another file of the folder'
+  replace 'prompt/name/effort/variant/'; red 'a different replacement'
+  replace "$new_words"; chmod +x "$plant/$risk"; red 'a changed mode of RISK-REVIEW.md'
+  chmod -x "$plant/$risk"
+  replace "$new_words"; chmod +x "$plant/$other"; red 'a changed mode of another file'
 fi
 
 test_done

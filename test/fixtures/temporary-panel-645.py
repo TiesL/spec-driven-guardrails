@@ -2555,12 +2555,17 @@ EMIT735 = (
      b"have_role=0 have_stage=0 have_model=0 have_fb=0 saw_effort=0\n",
      b"usage=\"usage: model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--launch-effort <label>] [--floor-basis <sentence>]\"\n" +
      b"role=\"\" stage=\"\" model=\"\" fb=\"\" launch=\"\"\n" +
-     b"have_role=0 have_stage=0 have_model=0 have_fb=0 have_launch=0 saw_effort=0\n"),
+     b"have_role=0 have_stage=0 have_model=0 have_fb=0 have_launch=0\n"),
+    # #1023 (A132 D3): `--effort` leaves both flag lists and its case arm goes; the arm's
+    # merge-base lines are part of the --launch-effort pair below.
     (b"    --role | --stage | --model | --effort | --floor-basis) : ;;\n",
-     b"    --role | --stage | --model | --effort | --launch-effort | --floor-basis) : ;;\n"),
+     b"    --role | --stage | --model | --launch-effort | --floor-basis) : ;;\n"),
     (b"    --role | --stage | --model | --effort | --floor-basis)\n",
-     b"    --role | --stage | --model | --effort | --launch-effort | --floor-basis)\n"),
+     b"    --role | --stage | --model | --launch-effort | --floor-basis)\n"),
     (b"      ;;\n" +
+     b"    --effort)\n" +
+     b"      saw_effort=1 # ignored (#424)\n" +
+     b"      ;;\n" +
      b"    --floor-basis)\n",
      b"      ;;\n" +
      b"    --launch-effort)\n" +
@@ -2638,16 +2643,17 @@ SUBSTITUTIONS = {
     'skills/pre-merge-review/model-record-gate.sh': GATE828 + GATE735 + GATE759,
     'pipeline-override.sh': PO759,
     'skills/pre-merge-review/model-record-emit.sh': EMIT735 + (
-        # #953 (A97 addendum 7): exact legacy header and diagnostic.
+        # #1023 (A132 D3; replaces the #953 header and diagnostic pairs): the legacy header
+        # with its `#` line, and the warning line, are gone.
         (b'# --effort is accepted and ignored for one release (#424, A33/A33a): effort is\n'
          b'# no longer recorded, and a stale prompt in an adopted project keeps working;\n'
-         b'# one stderr line says so. The next release removes the flag (PRD debt row).\n',
-         b'# --effort is ignored and accepted for one release (#424, A33/A33a), so stale\n'
-         b'# prompts keep working. Use --launch-effort for dispatcher-supplied effort.\n'
-         b'# One stderr line gives this guidance. The next release removes the flag\n'
-         b'# (PRD debt row).\n'),
-        (b'echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2',
-         b'echo "model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort." >&2'),
+         b'# one stderr line says so. The next release removes the flag (PRD debt row).\n'
+         b'#\n'
+         b'# --stage alone remains accepted for old prompts; with --role it must agree.\n',
+         b'# --stage alone remains accepted for old prompts; with --role it must agree.\n'),
+        (b'[ "$saw_effort" -eq 0 ] || echo "effort is no longer recorded (#413); drop --effort from your prompt" >&2\n'
+         b'printf \'%s\\n\' "$line"\n',
+         b'printf \'%s\\n\' "$line"\n'),
     ),
     # A107 addendum 4 (#1035): the required-scan mode of A56 addendum 9 §2
     # (maintainer D6 on #731) as five exact count-1 insertions, in file order,
@@ -2891,6 +2897,11 @@ def preservation_checks():
     # Main's per-pair mutants above omit WIP706; they stay exact only while no
     # path carries both tables.
     check(not set(SUBSTITUTIONS) & set(WIP706['TABLE']), '593/substitution/disjoint-from-706')
+
+    # #1023 (A132 D3): the emitter bytes these pairs derive are the ones S659 pins.
+    emit_expected = expected_bytes('skills/pre-merge-review/model-record-emit.sh', SUBSTITUTIONS)
+    check(emit_expected is not None and hashlib.sha256(emit_expected).hexdigest() ==
+          'ab0d5ed13947e5dec207db103ac44c5e1cf439b1c79a954093a97aa036c3d946', '593/A132-D3/emitter-bytes')
 
     # Whole-table controls through the same comparison.
     check(byte_problems(RELEASED, SUBSTITUTIONS) == [], '593/bytes/head-control')

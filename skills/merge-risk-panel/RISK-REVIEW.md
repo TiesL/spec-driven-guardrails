@@ -32,7 +32,7 @@ to adopters; they supply accepted sources.
 Authoritative model-record bytes/hashes/existing relevant-author inventory:
 EACH slot against EVERY author; no omissions/weakest selection. Bind marker to
 provenance/session/dispatch/resolved variant/receipt. Explicit effort needs launch
-source/hash AND application proof; prompt/ignored emitter --effort/name/variant/
+source/hash AND application proof; prompt/name/variant/
 default is insufficient. Missing/conflicting/unobservable effort refers. Proposed
 risk-only model_efforts adjunct binds marker source/hash, session/dispatch, effort,
 launch source/hash, applied settings/receipt hash into floor digest/envelope. Until

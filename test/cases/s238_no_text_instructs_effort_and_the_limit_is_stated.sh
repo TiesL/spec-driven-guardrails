@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S238 — no text tells a role or the orchestrator to pass --effort or to ask the human about an unknown effort; the limit now states where an effort counts (launch-effort), not the old same-model-lower-effort rule; the debt row for the flag is recorded.
+# S238 — no text tells a role or the orchestrator to pass --effort or to ask the human about an unknown effort; the limit now states where an effort counts (launch-effort), not the old same-model-lower-effort rule; the flag's removal is a PRD F40 amendment.
 # Covers: F39, F40, F87
 #
 # Issue #424 (V3; A33/A33a), AC5, AC7 and the documentation list of the item.
@@ -10,8 +10,8 @@
 #        paragraph tells anyone to pass `--effort`, to fill it with `unknown`,
 #        or to ask the human about an unknown effort. A paragraph that SAYS the
 #        flag is gone (no longer, removed, retired, legacy, ignored, #413) is
-#        allowed, and so is model-record-emit.sh's own code and header, which
-#        still ACCEPTS the flag for one release (S236).
+#        allowed. model-record-emit.sh's own code and header are not scanned
+#        here; S236 owns them (#1023: the flag is refused).
 #   AC7: amended by #735 (A95, "The limit, restated"): model-choice states that an
 #        effort counts only where the launch set it and the marker records it
 #        as launch-effort, and that model and effort are self-reported; it no
@@ -19,7 +19,8 @@
 #        wording and its revisit trigger are S980's). The templates show no
 #        LEGACY effort attribute; launch-effort is the one effort attribute.
 #        (The quality-review-before-merge "Yes means" wording is S191.)
-#   The next release removes the flag: a PRD technical-debt row records it.
+#   #1023 removed the flag: the technical-debt row is closed (D208) and a PRD F40
+#   amendment records that the flag is refused.
 # Excluded from the AC5 scan: prep/, CHANGELOG.md, CHANGES-ARCHIEF.md, PRD.md,
 # ARCHITECTURE.md, CHANGES.md and test/ (history and decisions, which must
 # mention the old text to retire it).
@@ -123,12 +124,38 @@ if para_has_all "$mc" 'effort' '(low|medium|high)' 'ordered'; then
   fail "S238/AC7 — model-choice still documents an effort scale as an ordered ranking (the Module never orders efforts, A95)"
 fi
 
-# ===== the next release removes the flag: a debt row says so ==================
+# ===== #1023 removed the flag: the debt row is closed and F40 records the refusal
 debt="$(awk '/^## Technical debt/ { f = 1; next } f && /^## / { exit } f { print }' "$root/PRD.md")"
-row="$(grep -E -- '--effort' <<<"$debt" | head -1)"
-[ -n "$row" ] || fail "S238 — PRD.md's Technical debt register has no row for removing the --effort flag from model-record-emit.sh in the next release (A33a)"
-grep -qiE 'next release' <<<"$row" || fail "S238 — the --effort debt row must say the next release removes the flag, got: $row"
-grep -qE '#413|#424' <<<"$row" || fail "S238 — the --effort debt row must cite #413 or #424, got: $row"
+amendment='**Amendment (#1023; Human decision 8 on #1004):** `model-record-emit.sh` no longer accepts `--effort`, which #424 had kept, ignored, for one release. It is refused like any unknown argument (exit 2, nothing on stdout). `--launch-effort` is unchanged.'
+# flag_record <PRD file>: one line per problem
+flag_record() {
+  local register f40
+  register="$(awk '/^## Technical debt/ { f = 1; next } f && /^## / { exit } f { print }' "$1")"
+  [ -n "$register" ] || echo "PRD.md has no Technical debt register to read"
+  ! grep -qE -- '--effort' <<<"$register" \
+    || echo "PRD.md's Technical debt register still has a row on --effort: $(grep -E -- '--effort' <<<"$register" | head -1 | cut -c1-120)"
+  f40="$(awk '/^### F40 / { f = 1; next } f && /^##+ / { exit } f { print }' "$1" | LC_ALL=C tr '\n' ' ' | LC_ALL=C tr -s ' ')"
+  case "$f40" in
+    *"$amendment"*) : ;;
+    *) echo "PRD.md F40 does not hold the decided amendment on the removed --effort flag (D208)" ;;
+  esac
+}
+p="$(flag_record "$root/PRD.md")"
+[ -z "$p" ] || fail "S238/#1023 — $p"
+# controls: a planted copy of the right shape passes; a restored row, a missing amendment and a reworded one do not
+ctl="$(mktemp -d)"
+trap 'rm -rf "$ctl"' EXIT
+plant() { # <file> <F40 text> <register row>
+  printf '### F40 — x\n\n%s\n\n### F41 — y\n\n## Technical debt\n\n| What | Why |\n|---|---|\n%s\n' "$2" "$3" >"$ctl/$1"
+}
+plant good.md "$amendment" '| Another row | why |'
+[ -z "$(flag_record "$ctl/good.md")" ] || fail "S238 control — the decided shape is rejected: $(flag_record "$ctl/good.md")"
+plant row.md "$amendment" '| `model-record-emit.sh` still accepts `--effort` | why |'
+plant none.md 'Nothing.' '| Another row | why |'
+plant reworded.md "${amendment/exit 2/exit 1}" '| Another row | why |'
+for bad in row.md none.md reworded.md; do
+  [ -n "$(flag_record "$ctl/$bad")" ] || fail "S238 control — the planted $bad passes"
+done
 # the two retired debt rows: a same-model effort check no longer exists
 ! test_source_match -qiE 'effort in a .model-record. marker is self-reported' <<<"$debt" \
   || fail "S238 — PRD.md's debt register still has the retired row 'the effort in a model-record marker is self-reported'"
