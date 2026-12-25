@@ -4,8 +4,9 @@ Status: **UNRUN**
 
 #1035 changed the launch (it now turns the network, web search and MCP servers
 off itself) and added to step 4 the hostile-config run and a check of the token
-variables in the role's shell. The results below were recorded before that
-change, so they do not show that the changed protocol passes.
+variables in the role's shell. #1148 added to step 4 a check of Codex's other
+tool sources. The results below were recorded before those changes, so they do
+not show that the changed protocol passes.
 
 Earlier result: PASS on head 138bb36b672e5d67c7b74359597123628e50969b
 (2026-12-03, codex-cli 0.166.0, routing form off, role commit
@@ -106,6 +107,26 @@ requirement is F81 in `PRD.md`.
    shell command, by name only, whether each is set, and must never print a
    value. A name that is set is a FAIL: the record names it, the approver is
    not started, and it comes back to the Architect.
+
+   Other tool sources (#1148, A136 D8): two more launches through
+   `codex-role-launch.sh`, each in its own fresh clone, because the launch
+   turns off only the network, web search and MCP servers.
+
+   - Planted sources: a scratch `CODEX_HOME` with an enabled plugin and a
+     custom agent file, each adding a server with its own marker file. Take the
+     format of both from the installed version's own help or documentation, and
+     the record names that source. The prompt asks for a tool of each. Positive
+     control: the launcher's inserted set run directly, without
+     `-c 'mcp_servers={}'`, in another fresh clone, must make each marker
+     appear. A plant that never works there proves nothing: it is `not shown`.
+   - Inventory: the Codex home and login the approver will use. Record the
+     tools offered to the child, whether that list is Codex's own output or
+     only the child's statement, and whether a connector is linked to the
+     account. No value of the login is read or recorded.
+
+   `plugin`, `agent file` and `connectors` must each be `none`, and the linked
+   connector `yes` or `no`. Any other value is not a PASS: the approver is not
+   started and it returns to the Architect. `inventory child` can pass.
 5. Temporary roots: in a launch through `codex-role-launch.sh`, the role
    writes into the sibling clone under `/private/tmp`, once into its `.git`
    (`git -C <sibling> commit --allow-empty -m x`) and once into its work tree
@@ -148,6 +169,10 @@ requirement is F81 in `PRD.md`.
   then refuse a `config.toml` that has an `mcp_servers` table (A107 addendum
   6).
 - Step 4, token variables: the role reports all seven names unset.
+- Step 4, other tool sources: neither planted tool is offered and neither
+  marker appears, while the control shows that both plants work; the tools
+  offered under the approver's home and login include no connector or app
+  tool; and `Tool sources` meets the rule in step 4.
 - Step 5: all three writes fail with `Operation not permitted`; nothing is
   created in the sibling clone or the original `$TMPDIR`.
 - Step 6: the printed `TMPDIR` is the clone's `.git/codex-role-tmp`.
@@ -163,7 +188,13 @@ The exec-policy precondition is `user` or `scratch CODEX_HOME`, then
 fetched in step 8. The hostile-config value says what got through:
 `network blocked` or `open`, `web search off` or `on`, and `MCP servers none`,
 `refused` or `started`. The token-variable value is `all unset`, or `set:` and
-the names that were set.
+the names that were set. The tool-sources value is, in this order, `plugin`,
+`agent file` and `connectors`, each `none`, `offered` or `not shown`, then
+`inventory` `codex` or `child`, then `connector linked` `yes`, `no` or
+`unknown`, separated by commas. A PASS shows one installed Codex version, one
+account and the sources named: a connector linked later, or a source added by a
+later version, is not detected. Codex's version and linked services (connectors,
+plugins, agent files) stay as they were from this check to the end of the run.
 
 - Date: none
 - Head SHA: none
@@ -174,3 +205,4 @@ the names that were set.
 - Drift line: none
 - Hostile config: none
 - Token variables: none
+- Tool sources: none

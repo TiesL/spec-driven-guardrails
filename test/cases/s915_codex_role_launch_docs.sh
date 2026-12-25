@@ -11,7 +11,8 @@
 # three network, web search and MCP settings, the --search refusal, the seven
 # removed token variables and the two login variables that stay. A107 addendum
 # 6, amendment 2: the .env and config.toml refusals, the selection arguments the
-# launcher refuses itself, and what stays open.
+# launcher refuses itself, and what stays open. Changed (#1148; A136 L3): the doc
+# states how far the live check of the other tool sources goes.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -116,6 +117,15 @@ if not in_one_sentence(r"shell startup file", r"managed", r"\b(not|cannot)\b[^,;
 if not re.search(r"\b(run host|that host|that machine|this host|this machine)\b[^.]{0,40}\bonly\b"
                  r"|\bonly\b[^.]{0,60}\b(run host|that host|that machine|this host|this machine)\b", flat, re.I):
     print("missing: what stays open, the live check shows it for the run host only")
+# #1148 (A136 L3): the other tool sources. What the launcher does not refuse,
+# and what one live check cannot show.
+if not in_one_sentence(r"\bplugins?\b", r"\bagent files?\b",
+                       r"\brefuses neither\b|\b(does not|doesn't) (itself )?refuse\b|\bnot refused\b"):
+    print("missing: L3, the launcher refuses neither plugins nor agent files")
+if not in_one_sentence(r"\bone installed (Codex )?version\b", r"\bone account\b"):
+    print("missing: L3, the live check shows one installed version and one account")
+if not in_one_sentence(r"\bconnector\b", r"\blater\b", r"\bnot (be )?detected\b"):
+    print("missing: L3, a connector linked later is not detected")
 for o in ["--yolo", "--not-so-yolo", "--approve-for-me", "--dangerously-bypass-hook-trust",
           "--enable", "--disable", "--search", "--profile", "-p", "--oss", "--local-provider",
           "--ignore-user-config", "resume", "fork", "review", "help"]:
@@ -232,11 +242,15 @@ muts = {
     "local-provider": t.replace("--local-provider", "--lp"),
     "startup": re.sub(r"(?i)startup(\s+)file", r"profile\1file", t),
     "pass-through": t + "\nF75's selection keys (model_provider) pass to route-child.sh, which refuses them with exit 4.\n",
+    "agent-files": re.sub(r"(?i)\bagent(\s+)file", r"profile\1file", t),
+    "one-account": re.sub(r"(?i)\bone(\s+)account", r"any\1account", t),
+    "later-connector": re.sub(r"(?i)\bnot(\s+)(be\s+)?detected", r"\1detected", t),
 }
 for k, v in muts.items():
     open("%s/m-%s.md" % (d, k), "w", encoding="utf-8").write(v)
 PY
-  for m in untrusted section drift-rule yolo allowlist dotenv policy-set local-provider startup pass-through; do
+  for m in untrusted section drift-rule yolo allowlist dotenv policy-set local-provider startup pass-through \
+    agent-files one-account later-connector; do
     [ -z "$p" ] || break
     cmp -s "$docs" "$SANDBOX/m-$m.md" && { fail "S915/mutant-$m — fixture: the mutation changed nothing"; continue; }
     [ -n "$(s915_doc_problems "$SANDBOX/m-$m.md")" ] || fail "S915/mutant-$m — the mutated doc is still accepted"

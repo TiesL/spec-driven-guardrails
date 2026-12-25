@@ -269,11 +269,17 @@ class Runner(object):
     came before is not started: `attempt.started` stays None, and nothing
     else of the attempt is set.
 
-    A child `Popen` returned is unconfirmed ended (`attempt.processes["left"]`
-    above 0) until a tree end replaces that (A118 D2). A fault of the setup that
-    follows it (the active list, the captures, the selector, the feeder,
-    `on_start`) takes that tree end as its first end attempt before the
-    exception goes on, and never replaces the exception."""
+    A child is unconfirmed ended (`attempt.processes["left"]` above 0) from
+    before `Popen` until a tree end replaces that (A118 D2, #1148 A136 D10);
+    only an ordinary exception of `Popen` itself, which means there is no
+    child, sets it back to 0. A fault of the setup that follows it (the active
+    list, the captures, the selector, the feeder, `on_start`) takes that tree
+    end as its first end attempt before the exception goes on, and never
+    replaces the exception.
+
+    Limit L4 (#1148 A136): an interrupt between the child's creation and the
+    runner holding its handle leaves no tree end; the attempt stays
+    unconfirmed, so the sweep does not touch its session copy."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -296,11 +302,15 @@ class Runner(object):
                 if self.stop_time is not None:
                     return False
                 attempt.started = time.time()
-                proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE)
-                # A child that exists is unconfirmed ended until a tree end says otherwise (D2 rule 2); the initial
-                # zero is not a confirmation.
+                # A child is unconfirmed ended from before it exists until a tree end says otherwise (D2 rule 2,
+                # A136 D10): the initial zero is not a confirmation, and no interrupt can leave it standing.
                 attempt.processes = {"ended": 0, "left": 1}
+                try:
+                    proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE)
+                except Exception:
+                    attempt.processes = {"ended": 0, "left": 0}  # no child
+                    raise
                 self.active.append(proc)
             limit = time.monotonic() + deadline
             out, err = Capture(STREAM_CAP, TAIL_WINDOW), Capture(STDERR_CAP, 0)
@@ -1101,6 +1111,8 @@ class CodexAdapter(object):
                         "command": item.get("command"), "exit_code": item.get("exit_code")}
             elif item.get("type") == "agent_message" and isinstance(item.get("text"), str):
                 last = item["text"]
+            elif event.get("type") == "turn.started":
+                turn = "turn.started"
             elif event.get("type") == "turn.completed":
                 turn = "turn.completed"
                 usage = event.get("usage") or {}
@@ -1116,9 +1128,10 @@ class CodexAdapter(object):
                 if (launch.kind == "availability" and error.get("status") == 429
                         and error.get("code") == "rate_limit_exceeded"):
                     mark_rate_limit(attempt, error)
-        # A107 addendum 6 §7: a turn that failed leaves no final message, so an interim one is no return. An `error`
-        # followed by `turn.completed` is a retry that worked.
-        if last is not None and turn not in ("error", "turn.failed"):
+        # #1148 A136 D6 (with A107 addendum 6 §7): only a completed turn makes the last message the return. A turn
+        # that failed, or a stream that was cut off before its turn ended, leaves an interim one, which is no return.
+        # An `error` followed by `turn.completed` is a retry that worked.
+        if last is not None and turn == "turn.completed":
             cap_return(last.encode("utf-8"), attempt)
         if launch.kind == "preflight":
             model = attempt.reported.get("model")
