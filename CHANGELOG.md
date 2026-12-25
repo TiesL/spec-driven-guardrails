@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
 This release closes a gap that made the merge guard skip all its checks without
@@ -43,8 +42,26 @@ model-record command. The merge-risk panel is in preparation and not active.
   Implementation's before a cheaper one of Implementation's provider. A
   same-provider Review is allowed when no other provider is available that
   clears, and its `floor-basis` records why. The score floor is unchanged.
-=======
-- #1148: Trial-run safety before the #1035 controlled first run. A changed
+- #1119, #1121, #1073, #1141: Four deferred lows. The release-branch merge
+  check now refuses an expected head followed by a line feed (`release.head`)
+  instead of taking it for the PR's head. shellcheck can parse `check-commit`
+  again. The role-process test fixture no longer selects a process by name or
+  command line: it ends a case's processes through one process group it holds,
+  and kills a run's supervisor only by its recorded id, confirmed as the live
+  parent of that run's held stub.
+- #1023: `model-record-emit.sh` no longer accepts `--effort`. **Adopters:** a
+  saved prompt that still passes it now gets a usage error (exit 2, no marker
+  line), so the role cannot post its marker until the flag is dropped. Remove
+  `--effort` from saved prompts; add `--launch-effort <label>` only where the
+  dispatch itself set that effort. Five Technical debt rows are closed in
+  `PRD.md`: the `--effort` compatibility flag (removed here); the unproven
+  traceability mechanism (its trigger, a first real work item through the
+  chain, has fired); short model aliases (`policy/model-ids.tsv` met the
+  trigger; an unmapped historic id stays a gap); the model-only Review floor
+  (superseded by F87/F88); and apostrophes in single-quoted `python3 -c`
+  blocks (`check-no-quote-break.sh`, #228).
+- #1148: Trial-run safety before the #1035 controlled first run. The merge-risk
+  panel stays in preparation, not active. A changed
   stored corpus starts no session (`corpus-drift`). Every operation that reads
   the planned manifest compares it first (`approval-mismatch`), and `report`
   also compares the sealed copy. `grade` refuses changed delivered files
@@ -66,30 +83,8 @@ model-record command. The merge-risk panel is in preparation and not active.
   never judged or stored. A `grade` that ended without a `grading` entry can be
   repeated whole with `seal`, `push` and `grade`, under `repeats/r<n>/` and
   without overwriting anything; a finished one cannot. What stays open is in the
-  limits table of A136 (`ARCHITECTURE.md`), L1-L5. Stop `run`, `grade`,
-  `author` and `preflight` by `kill -TERM -- -<id>` with the printed
-  `process-group id` and wait for the process to end (its session gets 10 s);
-  SIGKILL only if it does not end. Do not stop with Ctrl-C or by closing the
-  terminal.
->>>>>>> origin/main
-- #1119, #1121, #1073, #1141: Four deferred lows. The release-branch merge
-  check now refuses an expected head followed by a line feed (`release.head`)
-  instead of taking it for the PR's head. shellcheck can parse `check-commit`
-  again. The role-process test fixture no longer selects a process by name or
-  command line: it ends a case's processes through one process group it holds,
-  and kills a run's supervisor only by its recorded id, confirmed as the live
-  parent of that run's held stub.
-- #1023: `model-record-emit.sh` no longer accepts `--effort`. **Adopters:** a
-  saved prompt that still passes it now gets a usage error (exit 2, no marker
-  line), so the role cannot post its marker until the flag is dropped. Remove
-  `--effort` from saved prompts; add `--launch-effort <label>` only where the
-  dispatch itself set that effort. Five Technical debt rows are closed in
-  `PRD.md`: the `--effort` compatibility flag (removed here); the unproven
-  traceability mechanism (its trigger, a first real work item through the
-  chain, has fired); short model aliases (`policy/model-ids.tsv` met the
-  trigger; an unmapped historic id stays a gap); the model-only Review floor
-  (superseded by F87/F88); and apostrophes in single-quoted `python3 -c`
-  blocks (`check-no-quote-break.sh`, #228).
+  limits table of A136 (`ARCHITECTURE.md`), L1-L5. How to stop `run`, `grade`,
+  `author` and `preflight` is in A136 too.
 - #1035: The merge-risk panel is in preparation, not active. What does change
   for adopters now is the Codex role launch. A Codex role launched with
   `codex-role-launch.sh` now has no GitHub, Anthropic or Claude token variable,
@@ -296,6 +291,8 @@ model-record command. The merge-risk panel is in preparation and not active.
    otherwise every Codex role launch stops. These files, where they exist, must
    be readable and parseable. The role has no network, web search or MCP server,
    and `--search` and the profile, provider and base-URL arguments are refused.
+   The launcher refuses neither plugins nor agent files, so a plugin, an agent
+   file or a connector linked to the account may still offer a tool.
 7. **Anyone with saved prompts or scripts that call `model-record-emit.sh` with
    `--effort`:** remove the flag; add `--launch-effort <label>` only where the
    dispatch set that effort. `role-process.sh launch` still requires `--effort`,
