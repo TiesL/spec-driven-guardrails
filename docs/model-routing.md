@@ -369,8 +369,10 @@ usage error.
 
 The run directory is `$(git rev-parse --git-common-dir)/sdg-runs/<issue>/<seq>-<stage>-<digest>/`,
 with `prompt.md`, `meta`, `stream.jsonl`, `stderr.log`, `report.md`,
-`tree-before`, `tree-after`, `inputs/` and `clone/` (Codex), `posted/` (once
-posted) and `exit`, written last as the completion sentinel. The run directory is local
+`tree-before`, `tree-after`, `inputs/`, `clone/` and `codex-home` (Codex; the
+resolved path of the launch's Codex home, which `merge-risk-run approve`
+compares with its own), `posted/` (once posted) and `exit`, written last as the
+completion sentinel. The run directory is local
 only: it lives inside the git directory, so it is never committed, and nothing
 in it is posted except `report.md` through `post`, although it holds the child
 transcripts. The supervisor extracts a Claude report from the stream's final

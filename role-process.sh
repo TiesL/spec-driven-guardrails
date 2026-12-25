@@ -575,6 +575,26 @@ PY
   mv -f "$run/exit.tmp" "$run/exit"
 }
 
+# codex_home_record <run> (#1148 AC7; A136 amendment 3): <run>/codex-home, the
+# resolved path of the home codex-role-launch.sh uses, ${CODEX_HOME:-$HOME/.codex},
+# and one newline, for `merge-risk-run approve` to compare with its own. Called
+# in the role clone, where a relative value resolves. Nothing in that home is
+# opened, and the path is read from the environment, so it is in no argv. A home
+# that is not a directory, or a failed write, leaves no path: the launch goes on.
+codex_home_record() {
+  python3 -I - "$1/codex-home" 2>/dev/null <<'PY' || :
+import os, sys
+home = os.environ.get("CODEX_HOME")
+if not home and os.environ.get("HOME"):
+    home = os.path.join(os.environ["HOME"], ".codex")
+if home:
+    path = os.path.realpath(home)
+    if os.path.isdir(path):
+        with open(sys.argv[1], "wb") as stream:
+            stream.write(os.fsencode(path) + b"\n")
+PY
+}
+
 # supervise_codex <run> <top> <model> <effort> <profile flags...>: the Codex child
 # through codex-role-launch.sh in the role clone, then (A87 F1-A) the fetch of
 # the role's branch from the invoking clone, unless the launcher reported
@@ -585,6 +605,7 @@ supervise_codex() {
   branch="$(meta_get "$run" branch)"
   ref="refs/remotes/codex-role/$(meta_get "$run" issue)/$(basename "$run")"
   if cd -P "$clone" 2>/dev/null; then
+    codex_home_record "$run"
     "$CODEX_LAUNCH" -- codex exec -m "$model" -c "model_reasoning_effort=$effort" "$@" --json -o "$run/report.md" - \
       <"$run/prompt.md" >"$run/stream.jsonl" 2>"$run/stderr.log"
     rc=$?
