@@ -42383,6 +42383,37 @@ whether AC7 and the issue's `Covers:` line say so.
 accepts a report without a matching record; the record holds more than the path;
 or a home's path reaches output, ledger, state or evidence.
 
+**Amendment 5, 2026-12-25 — Decision 212 (the limits of the approver login scan)
+and two approver pre-checks (D7).** No code, test, scenario or claim changes.
+
+**Decision 212**, the maintainer's words, relayed verbatim by the manager:
+"D212: 1". It accepts these limits of the approver login scan: no fragments or
+unusual encodings, no login renewed between launch and approve, no separate API
+key in the environment, no deliberate tampering with the launch record. Presented
+together with it: the run instructions say that the login must be recent and that
+Codex isn't used elsewhere with the same login folder in the meantime. It answers
+Q3 of #1148's issue body and covers those named D7 residuals (above, and in
+Amendments 2 and 3) and no others.
+
+**Operating rules, added to A107 addendum 6 §5's pre-checks**, next to
+Amendment 3's:
+
+- Before the approver is launched, the login in the approver's Codex home is
+  recent. This guards against Codex renewing the login during the approver's
+  session, the likeliest residual: `approve` would then scan for other values
+  than the ones the approver held.
+- From the approver's launch until `approve` has run, no other Codex session uses
+  that home. This guards against another session renewing or replacing the login
+  in that time, with the same effect.
+
+No code checks either rule; the orchestrator holds both. "Recent" lowers the
+chance of a renewal and does not rule one out. No age is set here. The Developer
+writes both rules into `docs/codex-role-launch.md`, the run document that gets
+L3's sentence.
+
+**No test.** Nothing enforces either rule, so no case could go red for a broken
+one. No existing scenario changes.
+
 **Effort:** Developer small (about 10 lines), QA small.
 
 **Amendment 4, 2026-12-25 — the branch is replayed on `main` 17287a88, so QA test
