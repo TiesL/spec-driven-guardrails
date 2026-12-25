@@ -918,7 +918,7 @@ def check_corpora(run, manifest):
     holds that file and the listed artifacts, each a regular file, and nothing else, and each artifact hashes to its
     listed value.
 
-    Limit L5: a corpus changed while the call is under way is not promised to be detected."""
+    Limit L5: a corpus, or a delivered file in `grade`, changed during the call is not promised to be detected."""
     for sample in manifest["samples"]:
         try:
             master = run.plan["samples"][sample["id"]]["corpus"]
