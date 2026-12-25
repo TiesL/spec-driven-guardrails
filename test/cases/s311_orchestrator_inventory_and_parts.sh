@@ -84,6 +84,11 @@ neg header-removed part-header "$d/o-header.md" "$TSV" "$SCEN"
 awk -F'\t' -v OFS='\t' '$1=="OR20"{$5=""} {print}' "$TSV" > "$d/t-cov.tsv"
 neg judgment-uncovered judgment-no-ob "$ORCH" "$d/t-cov.tsv" "$SCEN"
 
+# #1022 D13: an S<n> entry of a covered_by cell must name a scenario heading of
+# TEST-SCENARIOS.md. The real-tree run above is the accepting twin.
+awk -F'\t' -v OFS='\t' '$1=="OR6"{$5=$5 ",S99999"} {print}' "$TSV" > "$d/t-s99999.tsv"
+neg covered-not-a-heading covered-unknown-s "$ORCH" "$d/t-s99999.tsv" "$SCEN" "" "OR6 S99999"
+
 sed 's/^### OB21 · OR20$/### OB21 · OR20, OR99/' "$SCEN" > "$d/s-or99.md"
 neg ob-cites-or99 ob-unknown-id "$ORCH" "$TSV" "$d/s-or99.md"
 
