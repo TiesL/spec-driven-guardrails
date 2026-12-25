@@ -41787,62 +41787,6 @@ No decision remains for the maintainer: the hash's reference, the chain's place,
 
 **Revisit when:** a second kind of base merge (the release into a work item) shows the stale-base noise of O3; a project's `main` is not `origin/main`; the log still shows a `main` merge that the term did not exclude (a stale `origin/main` in practice, which is `different`, the safe side, but a reason to say when the fetch runs); or the line shape gains another field a hand-written log fails to carry (O1).
 
-<<<<<<< HEAD
-### A138 — The v0.14.0 release notes: S1191 finds the #1052 notice in any section, and the changelog section and the README row land in one commit (#1151; F15, F16, F93; amends S1191's changelog arm and, for where the notice is read, A113 D12) — Planning 2026-12-25
-
-**Problem.** S1191's `changelog-entry` check (`test/fixtures/release-ancestry-1052.py`, mode 1191) reads only `## Unreleased`. A release moves the entry into a version section, so `./check` turns red (#1151 AC10).
-
-**Decision 1: S1191 reads the entry, not its place.**
-
-- Over the whole of `CHANGELOG.md`, exactly one bullet starts `- #1052:`, in any section (AC10; the rule S1216 and S1117 already use).
-- The entry is that line plus its indented lines and the blank lines between them. It ends at the first non-empty line that does not start with a space (next bullet, heading or prose). The old expression (up to the next `- `) is safe only inside one section: over the whole file it would let a later heading or adopter paragraph satisfy a required phrase.
-- The four required phrases stay byte for byte, and are read inside the entry only. The usage and header checks of S1191 stay.
-- The check stays red when the entry is removed, duplicated (in the same or another section) or loses a phrase.
-
-*Rejected:* deleting the assertion (the #1052 notice would be unguarded); requiring `## v0.14.0` or a wording of the new section (a new pin: Human decision 7 on #1004, D209); "Unreleased or a section above v0.13.0" (narrower than AC10's "any section").
-
-**Decision 2: what QA changes** (no new scenario, case file or ID).
-
-- `test/fixtures/release-ancestry-1052.py`: the `changelog-entry` block of the 1191 mode, per Decision 1, with controls on in-memory copies of the real text. Pass: the entry moved under a release heading that does not exist in the file. Fail: entry removed; a second entry in another section; one required phrase moved from the entry into a paragraph right after it.
-- `TEST-SCENARIOS.md` S1191: title, Given/When/Then ("`CHANGELOG.md` holds exactly one entry starting `- #1052:`") and an "Amended by #1151 (A138)" line.
-- `test/cases/s1191_release_preflight_usage_changelog.sh`: the comment and failure text, which say "has one #1052 entry" and stay true; no change needed.
-- Red-before-green: on the current tree the old and the new check are both green. The red is a scratch copy with the entry moved under a release heading: old fixture red on `changelog-entry`, new fixture green. QA records both results.
-
-**Decision 3: files and commits.**
-
-1. Architect: this record.
-2. QA: Decision 2, one commit.
-3. Developer, after #1148 and #1149 have merged and `main` is merged into the work branch: `CHANGELOG.md` and `README.md` in **one** commit (S286 compares them, so two commits leave a red head). `CHANGELOG.md`: `## Unreleased` stays as the first heading with no entry; below it `## v0.14.0 — <headline> (<YYYY-MM-DD>)` with the moved and added entries, the upgrade notes and the corrections. `README.md`: one new top row with the same date and theme. No other file. A row or entry change after a maintainer answer is a further commit of the same two files.
-
-**What the existing cases require of the text** (none is a new pin):
-
-- Heading: exactly `## vX.Y.Z — title (YYYY-MM-DD)` with a real date, also while the headline is AC9's placeholder (S284, S286). Theme equals the title; neither holds `|` or `v0.2.0` (S286 counts five `v0.2.0` in `README.md`).
-- No line that holds `v0.14.0`, in the section or in `README.md`, contains `unreleased` or `propos` (S286).
-- `## Unreleased`, `## v0.13.0 —` and `## v0.12.0 —` appear once in the file, also in running text (`prose-pins-977.py` places its controls by them).
-- Upgrade notes and corrections add no second bullet that starts `- #1052:`, `- #1076` or `- #1069`, and none whose text before its first colon holds `#1129` (S1191, S1216, S1117, S752).
-- The v0.13.0 section stays byte-identical (AC8).
-- `README.md` and `CHANGELOG.md` hold none of S361's retired completion phrases.
-
-**The date (AC1).** S286 arm 3 compares the newest dated heading's date with `git log -1 --format=%ad --date=short <tag>`, the tagged commit's author date. It runs only when the tag exists and prints a note otherwise, so it cannot fail on the PR head. A merge on another day than the heading's turns `./check` red on `main` after tagging. The date is therefore set for the day of the merge, and the orchestrator compares it with the merged commit's author date before the tag.
-
-**Where a maintainer answer changes the plan.** Version, date, headline or theme, late items (#1022, #1028), #1054 and publication change text only (publication changes no file; any version above v0.13.0 fits the cases). Two answers change the structure:
-
-- *#1057 corrections edited into the v0.13.0 section* instead of the v0.14.0 one: that section's adopter paragraph and refresh paragraph are pinned (`test/fixtures/prose-pins-977.tsv`; S991, S1042, S1043, S1051 and S1083 read the section). It needs AC8 amended and a QA re-pin before the Developer's commit.
-- *A meaning-version bump for #1076:* `CHANGES.md` joins the diff, its Meaning-version pins (S336) join QA's work, and AC6's re-confirmation list and its "no new `CHANGES.md` question" statement are revisited. It is outside this design.
-
-**Affected checks** (by name, for QA and the Developer; `test/cases/`):
-
-- The release headings, the table and the moved entry: `s284`, `s286`, `s1191`, `s34`, `s774_s779`.
-- Cases that read one section or a named bullet: `s172`, `s285`, `s293`, `s480`, `s520_s522`, `s752`, `s945`, `s990` to `s995`, `s1030`, `s1040` to `s1043`, `s1051`, `s1074_s1075`, `s1083`, `s1117`, `s1216`.
-- Cases that read the whole file or scan `README.md`: `s33`, `s88`, `s164`, `s192`, `s238`, `s361`, `s714` to `s717`, `s980`, `s1010`, `s1011`.
-- Statics: `./check-traceability.sh`, `./check-scenario-file-sync.sh`, `./check-no-dutch.sh`.
-
-**AC consistency:** no AC of #1151 is contradicted or narrowed.
-
-**Falsifying check.** With the entry under the v0.14.0 heading, S1191 is green; with it removed, doubled or stripped of one phrase, red. The affected checks are green on the Developer's head with no fixture edit beyond Decision 2.
-
-**Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.
-=======
 ### A130 — The role-process fixture ends a case's processes through one process group it holds, never by name (#1073; F7; changes `test/fixtures/role-process-helpers.sh` only) — Proposed 2026-12-24
 
 Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on `main` a7283b1; [U] not executed (this dispatch's profile refused a shell probe of the group behaviour; QA's test decides it).
@@ -42003,4 +41947,58 @@ The F71 comparison and the rest of S981 do not change. The scenario heading stay
 **Violated when:** S981 passes with any other difference in the folder, or this PR changes any other byte there.
 
 **Revisit when:** a second legitimate edit to the folder is needed, or #646 resumes.
->>>>>>> origin/main
+
+### A138 — The v0.14.0 release notes: S1191 finds the #1052 notice in any section, and the changelog section and the README row land in one commit (#1151; F15, F16, F93; amends S1191's changelog arm and, for where the notice is read, A113 D12) — Planning 2026-12-25
+
+**Problem.** S1191's `changelog-entry` check (`test/fixtures/release-ancestry-1052.py`, mode 1191) reads only `## Unreleased`. A release moves the entry into a version section, so `./check` turns red (#1151 AC10).
+
+**Decision 1: S1191 reads the entry, not its place.**
+
+- Over the whole of `CHANGELOG.md`, exactly one bullet starts `- #1052:`, in any section (AC10; the rule S1216 and S1117 already use).
+- The entry is that line plus its indented lines and the blank lines between them. It ends at the first non-empty line that does not start with a space (next bullet, heading or prose). The old expression (up to the next `- `) is safe only inside one section: over the whole file it would let a later heading or adopter paragraph satisfy a required phrase.
+- The four required phrases stay byte for byte, and are read inside the entry only. The usage and header checks of S1191 stay.
+- The check stays red when the entry is removed, duplicated (in the same or another section) or loses a phrase.
+
+*Rejected:* deleting the assertion (the #1052 notice would be unguarded); requiring `## v0.14.0` or a wording of the new section (a new pin: Human decision 7 on #1004, D209); "Unreleased or a section above v0.13.0" (narrower than AC10's "any section").
+
+**Decision 2: what QA changes** (no new scenario, case file or ID).
+
+- `test/fixtures/release-ancestry-1052.py`: the `changelog-entry` block of the 1191 mode, per Decision 1, with controls on in-memory copies of the real text. Pass: the entry moved under a release heading that does not exist in the file. Fail: entry removed; a second entry in another section; one required phrase moved from the entry into a paragraph right after it.
+- `TEST-SCENARIOS.md` S1191: title, Given/When/Then ("`CHANGELOG.md` holds exactly one entry starting `- #1052:`") and an "Amended by #1151 (A138)" line.
+- `test/cases/s1191_release_preflight_usage_changelog.sh`: the comment and failure text, which say "has one #1052 entry" and stay true; no change needed.
+- Red-before-green: on the current tree the old and the new check are both green. The red is a scratch copy with the entry moved under a release heading: old fixture red on `changelog-entry`, new fixture green. QA records both results.
+
+**Decision 3: files and commits.**
+
+1. Architect: this record.
+2. QA: Decision 2, one commit.
+3. Developer, after #1148 and #1149 have merged and `main` is merged into the work branch: `CHANGELOG.md` and `README.md` in **one** commit (S286 compares them, so two commits leave a red head). `CHANGELOG.md`: `## Unreleased` stays as the first heading with no entry; below it `## v0.14.0 — <headline> (<YYYY-MM-DD>)` with the moved and added entries, the upgrade notes and the corrections. `README.md`: one new top row with the same date and theme. No other file. A row or entry change after a maintainer answer is a further commit of the same two files.
+
+**What the existing cases require of the text** (none is a new pin):
+
+- Heading: exactly `## vX.Y.Z — title (YYYY-MM-DD)` with a real date, also while the headline is AC9's placeholder (S284, S286). Theme equals the title; neither holds `|` or `v0.2.0` (S286 counts five `v0.2.0` in `README.md`).
+- No line that holds `v0.14.0`, in the section or in `README.md`, contains `unreleased` or `propos` (S286).
+- `## Unreleased`, `## v0.13.0 —` and `## v0.12.0 —` appear once in the file, also in running text (`prose-pins-977.py` places its controls by them).
+- Upgrade notes and corrections add no second bullet that starts `- #1052:`, `- #1076` or `- #1069`, and none whose text before its first colon holds `#1129` (S1191, S1216, S1117, S752).
+- The v0.13.0 section stays byte-identical (AC8).
+- `README.md` and `CHANGELOG.md` hold none of S361's retired completion phrases.
+
+**The date (AC1).** S286 arm 3 compares the newest dated heading's date with `git log -1 --format=%ad --date=short <tag>`, the tagged commit's author date. It runs only when the tag exists and prints a note otherwise, so it cannot fail on the PR head. A merge on another day than the heading's turns `./check` red on `main` after tagging. The date is therefore set for the day of the merge, and the orchestrator compares it with the merged commit's author date before the tag.
+
+**Where a maintainer answer changes the plan.** Version, date, headline or theme, late items (#1022, #1028), #1054 and publication change text only (publication changes no file; any version above v0.13.0 fits the cases). Two answers change the structure:
+
+- *#1057 corrections edited into the v0.13.0 section* instead of the v0.14.0 one: that section's adopter paragraph and refresh paragraph are pinned (`test/fixtures/prose-pins-977.tsv`; S991, S1042, S1043, S1051 and S1083 read the section). It needs AC8 amended and a QA re-pin before the Developer's commit.
+- *A meaning-version bump for #1076:* `CHANGES.md` joins the diff, its Meaning-version pins (S336) join QA's work, and AC6's re-confirmation list and its "no new `CHANGES.md` question" statement are revisited. It is outside this design.
+
+**Affected checks** (by name, for QA and the Developer; `test/cases/`):
+
+- The release headings, the table and the moved entry: `s284`, `s286`, `s1191`, `s34`, `s774_s779`.
+- Cases that read one section or a named bullet: `s172`, `s285`, `s293`, `s480`, `s520_s522`, `s752`, `s945`, `s990` to `s995`, `s1030`, `s1040` to `s1043`, `s1051`, `s1074_s1075`, `s1083`, `s1117`, `s1216`.
+- Cases that read the whole file or scan `README.md`: `s33`, `s88`, `s164`, `s192`, `s238`, `s361`, `s714` to `s717`, `s980`, `s1010`, `s1011`.
+- Statics: `./check-traceability.sh`, `./check-scenario-file-sync.sh`, `./check-no-dutch.sh`.
+
+**AC consistency:** no AC of #1151 is contradicted or narrowed.
+
+**Falsifying check.** With the entry under the v0.14.0 heading, S1191 is green; with it removed, doubled or stripped of one phrase, red. The affected checks are green on the Developer's head with no fixture edit beyond Decision 2.
+
+**Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.
