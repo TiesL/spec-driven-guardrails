@@ -41932,6 +41932,7 @@ is frozen.
   and the `checkpoint-continued` append, so the trial report's hash makes no
   difference.
 - `grade` itself keeps its own test: grading that crashed can be repeated.
+  *(Amendment 6, D13, designs how; the first build refused it.)*
 - Falsifying check, S1307: with each of the three entries, with and without
   `--continue-sha256`, `run` refuses, no session starts and the ledger's bytes
   are unchanged. Red when the check moves below the append.
@@ -42088,7 +42089,8 @@ statement; the CHANGELOG bullet points to it.
 | L4 | An interrupt between the child's creation and the runner holding its handle leaves no tree end. D10 makes that attempt unconfirmed instead of ended, so the sweep does not touch its copy. | `Runner`'s docstring. |
 | L5 | A corpus, or a delivered file in `grade`, changed while the call is under way is not promised to be detected. | `check_corpora`'s docstring. |
 
-**Operating rule for L2, added to A107 addendum 6 §5's pre-checks.** Log the
+**Operating rule for L2, added to A107 addendum 6 §5's pre-checks**
+*(replaced by Amendment 6's operating rules)*. Log the
 printed `process-group id` when `run` or `grade` starts. Stop with
 `kill -TERM -- -<id>` first, while the runner is alive. SIGKILL comes only
 after that failed: a killed runner sweeps nothing, so its session copies stay
@@ -42502,3 +42504,173 @@ each under WORKFLOW.md's tip check, the old one against `OLD`.
 **Violated when:** a replayed commit's tree differs from its original's; anything is
 committed on the old branch afterwards; or a QA report lists an old SHA in
 `qa_commits`.
+
+**Amendment 6, 2026-12-25 — an operator's SIGTERM ends `grade`, `author` and
+`preflight` through the sweep, and an unfinished grading is repeated whole, from
+a recorded start (D4, L2; PR #1152 Review round 1, findings
+`grade-term-stop-kills-without-sweep` and `crashed-grading-cannot-be-repeated`).**
+[V] means read at 025d4861; nothing was run.
+
+Both findings are design defects, and both get a code change. A stated limit was
+weighed for each and rejected: for the first, the only honest rule would be "do
+not stop `grade`"; for the second, one crash would cost all paid pairs.
+
+**D12 — One stop for the three operations that launch sessions on the main
+thread.**
+
+- [V] Sessions start only through `launch_session`. Its callers are `run`
+  (reviewers and availability probes), `grade` (graders and probes), `author`
+  and `preflight`, offline and live. Only `run` handles SIGTERM
+  (`Dispatcher.go()`). `author` and `preflight` have `grade`'s gap.
+- [V] `fetch`, `plan`, `approve`, `seal`, `push`, `report`, `verify` and
+  `check-public` start no session and make no session copy of a login. SIGTERM's
+  default action stays right for them; `approve` holds the approver's login in
+  memory only.
+- What is reused: the Runner's stop (`stop_all`, with its grace of 10 s and its
+  tree end) and the sweep in `launch_session`. What cannot be reused is
+  `Dispatcher.go()`'s join loop: there the sessions run in worker threads and the
+  main thread polls. Here the main thread itself waits in the session.
+- **Rule.** `Run` gets one method, called by the three operations directly after
+  their `Runner` exists, so after `lead_process_group` and before any session:
+  - it installs a SIGTERM handler that only records the request, as X2 requires
+    (no lock, no signal, no write);
+  - one daemon thread polls the record and calls `runner.stop_all()` once. Every
+    place that already looks at `runner.stop_time` then works unchanged: the
+    session's wait, the refusal of a later launch, and Capacity's waits;
+  - the handler stays until the process ends, so a second TERM does not cut the
+    sweep or the exit sweep short.
+- **One place decides.** At its end, after the sweep, its ledger entries and
+  `Contained.close()`, `launch_session` raises an operator-stop exception when a
+  stop was recorded. `SessionProcessesLeft` and `SessionCopyLeft` come first, so
+  a failed end is never reported as a clean stop. An exception of the launch
+  itself goes on as today. `main` maps the new exception to the line `stopped`
+  and `EXIT_STOPPED`, the outcome Ctrl-C has.
+- `op_grade`'s `NoCapacity` branch checks the same record first: a stop during a
+  wait ends as `stopped`, with no `grading` entry.
+- **A hit wins.** When the process already announced a credential hit, the
+  operator's stop is not raised, and the hit's own path ends the operation with
+  its closing entry. Otherwise a hit could leave a grading repeatable.
+- What a stop leaves:
+  - `grade`: no `grading` entry and no judgment from the cut session. It is an
+    unfinished grading, and D13 repeats it.
+  - `author`: no `author-attempt` entry and no `author-missing` line. The next
+    `author` takes the next attempt number, as today.
+  - `preflight`: no `preflight` entry. A live one has already retired the old
+    admission, so nothing is admitted until a new complete preflight.
+- The cut session's return and stream are neither written nor judged. That is
+  what Ctrl-C does today, and it keeps the change to one check. No `stop` ledger
+  entry is written: [V] `Analysis` gives the last `stop` entry's reason to pairs
+  that never ran, so an entry from `grade` could change their published reason.
+- A stop that arrives after the last session of the operation has ended changes
+  nothing: the operation completes.
+- `run` does not change. It never calls the new method, so the check in
+  `launch_session` never fires there.
+
+**D13 — An unfinished grading is repeated whole; a finished one never is.**
+
+- [V] A second `grade` would refuse `write-once` on the first projection.
+- **Rule.** `grade` appends `grading-start` with `n` (1, 2, ...) after its last
+  opening check, the pool's, and before its first store and launch.
+  - **Finished** means that a `grading` entry exists, whatever its status:
+    `complete`, `control-failed`, `capacity`, `profile-drift` or
+    `credential-hit`. `grade` then refuses `already-graded`, as today.
+  - Without one, `grade` may start again. It launches every control and every
+    unit grader afresh. `Book` drops the `grade` and `control-grade` entries that
+    precede the latest `grading-start`, so no earlier judgment is counted.
+  - Start 1 keeps today's evidence paths. Start n above 1 puts the same layout
+    under `repeats/r<n>/`. Nothing is overwritten, and the write-once rule stays.
+  - `run` refuses `already-graded` on a `grading-start` entry too, beside the
+    three kinds of D4.
+- **The way out is `seal`, `push`, `grade`.** [V] The new entries make the sealed
+  copy stale, so a direct second `grade` refuses `seal-not-on-remote`. The
+  unfinished attempt is therefore on the private remote before it can be
+  repeated. No new option and no new operation is needed.
+- **Bound.** [V] The pool holds twice the graders of the largest pass, and used
+  parents stay used. One repeat fits unless replacement graders used up the
+  spare; further ones fit while the pool lasts. After that `grade` refuses
+  `grading-pool-empty`, and this is final: the run gets no graded result, and the
+  way on is A107 addendum 6 §5's restart in a new run directory.
+- The count of grader sessions in `results.json` includes unfinished passes, by
+  their `grade` and `control-grade` entries. So `Book` drops earlier judgments
+  from its index, never from its list of entries. The schema does not change.
+- Side effect: `grading-start` precedes the first grader, so the window of the
+  deferred low `run-open-while-first-grader-has-no-entry` closes as well. Nothing
+  is added for it.
+
+**Operating rules, replacing the L2 rule above in A107 addendum 6 §5's
+pre-checks.**
+
+- Log the printed `process-group id` of `run`, `grade`, `author` and `preflight`.
+- Stop with `kill -TERM -- -<id>` and wait for the process to end; its session
+  gets 10 s before it is killed. SIGKILL comes only if it does not end.
+- Do not stop with Ctrl-C or by closing the terminal. [V] In `run` Ctrl-C ends the
+  main thread while the workers still hold sessions, and SIGHUP has no handler
+  anywhere in the operation. This joins L2.
+- After a SIGKILL or a host crash, before anything is repeated: check that no
+  process of the logged group is left, and that the maintainer's list of left
+  login copies (amendment 9 Y4) includes every one under the run directory.
+- To repeat a grading: log the reason first, then `seal`, `push`, `grade`. Nobody
+  reads the unfinished pass's grades before the repeat has finished, and a pass is
+  never stopped because of them. The result PR names the number of starts and each
+  reason. No code checks this rule; the sealed ledger shows every start.
+
+**Rejected.** (a) A handler that raises: a TERM during the sweep would cut the
+sweep itself. (b) A handler that calls `stop_all`: it can wait on a lock the main
+thread holds (X2). (c) The sessions of `grade` in a worker thread, as in `run`:
+Ctrl-C would then stop sweeping there too. (d) A `grading` entry with status
+`stopped`: an operator's stop would throw away the paid pairs. (e) Resuming a
+partial grading: two passes under different conditions would be mixed. (f)
+Overwriting: it destroys the evidence that there was a first pass.
+
+**Falsifying checks**, offline and synthetic. They need **two new scenario IDs**;
+#1148's range is used up, so the orchestrator extends it (OR41) and none is
+claimed here.
+
+- *Stop* (D12). `grade` with a sleeping grader whose session holds a synthetic
+  login copy; SIGTERM to the printed group. The copy is gone or named `left`, no
+  grader process lives, the outcome is `stopped` with `EXIT_STOPPED`, and there is
+  no `grading` entry and no judgment from the cut grader. Arms: TERM to the
+  runner's pid alone; a grader that ignores TERM; a second TERM during the stop; a
+  TERM during a capacity wait (no `capacity` status); `author` (no
+  `author-missing`, and the next call is accepted); `preflight` (no `preflight`
+  entry, and in a live directory with stand-in runtimes `author` then refuses
+  `preflight-not-shown`). Red today: the runner dies of signal 15.
+- *Repeat* (D13). `grade` is killed with SIGKILL after a unit's first grade, which
+  is scripted `not-detected`. A direct `grade` refuses `seal-not-on-remote`. After
+  `seal` and `push`, `grade` launches all controls and units afresh, now scripted
+  `detected`, and completes; `report` shows `detected`, `verify` matches, and the
+  first pass's files are byte-identical. After a further `seal` and `push`, a
+  third `grade` refuses `already-graded` with no grader. Red today: `write-once`.
+  Red also when `Book` keeps the first pass's grades.
+- S1307 gains the arm "a `grading-start` entry alone".
+- That a hit wins over a stop is checked by reading, unless QA finds an arm
+  without a timing race.
+
+**Shares, added to those above.**
+
+- QA: the two new scenarios, the S1307 arm, and `seam.md` (the `grading-start`
+  entry, `repeats/r<n>/`, and `stopped` for the three operations). The new cases
+  are committed red first.
+- Developer: `merge-risk-run` (the `Run` method, the check in `launch_session`,
+  `main`, `op_grade`, `Grading`'s paths, `Book`, `op_run`); the stop rule in the
+  runner's header and in `lead_process_group`'s docstring; the CHANGELOG bullet.
+  `Runner` and `Dispatcher` do not change. A `Run` on which the method was never
+  called has no stop asked.
+- Affected cases: S1307; S1090, whose arm (q) interrupts a `grade` and must still
+  end in `grading-pool-empty`; and every case that runs `grade`, `author` or
+  `preflight`, among them S1085-S1099, S1151, S1152, S1155-S1161, S1198,
+  S1200-S1209, S1250-S1259 and S1304-S1306.
+- The runner is a bound file, so this lands before the manifest is frozen.
+
+**AC consistency.** No AC is contradicted or narrowed. AC4 is widened by one entry
+kind. The stop of the three operations and the repeat have no AC of their own;
+Product decides whether to add them, and whether the issue's L2 rule and `Covers:`
+line follow this amendment.
+
+**Violated when:** a SIGTERM ends one of the three operations without the sweep of
+its open session; a stopped session's outcome is recorded as a judgment, an
+`author-missing` or a `capacity`; a `grade` starts although a `grading` entry
+exists; a judgment from before the latest `grading-start` reaches a result; or a
+repeat overwrites a file of an earlier pass.
+
+**Effort:** Developer small to medium (about 60-90 lines), QA medium.
