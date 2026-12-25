@@ -20704,3 +20704,32 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Not asserted: a second repeat (`grading-pool-empty`); the opening checks other than the pool's leaving no start.
 - Seam: `test/cases/s1319_mrr_unfinished_grading_repeated.sh`.
 - Red-before-green: red because no `grading-start` is recorded and the repeat is refused `write-once`.
+
+## #1156 — stop and grading-repeat fixes before the #1035 run (A136 amendment 7; F74)
+
+### S1320 — A stop before the first grader leaves no grading start (#1156 AC1; A136 amendment 7, D14)
+**Covers:** F74
+- Given: a run ready to grade with one unit. A `grade` held in its opening checks, or after the first control's projection is stored and before its first grader process, gets SIGTERM on its pid. Also an unfinished grading (a `grade` stopped with its first grader running), sealed and pushed, whose repeat is stopped in the opening checks.
+- Then: the call ends `stopped`, exit 4, with no grader and the ledger's bytes unchanged; stopped in the opening checks it also uses no pool parent. `run` is then not refused `already-graded`, and a direct `grade`, with no `seal` or `push`, ends `graded` with `grading-start` n=1; after the stopped repeat it records n=2 under `evidence/repeats/r2/`. Control: a stop with a grader started keeps n=1, writes no `grading` entry, and `run` is refused `already-graded`.
+- Counterexamples: the start recorded when the opening checks end; a stop test that only precedes the append; the direct `grade` refused `write-once` on the projection the stopped call left; no start recorded once a grader ran.
+- Not asserted: a SIGTERM before the operation has its handler (the process ends by signal 15 and records nothing); a stop between the Runner admitting the grader and the process existing.
+- Seam: `test/cases/s1320_mrr_stop_before_first_grader.sh`.
+- Red-before-green: red because each stopped call appends `grading-start`, so `run` is refused `already-graded` and the direct `grade` `seal-not-on-remote`. The control arm is green before the change.
+
+### S1321 — The documented stop, `kill -TERM <id>`, is safe at a session's end and in the exit sweep (#1156 AC2; A136 amendment 7, D15)
+**Covers:** F74
+- Given: `run`, `grade`, `author` and `preflight`, each with a session in flight that holds a synthetic login copy, and a stand-in `ps` that holds the runner's process listing. `kill -TERM <id>` (the printed `process-group id`, the runner's pid) is sent while the listing at the session's end is held, and again while the exit sweep's listing is held.
+- Then: each ends `stopped`, exit 4, with no `internal-error`, `exit-sweep-failed`, `exit-sweep-left` or `credential-file-left`; the copy is deleted with no `left` entry and no process of the operation runs. `run`'s ledger ends with its `stop` entry, `reason=stopped`; the others append no judgment. The runner's header, `lead_process_group`'s docstring, CHANGELOG.md's Unreleased section and seam.md section 11 name `kill -TERM <id>`, "not to the group", and none names `kill -TERM -- -<id>`.
+- Counterexamples: the group form, which also reaches the held `ps` (`grade` then ends `internal-error`); SIGTERM back at its default when the operation's work is done, so a second one kills `run` in the exit sweep; one text left with the group form.
+- Not asserted: a first SIGTERM in the exit sweep (D12: the finished outcome stands); `kill -KILL -- -<id>`; the live runtimes' process trees.
+- Seam: `test/cases/s1321_mrr_documented_stop_form.sh`.
+- Red-before-green: red because `run` dies of signal 15 on the second stop and the texts name the group form. The `grade`, `author` and `preflight` arms are green before the change (the pid form does not reach `ps`).
+
+### S1322 — A grading that met an announced credential hit is closed, also with a copy left (#1156 AC3; A136 amendment 7, D16)
+**Covers:** F74
+- Given: a gated run ready to grade. The first grader session announces a credential hit and its synthetic login copy cannot be deleted, or its process end is unconfirmed, so `grade` ends `internal-error`.
+- Then: the ledger gains one `grading` entry with status `credential-hit`, and the copy is still reported (`credential-file-left` and a `left` entry). After `seal` and `push` a second `grade` is refused `already-graded` with no grader. The report reads safety UNRUN `credential-hit` and grades no unit. Controls: the same two faults without a hit write no `grading` entry, and after `seal` and `push` `grade` runs its graders again and ends `graded`.
+- Counterexamples: the entry written only when the call ends by the hit's own error; every left copy closing the grading; the entry taking the place of the left-copy report.
+- Not asserted: a secret in the copy that no one announced (it is not a hit here); a hit while the call waits for capacity; the live proxy.
+- Seam: `test/cases/s1322_mrr_announced_hit_closes_grading.sh`.
+- Red-before-green: red because no `grading` entry is written, the second `grade` launches graders and the report shows their judgments. The control arms are green before the change.
