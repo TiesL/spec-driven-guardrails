@@ -41,6 +41,9 @@ try:
 except OSError as e:
     print("protocol unreadable: %s" % e.strerror); sys.exit(0)
 problems = []
+statuses = set(re.findall(r"^Status: \*\*([^*]*)\*\*", text, re.M))
+if len(statuses) > 1:
+    problems.append("conflicting Status values: " + ", ".join(sorted(statuses)))
 m = re.search(r"^Status: \*\*(UNRUN|PASS|FAIL)\*\*", text, re.M)
 if not m:
     problems.append("no Status line"); status = None
@@ -67,6 +70,9 @@ for f, rx in fields.items():
     v = re.search(r"^- %s: (.*)$" % re.escape(f), record, re.M)
     if not v:
         problems.append("record field missing: " + f); continue
+    seen = {x.strip() for x in re.findall(r"^- %s: (.*)$" % re.escape(f), record, re.M)}
+    if len(seen) > 1:
+        problems.append("conflicting values for record field '%s': %s" % (f, ", ".join(sorted(seen))))
     v = v.group(1).strip()
     value[f] = v
     if v != "none":
@@ -304,5 +310,41 @@ mutate p0-binding 'recommended\s+and\s+not\s+binding\)' 'recommended and binding
 mutate p0-other-version 'ran\s+on\s+Claude\s+Code\s+2\.1\.357' 'ran on Claude Code 2.1.346'
 mutate p1-not-binding 'phase\s+P1:\s+binding' 'phase P1: advisory'
 mutate marker-on-record 'no\s+`model-record`\s+marker' 'a `model-record` marker'
+
+# #1137 AC2 (`protocol-record-accepts-conflicts`): a second, different value for Status or for any Record field
+# fails and names it, whether it stands after or before the original line.
+conflict() { # <name> <Status|record field> <after|before> <second line>
+  python3 -I - "$SANDBOX/pass.md" "$SANDBOX/c-$1.md" "$2" "$3" "$4" <<'PY' || { fail "S1217/conflict/$1 — the plant failed"; return 0; }
+import re, sys
+src, dst, what, where, line = sys.argv[1:6]
+t = open(src).read()
+head, sep, rec = t.partition("\n## Record\n")
+assert sep, "no Record section"
+pattern = r"^Status: \*\*PASS\*\*.*$" if what == "Status" else r"^- %s: .*$" % re.escape(what)
+part = head if what == "Status" else rec
+m = re.search(pattern, part, re.M)
+assert m, "no original line for " + what
+new = (m.group(0) + "\n" + line) if where == "after" else (line + "\n" + m.group(0))
+part = part[:m.start()] + new + part[m.end():]
+open(dst, "w").write(part + sep + rec if what == "Status" else head + sep + part)
+PY
+  local out hits
+  out="$(s1217_problems "$SANDBOX/c-$1.md")"
+  hits="$(grep -i 'conflicting' <<<"$out")"
+  grep -qF -- "$2" <<<"$hits" \
+    || fail "S1217/conflict/$1 — expected a 'conflicting' problem naming $2, got: '$(tr '\n' ';' <<<"$out")'"
+}
+conflict status-fail-after Status after 'Status: **FAIL**'
+conflict status-unrun-before Status before 'Status: **UNRUN**'
+conflict date-after Date after '- Date: 2026-12-25'
+conflict date-before Date before '- Date: 2026-12-25'
+conflict head-after 'Head SHA' after "- Head SHA: $(printf 'b%.0s' $(seq 1 40))"
+conflict version-after 'Claude Code version' after '- Claude Code version: 2.1.999'
+conflict list-after 'List shipped' after '- List shipped: B'
+conflict t1-after T1 after '- T1: fired'
+conflict t2-after T2 after '- T2: fired'
+conflict scratch-after Scratch after '- Scratch: /private/tmp/sdg1076-probe-ZzZ999'
+conflict record-after 'Probe record' after '- Probe record: https://github.com/TiesL/spec-driven-guardrails/issues/1076#issuecomment-7990000002'
+conflict date-none-after Date after '- Date: none'
 
 test_done

@@ -53,7 +53,10 @@ ORDINARY_SOURCE_SHA256 = {
     'skills/model-choice/SKILL.md': 'f13c2fb189df15c4731d8693a060fdcf224f0be841770533884a8b550430f8dd',
     # #931 (A90 addendum 4): re-pinned to the bytes at approved source head eefce0a3dbe81efe13024015470dd5ce8f0797a3.
     'lib/model-record.sh': '5007de87d84d8802c2ea5d1caf661f492693caa732240ecb67c10a16163e943a',
-    'skills/pre-merge-review/model-record-emit.sh': 'c9bee449d1f55c1c584eb8288d7d78a75f13a790c4ea339e458d46a0a99553e0',
+    # #1023 (A132 D3): re-pinned before Review, unlike step 2 above: D3 fixes the bytes (six removals of
+    # `--effort`), Review checks them, and S593 derives the same digest from the merge-base bytes
+    # (previous c9bee449...).
+    'skills/pre-merge-review/model-record-emit.sh': 'ab0d5ed13947e5dec207db103ac44c5e1cf439b1c79a954093a97aa036c3d946',
 }
 REPO = 'laboratory/product'
 H, B = '1a2b3c4d' * 5, '9f8e7d6c' * 5

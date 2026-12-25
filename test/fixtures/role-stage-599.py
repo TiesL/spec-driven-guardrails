@@ -182,14 +182,26 @@ def round8_escaped_whitespace():
         # Use Bash's actual decoded argv for the emitter, after pinning it
         # independently above. Even a malformed fixture cannot supply RED.
         decoded = [x.decode() for x in sh.stdout.split(b'\0')[:-1]]
-        oracle = emit(decoded)
+        # #1023: the emitter refuses --effort as unknown, so it cannot judge role and
+        # stage for a line that carries it. Judge those on the argv without the pair,
+        # and compare the shell run below with the refusal of the full argv.
+        judged = decoded
+        if flag == '--effort':
+            at = decoded.index('--effort')
+            judged = decoded[:at] + decoded[at + 2:]
+        full = emit(decoded)
+        if flag == '--effort':
+            check(full.returncode == 2 and not full.stdout and
+                  b"unknown argument '--effort'" in full.stderr,
+                  label + ': real emitter refuses --effort as unknown')
+        oracle = emit(judged)
         if stage_survives:
             valid_oracle = check(oracle.returncode == 2 and not oracle.stdout and
                                  len(oracle.stderr.splitlines()) == 1 and
                                  b'Discovery' in oracle.stderr and b'Planning' in oracle.stderr,
                                  label + ': real emitter refuses Product/Planning mismatch')
         else:
-            control = emit(['--stage', 'Discovery'] + decoded[2:])
+            control = emit(['--stage', 'Discovery'] + judged[2:])
             # Comment controls can still fail emitter-only validation:
             # a literal backslash is invalid in a model, and Product cannot
             # carry floor-basis. Neither changes role/stage agreement (A48).
@@ -202,8 +214,8 @@ def round8_escaped_whitespace():
                                  label + ': real emitter matches Discovery control, including value validation')
         shell_emit = run(['bash', '-c', '"$1" ' + flags, 'oracle', ROOT / EMIT])
         same_lines = check((shell_emit.returncode, shell_emit.stdout, shell_emit.stderr) ==
-                           (oracle.returncode if stage_survives else 127,
-                            oracle.stdout, oracle.stderr + sh.stderr),
+                           (full.returncode if stage_survives else 127,
+                            full.stdout, full.stderr + sh.stderr),
                            label + ': real emitter on identical physical lines')
         print('ORACLE: ' + label + ': argv=' + repr(decoded) +
               ', emitter exit=' + str(oracle.returncode) +
@@ -998,18 +1010,17 @@ def compatibility():
     baseline = historical_baseline('baseline', [EMIT, 'lib/model-record.sh',
         'skills/pre-merge-review/model-record-gate.sh', 'compliance-evidence.sh'], merge_base=True)
     if baseline is not None:
-        old_warning = b'effort is no longer recorded (#413); drop --effort from your prompt\n'
-        warning = b'model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort.\n'
         for _,role,stage in ROWS:
-            for extra in [[],['--effort','low']]:
-                args=['--stage',stage]+model(role)+extra
-                a,b=emit(args),emit(args,baseline)
-                check((a.returncode,a.stdout)==(b.returncode,b.stdout),role+' stage-only baseline status/stdout')
-                if extra:
-                    check(b.stderr in (old_warning, warning), role+' stage-only baseline has the known legacy warning')
-                    check(a.stderr == warning, role+' stage-only must give the exact #953 legacy warning')
-                else:
-                    check(a.stderr == b.stderr == b'', role+' stage-only without --effort stays silent')
+            args=['--stage',stage]+model(role)
+            a,b=emit(args),emit(args,baseline)
+            check((a.returncode,a.stdout)==(b.returncode,b.stdout),role+' stage-only baseline status/stdout')
+            check(a.stderr == b.stderr == b'', role+' stage-only without --effort stays silent')
+            # #1023: the removed flag is refused; the merge-base emitter's own answer is not
+            # compared, because after the merge it is this one.
+            a=emit(args+['--effort','low'])
+            check(a.returncode==2 and not a.stdout and len(a.stderr.splitlines())==1 and
+                  a.stderr.startswith(b"model-record-emit: unknown argument '--effort'. usage: "),
+                  role+' stage-only with --effort must be refused as an unknown argument')
         for args in [[],['--stage','wrong','--model','m'],['--stage','Review','--model','m'],['--stage']]:
             a,b=emit(args),emit(args,baseline)
             check((a.returncode,a.stdout)==(b.returncode,b.stdout),'legacy refusal exit/stdout '+str(args))
@@ -1134,10 +1145,15 @@ def bad_inputs():
         (['--model','m'],'neither',['--role','--stage','required']),
         (['--role','Developer','--model','m','--floor-basis','basis'],'Developer floor',['floor-basis']),
     ]: refusal(args,label,words)
-    flags=['--role','--stage','--model','--effort','--floor-basis']
+    flags=['--role','--stage','--model','--floor-basis']
     for flag in flags:
         refusal(['--role',flag,'--model','m'],'role flag-as-value '+flag,['value'])
         refusal(['--stage','Planning','--model',flag],'model flag-as-value '+flag,['value'])
+    # #1023: --effort is no longer one of the emitter's flags, so as a value it is ordinary.
+    r=emit(['--stage','Planning','--model','--effort'])
+    check((r.returncode,r.stdout,r.stderr)==(0,b'<!-- model-record: stage=Planning model="--effort" -->\n',b''),
+          '--effort as a model value is an ordinary value')
+    refusal(['--role','Product','--model','m','--effort','low'],'removed --effort',['unknown','--effort'])
     r=emit(['--role','Product','--model','m'])
     check((r.returncode,r.stderr)==(0,b''),'success stderr empty')
     r=refusal(['--role','Product\nArchitect','--model','m'],'newline role',['role'])

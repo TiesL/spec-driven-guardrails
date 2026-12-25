@@ -17,11 +17,6 @@
 # it from its own guess. <label> is one of the score table's labels: max,
 # xhigh, high, medium, low, non-reasoning. Anything else is refused.
 #
-# --effort is ignored and accepted for one release (#424, A33/A33a), so stale
-# prompts keep working. Use --launch-effort for dispatcher-supplied effort.
-# One stderr line gives this guidance. The next release removes the flag
-# (PRD debt row).
-#
 # --stage alone remains accepted for old prompts; with --role it must agree.
 # This script only parses its flags. role_stage owns the role map and mismatch
 # rule; marker_emit validates and round-trips the marker (lib/model-record.sh).
@@ -51,12 +46,12 @@ fi
 
 usage="usage: model-record-emit.sh --role <Role> [--stage <Stage>] --model <id> [--launch-effort <label>] [--floor-basis <sentence>]"
 role="" stage="" model="" fb="" launch=""
-have_role=0 have_stage=0 have_model=0 have_fb=0 have_launch=0 saw_effort=0
+have_role=0 have_stage=0 have_model=0 have_fb=0 have_launch=0
 
 while [ $# -gt 0 ]; do
   flag="$1"
   case "$flag" in
-    --role | --stage | --model | --effort | --launch-effort | --floor-basis) : ;;
+    --role | --stage | --model | --launch-effort | --floor-basis) : ;;
     *)
       echo "model-record-emit: unknown argument '$flag'. $usage" >&2
       exit 2
@@ -72,7 +67,7 @@ while [ $# -gt 0 ]; do
   # flag (`--model --floor-basis`), never a value (A33a, #404 item 3); a value
   # that merely starts with `--` is allowed
   case "$value" in
-    --role | --stage | --model | --effort | --launch-effort | --floor-basis)
+    --role | --stage | --model | --launch-effort | --floor-basis)
       echo "model-record-emit: $flag's value is '$value', which is one of this command's flags: a value is missing. $usage" >&2
       exit 2
       ;;
@@ -89,9 +84,6 @@ while [ $# -gt 0 ]; do
     --model)
       [ "$have_model" -eq 0 ] || { echo "model-record-emit: --model given twice" >&2; exit 2; }
       have_model=1 model="$value"
-      ;;
-    --effort)
-      saw_effort=1 # ignored (#424)
       ;;
     --launch-effort)
       [ "$have_launch" -eq 0 ] || { echo "model-record-emit: --launch-effort given twice" >&2; exit 2; }
@@ -124,6 +116,5 @@ set -- "$stage" "$model"
 [ "$have_fb" -eq 0 ] || set -- "$@" "$fb"
 [ "$have_launch" -eq 0 ] || set -- --launch-effort "$launch" "$@"
 line="$(marker_emit "$@")" || exit 2
-[ "$saw_effort" -eq 0 ] || echo "model-record-emit: --effort is ignored. Use --launch-effort for dispatcher-supplied effort." >&2
 printf '%s\n' "$line"
 exit 0
