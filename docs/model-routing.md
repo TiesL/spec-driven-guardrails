@@ -492,8 +492,12 @@ names under `env` is removed from a Claude role child's environment, even
 when the launching session already holds it (A69 addendum 6), so such a
 user `env` value (an API key, a provider switch, a proxy, a `PATH` entry)
 no longer reaches the child.
-Such a variable belongs in the shell profile or in the `env` of the project's
-`.claude/settings.json` instead.
+To give a role such a variable, remove its name from `env` in the user settings
+file and in `.claude/settings.local.json`, set it in the environment that starts
+`role-process.sh` (for example in the shell profile) before the session that
+launches roles starts, and do not add it to an adopted project's
+`.claude/settings.json`: there that path is a git-ignored link into the shared
+checkout, so an edit changes every project that links it.
 If one of those two settings files exists but cannot be read, is not JSON, is
 not a JSON object or has an `env` that is not an object, no child starts and
 the run fails closed (`failed reason=exit`, with a `stderr.log` line naming

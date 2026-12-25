@@ -56,7 +56,7 @@ The launcher needs a Claude Code version that accepts `--setting-sources`; an ol
 
 A variable named under `env` in the user's settings file or in `.claude/settings.local.json` is removed from a Claude role child's environment, even when the launching session already holds it.
 
-Such an `env` value, for example an API key, a provider switch, a proxy or an extra `PATH` entry, belongs in the shell profile or the project's `.claude/settings.json` instead.
+To give a role such a value, for example an API key or a proxy, remove its name from `env` in the user settings file and `.claude/settings.local.json`, set it in the environment that starts `role-process.sh` (for example in the shell profile), and do not add it to an adopted project's `.claude/settings.json`, which is a git-ignored link into the shared checkout.
 
 If one of those settings files exists but is not JSON, is not an object or has an `env` that is not an object, the run fails closed as `failed reason=exit` and no child starts.
 
