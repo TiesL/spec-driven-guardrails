@@ -13,6 +13,20 @@ point.
 
 ## Unreleased
 
+- #1148: Trial-run safety before the #1035 controlled first run. A changed
+  stored corpus starts no session (`corpus-drift`). Every operation that reads
+  the planned manifest compares it first (`approval-mismatch`), and `report`
+  also compares the sealed copy. `grade` refuses changed delivered files
+  (`delivered-drift`), and `run` refuses `already-graded` once grading has
+  started. A rejection by the approver is recorded whatever the model list
+  names. Only a completed Codex turn gives a return. A login copy that vanishes
+  during the sweep stays in the ledger (`gone`), and one that is not scanned
+  prints `credential-file-unscanned`. A session stays unconfirmed from before
+  its process exists, and closing the routing proxy no longer waits on a
+  connection that is gone. The live protocol for Codex roles now also checks
+  plugins, agent files and connectors, and its record gains `Tool sources`. What
+  stays open is in the limits table of A136 (`ARCHITECTURE.md`), L1-L5; stop
+  `run` and `grade` by the printed `process-group id`, SIGTERM first.
 - #1035: The controlled first run's runner is one Claude and one Codex
   reviewer with the models of Decision 203. Its plan is gated: `run` needs a
   recorded approval of the exact manifest (the new `approve` operation), stops
