@@ -42849,7 +42849,6 @@ repeat overwrites a file of an earlier pass.
 
 **Effort:** Developer small to medium (about 60-90 lines), QA medium.
 
-<<<<<<< HEAD
 **Amendment 7, 2026-12-25 — a grading's start is recorded with its first grader,
 the stop goes to the runner's pid and not to its group, and an announced hit
 always closes the grading (#1156; D12, D13, L2; PR #1152 Review round 2, findings
@@ -43042,7 +43041,7 @@ the four operations by signal; or a `grade` that announced a hit ends without a
 `grading` entry.
 
 **Effort:** Developer small (about 30-40 lines), QA small to medium.
-=======
+
 ### A138 — The v0.14.0 release notes: S1191 finds the #1052 notice in any section, and the changelog section and the README row land in one commit (#1151; F15, F16, F93; amends S1191's changelog arm and, for where the notice is read, A113 D12) — Planning 2026-12-25
 
 **Problem.** S1191's `changelog-entry` check (`test/fixtures/release-ancestry-1052.py`, mode 1191) reads only `## Unreleased`. A release moves the entry into a version section, so `./check` turns red (#1151 AC10).
@@ -43097,4 +43096,3 @@ the four operations by signal; or a `grade` that announced a hit ends without a
 **Falsifying check.** With the entry under the v0.14.0 heading, S1191 is green; with it removed, doubled or stripped of one phrase, red. The affected checks are green on the Developer's head with no fixture edit beyond Decision 2.
 
 **Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.
->>>>>>> origin/main
