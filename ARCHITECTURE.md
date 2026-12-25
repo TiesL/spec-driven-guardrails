@@ -42840,9 +42840,11 @@ repeat overwrites a file of an earlier pass.
 
 **Effort:** Developer small to medium (about 60-90 lines), QA medium.
 
-### A143 — Every file a suite run makes lies in one run root with a locked record; each level removes what the level below left, and the next run removes what a kill left (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
+### A143 — Every file a suite run makes lies in one run directory; each case's part goes when the case ends, and a watcher outside the run's process group removes the rest when the run ends, also by a kill (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
 
 Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open).
+
+**Read Amendment 2 first: it is the design to build.** It replaces D3, D6, D7, D8, D10 and Amendment 1 whole, and parts of D1, D2, D5 and D9. D4's finding, the profiling plan and the candidates stand.
 
 Decisions in force (manager, 2026-12-25; not the maintainer's words): 85% is a working target that Product resets from the profile (Q1); no numeric disk cap (Q2); a failed case's sandbox goes too, with an opt-in keep, and cleanup covers a stopped run (Q4); no guessing about older leftovers (Q5). Q3 stays reserved: this entry approves no coverage change.
 
@@ -43052,3 +43054,81 @@ AC9 is not weakened: the one new removal needs the lock, the recorded path and t
 - *Developer:* the stop in `test/run.sh` and the order and incomplete-record rule in `own_tree.py`, about 20-30 lines. No new file, and no new scenario ID: S1341 stays free.
 
 **Violated when:** a run that is neither nested nor kept starts a case without a complete record; the stop removes something this attempt did not make; or the sweep removes the directory of an incomplete record without a matching token.
+
+#### Amendment 2, 2026-12-25 — No records and no sweep: one run directory and a watcher that removes it (#1160 AC5, AC6, AC8, AC9)
+
+**Question (manager, under D143).** Is one run directory, removed by a trap on `EXIT`, `INT`, `TERM` and `HUP`, enough, with leftovers of a `KILL` only reported?
+
+**What today's stop shows.** Pipeline B stopped `local-macos-evidence.sh run` for PR #1149 by its pid. About 5 GiB stayed: the sandboxes of S1090, S1095, S1096 and S1097, and the runner's own state directory (`tmp.4An8hrvdg3`), as B reports.
+
+- The runner already has the trap in question for that state directory (`test/run.sh:69`), and the directory stayed. So the trap did not finish in that stop.
+- The evidence script sends `TERM` to the group, waits at most 5 seconds for the whole group, then sends `KILL` (`local-macos-evidence.sh:1124-1135`). Which of the two ended the runner is not known. Removing gigabytes inside those 5 seconds is not certain either.
+- The four cases have no removal at all, so they leave their sandbox under any signal, and also when they pass.
+
+A trap alone could therefore have missed all five. The larger design (D6-D8) would have caught them, but only at the next run, and with a lock, a registry, tokens and rules for half-made records.
+
+**Decision: simplify, but use a watcher instead of the trap.** The kernel closes a dead process's descriptors, whatever ended it. A100 already uses that to wait for the workers.
+
+**E1. One run directory.** `test/run.sh` makes `<base>/sdg-test.XXXXXX` with `mktemp -d`, and exits 1 if that fails. `<base>` is `$TMPDIR`, else `getconf DARWIN_USER_TEMP_DIR`, else `/tmp`. Inside it lie the results and one `c.XXXXXX` per case, with `home` and `tmp` as in D1. The case's `TMPDIR` is that `tmp`, so a nested run lands inside it. `TEST_TMP_BASE` is dropped.
+
+**E2. The case's part goes when the case ends (peak disk).** The worker removes `c.XXXXXX` right after the case, passed or failed, before it takes the next one; its `EXIT` trap does the same, as for the sentinel today. `test/lib.sh` keeps D2 (trap at source time, an unexported variable that names the sandbox this shell made, a second `sandbox_create` removes the first). It does not redirect `TMPDIR` into the sandbox: the worker covers what lies beside it.
+
+**E3. The watcher removes the run directory.** The runner makes a fifo in the run directory, opens it as descriptor 8, and starts one background function in its own process group:
+
+    exec 8<>"$root/alive"
+    set -m
+    { trap '' INT TERM HUP; cat; remove_tree "$root"; } <"$root/alive" 8>&- >/dev/null 2>&1 &
+    set +m
+
+- `xargs` and the workers inherit descriptor 8. Cases run with it closed, as with 9. `cat` ends when the runner, `xargs` and every worker are gone, by a normal end, `INT`, `TERM`, `HUP` or `KILL`.
+- A signal to the run's process group does not reach the watcher, so the evidence script's 5 seconds do not limit the removal.
+- If something is left, because a process that a case put in its own session still writes there, the watcher tries again, at most three times, one second apart.
+- At its normal end, after the pipeline, the runner closes descriptor 8 and waits for the watcher. If the directory is still there, it prints the path and keeps its verdict. On any other end it does not wait, so a signal to the runner alone still ends it at once.
+- The watcher removes one literal path, which its own run made. It looks up and signals no process, and ends with its run. It is not the background sweeper that the issue rules out.
+
+**E4. What is left is reported, not swept.** At its start the runner names on stderr every other `sdg-test.*` directory in `<base>`: "another run's directory, live or left by a reboot; not removed". A name is enough for a report, because nothing is removed on it.
+
+**E5. One removal rule, no new Python file.** `remove_tree` is a shell function in a small file that `run.sh` and `lib.sh` both source:
+
+    rm -rf "$1" 2>/dev/null
+    [ -e "$1" ] || return 0
+    find "$1" -type d -exec chmod u+rwx {} \; 2>/dev/null
+    rm -rf "$1"
+
+It changes modes of real directories only, never of links or files: `find` does not follow links here, and a file may be a hard link shared with a repository outside. `\;` rather than `+`, so that a directory is opened up before `find` enters it.
+
+`matrix.py` gets the same rule as one function that skips links (`os.path.islink`). Its `cleanup` and both places in `safety_1148.py` call it. This is the fix for D4.
+
+**E6. One lab at a time, without a `close()` at every site.** The `Lab` constructor removes every earlier lab, and its snapshot, unless the call names it in `alongside=[...]`. A removed lab loses its attributes except the canaries that `redact` needs, so an arm that still reads it stops with an error, which `main` reports, instead of finding "absent" by accident. An arm that kept only a path string is not protected; QA reads each scenario with more than one lab for that.
+
+**E7. Keep.** `TEST_KEEP_SANDBOX=1` or `MRR_KEEP`: `sandbox_destroy`, the matrix and the worker remove nothing, no watcher starts, and the runner prints the path.
+
+**Dropped:** `own_tree.py`, the registry, records, locks, tokens, inode checks, the sweep, the rule that a run without a record does not start, the 3-second wait, `.case-tmp`, and D10's report. If the maintainer approves C1, a leak report comes with it.
+
+**What this version misses.**
+
+| Ended by | Left behind |
+|---|---|
+| normal end, `INT`, `TERM`, `HUP`, `KILL` of the group | nothing; of today's five, none by design |
+| reboot, power loss, or a kill of the watcher itself | the run directory, with the parts of at most four cases; the next run names it |
+| a process outside the group that writes for longer than the retries | the same |
+| one case run by hand, then `KILL` | its sandbox, as before |
+
+**To pin first, not verified here (my probe was refused):** on `/bin/bash` 3.2 and bash 5, `set -m` in a script without a terminal gives the background function its own process group. If it does not, the runner starts the watcher through `python3` with `os.setpgid`, as the evidence script starts its child.
+
+**Scenarios.**
+
+| ID | Change |
+|---|---|
+| S1334 | as in D's table; adds that the case's directory is gone before the same worker starts its next case |
+| S1335 | a new lab removes the earlier one; `alongside` keeps it; reading a removed lab turns the case red |
+| S1336 | `INT`, `TERM`, `HUP` and `KILL` to the group, and `TERM` followed by `KILL` with a case that ignores `TERM`: the run directory is gone within 60 seconds; a signal to the runner alone still ends it promptly |
+| S1338 | foreign directories and files, a live run's directory, a kept one and an older `sdg-test.*` directory are unchanged; the last is named on stderr |
+| S1339 | as in D's table, for `remove_tree` and the Python function; adds a hard link whose outside file keeps its mode |
+| S1337, S1340 | withdrawn; the IDs are free, as is S1341 |
+
+**Work split.** *Developer:* `run.sh`, `lib.sh` and the file with `remove_tree`; my estimate is 60-90 lines instead of 220-330. *QA:* S1334, S1335, S1336, S1338 and S1339, red first; the `Lab` constructor and `alongside`; the D4 fix in the fixtures; the calls of `mktemp` without a template, as in A143. `runner829.sh` copies the `remove_tree` file. S1236 needs nothing for a record any more. The rule that the runner calls `rm` through `PATH` with its directory as argument stays, now in the watcher.
+
+**AC consistency (Product decides).** AC5's "empty at that moment" holds inside a run; a case run by hand removes its sandbox only. AC8's second bullet goes further than this design: after a reboot the next run reports and does not remove. AC8's first bullet gets stronger, because `KILL` of the group is covered and the 3-second exception goes. AC6, AC7, AC9 and AC10 hold.
+
+**Violated when:** a case's directory outlives its worker's step without keep; the run directory outlives a stopped group while the watcher lived and nothing wrote in it; anything is removed on its name, age or place; a mode change reaches a link or a file; or two labs are present without `alongside`.
