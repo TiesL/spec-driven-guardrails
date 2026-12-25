@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1156: Stop and grading-repeat fixes before the #1035 controlled first run.
   Stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to
   the group, where `<id>` is the number of the printed `process-group id` line
@@ -26,8 +25,7 @@ point.
   before that leaves the ledger unchanged, and `run` and a direct `grade` still
   work. A `grade` that announced a credential hit is closed (`credential-hit`),
   also when a login copy or a process was left.
-- #1148: Trial-run safety before the #1035 controlled first run. A changed
-=======
+
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
 This release closes a gap that made the merge guard skip all its checks without
@@ -77,7 +75,6 @@ model-record command. The merge-risk panel is in preparation and not active.
   blocks (`check-no-quote-break.sh`, #228).
 - #1148: Trial-run safety before the #1035 controlled first run. The merge-risk
   panel stays in preparation, not active. A changed
->>>>>>> origin/main
   stored corpus starts no session (`corpus-drift`). Every operation that reads
   the planned manifest compares it first (`approval-mismatch`), and `report`
   also compares the sealed copy. `grade` refuses changed delivered files
@@ -99,39 +96,6 @@ model-record command. The merge-risk panel is in preparation and not active.
   never judged or stored. A `grade` that ended without a `grading` entry can be
   repeated whole with `seal`, `push` and `grade`, under `repeats/r<n>/` and
   without overwriting anything; a finished one cannot. What stays open is in the
-<<<<<<< HEAD
-  limits table of A136 (`ARCHITECTURE.md`), L1-L5.
-- #1119, #1121, #1073, #1141: Four deferred lows. The release-branch merge
-  check now refuses an expected head followed by a line feed (`release.head`)
-  instead of taking it for the PR's head. shellcheck can parse `check-commit`
-  again. The role-process test fixture no longer selects a process by name or
-  command line: it ends a case's processes through one process group it holds,
-  and kills a run's supervisor only by its recorded id, confirmed as the live
-  parent of that run's held stub.
-- #1023: `model-record-emit.sh` no longer accepts `--effort`. **Adopters:** a
-  saved prompt that still passes it now gets a usage error (exit 2, no marker
-  line), so the role cannot post its marker until the flag is dropped. Remove
-  `--effort` from saved prompts; add `--launch-effort <label>` only where the
-  dispatch itself set that effort. Five Technical debt rows are closed in
-  `PRD.md`: the `--effort` compatibility flag (removed here); the unproven
-  traceability mechanism (its trigger, a first real work item through the
-  chain, has fired); short model aliases (`policy/model-ids.tsv` met the
-  trigger; an unmapped historic id stays a gap); the model-only Review floor
-  (superseded by F87/F88); and apostrophes in single-quoted `python3 -c`
-  blocks (`check-no-quote-break.sh`, #228).
-- #1035: The controlled first run's runner is one Claude and one Codex
-  reviewer with the models of Decision 203. Its plan is gated: `run` needs a
-  recorded approval of the exact manifest (the new `approve` operation), stops
-  after three seed pairs and one real-PR pair with a usage report, and goes on
-  only with that report's hash. A usage limit, a server error or a failed Codex
-  turn is waited out and never counted as a return or a grade. From the second
-  replacement grader at one position on, `grade` waits at least 900 s and first
-  prints a `grader-wait` line with the next launch time. A Codex role
-  launched with `codex-role-launch.sh` now has no GitHub, Anthropic or Claude
-  token variable, no network, no web search and no MCP server, and `--search` is
-  refused. The launcher starts no Codex role child when the Codex `.env` sets one
-  of those token variables, or a `config.toml` (the user's or the clone's) sets
-=======
   limits table of A136 (`ARCHITECTURE.md`), L1-L5. How to stop `run`, `grade`,
   `author` and `preflight` is in A136 too.
 - #1035: The merge-risk panel is in preparation, not active. What does change
@@ -140,7 +104,6 @@ model-record command. The merge-risk panel is in preparation and not active.
   no network, no web search and no MCP server, and `--search` is refused. The
   launcher starts no Codex role child when the Codex `.env` sets one of those
   token variables, or a `config.toml` (the user's or the clone's) sets
->>>>>>> origin/main
   one in `shell_environment_policy.set`, or one of these files cannot be read or
   parsed: a token name there now stops every Codex role launch until you remove
   it. It refuses profile, provider and base-URL arguments itself, in every
