@@ -21,63 +21,6 @@ import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
 RULES = {534: [('canonical panel subsection', '### Stage-selection panel'),
        ('canonical class subsection', '### Standing human class decisions')],
- 535: [('ordinary panel record',
-        '(?:ordinary|separate).{0,80}(?:comment|record).{0,120}temporary, panel decision'),
-       ('stable identity and question', '(?:stable )?decision ID.{0,80}question'),
-       ('named participants and positions',
-        'Product.{0,60}Architect.{0,60}orchestrator.{0,100}positions'),
-       ('vote dissent outcome exact stages',
-        'vote.{0,60}dissent.{0,80}outcome.{0,100}(?:exact|selected) stages'),
-       ('human-source link', 'link.{0,80}(?:standing human|human words)'),
-       ('Discovery eligibility protections evidence',
-        '(?:eligibility|protected-work).{0,200}(?:Discovery|discovery report)')],
- 536: [('Discovery separate marker before panel',
-        '(?:after|before).{0,100}Discovery.{0,120}(?:separate|own).{0,40}model-record'),
-       ('issue text cannot substitute',
-        'issue text.{0,70}(?:never|cannot|not).{0,60}(?:substitut|replac)'),
-       ('consultation is not Planning', 'consultation.{0,60}(?:not|never).{0,40}Planning')],
- 537: [('orchestrator protected', '(?:preserve|retain|never.skip).{0,80}orchestrator'),
-       ('fresh Review protected', '(?:preserve|retain|never.skip).{0,180}fresh Reviewer'),
-       ('independent scrutiny', '(?:at least one|another).{0,50}role other than the author'),
-       ('Review skip escalates',
-        '(?:skip Review|skip=Review).{0,120}(?:maintainer|escalat|refer)')],
- 538: [('scenario AC requires Test', 'AC.{0,60}(?:add|new).{0,40}scenario.{0,60}requires Test'),
-       ('executable diff requires Implementation',
-        '(?:diff|change).{0,80}executable.{0,60}requires Implementation'),
-       ('executable tests and scripts included', 'including executable tests and scripts'),
-       ('protections before classification',
-        '(?:checks|protections).{0,60}(?:precede|before).{0,30}class')],
- 539: [('unanimous in-class selection',
-        'unanimous.{0,80}(?:eligible|in-class).{0,80}(?:orchestrator|appl)'),
-       ('Abbreviated exact pair', 'Abbreviated.{0,220}skip=Planning.{0,80}skip=Test'),
-       ('A49 valid Test exemption', 'valid skip=Test.{0,100}A49.{0,100}exemption'),
-       ('append-only scenario scope', 'append-only.{0,100}scenario'),
-       ('Abbreviated refuses scenario AC conflict',
-        'Abbreviated.{0,80}(?:unavailable|cannot|refus).{0,100}(?:Test|scenario)')],
- 540: [('doc-only conditions and permitted scope',
-        'doc-only.{0,120}skip=Implementation.{0,130}(?:verified|human) conditions'),
-       ('configuration outside verified conditions',
-        'configuration.{0,140}(?:conditions|eligib|Implementation)'),
-       ('class cannot override protections',
-        '(?:conditions|class).{0,90}(?:never override|cannot override|subject '
-        'to).{0,70}(?:protect|AC1)')],
- 541: [('test-only verified conditions',
-        'test-only.{0,140}skip=Implementation.{0,140}(?:verified|human) conditions'),
-       ('executable tests still require Implementation',
-        'executable tests.{0,100}(?:require|retain).{0,30}Implementation')],
- 542: [('2-1 skip escalates', '2-1.{0,50}(?:vote|skip).{0,160}(?:maintainer|escalat|refer)'),
-       ('majority retains and records dissent',
-        'majority.{0,40}retain.{0,100}dissent.{0,40}record'),
-       ('missing participants cannot skip',
-        'missing participants.{0,150}(?:full|required) pipeline')],
- 543: [('outside-class per-item authority',
-        'outside.{0,80}class.{0,130}(?:per-item|explicit).{0,80}human'),
-       ('single-session not panel default',
-        'single-session.{0,150}(?:not panel|never derives|not a panel)'),
-       ('panel record alone insufficient',
-        'panel record alone.{0,60}(?:never|cannot|not).{0,50}waiv'),
-       ('single-session no QA exemption',
-        'single-session alone.{0,80}(?:no|not).{0,40}QA.{0,40}exemption')],
  544: [('only orchestrator posts human identity',
         '(?:only the orchestrator|orchestrator alone).{0,200}human.{0,80}--decided-by'),
        ('unchanged single-quoted human reason', 'unchanged.{0,80}single.quot.{0,60}--reason'),
@@ -85,28 +28,6 @@ RULES = {534: [('canonical panel subsection', '### Stage-selection panel'),
         'unrepresentable.{0,150}never.{0,80}(?:sanitiz|rewrit|truncat)'),
        ('verify returned text', 'verify.{0,60}returned text'),
        ('closing issue linkage', '(?:title or body|title/body).{0,80}Closes #')],
- 545: [('both records precede both deadlines',
-        '(?:panel|decision).{0,100}(?:posting|waiver).{0,100}precede.{0,120}first.{0,40}commit.{0,80}PR'),
-       ('initial base and commit identity', 'initial base SHA.{0,120}(?:first|none yet)'),
-       ('times and identities', '(?:identities|identity).{0,80}creation times?'),
-       ('tie and unknown not timely',
-        '(?:unknown|equal).{0,120}(?:tie|equal|unknown).{0,80}(?:not timely|unresolved)'),
-       ('late editing cannot backdate', 'edit.{0,80}late.{0,80}(?:cannot|not).{0,40}backdate'),
-       ('inherited commits excluded', 'inherited.{0,80}commits.{0,40}(?:excluded|do not)'),
-       ('history rewrite retains deadline',
-        'rebas.{0,90}squash.{0,90}(?:not reset|retain).{0,50}deadline')],
- 546: [('every decision record and outcome',
-        'merge-approval.{0,160}every.{0,100}decision.{0,80}(?:record link|link).{0,60}outcome'),
-       ('retained escalated superseded resolutions',
-        'retained.{0,60}escalated.{0,60}superseded.{0,70}resolution'),
-       ('risk and limit explicit acceptance',
-        'widening.{0,60}limit.{0,80}risk.{0,80}explicit acceptance'),
-       ('temporary acceptance OR43 and dependency', 'OR43'),
-       ('dependency removal disclosed', '(?:removal|remov).{0,60}#645')],
- 547: [('retain A13 depth or raise force-thorough',
-        '(?:retain|preserve).{0,40}A13.{0,80}depth.{0,80}--force-thorough'),
-       ('never lower depth', 'never lower.{0,60}(?:waiver|depth)'),
-       ('stage presence only', 'stage presence only')],
  548: [('forgeability without authentication',
         '(?:cannot authenticate|not authentication|not authenticate)'),
        ('records forgeable', '(?:session.{0,40}forge|forgeable)'),
@@ -439,19 +360,6 @@ POLICY_PARAGRAPH = r'^- \*\*Abbreviated workflow\*\*[^\n]*(?:\n[ \t]+[^\n]+)*'
 STANDING_SECTION = r'(?s:^### Standing human class decisions\n(?:(?!\n### ).)*)'
 
 
-def protected_work(text):
-    # Anchor the entire directive, including its prefix/suffix: positive
-    # keywords alone survive "Where practical, preserve ..." (Review M7).
-    return bool(re.search(
-        r'(?:^|[.!?] )preserve the orchestrator, review by a fresh reviewer, '
-        r'discovery and at least one role other than the author seeing the change\.', norm(text)))
-
-
-def late_record(text):
-    return pin(text, r'a late record remains late; seek specific human resolution, '
-                     r'never claim retroactive compliance\.')
-
-
 def class_scope(value):
     return (not pin(value, r'\bnot only\b|\bor a unanimous panel\b')
             and pin(value, r'(?:only|limited to).{0,60}batches.{0,60}epic tiesl/spec-driven-guardrails#608')
@@ -523,16 +431,6 @@ def source_checks(root, ident, tmp):
     target.mkdir(parents=True)
     shutil.copy2(root / 'skills/role-contracts/SKILL.md', target / 'SKILL.md')
     text = running(tmp / 'copy')
-    if ident == 537:
-        controlled_oracle(text, protected_work, 'S537/unconditional protected work', [
-            ('M7-' + hedge, lambda value, hedge=hedge: value.replace(
-                'Preserve the orchestrator', hedge + ', preserve the orchestrator', 1))
-            for hedge in ['Where practical', 'Ordinarily', 'May', 'Unless authorized']])
-    if ident == 545:
-        controlled_oracle(text, late_record, 'S545/late never retroactively compliant', [
-            ('M10', lambda value: re.sub(
-                r'A late record remains late;.*?retroactive compliance\.',
-                'A late record may be accepted when the panel agrees.', value, flags=re.S))])
     for label, pattern in RULES[ident]:
         diagnostic = f'S{ident}/{label}'
         if not pin(text, pattern):

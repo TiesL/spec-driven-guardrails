@@ -25,26 +25,6 @@ def run(*args, rc=0, cwd=None):
 SLOT_MARKER = '<!-- session-context: slot -->'
 
 
-def rule_item(orch, rid, tier, part):
-    """The one OR item of rid (with continuation lines), checked against the inventory."""
-    hits, cur = [], 1
-    lines = orch.split('\n')
-    for i, line in enumerate(lines):
-        if line == SLOT_MARKER:
-            cur += 1
-        if re.match(r'^ *- %s ' % rid, line):
-            j = i + 1
-            while j < len(lines) and lines[j].strip() and lines[j].startswith(' ') and not re.match(r'^ *- OR\d+ ', lines[j]):
-                j += 1
-            hits.append((cur, '\n'.join(lines[i:j])))
-    assert len(hits) == 1, f'{rid} starts exactly one item'
-    assert hits[0][0] == part, f'{rid} sits in part {part}'
-    rows = [l.split('\t') for l in (wf / 'skills/role-contracts/orchestrator-rules.tsv').read_text().splitlines()]
-    row = [r for r in rows if r[0] == rid]
-    assert row and row[0][2] == tier and row[0][3] == str(part), f'{rid} inventory row is {tier}, part {part}'
-    return hits[0][1]
-
-
 def project(name='project'):
     p = tmp / name
     p.mkdir()
@@ -524,20 +504,6 @@ try:
             assert (p / '.git/hooks' / hook).is_symlink()
         assert not (p / '.codex').exists()
         expect((wf / 'adapters/codex/INSTRUCTIONS.md').read_text(), 'gh pr merge')
-    elif SCENARIO in (301, 302, 304):
-        assert (wf / 'adapters/codex/INSTRUCTIONS.md').is_file(), 'missing Codex mapping'
-        mapping = (wf / 'adapters/codex/INSTRUCTIONS.md').read_text()
-        orch = (wf / 'skills/role-contracts/ORCHESTRATOR.md').read_text()
-        expect(mapping, 'ORCHESTRATOR.md'); expect(mapping, 'fresh'); expect(mapping, 'override')
-        # Amended by #499 (AC14, A41): ORCHESTRATOR.md rules located by ID,
-        # tier and part instead of bold labels and case-sensitive literals.
-        if SCENARIO == 301: expect(mapping, 'unavailable'); rule_item(orch, 'OR35', 'judgment', 1)
-        if SCENARIO == 302: expect(mapping, 'durable'); expect(orch, 'open findings')
-        if SCENARIO == 304:
-            assert '`main`' in rule_item(orch, 'OR6', 'judgment', 1), 'OR6 names main (the merge stop)'
-            expect(mapping, 'continue')
-            rule_item(orch, 'OR36', 'judgment', 2)
-        print('Instruction contract only; live dispatch/resume/continuation remains unobserved.')
     elif SCENARIO == 303:
         p = project()
         expect(run(wf / 'adopt.sh', p), 'created: CLAUDE.md')

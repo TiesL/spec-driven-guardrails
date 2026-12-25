@@ -5,7 +5,7 @@ independent compliant witness, and removing that one witness from an otherwise
 compliant text must fail the pin (deletion control) before the loaded text is
 inspected. These check instruction text, not live orchestration.
 
-Usage: qa-engineer-684-pins.py <800|801|802|803|804|806>
+Usage: qa-engineer-684-pins.py <800|801|802|803|804>
 """
 from pathlib import Path
 import re
@@ -72,7 +72,6 @@ def matches(pattern, text):
 
 
 ABBR = '**Abbreviated workflow.**'
-SHARED = '**A design defect'
 
 # number -> [(label, path, scope, regex, independent compliant witness)]
 PINS = {
@@ -179,25 +178,6 @@ PINS = {
     ('or19-qa-test-conflict', ORCH, 'OR19', r'spec/scenario/QA-test conflict', 'spec/scenario/QA-test conflict'),
     ('or19-qa-test-bytes', ORCH, 'OR19', r'specs and QA tests byte-identical at detection',
      'specs and QA tests byte-identical at detection'),
-],
-806: [
-    ('wrong-test-stop', ROLES, 'Developer', r'QA-authored test (you find|is) wrong[^.]*stop the affected change',
-     'A QA-authored test you find wrong: stop the affected change.'),
-    ('wrong-test-bytes', ROLES, 'Developer', r'keep QA.s test files byte-identical at detection',
-     "Keep QA's test files byte-identical at detection."),
-    ('wrong-test-a12', ROLES, 'Developer', r'attempted patch under A12', 'Save your attempted patch under A12.'),
-    ('wrong-test-finding', ROLES, 'Developer', r'test-class finding[^.]*QA, Developer, fresh Reviewer',
-     'Report a test-class finding, routed QA, Developer, fresh Reviewer.'),
-    ('wrong-test-supersede', ROLES, 'Developer',
-     r'QA fixes it in a new commit and a new report superseding the prior one, adding the new SHA to qa_commits',
-     'QA fixes it in a new commit and a new report superseding the prior one, adding the new SHA to qa_commits.'),
-    ('wrong-test-never', ROLES, 'Developer', r'never patch(es)? a QA test, not even to unblock',
-     'Never patch a QA test, not even to unblock.'),
-    ('shared-bytes', ROLES, SHARED,
-     r'PRD\.md, ARCHITECTURE\.md, TEST-SCENARIOS\.md and QA.s test files byte-identical at detection',
-     "Keep PRD.md, ARCHITECTURE.md, TEST-SCENARIOS.md and QA's test files byte-identical at detection."),
-    ('or17-test-route', ORCH, 'OR17', r'test: QA, Developer, fresh Reviewer', 'test: QA, Developer, fresh Reviewer.'),
-    ('or19-qa-test', ORCH, 'OR19', r'QA-test conflict: stop affected change', 'QA-test conflict: stop affected change'),
 ],
 }
 

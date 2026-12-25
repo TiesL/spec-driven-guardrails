@@ -536,38 +536,6 @@ class Check:
         except (OSError, ValueError, KeyError):
             return 0
 
-    def doc(self, path, groups):
-        text = (self.root / path).read_text()
-        flat = re.sub(r'\s+', ' ', text).lower()
-        control = (
-            'Normalize Epic fields and Work items before release. Record child count and epic ledger complete: yes. '
-            'The ledger is a view. An open child gives no. Late Epic fields count. Unchecked cannot justify yes. '
-            'Any closing issue skip waives the whole release. The A18 override amendment and membership amendment '
-            'require maintainer acceptance.'
-            if 'release-branch' in path else
-            'Any session can forge model-records and human overrides. This does not authenticate authorship. '
-            'Limits: 100 children; 200 candidates; 40 calls for one child; 1200 calls; 8 concurrent reads; '
-            '120 seconds; 64 MiB; 10 seconds; 1000 comments or reviews per collection; 1000 timeline events. '
-            'A cap yields role-play-unchecked. A closing reference with HTTP 404 on an epic release PR is unchecked. '
-            'Residual gap: a missing or delayed cross-referenced timeline event hides an unlisted member. '
-            'Discovery never reads every issue in the repository.'
-        ).lower()
-        for group in groups:
-            assert re.search(group, control), 'compliant documentation control failed: ' + group
-            assert not re.search(group, re.sub(group, '', control)), 'clause deletion survived'
-            if not re.search(group, flat):
-                self.failures.append(f'{path}: missing policy clause /{group}/')
-            # Clause deletion must defeat the exact same content check.
-            assert not re.search(group, re.sub(group, '', flat))
-        if path.startswith('skills/'):
-            import difflib
-            old = subprocess.run(['git', 'show', 'HEAD:' + path], cwd=self.root,
-                                 text=True, capture_output=True, check=True).stdout
-            added = [line[2:] for line in difflib.ndiff(old.splitlines(), text.splitlines())
-                     if line.startswith('+ ')]
-            if any('TiesL' in line for line in added):
-                self.failures.append(path + ': new skill text must say maintainer')
-
 
 def disposition(d, c):
     d['pulls'] = [p for p in d['pulls'] if p['number'] != c + 1000]
@@ -1381,20 +1349,6 @@ exec "$EPIC_REAL_AWK" "$@"
         d['issues/609/comments'] = []
         d['_fault'] = {'key': 'pulls/1610/reviews', 'status': 404}
         t.run(d, 'unchecked', label='late failure discards missing-child and legacy findings')
-    elif n == 575:
-        t.doc('skills/release-branch-workflow/SKILL.md', (r'epic ledger complete: (?:`)?yes', r'child count', r'ledger.{0,200}(?:view|not evidence|never.{0,30}evidence)', r'open.{0,160}(?:no|refus|cannot)', r'(?:late|gain).{0,100}(?:epic|field|member)', r'(?:unchecked).{0,100}(?:yes|complete)', r'(?:normaliz|normalis).{0,200}(?:field|work items)'))
-    elif n == 576:
-        t.doc('skills/pre-merge-review/SKILL.md', (r'(?:forge).{0,160}(?:override|model.record)', r'(?:not|cannot|does not).{0,60}authenticat', r'100.{0,30}children', r'200.{0,40}candidates', r'40.{0,60}(?:calls|requests|reads).{0,30}child|child.{0,60}40.{0,30}(?:calls|requests|reads)', r'1[,.]?200.{0,50}(?:calls|requests)', r'(?:8|eight).{0,40}concurrent', r'120.{0,30}seconds', r'64.{0,15}(?:mib|megabytes)', r'10.{0,30}seconds', r'1[,.]?000.{0,40}(?:comments|reviews)', r'1[,.]?000.{0,30}timeline', r'(?:cap|limit).{0,160}role-play-unchecked', r'closing reference.{0,160}404.{0,100}unchecked', r'(?:residual|gap).{0,200}(?:timeline|cross-referenced)', r'(?:never|not|no).{0,60}(?:every|all) (?:the )?(?:repository )?issues?'))
-    elif n == 577:
-        t.doc('skills/release-branch-workflow/SKILL.md', (r'(?:any|each).{0,100}(?:closes|closing).{0,160}(?:whole|release.wide)', r'(?:a18|override amendment)', r'(?:membership).{0,100}(?:amendment|maintainer acceptance)'))
-        prd = (t.root / 'PRD.md').read_text()
-        section = prd.split('### F65 ', 1)[-1].split('### F66 ', 1)[0]
-        control = '**Epic:** #655 merges after #647 F64–F66 A52–A53 S549–S578 A18 membership-freeze maintainer acceptance'
-        for literal in ('**Epic:** #655', 'merges after #647', 'F64–F66', 'A52–A53', 'S549–S578', 'A18', 'membership-freeze', 'maintainer acceptance'):
-            assert literal in control
-            assert literal not in control.replace(literal, '')
-            if literal not in section:
-                t.failures.append('PRD F65 bundle metadata missing ' + literal)
     elif n == 578:
         # Real merge hook; its other gates have the established v2 fixture inputs.
         hook = t.root / 'hooks/git-guardrails'

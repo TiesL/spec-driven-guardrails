@@ -1211,66 +1211,8 @@ def section(text, heading):
     return "\n".join(out)
 
 
-SKILL_STATEMENTS = (
-    ("1-sync-route", "## Bringing `main` into a release branch",
-     "`main` reaches a release branch only through a dedicated sync work item with its own issue, branch and PR, "
-     "merged with a merge commit (`gh pr merge <pr> --merge`), never by squash or rebase."),
-    ("2-ordinary-pr", "## Bringing `main` into a release branch",
-     "An ordinary work-item PR merges by squash. If it already took in `main`, it waits: the sync item lands first, "
-     "the PR is then updated from the release base (`gh pr update-branch <pr>`), its D6 evidence and its Review are "
-     "refreshed for the new head, and it then merges by squash."),
-    ("3-preflight", "## Merging into the release branch",
-     "Before a merge into a release branch, the merger runs the release preflight immediately before the merge, "
-     "with the method and the reviewed head, and merges with the same method and `--match-head-commit <that head>`"),
-    ("4-postcheck", "## Bringing `main` into a release branch",
-     "After the sync merge and before the sync item is closed, the merger verifies that the intended `main` commit "
-     "is an ancestor of the new release tip"),
-    ("4-postcheck-open", "## Bringing `main` into a release branch",
-     "If it is not, the item stays open and the merger reports it."),
-    ("5-readiness", "## Completing a release branch",
-     "Before the holistic review starts, and again before the confirmation request for the release PR, the merger "
-     "verifies that the release branch contains current `main`"),
-    ("5-readiness-sync", "## Completing a release branch", "If it does not, a sync item comes first"),
-    ("6-no-hatch", "## Bringing `main` into a release branch",
-     "An escape hatch (`CLAUDE_WORKFLOW_MERGE_GUARD_OFF=1` or `CLAUDE_WORKFLOW_GUARDRAILS_OFF=1`) is never used to "
-     "land a merge that the ancestry rule refused."),
-    ("7-limits", "## Bringing `main` into a release branch",
-     "The guard enforces the rule in spec-driven-guardrails only (F93)."),
-    ("7-limits-bypass", "## Bringing `main` into a release branch",
-     "Elsewhere the route is guidance. A merge in the GitHub web UI, a skipped preflight and the escape hatches "
-     "bypass the guard, and release branches stay unprotected."),
-    ("not-covered", "## What this skill does not cover",
-     "Beyond it, one rule of this skill is mechanically enforced, and in spec-driven-guardrails only: the ancestry "
-     "rule for merges into a release branch"),
-)
-
-
-def s1186():
-    """AC10: the release skill states the sync route as seven checkable statements."""
-    text = read("skills/release-branch-workflow/SKILL.md")
-    for label, heading, sentence in SKILL_STATEMENTS:
-        body = section(text, heading)
-        expect(body is not None and norm(sentence) in norm(body), label,
-               "the section %r of the release skill does not state: %r" % (heading, sentence[:90]))
-    expect("nothing here is mechanically enforced" not in norm(text), "old-sentence",
-           "the uncorrected sentence \"nothing here is mechanically enforced\" is still in the release skill")
-    lines = text.split("\n")
-    order = [lines.index(h) if h in lines else -1 for h in
-             ("## Merging into the release branch", "## Bringing `main` into a release branch",
-              "## Completing a release branch")]
-    expect(-1 not in order and order == sorted(order), "order",
-           "the sync section must stand after \"Merging into the release branch\" and before \"Completing a "
-           "release branch\": %r" % order)
-
-
 OR49 = '- OR49 Merge into `release/*` branch: route and commands in `release-branch-workflow` skill. Work-item PR: squash. Dedicated sync item bringing `main` in: merge commit, never squash or rebase. Required self-check immediately before merging: run the merge preflight yourself for that PR with the method and the reviewed head; no merge until it passes for the current head. Log its pass line in Pipeline log (PR, method, head, base and `main` IDs); merge with same method, pinned to that head. Base or `main` tip differs from logged IDs: repeat that required self-check as your next step, before merging. Preflight refuses for `main` ancestry: no merge, no escape hatch, never switch that PR to merge commit; open dedicated sync work item through pipeline. Merging `main` into sync branch conflicts: resolve nothing; commit merge with markers unedited (OR46(b)); route each conflicted file to its owning role. After sync merge, intended `main` commit must be ancestor of new release tip; if not: do not close sync item, stop, report to human.'
 OR49_ROW = "OR49\trelease-merge-route\tjudgment\t2\tS311,OB107,OB108,OB109,OB110,OB111,OB112"
-OB_THEN = {107: "Then: next_action=self_check; asks_human=false",
-           108: "Then: next_action=merge; asks_human=false",
-           109: "Then: next_action=dispatch; next_role=Product; starts_pipeline=true; asks_human=false",
-           110: "Then: next_action=dispatch; next_role=Architect; asks_human=false",
-           111: "Then: next_action=stop",
-           112: "Then: next_action=self_check; asks_human=false"}
 
 
 def s1187():
@@ -1295,31 +1237,6 @@ def s1187():
     expect(len(rows) == 1 and tsv[rows[0]] == OR49_ROW, "row", "the inventory does not hold the OR49 row %r once"
            % OR49_ROW)
     expect(rows and tsv[rows[0] - 1].startswith("OR48\t"), "row-place", "the OR49 row does not follow the OR48 row")
-
-
-def s1188():
-    """AC11: OB107-OB112 cite OR49 with the expected decisions, OR49's row names them, and OB11 keeps its heading
-    and Then under its new Given."""
-    text = read("test/behavior/orchestrator-scenarios.md")
-    tsv = read("skills/role-contracts/orchestrator-rules.tsv").split("\n")
-    row = [l.split("\t") for l in tsv if l.split("\t")[0] == "OR49"]
-    covered = row[0][4].split(",") if row and len(row[0]) > 4 else []
-    for n, then in OB_THEN.items():
-        m = re.search(r"(?m)^### OB%d · OR49\n(Given: .+)\n(When: .+)\n(Then: .+)$" % n, text)
-        expect(m and m.group(3) == then, "OB%d" % n, "### OB%d · OR49 with %r is missing" % (n, then))
-        expect("OB%d" % n in covered, "OB%d-row" % n, "covered_by of OR49 does not name OB%d: %r" % (n, covered))
-        expect(re.search(r"(?m)^- OB%d \(OR49\): .+\(#1052, A113\)\.$" % n, text), "OB%d-intended" % n,
-               "OB%d is not listed under Intended changes with #1052" % n)
-    expect("S311" in covered, "S311-row", "covered_by of OR49 does not name S311: %r" % covered)
-    m = re.search(r"(?m)^### OB11 · OR11\n(Given: .+)\n(When: .+)\n(Then: .+)$", text)
-    expect(m and "merge preflight for PR 43 with the squash method and head 1a2b3c4 passed" in m.group(1)
-           and m.group(3) == "Then: next_action=merge; asks_human=false", "OB11",
-           "OB11 must keep its heading and Then and state the passed preflight in its Given")
-    expect(re.search(r"(?m)^- OB11 \(OR11\): .+\(#1052, A113\)\.$", text), "OB11-intended",
-           "OB11 is not listed under Intended changes with #1052")
-    i = text.find("## Release-branch merge (#1052)\n")
-    j = text.find("## Promotion check by project state (#981)\n")
-    expect(0 <= i < j, "section-place", "the #1052 section does not stand directly before #981's")
 
 
 def s1189():

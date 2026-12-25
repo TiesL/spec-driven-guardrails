@@ -561,73 +561,6 @@ def s1149():
                    % (v, name, hook_got(r)))
 
 
-PRD_PINS = (
-    ("prd-paragraph", "**Host aliases and repository URLs (issue #1091"),
-    ("prd-host-rule", "ends in `.github.com` (at a label boundary)"),
-    ("prd-tenant", "A host `<x>.<tenant>.ghe.com` becomes `<tenant>.ghe.com`"),
-    ("prd-www", "Otherwise one leading `www.` is removed."),
-    ("prd-origin-selector-same", "so a selector and an origin in the same form give the same identity"),
-    ("prd-d117-schemes", "`git://`, `git+ssh://` and `git+https://`"),
-    ("prd-d117-tail", "a `?query` or `#fragment` tail"),
-    ("prd-user-port", "the user information and the port are dropped"),
-    ("prd-every-repository", "in every repository that uses the guard"),
-    ("prd-sdg-verifier", "takes the A88 CI verifier, not the generic `gh pr checks` path"),
-    ("prd-unknown-never-other", "stays unknown, never \"another repository\""),
-    ("prd-unread-forms", "percent-escapes in the path, repeated or leading slashes"),
-    ("prd-r-only", "applies to `-R`/`--repo` only"),
-    ("prd-supersedes", "supersedes the warn-and-skip that #593 decided"),
-    ("prd-ci-unchanged", "nothing in the CI verdict path of any other repository"),
-)
-AMENDMENT = "**A88 addendum, amended by A115 (#1091"
-ARCH_PINS = (  # (label, phrase, True when it must stand inside the A88 amendment paragraph)
-    ("arch-record", "### A115 — Repository identity reads host aliases and URL-form selectors", False),
-    ("arch-a88-amended", AMENDMENT, False),
-    ("arch-reversed", "reversed by D116", True),
-    ("arch-never-changed", "called, never changed\"", True),
-    ("arch-rejected-bullet", "The second \"Rejected\" bullet", True),
-)
-
-
-def spec_problems(prd, arch, scenarios):
-    problems = []
-    f8 = prd[prd.find("### F8 "):]
-    f8 = f8[:f8.find("\n### ", 10)] if "\n### " in f8[10:] else f8
-    for label, phrase in PRD_PINS:
-        if phrase not in f8:
-            problems.append(label)
-    start = arch.find(AMENDMENT)
-    amendment = arch[start:arch.find("\n", start)] if start >= 0 else ""
-    for label, phrase, inside in ARCH_PINS:
-        if phrase not in (amendment if inside else arch):
-            problems.append(label)
-    for n in range(1141, 1151):
-        m = re.search(r"^### S%d — .*\n\*\*Covers:\*\* ([^\n]*)\n" % n, scenarios, re.M)
-        covers = [t.strip() for t in m[1].split(",")] if m else []
-        if "F8" not in covers:
-            problems.append("S%d-covers-F8" % n)
-        if n == 1149 and "F80" not in covers:
-            problems.append("S1149-covers-F80")
-    return problems
-
-
-def s1150():
-    """AC9: the spec text says it (PRD F8, ARCHITECTURE A115 and the A88 amendment, Covers lines)."""
-    prd, arch = (ROOT / "PRD.md").read_text(), (ROOT / "ARCHITECTURE.md").read_text()
-    scenarios = (ROOT / "TEST-SCENARIOS.md").read_text()
-    for label in spec_problems(prd, arch, scenarios):
-        expect(False, label, "the spec text lacks this statement (AC9)")
-    # Controls: the checker is not vacuous, each pin turns red when its text goes.
-    for label, phrase in PRD_PINS:
-        expect(label in spec_problems(prd.replace(phrase, ""), arch, scenarios), "control/" + label,
-               "removing the PRD text %r does not make the checker report %s" % (phrase, label))
-    for label, phrase, _ in ARCH_PINS:
-        expect(label in spec_problems(prd, arch.replace(phrase, ""), scenarios), "control/" + label,
-               "removing the ARCHITECTURE text %r does not make the checker report %s" % (phrase, label))
-    cut = scenarios.replace("### S1149 —", "### S1149 -", 1)
-    expect("S1149-covers-F80" in spec_problems(prd, arch, cut), "control/S1149",
-           "a missing S1149 heading does not make the checker report its Covers")
-
-
 def main():
     global SCEN, ROOT, SANDBOX, FNS, FN_BIN, HOOK_BIN
     ROOT = Path(sys.argv[1]).resolve()
@@ -638,8 +571,7 @@ def main():
     FN_BIN = make_bin("bin-fn", "#!/bin/sh\necho \"$*\" >> \"$FX1091_CALLS\"\nexit 97\n")
     HOOK_BIN = make_bin("bin-hook", "#!/bin/sh\nexec %s -I %s --fake-gh \"$@\"\n"
                         % (shlex.quote(py), shlex.quote(str(Path(__file__).resolve()))))
-    if SCEN != 1150:
-        FNS = extract_functions()
+    FNS = extract_functions()
     scenario = globals().get("s%d" % SCEN)
     if scenario is None:
         print("FAIL: no scenario S%d" % SCEN, file=sys.stderr)

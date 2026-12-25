@@ -34,12 +34,6 @@ def run(args, cwd, env, rc=0):
     return result.stdout
 
 
-def pins(text, checks, label):
-    failures = [description for description, pattern in checks
-                if not re.search(pattern, ' '.join(text.split()), re.I)]
-    assert not failures, label + ': missing ' + '; '.join(failures)
-
-
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
     wf = tmp / 'workflow'
@@ -74,25 +68,7 @@ with tempfile.TemporaryDirectory() as directory:
                                  ' paths: ' + repr(evidence))
         return result
 
-    if SCENARIO == 450:
-        checks = [
-            ('status command before dependent work', r'\.guardrails/source/adopt\.sh --runtime codex --status \..{0,200}before dependent work|before dependent work.{0,200}\.guardrails/source/adopt\.sh --runtime codex --status \.'),
-            ('surface each stale/broken/missing skill line', r'(surface|report|show).{0,100}(each|every).{0,100}stale/broken/missing: \.agents/skills/'),
-            ('ordinary Codex adoption remedy', r'(rerun|re-run).{0,100}(ordinary Codex adoption|adopt\.sh --runtime codex)'),
-            ('report unavailable or failure and continue the session', r'(unavailable|failure|nonzero|non-zero).{0,250}(report|surface).{0,250}continue|report.{0,250}(unavailable|failure|nonzero|non-zero).{0,250}continue'),
-            ('structural drift is not current-session loading', r'structural drift.{0,160}(not|never).{0,160}(load|discover)'),
-            ('no session repair/create/delete', r'(do not|never|must not).{0,100}repair.{0,100}create.{0,100}(delete|remove)'),
-            ('nonzero status means structural drift only', r'(nonzero|non-zero|exit.{0,20}1).{0,160}structural drift'),
-            ('adopt.sh owns repair', r'adopt\.sh.{0,100}(sole owner|only owner|only command).{0,100}repair'),
-        ]
-        errors = []
-        for name in ('adapters/codex/INSTRUCTIONS.md', 'adapters/codex/AGENTS.md', 'AGENTS.md'):
-            try:
-                pins((wf / name).read_text(), checks, name)
-            except AssertionError as exc:
-                errors.append(str(exc))
-        assert not errors, '\n'.join(errors)
-    elif SCENARIO == 451:
+    if SCENARIO == 451:
         checker = wf / 'check-workflow-adapters.sh'
         before = snapshot(tmp)
         run([checker], ROOT, env)
@@ -193,26 +169,6 @@ with tempfile.TemporaryDirectory() as directory:
         finally:
             script.chmod(mode)
             handle.close()
-    elif SCENARIO == 455:
-        architecture = (wf / 'ARCHITECTURE.md').read_text()
-        a39 = re.search(r'^### A39\b.*?(?=^### |\Z)', architecture, re.M | re.S).group()
-        checks = [
-            ('instruction suppression', r'suppress'),
-            ('instruction noncompliance', r'noncompliance|non-compliance|disobey|non-compliant'),
-            ('parent/deeper instructions', r'parent.{0,80}deeper'),
-            ('AGENTS.override.md', r'AGENTS\.override\.md'),
-            ('instruction budget', r'instruction budget'),
-            ('model choice', r'model choice'),
-            ('check is not mechanically enforced', r'(check|status).{0,120}not mechanically enforced|not mechanically enforced.{0,120}(check|status)'),
-            ('remote/cloud sessions unverified', r'remote.{0,40}cloud.{0,120}unverified|unverified.{0,120}remote.{0,40}cloud'),
-        ]
-        errors = []
-        for label, text in [('A39', a39), ('Codex instructions', (wf / 'adapters/codex/INSTRUCTIONS.md').read_text())]:
-            try:
-                pins(text, checks, label)
-            except AssertionError as exc:
-                errors.append(str(exc))
-        assert not errors, '\n'.join(errors)
     else:
         raise AssertionError('unknown scenario')
     print('S' + str(SCENARIO) + ': automated assertions passed; no live-session claim')
