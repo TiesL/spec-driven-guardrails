@@ -80,6 +80,43 @@ while IFS= read -r line; do
     || fail "S1280/signal-dispositions — a descendant's writer on a closed pipe ended $line, in the case shell $sigpipe_here (SIGPIPE inherited as ignored)"
 done <"$RP/stub/own.sigpipe"
 
+# The same through rp_run with BOTH dispositions, each set here, so the result does not rest on the host's
+# shell. A bash that starts with SIGPIPE ignored cannot reset it, so each arm is a new bash started by a
+# python step that sets the disposition. The child of rp_run is a probe in place of the launcher.
+arm="$SANDBOX/sigpipe-arm"
+mkdir -p "$arm"
+cat >"$arm/probe.sh" <<'PROBE'
+#!/usr/bin/env bash
+yes 2>/dev/null | head -n 1 >/dev/null
+echo "${PIPESTATUS[0]}"
+PROBE
+chmod +x "$arm/probe.sh"
+cat >"$arm/driver.sh" <<'DRIVER'
+. "$1/test/fixtures/role-process-helpers.sh"
+RP="$2" RP_CWD="$2" RP_SCRIPT="$2/probe.sh" RP_GROUP=""
+RP_ENV=(PATH=/usr/bin:/bin)
+trap rp_cleanup EXIT
+yes 2>/dev/null | head -n 1 >/dev/null
+here="${PIPESTATUS[0]}"
+rp_run
+echo "$here $rp_st $rp_out"
+DRIVER
+for disposition in ignored default; do
+  read -r here probe_st there <<<"$(python3 -I -c '
+import os, signal, sys
+signal.signal(signal.SIGPIPE, signal.SIG_IGN if sys.argv[1] == "ignored" else signal.SIG_DFL)
+os.execvp("bash", ["bash"] + sys.argv[2:])
+' "$disposition" "$arm/driver.sh" "$TEST_REPO_ROOT" "$arm")"
+  # 141 is death by SIGPIPE; with the signal ignored the writer ends with its own error status
+  case "$disposition:$here" in
+    default:141) ;;
+    ignored:141 | default:* | *:) fail "S1280/fixture — SIGPIPE $disposition was not set in the arm's shell (writer on a closed pipe ended '$here')" ;;
+  esac
+  [ "$probe_st" = 0 ] || fail "S1280/fixture — SIGPIPE $disposition: rp_run of the probe returned '$probe_st'"
+  [ "$there" = "$here" ] \
+    || fail "S1280/signal-dispositions — SIGPIPE $disposition in the case shell (writer on a closed pipe ends $here), but in a descendant of rp_run it ends $there: the disposition is not inherited"
+done
+
 # a bystander the case did not start through rp_run, with the sandbox path in its command line
 python3 -I -c 'import time; time.sleep(120)' "$SANDBOX/bystander" </dev/null >/dev/null 2>&1 &
 bystander=$!
