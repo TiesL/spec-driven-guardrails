@@ -97,9 +97,12 @@ model-record command. The merge-risk panel is in preparation and not active.
   project. A shell startup file or a managed Codex layer can still add a token
   variable to a role's shell (Decision 207). The live behaviour of these
   settings is unverified until the protocol in
-  `test/behavior/codex-role-commit-live.md` has run. The rest of this item is
-  preparation in this repository for a controlled first run of the panel's
-  reviewer pair, which needs a recorded approval before it can start.
+  `test/behavior/codex-role-commit-live.md` has run. In the `pre-push` hook,
+  `CLAUDE_WORKFLOW_PUSH_SCAN_REQUIRED` is opt-in: when it is set, a push whose
+  secret scan cannot complete is refused instead of going through with a warning,
+  unless `CLAUDE_WORKFLOW_GUARDRAILS_OFF` switches the check off. The rest of
+  this item is preparation in this repository for a controlled first run of the
+  panel's reviewer pair, which needs a recorded approval before it can start.
 - #1010, #1108: After a `main` merge the QA provenance checks name their base and
   the QA provenance line names its script (Decision 205). The test-provenance
   command gains one fixed term, `^<main tip>` (the full SHA of `origin/main` after
@@ -285,7 +288,9 @@ model-record command. The merge-risk panel is in preparation and not active.
    project that links it. `docs/model-routing.md` still names that file as a
    destination; adopted projects must not follow it there (#1154). User deny
    rules, user hooks, and the user's `CLAUDE.md` and rules no longer reach a
-   role.
+   role. The user settings file and `.claude/settings.local.json`, where they
+   exist, must be readable and parseable (a JSON object whose `env`, if present,
+   is an object); otherwise the Claude role launch stops: no role child starts.
 6. **Projects that launch Codex roles with `codex-role-launch.sh`:** remove
    GitHub, Anthropic and Claude token variables from the Codex `.env` and from
    `shell_environment_policy.set` in the user's or the clone's `config.toml`;
