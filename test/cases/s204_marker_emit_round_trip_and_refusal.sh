@@ -38,8 +38,9 @@
 # has no test that turns red only when it is removed (a mutation-only check:
 # the refusals below are each judged on their input, not on the round trip).
 #
-# --effort is accepted and ignored (S236 owns it); one arm here shows a stale
-# prompt still gets the literal line.
+# --effort is refused as an unknown argument (S236 owns it, #1023); one arm here
+# shows a stale prompt gets no line, and `--effort` as another flag's value is an
+# ordinary value.
 #
 # Retired from the old S204: the old-parser-only round-trip assertions
 # (former stage lookup/former attribute tokenizer as the sole judge), and the arms that ACCEPTED `>`,
@@ -119,7 +120,7 @@ round_trip() {
       run "$mode" "$emit" --stage "$stage" --model "$model"
     fi
     [ "$rc" -eq 0 ] || { fail "S204 round-trip/$label [$mode] — a valid input was refused (exit $rc): $err"; continue; }
-    [ -z "$err" ] || fail "S204 round-trip/$label [$mode] — a valid call without --effort must print nothing on stderr, got: '$err'"
+    [ -z "$err" ] || fail "S204 round-trip/$label [$mode] — a valid call must print nothing on stderr, got: '$err'"
     [ "$out" = "$want" ] || { fail "S204 round-trip/$label [$mode] — the line must be exactly (literal) '$want', got: '$out'"; continue; }
     case "$out" in *' effort="'*) fail "S204 round-trip/$label [$mode] — the line must carry no effort attribute (#424): '$out'" ;; esac
     # the NEW reader: one ok row, the line verbatim, each field byte for byte
@@ -198,10 +199,13 @@ if type marker_emit >/dev/null 2>&1; then
   [ "$gt_rc" -ne 0 ] && [ -z "$gt_out" ] || fail "S204 — marker_emit must refuse a '>' in the floor-basis (rc=$gt_rc out='$gt_out')"
 fi
 
-# a stale prompt that still passes --effort gets the literal line (S236 owns the details)
+# a stale prompt that still passes --effort gets no line (S236 owns the details)
 run C "$emit" --stage Review --model claude-opus-5-5 --effort high --floor-basis "stronger judgment"
-[ "$rc" -eq 0 ] && [ "$out" = '<!-- model-record: stage=Review model="claude-opus-5-5" floor-basis="stronger judgment" -->' ] \
-  || fail "S204 — a stale --effort must still give the literal line, got rc=$rc out='$out'"
+[ "$rc" -eq 2 ] && [ -z "$out" ] && grep -qF -- "unknown argument '--effort'" <<<"$err" \
+  || fail "S204 — a stale --effort must be refused as an unknown argument with no line, got rc=$rc out='$out' err='$err'"
+# as the value of another flag it is an ordinary value (#1023 AC2)
+round_trip "model value --effort" Planning "--effort"
+round_trip "floor-basis value --effort" Review "claude-opus-5-5" "--effort"
 
 # five emitted lines make a gate run with no finding at all (the gate is the end-to-end judge)
 fiveline() { "$emit" --stage "$1" --model claude-opus-5-5; }
@@ -324,7 +328,7 @@ refuse "--model's value is --floor-basis" --stage Review --model --floor-basis -
 refuse "--model's value is --stage" --stage Planning --model --stage
 refuse "--stage's value is --model" --stage --model --model claude-opus-5-5
 refuse "--floor-basis's value is --stage" --stage Review "${base_ok[@]}" --floor-basis --stage
-refuse "--floor-basis's value is --effort" --stage Review "${base_ok[@]}" --floor-basis --effort
+refuse "--effort is an unknown argument" --stage Planning "${base_ok[@]}" --effort high
 refuse "--floor-basis's value is --floor-basis" --stage Review "${base_ok[@]}" --floor-basis --floor-basis
 
 # a refusal never leaves a partial line
