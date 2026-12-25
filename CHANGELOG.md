@@ -13,6 +13,15 @@ point.
 
 ## Unreleased
 
+- #1022: Two role contracts change, and `write-spec` gains the section they
+  point to, "Which criteria get a test". The section sorts each acceptance
+  criterion into behavior or structure (tested) or text only, and a text-only
+  criterion into group A, B or C by its effect and its guard. The QA contract
+  now has a paragraph that sends QA to that section before writing a case:
+  QA records the group and the guard in the scenario, and for group C adds the
+  rule-check row, or the test of the enforcing gate, in its own commit. The
+  Reviewer contract now has a paragraph that makes a wrong group, or a guard
+  that does not cover the effect, a `test` finding.
 - #1035: The controlled first run's runner is one Claude and one Codex
   reviewer with the models of Decision 203. Its plan is gated: `run` needs a
   recorded approval of the exact manifest (the new `approve` operation), stops
