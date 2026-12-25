@@ -3917,10 +3917,15 @@ silently widen the profile the maintainer approved item by item (#716 D4).
    must follow has to be in its brief or the project's own files. This is
    disclosed in the same place; no mechanism carries it (accepted in Decision
    87: accept and disclose, no follow-up item, no `project,user`).
-   The same flag also keeps an `env` value set only in the user's or
-   `.claude/settings.local.json` `env` from reaching a role child (for example an
-   API key, a provider switch, a proxy or an extra `PATH` entry); such a value
-   belongs in the shell profile or the project's `.claude/settings.json`.
+   A variable that the user settings file or `.claude/settings.local.json`
+   names under `env` does not reach a role child either, even when the launching
+   session already holds it (for example an API key, a provider switch, a proxy
+   or an extra `PATH` entry). To give it to a role, remove its name from `env`
+   in those files and set it in the environment that starts `role-process.sh`
+   (for example in the shell profile), before the session that launches roles
+   starts. Do not add it to an adopted project's `.claude/settings.json`: that
+   path is a git-ignored link to `settings/session-hooks.json` of the shared
+   checkout, so an edit changes every project that links it.
 4. **Version.** The flag needs a Claude Code version that accepts
    `--setting-sources`; verified on 2.1.334 through 2.1.346, the version the
    role processes run on 2026-12-13. A version that rejects the flag ends the
