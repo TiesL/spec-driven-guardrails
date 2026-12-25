@@ -41849,8 +41849,33 @@ is frozen.
 - `seal` does not read the manifest. It keeps preserving what is there. A
   `push` with only the hook changed stays `push-precondition`.
 - Deletion test: without this Module the comparison returns at six callers.
-- Falsifying check, S1305: per operation, a changed manifest refuses with
-  nothing appended, pushed or written, and the restored one proceeds. For
+- **Amendment 1, 2026-12-25** (QA finding
+  `live-preflight-appends-before-manifest`): **a live `preflight` retires the
+  old admission first, and only then reads the manifest.** This check used to
+  say "nothing appended" for every operation, which contradicts that order.
+  - [V] `op_preflight` (`:1391-1396`) appends `preflight-start` directly after
+    opening the run. `latest_preflight()` (`:548`) then admits only a
+    `preflight` entry that belongs to the latest start. `seam.md` section 6
+    states the same order. It stays as it is.
+  - A live `preflight` refused for its manifest therefore appends exactly one
+    `preflight-start` and nothing else, and starts no session. The way out is
+    the restored bytes **and** a new complete `preflight`. Until then `author`,
+    `run` and `grade` refuse `preflight-not-shown`, unless they refuse earlier
+    for another reason.
+  - Why: that entry only withdraws permission. With the manifest read first, a
+    refused check would leave the earlier admission usable once the bytes are
+    restored, although the operator had started a replacement for it.
+  - So the comparison happens at the first use of `Run.manifest()`, never when
+    the `Run` is opened: opening comes before the retirement.
+  - Rejected: comparing first and appending the retirement on a mismatch. Any
+    other failure in between would still leave the old admission standing.
+  - Cost: a new live preflight's sessions after such a refusal, as after any
+    other failed live preflight.
+- Falsifying check, S1305 (as amended): per operation, a changed manifest
+  refuses with nothing appended, pushed or written, except that a live
+  `preflight` appends its one `preflight-start`. After that refusal, with the
+  bytes restored, the old admission admits nothing. For the other operations the
+  restored manifest proceeds. For
   `run` and `grade` the manifest is malformed JSON in a live directory with
   synthetic runtimes, and the reason is `approval-mismatch`, not
   `internal-error`. The trial-report arm changes the file while the pairs run.
@@ -42095,9 +42120,10 @@ looks like protection without being it.
 AC4 (partial grading entries) and AC10 (an interrupt inside `Popen`).
 
 **Violated when:** an operation reads the stored manifest by another route than
-`Run.manifest()`, or parses it before the comparison; a session starts on a
-corpus that was not compared in that call; `run` appends anything once grading
-started; a value of the approver's login reaches `Credentials`, a file or any
+`Run.manifest()`, or parses it before the comparison; a live `preflight`
+refused for its manifest leaves the earlier admission standing; a session
+starts on a corpus that was not compared in that call; `run` appends anything
+once grading started; a value of the approver's login reaches `Credentials`, a file or any
 output, or is read at all without D210's yes; an attempt that may have a child
 reports `left` 0 without a returned tree end; or the approver starts on a
 protocol record whose tool sources are not all `none`.
