@@ -42190,7 +42190,8 @@ exact; neither changes code:
 - The runner looks in the Codex home of its own environment (`CODEX_HOME`, else
   `$HOME/.codex`). **Operating rule for #1035:** `approve` runs with the same
   `CODEX_HOME` and `HOME` the approver was launched with. Otherwise it scans
-  for another login and does not notice.
+  for another login and does not notice. *(Amendment 3 makes `approve` refuse
+  in that case; the rule stays as the way to pass.)*
 
 **L3** has its operating rule above, next to L2's. The Developer writes its
 first sentence into `docs/codex-role-launch.md` (after "is not detected") and
@@ -42246,3 +42247,139 @@ they were from this check to the end of the run."
 
 **AC consistency.** No AC is contradicted, narrowed or widened by this
 amendment. AC7 is now in force as written.
+
+**Amendment 3, 2026-12-25 — `approve` scans only for the login of the home the
+approver was launched with, or refuses (D7); and QA test provenance after
+#1142's squash merge.** [V] means read at 561ae6c0; no test was run.
+
+**Decision: into D7, not a limit.** It is one write in the launch and one
+comparison in `approve`, both checkable with synthetic paths.
+
+- [V] The approver is started by `role-process.sh` (A107 addendum 6 §3). Its
+  `supervise_codex` runs in the environment the Codex child inherits, and
+  `approve` takes that run's own `report.md`. So the launch can leave the record
+  beside the report, and `approve` finds it without a new argument.
+- [V] Neither `codex-role-launch.sh` nor `route-child.sh` changes `CODEX_HOME`
+  or `HOME` between that point and Codex; both only read them.
+- **The record.** In `supervise_codex`, after entering the role clone and just
+  before the launch, `role-process.sh` writes `<run>/codex-home`: the resolved
+  path and one newline, nothing else. It opens no file in that home.
+  - The home is `${CODEX_HOME:-${HOME:+$HOME/.codex}}`, the expression
+    `codex-role-launch.sh` uses.
+  - *Resolved* means Python's `os.path.realpath`: absolute, every link
+    followed. A relative value resolves in the role clone, where Codex runs. The
+    runner's `CORE.resolved` is the same function, so equal homes give equal
+    bytes.
+  - A home that is not a directory, or a failed write, gives an absent or empty
+    record. The launch goes on as today; only `approve` needs the record.
+  - It is written for every Codex run, not on a switch for the approver.
+- **The comparison.** `approve` reads `codex-home` from the directory of its
+  `--record` argument, after `scan_gate` and **before** the approver's login is
+  read. The bytes must equal its own resolved home (the shared home helper) plus
+  one newline. Anything else is `refused reason=approver-home-mismatch`, a new
+  closed code: another path, an absent, unreadable or empty record, more than
+  one line, or no home of its own. Nothing is appended or kept, for a rejection
+  too.
+- One code covers all of these, because the way out is the same: call `approve`
+  on the launcher's own `report.md`, in the environment of the launch. If the
+  record is absent there, a fresh approver is launched.
+- **No path is printed or kept.** The path is in no output, ledger, state,
+  evidence or argv. The record stays in the run directory, inside the git
+  directory, and `post` sends only `report.md`.
+- **No new credential read.** After a mismatch no login is read at all. The
+  record is compared, never followed: `approve` does not open the home it names.
+- **Who can write it.** [V `docs/model-routing.md`] A Codex child's writable
+  roots are its role clone and that clone's `.git`, so the approver cannot
+  change the record. Someone on the shared login can, as with every record here
+  (L7).
+- **What stays open**, added to D7's residuals: a login replaced or refreshed in
+  the *same* home between launch and `approve` (L3's rule forbids the first), and
+  a record written by hand. The orchestrator never writes or copies this file.
+
+**Rejected.** (a) A line on the launch's stderr: `stderr.log` is shared with the
+child, so its text could stand in for the record. (b) `approve` reading the login
+at the recorded path: a file would then steer a credential read. (c) A field in
+`meta`: it is written earlier, by another process, and `post` and `resume` bind
+its digest. (d) A limit with a manual step: AC7 exists to prevent this miss.
+
+**Operating rule, added to A107 addendum 6 §5's pre-checks.** Before the approver
+is launched, the checkout that `role-process.sh` runs from holds #1148's merge.
+An older launcher writes no record, and `approve` then refuses after the approver
+session was spent. `approve` gets the path of `report.md` in the launch's run
+directory, never a copy.
+
+**Falsifying checks.**
+
+- S1310, the reader, with synthetic homes. Each of these refuses
+  `approver-home-mismatch`, with nothing appended or kept and no `credential-*`
+  line: no record; an empty record; two lines; and home B recorded while
+  `approve` runs with home A and the report holds a value of B's login, which is
+  the silent miss. One arm repeats it for a rejection, and one with no login in
+  A, which shows that the comparison comes first. A link that is `CODEX_HOME`
+  passes while it points to the recorded home and refuses once it points
+  elsewhere. No path of a home is in output, ledger, state or evidence. Control:
+  the matching record is accepted.
+- S946, the writer, through the real launcher with the stub Codex:
+  `<run>/codex-home` is the physical path plus newline when `CODEX_HOME` is a
+  link, and `$HOME/.codex` resolved when it is unset or empty. A `CODEX_HOME`
+  that does not exist leaves no path, and the launch behaves as before. A Claude
+  run has no such file.
+- Not asserted: that the record is written before the child starts.
+
+**QA test provenance on this branch** (finding
+`provenance-lists-squashed-commits`).
+
+- It is **not a design defect of #1148**. D1-D11 and the tests are untouched by
+  it. It is a defect of the rule in `skills/role-contracts/SKILL.md`, tracked as
+  #1150. `SKILL.md` does not change here.
+- The rule as written cannot give `match`. [V] The command prints five #1035
+  commits; `qa_commits` holds only QA commits "of this work item", so listing them
+  there would be false; and the base may never be a commit of the branch itself.
+- **Recommendation to the maintainer: a one-time contract waiver for #1148**
+  (OR43, OR45). Beside the command as written, the orchestrator runs it once more
+  with `^b31ca550b074c802b1f6c7c46eb19c8c6dc0e986` added, and Review may start on
+  that second result. All of these must hold, on the head under Review:
+  1. `b31ca550` is the head GitHub records for the merged PR #1142, and its merge
+     commit `17287a88` is an ancestor of `origin/main`;
+  2. both commits have the same tree;
+  3. the first command prints exactly the second one's commits plus these five:
+     `bae3f2cc`, `bc73a38a`, `ed806116`, `03840451`, `36221872`;
+  4. every commit the second command prints is in `qa_commits`.
+  [V] 1 and 2 hold (tree `80d24abe`), and at 561ae6c0 so do 3 and 4.
+- **Why it hides nothing later.** The exclusion removes only ancestors of
+  `b31ca550`, a fixed commit whose whole tree is on `main` through a reviewed PR.
+  A commit made on this branch afterwards is no ancestor of it, so it is printed,
+  and 4 fails if QA did not list it.
+- **How it is logged.** The first line stays honest: `result=different`, with the
+  five as `foreign`. A second line has the second command, `foreign=none`,
+  `result=match` and the link to the maintainer's decision.
+- **Cost:** one maintainer decision and one extra command per Review round.
+  **Left open:** the rule itself (#1150), and the existing `--no-merges` residual.
+- **Without the waiver** Review stays blocked until #1150 is merged, or the branch
+  is rebuilt from `main` with new commits, which needs new QA and D6 evidence.
+  Rejected: a filter by author or subject (all roles share one login), and a
+  hand-kept skip list without conditions 1 and 2.
+
+**Shares, added to those above.**
+
+- QA: the S1310 and S946 arms with their scenario text; a matching `codex-home`
+  beside each report the fixtures write (`record_file` in `matrix.py`), and one
+  naming the arm's home where an arm of `approve` sets `CODEX_HOME`; the file and
+  the code in `seam.md`. S946 covers F75, so QA's `Covers:` line gains S946.
+- Developer: the write in `role-process.sh`; the comparison in `op_approve`, with
+  D7's reader and home helper; `codex-home` in the file list of
+  `docs/model-routing.md`; the CHANGELOG clause.
+- Affected cases: S1310 and S946 change. Every case whose lab calls `approve`
+  gets the record through `record_file` (Amendment 2's list). To run for
+  `role-process.sh`: S743-S750, S752, S753, S949, S1107, S1114 and S1118-S1120.
+
+**AC consistency.** None is contradicted or narrowed. AC7 is widened: `approve`
+also refuses when it cannot show that its Codex home is the approver's. The scope
+grows by `role-process.sh` (F75), which the issue does not name; Product decides
+whether AC7 and the issue's `Covers:` line say so.
+
+**Violated when:** `approve` reads a login before the homes were compared, or
+accepts a report without a matching record; the record holds more than the path;
+or a home's path reaches output, ledger, state or evidence.
+
+**Effort:** Developer small (about 10 lines), QA small.
