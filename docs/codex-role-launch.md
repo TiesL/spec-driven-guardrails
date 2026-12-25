@@ -13,6 +13,9 @@ Run the launch from the top level of the role's isolated clone:
 -s workspace-write -c 'approval_policy="never"' --ignore-rules \
   -c 'sandbox_workspace_write.exclude_slash_tmp=true' \
   -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
+  -c 'sandbox_workspace_write.network_access=false' \
+  -c 'web_search="disabled"' \
+  -c 'mcp_servers={}' \
   --add-dir <canonical clone .git>
 ```
 
@@ -40,16 +43,47 @@ or Codex starts:
 - `--dangerously-bypass-hook-trust`, `--enable` and `--disable`;
 - `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--full-auto`, `--add-dir`,
   `-C`/`--cd` and `--worktree`;
+- `--search`, also as `--search=...`, which turns web search on;
+- `--profile`, `-p` (also attached, as `-px`), `--oss`, `--local-provider` and
+  `--ignore-user-config`, each also in its `=` form: they select a Codex
+  profile or provider, or skip the user config;
 - the subcommand words `resume`, `fork`, `review` and `help` before a lone
   `--`; a prompt that is only such a word goes after `--`.
 
 `-c`/`--config` is an allowlist: the caller may set only `model`,
 `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity` and
-`project_doc_max_bytes`. F75's selection keys (`profile`, `profiles`,
-`model_provider`, `model_providers`, `openai_base_url`, `chatgpt_base_url`)
-pass to `route-child.sh`, which refuses them with exit 4. Any other key is
-refused. A Codex upgrade re-runs this classification before the version pin
-moves.
+`project_doc_max_bytes`. Any other key is refused. A Codex upgrade re-runs this
+classification before the version pin moves.
+
+The launcher itself refuses the selection keys `model_provider`,
+`model_providers`, `profile`, `profiles`, `openai_base_url` and
+`chatgpt_base_url`, with or without sub-keys such as `profiles.x.web_search`,
+and the selection options above: it exits 2 and starts no child, whatever the
+project answers about model routing. `route-child.sh` checks nothing without
+that answer, so the refusal does not rest on it.
+
+## Codex's own files
+
+Codex loads `${CODEX_HOME:-$HOME/.codex}/.env` over the environment it
+inherits, and `shell_environment_policy.set` in a `config.toml` sets variables
+in the role's shell commands, so either could give a removed token variable
+back. The launcher checks these files in every routing form and under every
+adoption answer, before `route-child.sh` runs.
+
+The launcher refuses to start a child when a line of
+`${CODEX_HOME:-$HOME/.codex}/.env` sets one of the seven removed variables, with
+any value, empty included; an `export` form, Unicode white space and one leading
+byte-order mark count.
+
+It starts no child when `shell_environment_policy.set` holds one of the seven,
+at top level or in any `profiles.<name>` table, in any TOML form, in
+`${CODEX_HOME:-$HOME/.codex}/config.toml` or in the clone's
+`.codex/config.toml`.
+
+A file among these three that exists and cannot be read or parsed also starts
+no child. A missing file is fine. The refusal exits 2 and names the file and
+the variable, never a value. So a token name in your own Codex `.env` or
+`config.toml` stops every Codex role launch until you remove it.
 
 `--ignore-rules` stops Codex from loading exec-policy `.rules` files. An
 exec-policy allow rule runs a matching command outside the sandbox, so a user
@@ -64,10 +98,33 @@ existing grant). A symlinked or non-directory `codex-role-tmp` is refused. The
 launch never deletes `codex-role-tmp`; it is removed with the clone when the
 orchestrator removes the clone.
 
-The network stays blocked by the role's execution policy. The role rules
-forbid push and `gh`; neither is denied at command level. The launch adds no
-network permission. With F75 enabled, `route-child.sh` handles the existing
-loopback proxy route separately from this Git grant.
+The network stays blocked: the launch adds no network permission and turns the
+network, web search and MCP servers off itself. The settings
+`sandbox_workspace_write.network_access=false`, `web_search="disabled"` and
+`mcp_servers={}` override the user's `config.toml`, and the caller cannot set
+them back, because none of those keys is on the `-c` allowlist and `--search`
+is refused. That Codex honours the three values, and that `mcp_servers={}`
+empties the table instead of merging with it, is what the live protocol checks
+(`test/behavior/codex-role-commit-live.md`). The role rules forbid push and
+`gh`; neither is denied at command level. With F75 enabled, `route-child.sh`
+handles the existing loopback proxy route separately from this Git grant.
+
+The launch removes `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
+`GITHUB_ENTERPRISE_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and
+`CLAUDE_CODE_OAUTH_TOKEN` from the child's environment; the launcher's own
+environment and its callers' are unchanged. `OPENAI_API_KEY` and
+`CODEX_API_KEY` stay, because they may be Codex's own login, and
+`SSH_AUTH_SOCK` stays for commit signing. This holds for every Codex role
+child.
+
+The removal and the file checks do not close every route, and the maintainer
+accepted what stays open (Decision 207 of #1035). The launcher does not stop a
+shell startup file or an unread managed layer from adding a variable to the
+role's shell. That covers shell startup files, a login shell or Codex's shell
+snapshot, and the managed Codex layers (`/etc/codex`, MDM, cloud and
+requirements configuration), which it does not read. The live check looks for
+the seven names on the run host only, and it covers the trial run of #1035
+only, so for ordinary Codex roles this gap stays open.
 
 An adopter using its own launch command can copy the grant: resolve its own
 isolated clone's `.git` directory immediately before launch and add only that
@@ -75,8 +132,13 @@ path with `--add-dir`, alongside `workspace-write` and approval `never`.
 Adopters who copy the grant also copy `--ignore-rules` and both
 `sandbox_workspace_write.exclude_slash_tmp=true` and
 `sandbox_workspace_write.exclude_tmpdir_env_var=true`, and set `TMPDIR` to a
-private directory inside the granted `.git`. They also treat the role clone as
-untrusted after the run and use the fetch-out below.
+private directory inside the granted `.git`. They also copy the three network
+settings above, remove the same credential variables from the child, treat the
+role clone as untrusted after the run and use the fetch-out below. An adopter
+also checks the same files before launch and starts no child when a `.env` sets
+one of the seven names, when a `shell_environment_policy.set` in either
+`config.toml` holds one, or when such a file cannot be read or parsed, and
+refuses the same selection options and keys.
 
 ## Integrity check after the run
 

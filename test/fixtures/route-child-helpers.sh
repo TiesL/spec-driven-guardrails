@@ -613,7 +613,7 @@ SHIM
 
 # --- planted mutants (shared seam, review round 1) -----------------------------
 # rc_kill <label> <old> <new> <assertion> [args...]: plants a mutant copy of
-# route-child.sh (with lib/changes.sh beside it) in which the text <old>,
+# route-child.sh (with all of lib/ beside it) in which the text <old>,
 # found exactly once, becomes <new>; runs the assertion against that copy with
 # its failure lines hidden; fails the case when the assertion stays green (the
 # mutant survived) or <old> is not found (a test defect). The assertion is the
@@ -622,8 +622,8 @@ rc_kill() {
   local label="$1" old="$2" new="$3" dir="$SANDBOX/mutant" saved launch
   shift 3
   rm -rf "$dir"
-  mkdir -p "$dir/lib"
-  cp "$TEST_REPO_ROOT/lib/changes.sh" "$dir/lib/changes.sh"
+  mkdir -p "$dir"
+  cp -R "$TEST_REPO_ROOT/lib" "$dir/lib"
   if ! python3 -I - "$RC_ROUTE" "$dir/route-child.sh" "$old" "$new" <<'PY'
 import sys
 src, dst, old, new = sys.argv[1:5]
