@@ -457,6 +457,8 @@ def preflight(runner, tag, fault=None, allowed=None, planned=False, arm="tool-pa
     path = L.clean_path(lab, [report_path(lab, rt, fault, allowed) for rt in L.RUNTIMES])
     out, res = L.inproc(lab, arm, dict({"bind": planned}, **(extra or {})), path)
     pre, entries = L.latest_preflight(lab)
+    if planned:
+        L.approve_rebound(lab)
     if not L.expect(pre and pre.get("record") and not res.get("raised"), tag + ": setup must retain a real preflight"):
         return None
     record = L.M.rj(j(lab.run_dir, "evidence", pre["record"]))
@@ -609,7 +611,11 @@ def grading_lab(runner, tag):
     state = L.M.rj(path)
     state["mode"] = "offline"
     L.M.wj(path, state, 0o600)
-    lab.execute()
+    # A planned live lab is gated, so `run` ends at the trial stop (A107 addendum 6 §5), from which grading is the
+    # maintainer's "stop" reply; a runner with no gates runs to the end.
+    done = lab.execute(want=None)
+    L.M.require(done.rc == 0 or done.value("checkpoint", "sha256"),
+                "setup: the offline run neither completed nor stopped at the trial: %s" % done.brief())
     lab.seal_push()
     state["mode"] = "live"
     L.M.wj(path, state, 0o600)

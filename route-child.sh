@@ -67,7 +67,8 @@
 # --settings only as the one kill hook of step 1a.
 #
 # Bash 3.2-compatible: no declare -A, no mapfile, no ${var,,}. No timeout,
-# gtimeout or nc. JSON and TOML are read with python3 -I.
+# gtimeout or nc. JSON and TOML are read with python3 -I; the TOML reader is
+# lib/codex-home.py, shared with codex-role-launch.sh (#1035).
 
 set -uo pipefail
 
@@ -223,11 +224,21 @@ check_codex() {
   local mode="$1" config problem status
   shift 3
   config="${CODEX_HOME:-$HOME/.codex}/config.toml"
-  problem="$(python3 -I - "$mode" "$config" "$CODEX_SELECTION" "$@" <<'PY'
-import os, re, sys
+  problem="$(python3 -I -B - "$mode" "$config" "$CODEX_SELECTION" "$script_dir/lib/codex-home.py" "$@" <<'PY'
+import importlib.util, os, re, sys
 
 mode, config, selection = sys.argv[1], sys.argv[2], sys.argv[3]
-args = sys.argv[4:]
+args = sys.argv[5:]
+# The TOML reader is shared with codex-role-launch.sh (lib/codex-home.py). A
+# reader that does not load is a checker failure, never a finding about the
+# config.
+try:
+    spec = importlib.util.spec_from_file_location("codex_home", sys.argv[4])
+    codex_home = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(codex_home)
+except Exception:
+    sys.exit(3)
+Inline, TomlError, parse, get = codex_home.Inline, codex_home.TomlError, codex_home.parse, codex_home.get
 named = "%s (config.toml)" % config
 
 def stop(message):
@@ -292,211 +303,6 @@ if not os.path.lexists(config):
         sys.exit(0)
     stop("%s does not exist, so Codex is not routed through Caveman (SDG does not write it)" % named)
 
-class TomlError(ValueError):
-    pass
-
-class Inline(dict):
-    """A table written as an inline table: closed to later keys and headers."""
-
-BARE = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
-SCALAR = re.compile(r"^(true|false|[+-]?(inf|nan)|[+-]?[0-9][0-9_]*(\.[0-9_]+)?([eE][+-]?[0-9_]+)?"
-                    r"|0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|[0-9]{4}-[0-9]{2}-[0-9]{2}([Tt ][0-9:.]+)?([Zz]|[+-][0-9:]+)?"
-                    r"|[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?)$")
-
-# A small TOML reader (Python 3.9 has no tomllib): table headers, arrays of
-# tables, dotted and quoted keys, strings of all four kinds, arrays and inline
-# tables at any depth. Key paths are resolved into nested dicts, so a key
-# means the same whichever form wrote it.
-class Reader:
-    def __init__(self, text):
-        self.s, self.i = text.replace("\r\n", "\n"), 0
-
-    def peek(self, offset=0):
-        j = self.i + offset
-        return self.s[j] if j < len(self.s) else ""
-
-    def expect(self, text):
-        if not self.s.startswith(text, self.i):
-            raise TomlError("expected %r" % text)
-        self.i += len(text)
-
-    def blanks(self):
-        while self.peek() in (" ", "\t") and self.peek():
-            self.i += 1
-
-    def comment(self):
-        if self.peek() == "#":
-            while self.peek() not in ("\n", ""):
-                self.i += 1
-
-    def blank_lines(self):
-        while True:
-            self.blanks()
-            self.comment()
-            if self.peek() != "\n":
-                return
-            self.i += 1
-
-    def line_end(self):
-        self.blanks()
-        self.comment()
-        if self.peek() == "\n":
-            self.i += 1
-        elif self.peek():
-            raise TomlError("unexpected text after a value")
-
-    def string(self):
-        quote = self.peek()
-        if self.s.startswith(quote * 3, self.i):
-            self.i += 3
-            start = self.i
-            while not self.s.startswith(quote * 3, self.i):
-                if not self.peek():
-                    raise TomlError("unterminated string")
-                self.i += 2 if (quote == "\"" and self.peek() == "\\") else 1
-            while self.peek(3) == quote:  # up to two quotes may end the content
-                self.i += 1
-            text = self.s[start:self.i]
-            self.i += 3
-            return text
-        self.i += 1
-        start = self.i
-        while self.peek() != quote:
-            if self.peek() in ("\n", ""):
-                raise TomlError("unterminated string")
-            self.i += 2 if (quote == "\"" and self.peek() == "\\") else 1
-        text = self.s[start:self.i]
-        self.i += 1
-        return text.replace("\\\"", "\"").replace("\\\\", "\\") if quote == "\"" else text
-
-    def key(self):
-        parts = []
-        while True:
-            self.blanks()
-            if self.peek() in ("\"", "\x27"):
-                parts.append(self.string())
-            else:
-                start = self.i
-                while self.peek() and self.peek() in BARE:
-                    self.i += 1
-                if start == self.i:
-                    raise TomlError("a key is missing")
-                parts.append(self.s[start:self.i])
-            self.blanks()
-            if self.peek() != ".":
-                return parts
-            self.i += 1
-
-    def value(self):
-        c = self.peek()
-        if c in ("\"", "\x27"):
-            return self.string()
-        if c == "[":
-            self.i += 1
-            items = []
-            while True:
-                self.blank_lines()
-                if self.peek() == "]":
-                    self.i += 1
-                    return items
-                items.append(self.value())
-                self.blank_lines()
-                if self.peek() == ",":
-                    self.i += 1
-                elif self.peek() != "]":
-                    raise TomlError("an array is not closed")
-        if c == "{":
-            self.i += 1
-            table = Inline()
-            self.blank_lines()
-            if self.peek() == "}":
-                self.i += 1
-                return table
-            while True:
-                parts = self.key()
-                self.expect("=")
-                self.blanks()
-                assign(table, parts, self.value())
-                self.blank_lines()
-                if self.peek() == ",":
-                    self.i += 1
-                    self.blank_lines()
-                elif self.peek() == "}":
-                    self.i += 1
-                    return table
-                else:
-                    raise TomlError("an inline table is not closed")
-        start = self.i
-        while self.peek() and self.peek() not in " \t\n#,]}":
-            self.i += 1
-        token = self.s[start:self.i]
-        if re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", token) and self.peek() == " " and re.match(r"[0-9]{2}:", self.s[self.i + 1:self.i + 4]):
-            self.i += 1
-            while self.peek() and self.peek() not in " \t\n#,]}":
-                self.i += 1
-            token = self.s[start:self.i]
-        if not SCALAR.match(token):
-            raise TomlError("a value is missing or not TOML")
-        return token
-
-def descend(table, part):
-    if part not in table:
-        table[part] = {}
-    node = table[part]
-    if isinstance(node, list) and node and isinstance(node[-1], dict):
-        node = node[-1]
-    if not isinstance(node, dict) or isinstance(node, Inline):
-        raise TomlError("the key %s is defined twice" % part)
-    return node
-
-def assign(table, parts, value):
-    for part in parts[:-1]:
-        table = descend(table, part)
-    if parts[-1] in table:
-        raise TomlError("the key %s is defined twice" % parts[-1])
-    table[parts[-1]] = value
-
-def parse(text):
-    reader, root, headed = Reader(text), {}, set()
-    current = root
-    while True:
-        reader.blank_lines()
-        if not reader.peek():
-            return root
-        if reader.peek() == "[":
-            many = reader.s.startswith("[[", reader.i)
-            reader.i += 2 if many else 1
-            parts = reader.key()
-            reader.expect("]]" if many else "]")
-            reader.line_end()
-            table = root
-            for part in parts[:-1]:
-                table = descend(table, part)
-            if many:
-                rows = table.setdefault(parts[-1], [])
-                if not isinstance(rows, list):
-                    raise TomlError("the key %s is defined twice" % parts[-1])
-                rows.append({})
-                current = rows[-1]
-            else:
-                current = descend(table, parts[-1])
-                if id(current) in headed:
-                    raise TomlError("the table %s is defined twice" % ".".join(parts))
-                headed.add(id(current))
-            continue
-        parts = reader.key()
-        reader.expect("=")
-        reader.blanks()
-        assign(current, parts, reader.value())
-        reader.line_end()
-
-def get(node, *path):
-    for part in path:
-        if not isinstance(node, dict) or part not in node:
-            return None
-        node = node[part]
-    return node
-
 try:
     with open(config, encoding="utf-8") as handle:
         data = parse(handle.read())
@@ -547,8 +353,10 @@ PY
 
 # check_codex_dotenv: refuses (exit 4) when ${CODEX_HOME:-$HOME/.codex}/.env
 # assigns a variable of CODEX_CHILD_VARS (any value, empty included; an
-# optional `export ` and white space around `=` count, a comment line does
-# not) or exists but cannot be read. White space is what Codex's .env reader
+# optional `export ` and white space around `=` count, one leading byte-order
+# mark is ignored, a comment line does not count) or exists but cannot be
+# read. lib/codex-home.py holds the same line grammar for the launcher; this
+# copy stays until S702's mutants, which anchor on its text, move with it. White space is what Codex's .env reader
 # (Rust char::is_whitespace) accepts: ASCII and Unicode (U+0085, U+00A0,
 # U+3000, ...). Lines are split on bytes and decoded with surrogateescape, so
 # a non-UTF-8 file cannot crash the check. Opens the file read-only; the
@@ -565,11 +373,15 @@ if not os.path.lexists(path):
     sys.exit(0)
 try:
     with open(path, "rb") as handle:
-        lines = handle.read().splitlines()
+        content = handle.read()
 except OSError as error:
     print("%s (.env) exists but cannot be read (%s), so the wrapper cannot tell whether it sets %s, which Codex would load over the loopback exclusion the wrapper gives the child. Make it readable, or run with SDG_MODEL_ROUTE=off"
           % (path, error.strerror, " or ".join(keys)))
     sys.exit(1)
+# One leading byte-order mark is ignored (A107 addendum 6, amendment 2).
+if content.startswith(b"\xef\xbb\xbf"):
+    content = content[3:]
+lines = content.splitlines()
 space = r"[\t-\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]"
 assignment = re.compile(rf"{space}*(?:export{space}+)?([A-Za-z_][A-Za-z0-9_.]*){space}*=")
 for line in lines:

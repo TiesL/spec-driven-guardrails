@@ -8,6 +8,8 @@
 # grant, workspace-write, no widening argument) and, here, the inserted
 # approval_policy="never" exactly once; a widening caller argument, or one
 # that overrides approval_policy (A87), refuses before routing or Codex starts.
+# A caller's profile, provider or endpoint argument is refused by the launcher
+# in every project (A107 addendum 6, amendment 2, D3).
 # D860-2: the controls also assert the full inserted set (--ignore-rules and
 # both sandbox_workspace_write.exclude_* keys) and the TMPDIR redirect via
 # crl_launch_ok; a caller undoing either exclusion key is refused; a role
@@ -80,9 +82,18 @@ widening=(
   "--enable=x"
   "--disable|x"
   "--disable=x"
+  # #1035 (A107 addendum 6 §3): the option that turns web search on.
+  "--search"
+  "--search=true"
 )
-# -c keys outside D860-3's allowlist, each in the four -c/--config forms.
+# -c keys outside D860-3's allowlist, each in the four -c/--config forms. The
+# network_access, web_search and mcp_servers entries are the keys of the three
+# settings the launch inserts itself (#1035): the caller cannot set any of them
+# back.
 for kv in 'approvals_reviewer="auto_review"' 'features.hooks=true' \
+  'sandbox_workspace_write.network_access=false' 'web_search="live"' 'web_search="disabled"' \
+  'tools.web_search=true' 'mcp_servers={}' 'mcp_servers={x={command="/bin/sh"}}' \
+  'mcp_servers.y={command="/bin/sh"}' \
   'default_permissions="full"' 'projects."/x".trust_level="trusted"' \
   'notify=["/bin/sh","-c","x"]' 'mcp_servers.x.command="/bin/sh"' \
   ' approvals_reviewer = "auto_review"' '"approvals_reviewer"="auto_review"' \
@@ -118,16 +129,41 @@ crl_launch_ok "S913/pass/output-last-message" --ephemeral -o "$RC/last.txt" p
 crl_launch_ok "S913/pass/review-after-dashdash" --ephemeral -- review
 crl_launch_ok "S913/pass/review-in-prompt" --ephemeral "please review this"
 
-# F75 stays the single owner of the routing refusal: these pass the launcher
-# and route-child.sh refuses them with exit 4, no child.
-f75=("--profile|x" "--profile=x" "-p|x" "-px" "--oss" "--ignore-user-config"
-  "-c|profiles.x.approval_policy=\"on-request\"" "-c|model_provider=\"x\"" "--config=profile=x")
-for spec in "${f75[@]}"; do
-  IFS='|' read -r -a extra <<<"$spec"
-  rc_run -- "$RC/bin/codex" exec --ephemeral "${extra[@]}" p
-  [ "$rc_status" = 4 ] || fail "S913/f75/$spec — exit $rc_status, expected F75's refusal exit 4: $rc_err"
-  [ "$rc_started" = 0 ] || fail "S913/f75/$spec — the child was started"
+# Selection arguments (A107 addendum 6, amendment 2, D3): the launcher's own
+# refusal, exit 2 before route-child.sh, whatever the project answers. Options
+# that select a profile or provider or skip the user config, and the six -c
+# keys, with and without sub-keys, in the four -c/--config forms.
+selection=("--profile|x" "--profile=x" "-p|x" "-px" "-p=x" "--oss" "--oss=true"
+  "--local-provider|x" "--local-provider=x" "--ignore-user-config" "--ignore-user-config=true")
+for kv in 'model_provider="x"' 'model_providers={}' 'profile="x"' 'profiles={}' \
+  'openai_base_url="http://x"' 'chatgpt_base_url="http://x"' \
+  'model_provider.x="y"' 'model_providers.caveman.base_url="http://x"' 'profile.x="y"' \
+  'profiles.x.approval_policy="on-request"' 'profiles.x.web_search="live"' \
+  'openai_base_url.x="y"' 'chatgpt_base_url.x="y"'; do
+  selection+=("-c|$kv" "-c$kv" "--config|$kv" "--config=$kv")
 done
+for form in no absent yes off; do
+  rc_env_reset
+  case "$form" in
+    off) rc_answer yes; rc_env_set "SDG_MODEL_ROUTE=off" ;;
+    *) rc_answer "$form" ;;
+  esac
+  # Control first: the same project still launches, and the same words after a
+  # lone `--` are prompt text.
+  crl_launch_ok "S913/selection/$form/control" --ephemeral -c 'model="gpt-x"' -- "--profile x --oss -c model_provider=x"
+  # One line per form, naming every entry that is not refused by the launcher:
+  # exit 2, no child, no probe, a message.
+  bad=""
+  for spec in "${selection[@]}"; do
+    IFS='|' read -r -a extra <<<"$spec"
+    rc_run -- "$RC/bin/codex" exec --ephemeral "${extra[@]}" p
+    [ "$rc_status" = 2 ] && [ "$rc_started" = 0 ] && [ "$rc_probe_calls" = 0 ] && [ -n "$rc_err" ] \
+      || bad="$bad [$spec exit=$rc_status started=$rc_started probes=$rc_probe_calls]"
+  done
+  [ -z "$bad" ] || fail "S913/selection/$form — not the launcher's refusal (exit 2, no child, no probe):$bad"
+done
+rc_env_reset
+rc_answer yes
 
 # The role temporary directory must be a real directory inside the grant:
 # in a fresh clone, .git/codex-role-tmp as a symlink to a directory outside

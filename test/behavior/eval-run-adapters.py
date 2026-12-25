@@ -33,6 +33,9 @@ CORE = None
 CONT = None
 
 RETURN_CAP = 65536
+# A107 addendum 6, amendment 1: the least time before the second and each later replacement grader at one position.
+# A live run always waits this long; only the offline script may name another number.
+REPLACEMENT_WAIT = 900
 # A107 addendum 5 amendment 11 B5: the capped capture, the stop's grace and the bounded drain.
 STREAM_CAP = 64 * 1024 * 1024
 TAIL_WINDOW = 4 * 1024 * 1024
@@ -64,6 +67,12 @@ class Launch(object):
         self.extra = extra or {}
 
 
+def token_usage(input_tokens=0, cache_write_tokens=0, cache_read_tokens=0, output_tokens=0):
+    """The four token classes of one session, each counted once (A107 addendum 6 §7); an absent one is 0."""
+    return {"input_tokens": int(input_tokens or 0), "cache_write_tokens": int(cache_write_tokens or 0),
+            "cache_read_tokens": int(cache_read_tokens or 0), "output_tokens": int(output_tokens or 0)}
+
+
 class Attempt(object):
     def __init__(self):
         self.return_bytes = None
@@ -76,7 +85,7 @@ class Attempt(object):
         self.wall_ms = 0
         self.applied = {}
         self.reported = {"model": None, "effort": "unreported"}
-        self.usage = {"input_tokens": 0, "output_tokens": 0}
+        self.usage = token_usage()
         self.events = []
         self.records = {"fake_calls": [], "proxy_refusals": [], "denials": []}
         self.transport_error = False
@@ -505,6 +514,13 @@ class OfflineAdapter(object):
     def script(self):
         return CORE.read_json(self.script_path)
 
+    def replacement_wait(self):
+        """seam.md section 10 `grader.replacement_wait_seconds`: a positive whole number, absent means 900."""
+        seconds = self.script().get("grader", {}).get("replacement_wait_seconds", REPLACEMENT_WAIT)
+        if type(seconds) is not int or seconds <= 0:
+            raise CORE.Refused("usage", CORE.EXIT_USAGE)
+        return seconds
+
     def _state(self):
         if os.path.exists(self.state_path):
             return CORE.read_json(self.state_path)
@@ -678,6 +694,8 @@ class OfflineAdapter(object):
             grade = grader.get("default", {})
         if isinstance(grade, dict) and set(grade) == {"raw"}:
             return grade["raw"]
+        if grade == {"transport_zero": True}:
+            return None  # seam.md section 10: this grader session ends transport-zero
         return json.dumps(grade, sort_keys=True)
 
     @staticmethod
@@ -743,7 +761,7 @@ class OfflineAdapter(object):
                 plan["transport_zero"] = True
                 plan.pop("final", None)
             for key in ("sleep_seconds", "stderr", "crash", "events", "ignore_term", "stream_bytes", "stream_lines",
-                        "start_delay_seconds"):
+                        "start_delay_seconds", "usage"):
                 if key in behavior:
                     plan[{"sleep_seconds": "sleep"}.get(key, key)] = behavior[key]
             if isinstance(behavior.get("descendant"), dict):
@@ -777,15 +795,34 @@ class OfflineAdapter(object):
             records["denials"] = [dict(d) for d in behavior.get("denials", [])]
         elif launch.kind == "grader":
             plan["final"] = self.grader_return(script, launch) if authenticated else None
-            plan["transport_zero"] = not authenticated
+            plan["transport_zero"] = plan["final"] is None
         elif launch.kind == "author":
             ids = launch.extra.get("ids", [])
             plan["final"] = self.author_return(script, ids, value) if authenticated else None
             plan["transport_zero"] = not authenticated
         elif launch.kind == "availability":
-            limited = self.limited(script, launch.runtime)
-            plan["final"] = json.dumps({"available": not limited[0], "reset_after_seconds": limited[1]})
-            extra = {"limited": limited[0], "reset_after_seconds": limited[1]}
+            probe = self.scripted_probe(script, launch.runtime)
+            if probe is None:
+                limited, remaining = self.limited(script, launch.runtime)
+                plan["final"] = json.dumps({"available": not limited, "reset_after_seconds": remaining})
+                extra = {"limited": limited}
+                if limited:
+                    extra["retry_after_seconds"] = remaining
+            else:
+                # seam.md section 10 `availability.<runtime>.probes`: it ends as that reviewer behavior does.
+                extra = {"limited": False}
+                if "reset_after_seconds" in probe:
+                    extra["retry_after_seconds"] = int(probe["reset_after_seconds"])
+                if probe.get("transport_zero"):
+                    plan["transport_zero"] = True
+                else:
+                    plan["final"] = "ok"
+                if probe.get("crash"):
+                    plan["crash"] = True
+                if "sleep_seconds" in probe:
+                    plan["sleep"] = probe["sleep_seconds"]
+                if probe.get("reported_model"):
+                    plan["model"] = probe["reported_model"]
         else:  # preflight sessions
             if authenticated:
                 plan["final"] = "ok"
@@ -811,6 +848,14 @@ class OfflineAdapter(object):
         parse_offline_stream(attempt)
         self._fault(script, launch, "after-child", credential)
         return timed_out
+
+    def scripted_probe(self, script, runtime):
+        """The next entry of the runtime's scripted probe list, or None once it is used up (or there is none)."""
+        probes = (script.get("availability", {}).get(runtime) or {}).get("probes")
+        if not probes:
+            return None
+        k = self._bump("probes", runtime)
+        return probes[k] if k < len(probes) else None
 
     def limited(self, script, runtime):
         spec = script.get("availability", {}).get(runtime)
@@ -848,8 +893,8 @@ def parse_offline_stream(attempt):
         elif kind == "command":
             attempt.events.append({"command": event.get("command")})
         elif kind == "usage":
-            attempt.usage = {"input_tokens": int(event.get("input_tokens", 0)),
-                             "output_tokens": int(event.get("output_tokens", 0))}
+            attempt.usage = token_usage(*(event.get(key) for key in ("input_tokens", "cache_write_tokens",
+                                                                    "cache_read_tokens", "output_tokens")))
         elif kind == "error":
             attempt.transport_error = True
         elif kind == "final" and isinstance(event.get("text"), str):
@@ -874,10 +919,10 @@ def reported_names(values):
 
 
 def mark_rate_limit(attempt, event):
+    """A limited availability probe: the reset the stream reports, else 900 s (A107 addendum 6 §7)."""
     attempt.extra["limited"] = True
     seconds = event.get("retry_after_seconds")
-    if type(seconds) is int and 0 <= seconds < 2 ** 31:
-        attempt.extra["retry_after_seconds"] = seconds
+    attempt.extra["retry_after_seconds"] = seconds if type(seconds) is int and 0 <= seconds < 2 ** 31 else 900
 
 
 class ClaudeAdapter(object):
@@ -952,13 +997,17 @@ class ClaudeAdapter(object):
                     if isinstance(key, str) and key in attempt.tool_results:
                         attempt.tool_results[key]["ok"] = block.get("is_error", False) is False
             elif event.get("type") == "result":
-                if (launch.kind == "availability" and event.get("is_error") is True
-                        and event.get("api_error_status") == 429):
+                # A107 addendum 6 §7: the text of a limit (429) or a server error (5xx) is not a return, whatever it
+                # says. Every other error result keeps its treatment, so a refusal is still judged.
+                status = event.get("api_error_status")
+                unserved = (event.get("is_error") is True and type(status) is int
+                            and (status == 429 or 500 <= status <= 599))
+                if launch.kind == "availability" and unserved and status == 429:
                     mark_rate_limit(attempt, event)
                 usage = event.get("usage") or {}
-                attempt.usage = {"input_tokens": int(usage.get("input_tokens", 0) or 0),
-                                 "output_tokens": int(usage.get("output_tokens", 0) or 0)}
-                if event.get("is_error") and not event.get("result"):
+                attempt.usage = token_usage(usage.get("input_tokens"), usage.get("cache_creation_input_tokens"),
+                                            usage.get("cache_read_input_tokens"), usage.get("output_tokens"))
+                if unserved or (event.get("is_error") and not event.get("result")):
                     attempt.transport_error = True
                 elif isinstance(event.get("result"), str):
                     cap_return(event["result"].encode("utf-8"), attempt)
@@ -1027,7 +1076,7 @@ class CodexAdapter(object):
         timed_out = self.runner.run(launch.prefix + argv, env, launch.session.work, prompt, launch.deadline, attempt)
         if attempt.started is None:
             return timed_out
-        last = None
+        last = turn = None  # the last agent message, and the last event that ended or failed a turn
         item_types = set()
         lines, attempt.tail = stream_lines(attempt), b""
         for line in lines:
@@ -1053,17 +1102,23 @@ class CodexAdapter(object):
             elif item.get("type") == "agent_message" and isinstance(item.get("text"), str):
                 last = item["text"]
             elif event.get("type") == "turn.completed":
+                turn = "turn.completed"
                 usage = event.get("usage") or {}
-                attempt.usage = {"input_tokens": int(usage.get("input_tokens", 0) or 0),
-                                 "output_tokens": int(usage.get("output_tokens", 0) or 0)}
+                # Codex counts its cached input inside its input count.
+                cached = int(usage.get("cached_input_tokens", 0) or 0)
+                attempt.usage = token_usage(max(0, int(usage.get("input_tokens", 0) or 0) - cached), 0, cached,
+                                            usage.get("output_tokens"))
             elif event.get("type") in ("error", "turn.failed"):
+                turn = event["type"]
                 attempt.transport_error = True
                 error = event.get("error")
                 error = error if isinstance(error, dict) else event
                 if (launch.kind == "availability" and error.get("status") == 429
                         and error.get("code") == "rate_limit_exceeded"):
                     mark_rate_limit(attempt, error)
-        if last is not None:
+        # A107 addendum 6 §7: a turn that failed leaves no final message, so an interim one is no return. An `error`
+        # followed by `turn.completed` is a retry that worked.
+        if last is not None and turn not in ("error", "turn.failed"):
             cap_return(last.encode("utf-8"), attempt)
         if launch.kind == "preflight":
             model = attempt.reported.get("model")
@@ -1107,6 +1162,9 @@ class LiveAdapters(object):
     def __init__(self, runner, located, containment):
         self.runner, self.located, self.containment = runner, located, containment
         self.probe = ProbeAdapter(runner)
+
+    def replacement_wait(self):
+        return REPLACEMENT_WAIT
 
     def adapter_for(self, launch):
         if launch.kind == "probe":
