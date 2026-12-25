@@ -51,13 +51,9 @@ d="${STUB_DIR:?}"
 echo "$$" >>"$d/own.stubs"
 sleep 300 </dev/null >/dev/null 2>&1 &
 echo "$!" >>"$d/own.children"
-yes 2>/dev/null | head -n 1 >/dev/null
-echo "${PIPESTATUS[0]}" >>"$d/own.sigpipe"
 exec "$(dirname "$0")/claude.real" "$@"
 WRAP
 chmod +x "$RP/bin/claude"
-yes 2>/dev/null | head -n 1 >/dev/null
-sigpipe_here="${PIPESTATUS[0]}"
 
 rp_env_set "STUB_HOLD=$RP/other-hold"
 rp_launch QA claude "issue:$RP_WORK_ITEM"
@@ -74,15 +70,10 @@ OWN="$OWN $(cat "$RP/stub/own.stubs" "$RP/stub/own.children" 2>/dev/null | tr '\
 [ "$(printf '%s' "$OWN" | wc -w | tr -d ' ')" -ge 6 ] || fail "S1280/fixture — fewer than 6 own processes recorded: $OWN"
 for p in $OWN; do alive "$p" || fail "S1280/fixture — own process $p is not running before the cleanup"; done
 
-[ -s "$RP/stub/own.sigpipe" ] || fail "S1280/fixture — no SIGPIPE probe recorded"
-while IFS= read -r line; do
-  [ "$line" = "$sigpipe_here" ] \
-    || fail "S1280/signal-dispositions — a descendant's writer on a closed pipe ended $line, in the case shell $sigpipe_here (SIGPIPE inherited as ignored)"
-done <"$RP/stub/own.sigpipe"
-
-# The same through rp_run with BOTH dispositions, each set here, so the result does not rest on the host's
-# shell. A bash that starts with SIGPIPE ignored cannot reset it, so each arm is a new bash started by a
-# python step that sets the disposition. The child of rp_run is a probe in place of the launcher.
+# SIGPIPE through rp_run's own steps, with BOTH dispositions, each set here, so the result does not rest on
+# the host's shell. A bash that starts with SIGPIPE ignored cannot reset it, so each arm is a new bash
+# started by a python step that sets the disposition. The child of rp_run is a probe in place of the
+# launcher: nothing is claimed past the launcher's start (A130 addendum 2).
 arm="$SANDBOX/sigpipe-arm"
 mkdir -p "$arm"
 cat >"$arm/probe.sh" <<'PROBE'
