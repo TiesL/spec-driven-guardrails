@@ -16527,7 +16527,14 @@ place of the same Module. A110-A111 stay unused.
   `env`; unchanged, and so is the wrapper's kill hook. Lost, and disclosed:
   a variable a user sets only in user or local settings `env` (an API key,
   a provider switch, a proxy, an extra `PATH` entry) no longer reaches a role
-  child; it belongs in the shell profile or the project's settings file. If
+  child. *Corrected (#1154; advice only, the mechanism is unchanged):* to give
+  it to a role, remove its name from `env` in the user settings file and in
+  `.claude/settings.local.json`, and set it in the environment that starts
+  `role-process.sh` (for example in the shell profile), before the session that
+  launches roles starts. Do not add it to an adopted project's
+  `.claude/settings.json`: that path is a git-ignored link to
+  `settings/session-hooks.json` of the shared checkout, so an edit changes every
+  project that links it (F91 item 3). If
   that removal leaves the child unable to start (for example `PATH` without
   `claude`), the run fails closed as `failed reason=exit`. On this machine
   the user file names one key, `ENABLE_TOOL_SEARCH`, which a role does not
