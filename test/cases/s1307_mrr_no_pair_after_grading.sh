@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# S1307 — `run` dispatches nothing once grading has started, and leaves the ledger as it was (#1148 AC4; A136 D4)
+# S1307 — `run` dispatches nothing once grading has started, and leaves the ledger as it was (#1148 AC4; A136 D4,
+# D13: a `grading-start` entry alone is a start)
 # Covers: F74
 #
 # Seam: the command-line seam of test/fixtures/merge-risk-run-1035/seam.md and

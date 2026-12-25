@@ -20570,6 +20570,7 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Counterexamples: only `grading` looked for; refused after the `run-call` entry; the checkpoint hash overriding the refusal.
 - Seam: `test/cases/s1307_mrr_no_pair_after_grading.sh`.
 - Red-before-green: red because with the hash sessions start, and without it the refusal is `checkpoint-pending` after a ledger append.
+- Changed (#1148; A136 amendment 6, D13): a ledger with only a `grading-start` entry added is refused the same way. Counterexample: a recorded start not taken as a start. Red because with the hash sessions start.
 
 ### S1308 — A valid rejection is recorded whatever the model list names (#1148 AC5; A136 D5)
 **Covers:** F74
@@ -20623,3 +20624,22 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Counterexamples: a blocking `accept`; an unbounded join; complete with the thread alive.
 - Seam: `test/cases/s1313_mrr_proxy_close_no_pending.sh`.
 - Red-before-green: red on AC11 because the port still accepts and the proxy is incomplete; the AC12 arm is green before the change (A136: no code change).
+
+### S1318 — SIGTERM stops `grade`, `author` and `preflight` through the sweep, never as a judgment (#1148; A136 D12)
+**Covers:** F74
+- Given: a session in flight that holds a synthetic login copy and sleeps (a grader, an author, an offline Codex preflight, a live preflight's Claude stand-in), or `grade` waiting for capacity.
+- When: SIGTERM reaches the operation's process group; for `grade` also its pid alone, a grader that ignores SIGTERM, and a second SIGTERM 3 s after the first.
+- Then: no session process survives, the copy is gone or `left` in a `credential-file` entry, and the operation ends `stopped`, exit 4. No `stop` entry, and none of `grading`, `grade` or `control-grade`, `author-attempt` or `author-check`, `preflight` for the cut work; no file of the cut grader, no `author-missing`, never `capacity`. An ignoring grader gets the 10 s grace, which a second SIGTERM does not cut. Afterwards the sealed and pushed grading is graded again, the next `author` is accepted as attempt 2, and after the live preflight `author` is refused `preflight-not-shown`.
+- Counterexamples: SIGTERM left at its default; only `grade` handled; a handler that exits at once; a second SIGTERM that kills; the cut session judged.
+- Not asserted: that a credential hit wins over a stop (no race-free arm: read in review); a stop after the last session ended.
+- Seam: `test/cases/s1318_mrr_sigterm_stops_through_the_sweep.sh`.
+- Red-before-green: red because the operation dies of signal 15 with the login copy in place.
+
+### S1319 — An unfinished grading is repeated whole, from a recorded start; a finished one never is (#1148; A136 D13)
+**Covers:** F74
+- Given: a run ready to grade with one unit. A `grade` with an empty pool, then a `grade` ended by SIGKILL after the unit's first grader answered `not-detected`.
+- Then: the empty-pool call is refused `grading-pool-empty` with the ledger unchanged. The killed pass recorded `grading-start` n=1 before its first grader. A direct second `grade` is refused `seal-not-on-remote`, no grader. After `seal` and `push`, `grade` records n=2, launches every control and unit grader afresh (now `detected`) and ends `graded`; its files are under `evidence/repeats/r2/` and the first pass's stay byte-identical. `report` shows the unit `detected` and counts every grader session, `verify` matches, and after another `seal` and `push` a third `grade` is refused `already-graded`, no grader.
+- Counterexamples: an unfinished grading refused for ever; its judgments reused or counted; its files overwritten; no start recorded; a finished grading repeated.
+- Not asserted: a second repeat (`grading-pool-empty`); the opening checks other than the pool's leaving no start.
+- Seam: `test/cases/s1319_mrr_unfinished_grading_repeated.sh`.
+- Red-before-green: red because no `grading-start` is recorded and the repeat is refused `write-once`.

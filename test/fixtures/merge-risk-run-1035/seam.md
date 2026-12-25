@@ -1528,9 +1528,9 @@ Refusals, added to section 2's:
   its `manifest.json` does not hash to `corpus_manifest_sha256`, it holds
   another set of files than that and the listed artifacts, or an artifact does
   not hash to its listed value. Before any session of the call.
-- `already-graded` from `run` too, when the ledger holds a `grading`, `grade`
-  or `control-grade` entry. Before the `run-call` entry, so the ledger's bytes
-  are unchanged.
+- `already-graded` from `run` too, when the ledger holds a `grading`, `grade`,
+  `control-grade` or `grading-start` entry. Before the `run-call` entry, so the
+  ledger's bytes are unchanged.
 - `delivered-drift` from `grade` too, when a file the manifest binds differs in
   the `--repo` work tree. `origin/main` is not compared.
 - `approval-mismatch` from every operation that reads the stored manifest of a
@@ -1581,3 +1581,28 @@ The launch's Codex home (A136 amendment 3; S946, S1310):
 - the labs write a matching record beside each report they give `approve`
   (`record_file` in `matrix.py`, which takes the home when the call sets
   `CODEX_HOME`).
+
+An operator's stop (A136 D12; S1318), for `grade`, `author` and `preflight`:
+
+- SIGTERM to the operation's process group, or to its pid, ends the session in
+  flight through the sweep and its `credential-file` entries, then the output
+  line `stopped` and `EXIT_STOPPED` (4). A second SIGTERM does not cut that
+  short. A wait for capacity ends the same way, never as `capacity`.
+- no `grading`, `author-attempt`, `preflight` or `stop` entry is appended for
+  it, and nothing of the cut session's return or stream is stored.
+- the labs stall one offline session in `safety_1148.py`: a session stand-in
+  that writes or keeps a synthetic login copy and sleeps, run by a driver that
+  loads the runner, points its Adapter's `OFFLINE_SESSION` at the stand-in and
+  calls its `main`. The live arm uses section 8's stand-in runtime.
+
+A repeated grading (A136 D13; S1319):
+
+- `grade` appends `grading-start` with `n` (1, 2, ...) after its last opening
+  check and before its first store or launch. A refused check leaves none.
+- a `grading` entry makes the next `grade` `already-graded`. Without one,
+  `grade` may start again, after `seal` and `push`, and launches every control
+  and unit grader afresh. Only `grade` and `control-grade` entries after the
+  latest `grading-start` count for a judgment; the grader session count keeps
+  them all.
+- start 1 keeps today's evidence paths; start `n` above 1 puts the same layout
+  under `evidence/repeats/r<n>/`. Nothing is overwritten.

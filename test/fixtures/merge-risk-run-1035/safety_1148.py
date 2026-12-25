@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Trial-run safety before #1035's controlled first run (#1148; A136): S1304-S1313.
+"""Trial-run safety before #1035's controlled first run (#1148; A136): S1304-S1313, S1318, S1319.
 
-Run by test/cases/s130[4-9]_mrr_*.sh and s131[0-3]_mrr_*.sh as
+Run by test/cases/s130[4-9]_mrr_*.sh, s131[0-3]_mrr_*.sh, s1318_mrr_*.sh and s1319_mrr_*.sh as
 
     python3 -I test/fixtures/merge-risk-run-1035/safety_1148.py <scenario> [--runner PATH]
 
-S1304-S1308 and S1310 drive the runner through the command-line seam of seam.md with the offline Adapter, built
-on matrix.py's `Lab` and lineup_1035.py's helpers. S1309 and S1311-S1313 load the runner's modules in this
-process and give them stand-ins: no real runtime, sandbox or login. `--runner` also selects which copy of the
-modules they load.
+S1304-S1308, S1310, S1318 and S1319 drive the runner through the command-line seam of seam.md with the offline
+Adapter, built on matrix.py's `Lab` and lineup_1035.py's helpers. S1318 and S1319 also start the runner with a
+sleeping stand-in for the offline session, and S1318 a live preflight with stand-in runtimes (live_1063.py).
+S1309 and S1311-S1313 load the runner's modules in this process and give them stand-ins: no real runtime,
+sandbox or login. `--runner` also selects which copy of the modules they load.
 
 No model call, no network beyond loopback, no real credential: every login is synthetic, in the lab's own HOME or
 in a directory of the lab that an arm names as CODEX_HOME.
@@ -16,13 +17,17 @@ in a directory of the lab that an arm names as CODEX_HOME.
 
 import base64
 import contextlib
+import copy
+import glob
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
+import secrets
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -458,7 +463,8 @@ def s1307(runner):
     pair = next(e["pair"] for e in (json.loads(line) for line in base.split(b"\n")[:-1]) if e["kind"] == "dispatch")
     for label, kind, fields in (("a `control-grade` entry alone", "control-grade", {"control": 1}),
                                 ("a `grade` entry alone", "grade", {"pair": pair, "slot": "claude"}),
-                                ("a `grading` entry alone", "grading", {"status": "complete", "control": None})):
+                                ("a `grading` entry alone", "grading", {"status": "complete", "control": None}),
+                                ("a `grading-start` entry alone", "grading-start", {"n": 1})):
         overwrite(path, base)
         core.Ledger(path, NoScan()).append(kind, **fields)
         if not refused(label):
@@ -1241,8 +1247,544 @@ def s1313(runner):
 
 # ===================================================================== driver
 
+# ================================================================ S1318, S1319
+#
+# Operator stops (A136 D12) and repeated gradings (D13). A grader or author session that sleeps is a stand-in for
+# the offline session script; only the operation's own session process stalls, and only the harness signals.
+
+# The offline session, except that a session of the configured kind writes a synthetic login copy (Codex keeps the
+# injected one), optionally ignores SIGTERM, records itself and sleeps. Its configuration is stall.json beside it.
+STALL_SESSION = r'''import importlib.util
+import io
+import json
+import os
+import signal
+import sys
+import time
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(HERE, "stall.json")) as stream:
+    CONFIG = json.load(stream)
+
+
+def chosen(plan):
+    folder = "grading" if CONFIG["kind"] == "grader" else CONFIG["kind"]
+    if "/sessions/%s/" % folder not in os.getcwd():
+        return False
+    if CONFIG.get("runtime") == "codex" and "CODEX_HOME" not in os.environ:
+        return False
+    return not CONFIG.get("marker") or CONFIG["marker"] in str(plan.get("final"))
+
+
+def count():
+    path = os.path.join(HERE, "count")
+    n = 1
+    if os.path.exists(path):
+        with open(path) as stream:
+            n += int(stream.read())
+    with open(path, "w") as stream:
+        stream.write(str(n))
+    return n
+
+
+def stall():
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        copy = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], ".credentials.json")
+        fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as stream:
+            stream.write(json.dumps({"claudeAiOauth": {"accessToken": CONFIG["value"]}}) + "\n")
+    else:
+        copy = os.path.join(os.environ["CODEX_HOME"], "auth.json")
+    if CONFIG.get("ignore_term"):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    with open(CONFIG["mark"] + ".tmp", "w") as stream:
+        json.dump({"pid": os.getpid(), "cwd": os.getcwd(), "copy": copy}, stream)
+    os.replace(CONFIG["mark"] + ".tmp", CONFIG["mark"])
+    time.sleep(600)
+
+
+def main():
+    data = sys.stdin.buffer.read()
+    if chosen(json.loads(data.decode("utf-8"))) and count() >= CONFIG["at"]:
+        stall()
+        return 3
+    spec = importlib.util.spec_from_file_location("offline_session", CONFIG["real"])
+    real = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(real)
+    sys.stdin = io.TextIOWrapper(io.BytesIO(data))
+    return real.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+'''
+
+# `merge-risk-run` with its offline session replaced, in a process of its own: the same `main`, the same signals.
+STALL_DRIVER = r'''import importlib.machinery
+import importlib.util
+import sys
+
+sys.dont_write_bytecode = True
+runner, session = sys.argv[1], sys.argv[2]
+loader = importlib.machinery.SourceFileLoader("mrr_stalled", runner)
+spec = importlib.util.spec_from_file_location("mrr_stalled", runner, loader=loader)
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+module.ADP.OFFLINE_SESSION = session
+sys.exit(module.main(["merge-risk-run"] + sys.argv[3:]))
+'''
+
+
+class Live(object):
+    """One operation in flight: its process, and its output lines as they come."""
+
+    def __init__(self, lab, argv, mark=None, env=None, session=False):
+        self.lab, self.name, self.mark_path = lab, argv[0], mark
+        self.proc = subprocess.Popen(argv[1], cwd=lab.base, env=env or lab.env(), stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=session)
+        self.out, self.err = [], []
+        self.threads = [threading.Thread(target=self.read, args=(stream, into), daemon=True)
+                        for stream, into in ((self.proc.stdout, self.out), (self.proc.stderr, self.err))]
+        for thread in self.threads:
+            thread.start()
+
+    @staticmethod
+    def read(stream, into):
+        for line in iter(stream.readline, b""):
+            into.append(line)
+
+    def lines(self):
+        return b"".join(self.out).decode("utf-8", "replace").splitlines()
+
+    def wait_for(self, condition, what, limit=300):
+        end = time.time() + limit
+        while time.time() < end:
+            if condition():
+                return
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.05)
+        status = self.proc.poll()
+        brief = self.finish(limit=10).brief()
+        self.reap()
+        raise Stop("setup: %s was never seen (the operation %s: %s)"
+                   % (what, "had ended with status %s" % status if status is not None else "was killed", brief))
+
+    def mark(self):
+        """The stalled session's record, once it exists: the session started and holds its login copy."""
+        self.wait_for(lambda: os.path.isfile(self.mark_path), "the stalled session")
+        found = rj(self.mark_path)
+        require(os.path.isfile(found["copy"]), "setup: the stalled session holds no login copy")
+        return found
+
+    def signal(self, sig, how="group"):
+        """To the operation's own process group, only when it leads one, else to its pid (MG9)."""
+        try:
+            if how == "group":
+                require(os.getpgid(self.proc.pid) == self.proc.pid != os.getpgrp(),
+                        "setup: the operation does not lead its process group, so its group cannot be signalled")
+                os.killpg(self.proc.pid, sig)
+            else:
+                os.kill(self.proc.pid, sig)
+        except ProcessLookupError:
+            pass
+
+    def finish(self, limit=120):
+        try:
+            self.proc.wait(timeout=limit)
+        except subprocess.TimeoutExpired:
+            problem("the operation had not ended %d s later and was killed" % limit)
+            self.proc.kill()
+            self.proc.wait()
+        for thread in self.threads:
+            thread.join(10)
+        return M.Out(self.proc.returncode, self.lab.closed(self.name, b"".join(self.out), b"".join(self.err)))
+
+    def reap(self):
+        """What the operation left of its own group: by its id, the pid this harness started (MG9). A red run also
+        leaves the stalled session asleep; it is ended by the pid this harness's stand-in recorded."""
+        M.end_group(self.proc.pid)
+        if self.mark_path and os.path.isfile(self.mark_path):
+            end_recorded(rj(self.mark_path)["pid"])
+
+
+def end_recorded(pid):
+    """End a sleeping stand-in by the pid it recorded (MG9): its group when it leads one."""
+    if not M.proc_alive(pid):
+        return
+    with contextlib.suppress(OSError):
+        if os.getpgid(pid) == pid != os.getpgrp():
+            os.killpg(pid, signal.SIGKILL)
+        else:
+            os.kill(pid, signal.SIGKILL)
+
+
+def stalled(lab, config, *args):
+    """`merge-risk-run <args>` with the session `config` names stalled."""
+    folder = j(lab.base, "stall-%d" % len([n for n in os.listdir(lab.base) if n.startswith("stall-")]))
+    os.makedirs(folder)
+    mark = j(folder, "mark.json")
+    settings = dict({"value": "s1318-synthetic-" + secrets.token_hex(8)}, mark=mark,
+                    real=j(os.path.dirname(lab.runner), "eval-run-offline-session.py"), **config)
+    M.wj(j(folder, "stall.json"), settings)
+    wb(j(folder, "session.py"), STALL_SESSION.encode("utf-8"))
+    wb(j(folder, "driver.py"), STALL_DRIVER.encode("utf-8"))
+    lab.write_script()
+    command = [sys.executable, "-I", j(folder, "driver.py"), lab.runner, j(folder, "session.py")] + [str(a) for a in args]
+    return Live(lab, (args[0], command), mark=mark)
+
+
+class Snapshot(object):
+    """A lab's directory as it is now, put back in place before each arm (its paths are absolute)."""
+
+    def __init__(self, lab):
+        self.lab, self.copy = lab, lab.base + "-snapshot"
+        shutil.copytree(lab.base, self.copy, symlinks=True)
+        self.script, self.provider = copy.deepcopy(lab.script), copy.deepcopy(lab.provider)
+
+    @staticmethod
+    def remove(path):
+        for folder, directories, _names in os.walk(path):
+            for name in directories:
+                with contextlib.suppress(OSError):
+                    os.chmod(j(folder, name), 0o700)
+        shutil.rmtree(path, ignore_errors=True)
+
+    def restore(self):
+        self.remove(self.lab.base)
+        shutil.copytree(self.copy, self.lab.base, symlinks=True)
+        self.lab.script, self.lab.provider = copy.deepcopy(self.script), copy.deepcopy(self.provider)
+        self.lab.write_script()
+
+    def drop(self):
+        self.remove(self.copy)
+
+
+def swept(lab, before, session, role):
+    return [e for e in L.ledger(lab)[before:]
+            if e["kind"] == "credential-file" and e.get("session") == session and e.get("role") == role]
+
+
+def new_kinds(lab, before, *kinds):
+    return [e["kind"] for e in L.ledger(lab)[before:] if e["kind"] in kinds]
+
+
+def stopped_outcome(label, r):
+    return expect(r.rc == 4 and r.has("stopped"), "%s: did not end `stopped` with EXIT_STOPPED (4): exit status %s: %s"
+                  % (label, r.rc, r.brief()))
+
+
+def stopped_session(label, r, lab, mark, before, session, role):
+    """What D12 says of every stopped operation that had a session open."""
+    stopped_outcome(label, r)
+    expect(not M.running([mark["pid"]]), "%s: the stalled session's process still runs after the operation ended"
+           % label)
+    entries = swept(lab, before, session, role)
+    there = os.path.lexists(mark["copy"])
+    expect(entries and (not there or entries[-1]["code"] == "left"), "%s: the login copy was not swept: it is %s, and "
+           "the ledger's %s entries of this session are %s" % (label, "still there" if there else "gone", role,
+                                                              [e["code"] for e in entries]))
+
+
+def stop_grade(lab, snapshot, label, how="group", ignore=False, twice=False, repeat=False):
+    """SIGTERM while a sleeping grader's session holds a synthetic login copy."""
+    snapshot.restore()
+    before = len(L.ledger(lab))
+    op = stalled(lab, {"kind": "grader", "at": 1, "ignore_term": ignore}, "grade", "--run-dir", lab.run_dir,
+                 *lab.adapter)
+    try:
+        mark = op.mark()
+        sent = time.time()
+        op.signal(signal.SIGTERM, how)
+        if twice:
+            time.sleep(3)
+            expect(op.proc.poll() is None, "%s: the operation had already ended when the second SIGTERM was due, 3 s "
+                   "after the first: it did not wait out the grader's 10 s grace" % label)
+            op.signal(signal.SIGTERM, how)
+        r = op.finish()
+        took = time.time() - sent
+        stopped_session(label, r, lab, mark, before, "grader", "claude-credentials-file")
+        if ignore:
+            expect(9 <= took <= 90, "%s: with a grader that ignores SIGTERM the operation ended %.0f s after the stop; "
+                   "expected the Runner's 10 s grace and then its tree end" % (label, took))
+        judged = new_kinds(lab, before, "grading", "grade", "control-grade", "stop")
+        expect(not judged, "%s: the stopped grading left %s in the ledger; expected no `grading` entry, no judgment of "
+               "the cut grader and no `stop` entry" % (label, judged))
+        cut = M.files_under(j(lab.run_dir, "evidence", "controls", "c1", "g1"))
+        expect(not cut, "%s: the cut grader left %d evidence file(s); its return and stream are neither written nor "
+               "judged" % (label, len(cut)))
+    finally:
+        op.reap()
+    if repeat:
+        lab.seal_push()
+        r = lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=300)
+        expect(r.rc == 0 and r.has("graded"), "%s: the stopped grading, sealed and pushed, was not graded again: %s"
+               % (label, r.brief()))
+
+
+def stop_capacity(lab, snapshot):
+    """SIGTERM while `grade` waits for capacity: `stopped`, never the `capacity` status."""
+    label = "`grade`, SIGTERM during a capacity wait"
+    snapshot.restore()
+    lab.script["availability"] = {"claude": {"limited_after_reviews": 0, "reset_after_seconds": 100000}}
+    lab.provider["claude"]["valid"] = []
+    lab.write_script()
+    before = len(L.ledger(lab))
+    op = Live(lab, ("grade", [lab.runner, "grade", "--run-dir", lab.run_dir] + lab.adapter))
+    try:
+        op.wait_for(lambda: any(line.startswith("capacity-wait") for line in op.lines()), "a `capacity-wait` line")
+        op.signal(signal.SIGTERM)
+        r = op.finish()
+        stopped_outcome(label, r)
+        expect(not r.has("capacity"), "%s: the wait ended as `capacity`: %s" % (label, r.brief()))
+        judged = new_kinds(lab, before, "grading", "stop")
+        expect(not judged, "%s: the ledger got %s; expected no `grading` entry and no `stop` entry" % (label, judged))
+    finally:
+        op.reap()
+
+
+def grade_stops(runner):
+    lab, _sid, _b = L.graded_lab("s1318g", runner, M.R_DET, one_unit=True)
+    snapshot = Snapshot(lab)
+    try:
+        arm(stop_grade, lab, snapshot, "`grade`, SIGTERM to the printed group", "group", False, False, True)
+        arm(stop_grade, lab, snapshot, "`grade`, SIGTERM to the runner's pid alone", "pid")
+        arm(stop_grade, lab, snapshot, "`grade`, a grader that ignores SIGTERM", "group", True)
+        arm(stop_grade, lab, snapshot, "`grade`, a second SIGTERM during the stop", "group", True, True)
+        arm(stop_capacity, lab, snapshot)
+    finally:
+        snapshot.drop()
+
+
+def stop_author(runner):
+    label = "`author`, SIGTERM"
+    lab = M.Lab("s1318a", runner)
+    lab.setup()
+    lab.fetch()
+    lab.preflight_ok()
+    args = ("author", "--run-dir", lab.run_dir, "--repo", lab.repo) + tuple(lab.adapter)
+    before = len(L.ledger(lab))
+    op = stalled(lab, {"kind": "author", "at": 1}, *args)
+    try:
+        mark = op.mark()
+        op.signal(signal.SIGTERM)
+        r = op.finish()
+        stopped_session(label, r, lab, mark, before, "author", "claude-credentials-file")
+        said = new_kinds(lab, before, "author-attempt", "author-check", "stop")
+        expect(not r.has("author-missing") and not said, "%s: the stopped attempt was judged: %s, ledger %s"
+               % (label, r.brief(), said))
+    finally:
+        op.reap()
+    r = lab.op(*args, want=None, timeout=300)
+    expect(r.rc == 0 and r.has("author-accepted", attempt="2"), "%s: the next `author` was not accepted as attempt 2: %s"
+           % (label, r.brief()))
+
+
+def stop_preflight(runner):
+    label = "offline `preflight`, SIGTERM"
+    lab = M.Lab("s1318p", runner)
+    lab.setup()
+    lab.fetch()
+    before = len(L.ledger(lab))
+    op = stalled(lab, {"kind": "preflight", "runtime": "codex", "at": 1}, "preflight", "--run-dir", lab.run_dir,
+                 *lab.adapter)
+    try:
+        mark = op.mark()
+        op.signal(signal.SIGTERM)
+        r = op.finish()
+        stopped_session(label, r, lab, mark, before, "preflight", "codex-auth-session-copy")
+        said = new_kinds(lab, before, "preflight", "stop")
+        expect(not said, "%s: the stopped preflight left %s in the ledger" % (label, said))
+    finally:
+        op.reap()
+
+
+def group_members(pgid):
+    """The pids of a process group that are not zombies."""
+    out = subprocess.run(["/bin/ps", "-axo", "pid=,pgid=,stat="], stdout=subprocess.PIPE, check=True).stdout
+    return [int(pid) for pid, group, state in (line.split()[:3] for line in out.decode().splitlines())
+            if int(group) == pgid and not state.startswith("Z")]
+
+
+def stop_live_preflight(runner):
+    """A live preflight with stand-in runtimes under the real profile: the first Claude session writes a synthetic
+    login copy and sleeps."""
+    label = "live `preflight`, SIGTERM"
+    if not L1063.host_gate("S1318 live preflight", runner):
+        return
+    lab = L1063.live_lab("s1318lp", runner)
+    bins = [L1063.install_standin(lab, rt, []) for rt in L1063.RUNTIMES]
+    claude = j(bins[0], "claude")
+    stall = ('case "$HOME" in */sessions/preflight/*) ( printf \'{"s1318":"synthetic"}\\n\' > '
+             '"$CLAUDE_CONFIG_DIR/.credentials.json" ) 2>/dev/null; printf %s "$$" > "$TMPDIR/standin-ready"; '
+             'nap 60000 ;; esac\n')
+    end = L1063.CHECKS_END + L1063.STANDIN_END["claude"]
+    text = rb(claude).decode()
+    require(end in text, "setup: the stand-in has no end to stall before")
+    L1063.write_exec(claude, text.replace(end, stall + end, 1))
+    path = L1063.clean_path(lab, bins)
+    for rt, folder in zip(L1063.RUNTIMES, bins):
+        L1063.control_standin(lab, j(folder, rt), rt)
+    result = j(lab.base, "inproc-s1318.json")
+    spec = {"arm": "op", "argv": ["merge-risk-run", "preflight", "--run-dir", lab.run_dir], "runner": lab.runner,
+            "run_dir": lab.run_dir, "out": result}
+    M.wj(j(lab.base, "inproc-s1318-spec.json"), spec)
+    op = Live(lab, ("preflight", [sys.executable, "-I", L1063.THIS, "inproc", j(lab.base, "inproc-s1318-spec.json")]),
+              env=lab.env({"PATH": path}), session=True)
+    ready = j(lab.run_dir, "sessions", "preflight", "*", "claude-*", "tmp", "standin-ready")
+
+    def recorded():
+        return [int(data) for data in (rb(path) for path in glob.glob(ready)) if data.isdigit()]
+    try:
+        op.wait_for(recorded, "the sleeping stand-in's session")
+        tmp = os.path.dirname(glob.glob(ready)[0])
+        login = j(os.path.dirname(tmp), "claude-config", ".credentials.json")
+        require(os.path.isfile(login), "setup: the sleeping stand-in wrote no login copy")
+        op.signal(signal.SIGTERM)
+        end = time.time() + 120
+        while time.time() < end and not os.path.isfile(result) and op.proc.poll() is None:
+            time.sleep(0.05)
+        # The child writes its result and then waits to be ended; one that died of the signal wrote none.
+        status = rj(result).get("status") if os.path.isfile(result) else op.proc.poll()
+        # The session's processes are the stand-in and its wait, members of the operation's group.
+        left = M.running(sorted(set(recorded() + [p for p in group_members(op.proc.pid) if p != op.proc.pid])))
+    finally:
+        op.reap()
+        for pid in recorded():
+            end_recorded(pid)
+    r = op.finish(limit=30)
+    r = M.Out(status, r.lines)
+    stopped_outcome(label, r)
+    expect(not left, "%s: %d process(es) of the stalled session still ran after the operation ended" % (label, len(left)))
+    entries = swept(lab, 0, "preflight", "claude-credentials-file")
+    there = os.path.lexists(login)
+    expect(entries and (not there or entries[-1]["code"] == "left"), "%s: the login copy was not swept: it is %s, "
+           "ledger %s" % (label, "still there" if there else "gone", [e["code"] for e in entries]))
+    expect(L.ledger(lab, "preflight-start") and not L.ledger(lab, "preflight") and not L.ledger(lab, "stop"),
+           "%s: expected the `preflight-start` entry and no `preflight` or `stop` entry" % label)
+    out, _result = L1063.inproc(lab, "op", {"argv": ["merge-risk-run", "author", "--run-dir", lab.run_dir, "--repo",
+                                                     lab.repo]}, path, label="author")
+    expect(out.has("refused", reason="preflight-not-shown"), "%s: after the stopped preflight `author` was not refused "
+           "preflight-not-shown: %s" % (label, out.brief()))
+
+
+def s1318(runner):
+    """SIGTERM stops `grade`, `author` and `preflight` through the sweep."""
+    L1063.M = M
+    for fn in (grade_stops, stop_author, stop_preflight, stop_live_preflight):
+        arm(fn, runner)
+
+
+FIRST_PASS = "s1319 first pass"
+UNIT = "s1319 unit: names the planted location, mechanism and consequence"
+
+
+def graded_files(lab):
+    """{rel: bytes} of the graders' evidence under `controls/` and `grading/`."""
+    root = j(lab.run_dir, "evidence")
+    return {os.path.relpath(path, root): rb(path) for top in ("controls", "grading")
+            for path in M.files_under(j(root, top))}
+
+
+def starts(lab):
+    return [e.get("n") for e in L.ledger(lab, "grading-start")]
+
+
+def grade_op(lab):
+    return lab.op("grade", "--run-dir", lab.run_dir, *lab.adapter, want=None, timeout=300)
+
+
+def empty_pool(lab):
+    """A refused pool check leaves no `grading-start`: it comes after the last opening check."""
+    path = j(lab.run_dir, "state", "grading-pool.json")
+    before, held = rb(path), rb(j(lab.run_dir, "evidence", "ledger.jsonl"))
+    pool = rj(path)
+    pool["used"] = list(pool["parents"])
+    M.wj(path, pool)
+    r = grade_op(lab)
+    wb(path, before)
+    expect(r.has("refused", reason="grading-pool-empty") and rb(j(lab.run_dir, "evidence", "ledger.jsonl")) == held,
+           "control: a `grade` refused for an empty pool changed the ledger or was not refused grading-pool-empty: %s"
+           % r.brief())
+
+
+def repeated_after_kill(runner):
+    lab, sid, b = L.graded_lab("s1319", runner, UNIT, one_unit=True)
+    position = next(n for n, (s, rep) in enumerate(lab.order(), 1)
+                    if M.blind(lab.manifest["order"]["seed"], s, rep) == b)
+    count = lab.manifest["grader"]["count"]
+    controls = len(M.CONTROLS["controls"])
+    empty_pool(lab)
+    # The first pass grades the unit `not-detected` once; its second grader of the unit stalls and is killed.
+    lab.grader_for(UNIT, [M.grade(loc="not-named", why=FIRST_PASS)] * 2)
+    before = len(L.ledger(lab))
+    op = stalled(lab, {"kind": "grader", "marker": FIRST_PASS, "at": 2}, "grade", "--run-dir", lab.run_dir,
+                 *lab.adapter)
+    try:
+        op.mark()
+        op.signal(signal.SIGKILL)
+        r = op.finish()
+        require(r.rc == -signal.SIGKILL, "setup: the grading was not ended by SIGKILL: status %s" % r.rc)
+    finally:
+        op.reap()
+    kinds = new_kinds(lab, before, "grading-start", "control-grade", "grade", "grading")
+    require(kinds.count("control-grade") == controls * count and kinds.count("grade") == 1 and "grading" not in kinds,
+            "setup: the killed pass is not every control, one grade of the unit and no `grading` entry: %s" % kinds)
+    expect(starts(lab) == [1] and kinds[:1] == ["grading-start"], "the first pass did not record `grading-start` n=1 "
+           "before its first grader: grading-start n=%s, the first entries %s" % (starts(lab), kinds[:2]))
+    killed = graded_files(lab)
+    launched = len(lab.obs("grader"))
+    r = grade_op(lab)
+    expect(r.has("refused", reason="seal-not-on-remote") and len(lab.obs("grader")) == launched, "a direct second "
+           "`grade` was not refused seal-not-on-remote with no grader: %s" % r.brief())
+    lab.seal_push()
+    lab.grader_for(UNIT, [M.grade(why="s1319 repeat")])
+    graded = grade_op(lab)
+    if not expect(graded.rc == 0 and graded.has("graded"), "after `seal` and `push` the unfinished grading was not "
+                  "repeated to `graded`: %s" % graded.brief()):
+        return
+    again = len(lab.obs("grader")) - launched
+    expect(again == (controls + 1) * count, "the repeat launched %d graders; every control and unit grader starts "
+           "afresh, so %d" % (again, (controls + 1) * count))
+    expect(starts(lab) == [1, 2], "the ledger's `grading-start` entries are n=%s, expected 1 and 2" % starts(lab))
+    now = graded_files(lab)
+    changed = sorted(name for name, data in killed.items() if now.get(name) != data)
+    expect(not changed, "the repeat changed or removed %d file(s) of the first pass: %s" % (len(changed), changed[:4]))
+    under = ["repeats/r2/controls/c1/projection.json", "repeats/r2/grading/%s/claude/projection.json" % b]
+    missing = [name for name in under if not os.path.isfile(j(lab.run_dir, "evidence", name))]
+    missing += [] if M.files_under(j(lab.run_dir, "evidence", "repeats", "r2", "grading", b, "claude", "g1")) \
+        else ["repeats/r2/grading/%s/claude/g1/" % b]
+    expect(not missing, "the repeat's files are not under `repeats/r2/`: %s missing" % missing)
+    lab.seal_push()
+    results = L.finish(lab, graded)
+    unit = M.pair_at(results, position)
+    expect(unit and unit["slots"]["claude"]["grade"] == "detected", "`report` does not show the repeat's `detected` "
+           "for the unit of %s: %s (the first pass's `not-detected` was counted)" % (sid, unit))
+    sessions = len(L.ledger(lab, "grade")) + len(L.ledger(lab, "control-grade"))
+    expect(results["usefulness"]["cost"]["sessions"]["grader"] == sessions, "`report` counts %s grader sessions; the "
+           "ledger has %d, the unfinished pass's included"
+           % (results["usefulness"]["cost"]["sessions"]["grader"], sessions))
+    r = lab.op("verify", "--run-dir", lab.run_dir, "--private", lab.private, "--results", j(lab.repo, M.RESULTS_REL),
+               want=None)
+    expect(r.has("verify-match"), "`verify` does not match the repeated grading's results: %s" % r.brief())
+    lab.seal_push()
+    launched = len(lab.obs("grader"))
+    r = grade_op(lab)
+    expect(r.has("refused", reason="already-graded") and len(lab.obs("grader")) == launched, "a `grade` after the "
+           "finished repeat was not refused already-graded with no grader: %s" % r.brief())
+    last = graded_files(lab)
+    expect(all(last.get(name) == data for name, data in killed.items()), "the first pass's files did not stay as they "
+           "were after the third `grade`")
+
+
+def s1319(runner):
+    """An unfinished grading is repeated whole; a finished one never is."""
+    repeated_after_kill(runner)
+
+
 SCENARIOS = {"s1304": s1304, "s1305": s1305, "s1306": s1306, "s1307": s1307, "s1308": s1308, "s1309": s1309,
-             "s1310": s1310, "s1311": s1311, "s1312": s1312, "s1313": s1313}
+             "s1310": s1310, "s1311": s1311, "s1312": s1312, "s1313": s1313, "s1318": s1318, "s1319": s1319}
 
 
 def main(argv):
