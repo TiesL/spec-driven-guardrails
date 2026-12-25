@@ -41832,6 +41832,26 @@ Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on `main` a7283b
 
 **Violated when:** a descendant of `rp_run` has a `SIGPIPE` or `SIGXFSZ` disposition that differs from the case shell's; the join step sets either one; an unusable group id starts the launcher.
 
+#### A130 addendum 2 — The disposition promise covers `rp_run`'s own steps; nothing is claimed past the launcher's start (OR19, CI on bac04e8; class `design`; supersedes the first clause of addendum 1's "Violated when" and its "S1280's text is unchanged") — Planning 2026-12-25
+
+**Problem.** Addendum 1 promises the case shell's disposition to every descendant of `rp_run`. The fixture owns only the join step and `env -i`; past them the launcher runs host programs. On CI for bac04e8 (`ubuntu-26.04`) S1280's two probes through `rp_run` alone passed, ignored and default. The probe behind the real launcher ended 141 under a case shell that ignores `SIGPIPE`, so a later step set it back to default.
+
+[U] Judged cause, not checked on Linux: the `nohup` of `start_supervisor`. The passing path runs `env`, `bash` and `perl` but no `nohup`, and `exec` in `bash` keeps an ignored signal ignored. Ubuntu 26.04 ships the Rust coreutils, and a Rust program that execs through its standard library sets `SIGPIPE` to default first. The less likely step is the supervisor's `env -u ...`, the same program as the `env -i` that passed, with other options. The decision below does not depend on which of the two it is.
+
+**Decision.**
+
+1. The promise: a program that `rp_run` starts through its own steps (the join step, then `env -i`) has the case shell's `SIGPIPE` disposition, ignored and default. The join step still sets neither `SIGPIPE` nor `SIGXFSZ`.
+2. Nothing is promised for what that program starts in turn. No AC and no entry promises a role child's signal dispositions (A69 names `nohup` and says nothing about signals), and no case asserts one through the launcher.
+3. `role-process.sh` and `route-child.sh` are unchanged: they break no promise.
+
+**Alternatives rejected.** Expect what the host's `nohup` gives: copies the launcher's chain into the test. Replace `nohup`, or set the disposition, in the launcher: a product change with no product requirement. Skip the launcher probe on Linux: keeps a claim about host tools.
+
+**Seam.** `rp_run`. QA narrows S1280's `SIGPIPE` clause to point 1 and removes its probe behind the launcher; the two probes through `rp_run` stay.
+
+**AC consistency:** no AC of #1073 is contradicted or narrowed; none names a signal disposition, and AC5 concerns the existing cases, not S1280.
+
+**Violated when:** a program that `rp_run` starts through its own steps has a `SIGPIPE` disposition that differs from the case shell's; the join step sets `SIGPIPE` or `SIGXFSZ`; a case asserts a signal disposition past the launcher's start.
+
 ### A131 — S745 takes the supervisor's process id from the run's `meta` and kills it only while it is the live parent of the run's held stub (#1141; F7; changes `test/fixtures/role-process-helpers.sh` and the S745 case) — Proposed 2026-12-24
 
 Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on the WIP branch at 52a3651; [U] not executed (no suite run in this dispatch).
