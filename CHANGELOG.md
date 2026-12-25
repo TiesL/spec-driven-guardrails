@@ -30,9 +30,16 @@ point.
   unconfirmed from before its process exists, and closing the routing proxy no
   longer waits on a connection that is gone. The live protocol for Codex roles
   now also checks plugins, agent files and connectors, and its record gains
-  `Tool sources`. What stays open is in the limits table of A136
-  (`ARCHITECTURE.md`), L1-L5; stop `run` and `grade` by the printed
-  `process-group id`, SIGTERM first.
+  `Tool sources`. SIGTERM now ends `grade`, `author` and `preflight` as
+  `stopped`, after the sweep of the session under way, and the cut session is
+  never judged or stored. A `grade` that ended without a `grading` entry can be
+  repeated whole with `seal`, `push` and `grade`, under `repeats/r<n>/` and
+  without overwriting anything; a finished one cannot. What stays open is in the
+  limits table of A136 (`ARCHITECTURE.md`), L1-L5. Stop `run`, `grade`,
+  `author` and `preflight` by `kill -TERM -- -<id>` with the printed
+  `process-group id` and wait for the process to end (its session gets 10 s);
+  SIGKILL only if it does not end. Do not stop with Ctrl-C or by closing the
+  terminal.
 - #1035: The controlled first run's runner is one Claude and one Codex
   reviewer with the models of Decision 203. Its plan is gated: `run` needs a
   recorded approval of the exact manifest (the new `approve` operation), stops
