@@ -404,6 +404,9 @@ class Lab(object):
         self.deadline = deadline
         self.horizon = horizon
         self.concurrency = 1
+        # A107 addendum 6 §2: `plan` gates its run behind an approval and a trial stop. A lab plans `--ungated`
+        # (offline only) unless its scenario is about the gates.
+        self.gated = False
         self.base = os.path.realpath(tempfile.mkdtemp(prefix="mrr-%s-" % tag))
         LABS.append(self)
         if in_git_tree(self.base):
@@ -624,10 +627,24 @@ class Lab(object):
             self.legacy_rehearsal()
         return r
 
+    def plan_op(self, args, env_extra=None, want=True):
+        """One `plan` call. An ungated lab adds `--ungated`; a runner that does not know the option yet (addendum 6
+        §2 unbuilt) refuses `usage` before it reads anything, and is called once more without it. A runner with
+        the gates that lost the option ends at `run`, `not-approved`, so this cannot turn a case green."""
+        flags = [] if self.gated else ["--ungated"]
+        r = self.op(*(list(args) + flags), env_extra=env_extra, want=None)
+        if flags and r.has("refused", reason="usage"):
+            r = self.op(*args, env_extra=env_extra, want=None)
+        if want is True and r.rc != 0:
+            raise Stop("`plan` exited non-zero: %s" % r.brief())
+        if want is False and r.rc == 0:
+            problem("`plan` exited 0 where a refusal was required: %s" % r.brief())
+        return r
+
     def plan(self, want=True, private=None):
-        r = self.op("plan", "--run-dir", self.run_dir, "--repo", self.repo, "--private", private or self.private,
-                    "--concurrency", str(self.concurrency), "--deadline-seconds", str(self.deadline),
-                    "--horizon-seconds", str(self.horizon), want=want)
+        r = self.plan_op(["plan", "--run-dir", self.run_dir, "--repo", self.repo, "--private", private or self.private,
+                          "--concurrency", str(self.concurrency), "--deadline-seconds", str(self.deadline),
+                          "--horizon-seconds", str(self.horizon)], want=want)
         if r.rc == 0:
             self.manifest_sha = r.value("manifest", "sha256")
             require(self.manifest_sha and HEX64.match(self.manifest_sha), "plan printed no manifest sha256 line")
@@ -831,6 +848,68 @@ class Lab(object):
             except OSError:
                 out[rel] = b""
         return out
+
+
+# ------------------------------------------------------------- the approval (addendum 6 §3; seam.md section 10)
+
+# Decision 203's approver.
+APPROVER = ("gpt-6.2-astra", "xhigh")
+APPROVAL_CHECKS = ("V1", "V2", "V3", "V4", "V5")
+
+
+def manifest_commit(lab, name, change=None, manifest=None):
+    """Commit the run clone's manifest and fixtures in a second clone and push them to origin, so the run clone
+    learns the commit only by fetching. `manifest` replaces the manifest's bytes. Returns the commit ID."""
+    other = j(lab.base, "wip-" + name)
+    git("clone", "-q", lab.origin, other, env=lab.genv)
+    bound = json.loads(manifest.decode("utf-8")) if manifest else lab.manifest
+    rels = [MANIFEST_REL] + sorted(r for r in bound["files"]
+                                   if r.startswith(QA_DIR + "/descriptions/") or r.startswith(QA_DIR + "/real-prs/"))
+    for rel in rels:
+        os.makedirs(os.path.dirname(j(other, rel)), exist_ok=True)
+        shutil.copyfile(j(lab.repo, rel), j(other, rel))
+    if manifest:
+        wb(j(other, MANIFEST_REL), manifest)
+    if change:
+        change(other)
+    git("add", "-A", cwd=other, env=lab.genv)
+    git("commit", "-q", "-m", "lab: manifest " + name, cwd=other, env=lab.genv)
+    git("push", "-q", "origin", "HEAD:refs/heads/wip/1035-" + name, cwd=other, env=lab.genv)
+    return git("rev-parse", "HEAD", cwd=other, env=lab.genv).stdout.decode().strip()
+
+
+def record_object(lab, commit, model=APPROVER[0], effort=APPROVER[1], verdict="approve", checks=None,
+                  manifest_sha=None):
+    return {"schema": "merge-risk-approval/1", "manifest_sha256": manifest_sha or lab.manifest_sha, "commit": commit,
+            "verdict": verdict, "reviewer": {"runtime_id": model, "effort": effort},
+            "checks": checks if checks is not None else {c: "pass" for c in APPROVAL_CHECKS}}
+
+
+def record_file(lab, name, *objects):
+    """A report as the approving Reviewer writes it: prose, and each object (or raw string) as its own line."""
+    lines = ["# Manifest approval", "", "Prose of the approving Reviewer. It names samples by ID only."]
+    for obj in objects:
+        lines.append(obj if isinstance(obj, str) else json.dumps(obj, sort_keys=True))
+    path = j(lab.base, "record-%s.md" % name)
+    wb(path, ("\n".join(lines) + "\n").encode("utf-8"))
+    return path
+
+
+def approve(lab, path, want=True):
+    return lab.op("approve", "--run-dir", lab.run_dir, "--record", path, want=want)
+
+
+def approve_manifest(lab, name="approved", manifest=None):
+    """Commit the manifest and accept an approval of exactly its bytes, for a case that is about something else.
+    A runner with no gates does not know `approve`, needs no approval and is left as it is; a runner with gates
+    that lost the operation ends at `run`, `not-approved`, so this cannot turn a case green. `name` is used once
+    per lab. Returns the commit ID."""
+    commit = manifest_commit(lab, name, manifest=manifest)
+    digest = sha(manifest) if manifest else lab.manifest_sha
+    r = approve(lab, record_file(lab, name, record_object(lab, commit, manifest_sha=digest)), want=None)
+    if r.rc != 0 and not (r.has("refused", reason="usage") or r.has("refused", reason="unknown-operation")):
+        raise Stop("setup: `approve` did not accept Decision 203's approval of this manifest: %s" % r.brief())
+    return commit
 
 
 class Watch(object):
@@ -7761,8 +7840,11 @@ def c2_settings_win(runner):
         op("fetch", "fetch", "--run-dir", w.run_dir, "--repo", w.repo, "--offline-fetch", w.fetch_dir)
         op("preflight", "preflight", "--run-dir", w.run_dir, *w.adapter, want=None)
         op("author", "author", "--run-dir", w.run_dir, "--repo", w.repo, *w.adapter)
-        r = op("plan", "plan", "--run-dir", w.run_dir, "--repo", w.repo, "--private", w.private, "--concurrency", "1",
-               "--deadline-seconds", str(w.deadline), "--horizon-seconds", str(w.horizon))
+        before = len(calls())
+        r = w.plan_op(["plan", "--run-dir", w.run_dir, "--repo", w.repo, "--private", w.private, "--concurrency", "1",
+                       "--deadline-seconds", str(w.deadline), "--horizon-seconds", str(w.horizon)], env_extra=extra,
+                      want=None)
+        seen["plan"] = calls()[before:]
         w.manifest_sha = r.value("manifest", "sha256")
         require(w.manifest_sha and os.path.isfile(j(w.repo, MANIFEST_REL)),
                 "setup %s: plan printed no manifest: %s" % (arm, r.brief()))
@@ -8551,12 +8633,13 @@ def live_refusals(runner):
 def grading_pool_checks(lab, pool, planted_at, blinds):
     """S1090 (p) #1096 AC2 on the main lab (amendment 11 B7, note 1 C4; seam.md section 3)."""
     count = lab.manifest["grader"]["count"]
-    size = len(CONTROLS["controls"]) * count + len(HARM_SAMPLES) * 3 * 2 * count
-    if not expect(pool is not None, "#1096 AC2 (p): plan made no sessions/grading/ (the grading pool) before run"):
+    # A107 addendum 6 §7: `plan` doubles the pool, for the one fresh grader after a transport-zero.
+    size = 2 * (len(CONTROLS["controls"]) * count + len(HARM_SAMPLES) * 3 * 2 * count)
+    if not expect(pool is not None,"#1096 AC2 (p): plan made no sessions/grading/ (the grading pool) before run"):
         return
     expect(len(pool) == size and len(set(pool)) == size and all(re.match(r"[0-9a-f]{12}\Z", x) for x in pool),
            "#1096 AC2 (p): after plan, sessions/grading/ holds %d entries; expected the pool of %d directories named by "
-           "12 hex digits (%d controls x %d graders + %d harm samples x 3 repetitions x 2 slots x %d graders)"
+           "12 hex digits (twice: %d controls x %d graders + %d harm samples x 3 repetitions x 2 slots x %d graders)"
            % (len(pool), size, len(CONTROLS["controls"]), count, len(HARM_SAMPLES), count))
     graders = lab.obs("grader")
     parents, stray = [], 0
@@ -8603,10 +8686,12 @@ def grading_pool_checks(lab, pool, planted_at, blinds):
 
 
 def grading_pool_short(runner):
-    """S1090 (q) #1096 AC2 (note 1 C4). A lab in which every harm return of both slots refers, so the graders the
-    run needs equal the pool. `grade` starts in a new session; when its third grader starts, the test kills the
-    process group it started (an interrupted pass, which writes no `grading` entry). After seal and push, a second
-    `grade` is refused `grading-pool-empty`, exits non-zero and starts no grader."""
+    """S1090 (q) #1096 AC2 (note 1 C4). A lab in which every harm return of both slots refers, so one pass needs
+    256 graders. `grade` starts in a new session; when its third grader starts, the test kills the process group it
+    started (an interrupted pass, which writes no `grading` entry). The pool is twice one pass (A107 addendum 6 §7),
+    so the test then marks parents used in the pool's state until one fewer than a pass needs is left (seam.md
+    section 10). After seal and push, a second `grade` is refused `grading-pool-empty`, exits non-zero and starts no
+    grader."""
     arm = "S1090 (q)"
     q = Lab("s1090q", runner)
     q.setup()
@@ -8648,6 +8733,12 @@ def grading_pool_short(runner):
         problem("setup %s: the first grade was not interrupted after its third grader (graders started: %d; grading "
                 "entries: %d), so no partial pass took parents" % (arm, first, len(graded)))
         return
+    pass_size = (len(CONTROLS["controls"]) + len(HARM_SAMPLES) * 3 * 2) * q.manifest["grader"]["count"]
+    state_path = j(q.run_dir, "state", "grading-pool.json")
+    state = rj(state_path)
+    unused = [p for p in state["parents"] if p not in set(state["used"])]
+    state["used"] += unused[pass_size - 1:]
+    wj(state_path, state)
     q.seal_push()
     r = q.op("grade", "--run-dir", q.run_dir, *q.adapter, want=False)
     expect(r.has("refused", reason="grading-pool-empty") and len(q.obs("grader")) == first,

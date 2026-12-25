@@ -8,6 +8,10 @@ set -euo pipefail
 
 refuse() { printf 'codex-role-launch: %s\n' "$1" >&2; exit 2; }
 
+# The GitHub, Anthropic and Claude credential variables a role child never gets
+# (#1035), held once: the removal below and both Codex-file checks use this list.
+TOKEN_VARS='GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN'
+
 [[ $# -ge 3 && $1 == -- ]] || refuse 'usage: codex-role-launch.sh -- codex exec [args...]'
 shift
 codex=$1
@@ -49,8 +53,11 @@ fi
 # Options stop at a lone --; following words are prompt content. Refuse every
 # option that can widen roots or network, change the working root, the
 # sandbox or the approval route, or lower hook trust (A87 classification for
-# codex-cli 0.166.0), and the subcommand words. -c/--config is an allowlist;
-# F75's own selection keys pass through to route-child.sh, which refuses them.
+# codex-cli 0.166.0), and the subcommand words. An option that selects a Codex
+# profile or provider or skips the user config is refused here in every project,
+# because route-child.sh checks nothing without the routing answer (#1035, A107
+# addendum 6, amendment 2). -c/--config is an allowlist; the provider, profile
+# and base-URL keys are not on it, with or without sub-keys.
 args=("$@")
 i=0
 while (( i < ${#args[@]} )); do
@@ -64,8 +71,12 @@ while (( i < ${#args[@]} )); do
       refuse "caller option is not allowed: $arg";;
     --enable|--enable=*|--disable|--disable=*|--full-auto)
       refuse "caller option is not allowed: $arg";;
-    --add-dir|--add-dir=*|-C|-C*|--cd|--cd=*|--worktree|--worktree=*)
+    --add-dir|--add-dir=*|-C|-C*|--cd|--cd=*|--worktree|--worktree=*|--search|--search=*)
       refuse "caller option is not allowed: $arg";;
+    -p|-p?*|--profile|--profile=*|--oss|--oss=*|--local-provider|--local-provider=*|--ignore-user-config|--ignore-user-config=*)
+      option=${arg%%=*} # the value is never printed
+      [[ $option != -p?* ]] || option=-p
+      refuse "caller option is not allowed: $option (it selects a Codex profile or provider or skips the user config)";;
     resume|fork|review|help)
       refuse "caller subcommand is not allowed: $arg (a prompt of this word goes after --)";;
     -s|--sandbox|-a|--ask-for-approval|-s*|--sandbox=*|-a*|--ask-for-approval=*)
@@ -82,13 +93,93 @@ while (( i < ${#args[@]} )); do
     key=${key//[[:space:]]/}
     case $key in
       model|model_reasoning_effort|model_reasoning_summary|model_verbosity|project_doc_max_bytes) ;;
-      model_provider|model_providers|profile|profiles|openai_base_url|chatgpt_base_url) ;;
-      model_provider.*|model_providers.*|profile.*|profiles.*|openai_base_url.*|chatgpt_base_url.*) ;;
       *) refuse "caller configuration key is not on the allowlist: $key";;
     esac
   fi
   (( i += 1 ))
 done
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || refuse 'cannot find the directory of codex-role-launch.sh'
+
+# Codex's own files (#1035, A107 addendum 6, amendment 2). Codex loads
+# $CODEX_HOME/.env over the environment it inherits, and sets the variables of
+# shell_environment_policy.set in the role's shell commands, so either file
+# would give a removed variable back. The launcher starts no child, in every
+# routing form and under every adoption answer, when one of them assigns a
+# TOKEN_VARS name or exists and cannot be read or parsed. Codex treats an empty
+# CODEX_HOME as unset, as ${CODEX_HOME:-...} does. A message names the file and
+# the variable, never a value.
+codex_home=${CODEX_HOME:-${HOME:+$HOME/.codex}}
+[[ -n $codex_home ]] || refuse 'neither CODEX_HOME nor HOME is set, so the Codex files cannot be checked'
+checked=0
+problem=$(python3 -I -B - "$script_dir/lib/codex-home.py" "$TOKEN_VARS" \
+  "$codex_home/.env" "$codex_home/config.toml" "$root/.codex/config.toml" <<'PY'
+import importlib.util, os, re, sys
+
+names, dotenv, configs = sys.argv[2].split(), sys.argv[3], sys.argv[4:]
+try:
+    spec = importlib.util.spec_from_file_location("codex_home", sys.argv[1])
+    codex_home = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(codex_home)
+except Exception:
+    sys.exit(3)
+
+def stop(message):
+    print(message)
+    sys.exit(1)
+
+def unescaped(key):
+    # A quoted key written with a unicode escape reads as the name Codex reads.
+    def decode(match):
+        point = int(match.group(1) or match.group(2) or match.group(3), 16)
+        return chr(point) if point <= 0x10FFFF else match.group(0)
+    return re.sub(r"\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|x([0-9A-Fa-f]{2}))", decode, key)
+
+def under(node, name):
+    if not isinstance(node, dict):
+        return []
+    return [value for key, value in node.items() if unescaped(key) == name]
+
+if os.path.lexists(dotenv):
+    try:
+        assigned = list(codex_home.dotenv_names(dotenv))
+    except OSError as error:
+        stop("%s exists but cannot be read (%s), so the launcher cannot tell whether it sets a removed token variable"
+             % (dotenv, error.strerror))
+    for name in assigned:
+        if name in names:
+            stop("%s sets %s, which Codex would load after the launcher removed it" % (dotenv, name))
+
+for path in configs:
+    if not os.path.lexists(path):
+        continue
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = codex_home.parse(handle.read())
+    except (OSError, UnicodeDecodeError) as error:
+        stop("%s cannot be read (%s), so the launcher cannot tell whether it sets a removed token variable"
+             % (path, getattr(error, "strerror", None) or "not UTF-8 text"))
+    except (codex_home.TomlError, RecursionError):
+        stop("%s cannot be parsed, so the launcher cannot tell whether it sets a removed token variable" % path)
+    tables = [data]
+    for profiles in under(data, "profiles"):
+        if isinstance(profiles, dict):
+            tables += profiles.values()
+    for table in tables:
+        for policy in under(table, "shell_environment_policy"):
+            for variables in under(policy, "set"):
+                if isinstance(variables, dict):
+                    for key in variables:
+                        if unescaped(key) in names:
+                            stop("%s sets %s in shell_environment_policy.set, which would put it back into the shell of the role"
+                                 % (path, unescaped(key)))
+PY
+) || checked=$?
+case $checked in
+  0) ;;
+  1) refuse "$problem; remove the setting, or make the file readable and valid";;
+  *) refuse "the Codex files could not be checked (checker exit status $checked)";;
+esac
 
 # The sandbox excludes /tmp and $TMPDIR as writable roots (role clones live
 # under /tmp), so the child gets a private temporary directory inside the
@@ -157,12 +248,21 @@ snapshot=$(git_snapshot) || refuse 'cannot snapshot the clone Git metadata'
 # one, the value this shell's own top-level exec would pass (as a direct run's
 # exec does). Whether bash decrements SHLVL on an exec inside a ( ) subshell
 # differs between bash versions, so that value is set here, not inherited.
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-( exec perl -e '$SIG{INT} = "DEFAULT"; $ENV{SHLVL} = shift; exec { $ARGV[0] } @ARGV or die "codex-role-launch: cannot run $ARGV[0]: $!\n"' \
+# The child, and only the child, loses the TOKEN_VARS variables;
+# OPENAI_API_KEY, CODEX_API_KEY and SSH_AUTH_SOCK stay, because they may be
+# Codex's own login or commit signing. The three last -c settings turn off the
+# network, web search and MCP servers over the user's config.toml, and the
+# allowlist above keeps the caller from setting any of them back (#1035).
+# shellcheck disable=SC2086 # TOKEN_VARS is split into names on purpose
+( unset $TOKEN_VARS
+  exec perl -e '$SIG{INT} = "DEFAULT"; $ENV{SHLVL} = shift; exec { $ARGV[0] } @ARGV or die "codex-role-launch: cannot run $ARGV[0]: $!\n"' \
   "$((SHLVL - 1))" "$script_dir/route-child.sh" codex -- "$codex" exec \
   -s workspace-write -c 'approval_policy="never"' --ignore-rules \
   -c 'sandbox_workspace_write.exclude_slash_tmp=true' \
   -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
+  -c 'sandbox_workspace_write.network_access=false' \
+  -c 'web_search="disabled"' \
+  -c 'mcp_servers={}' \
   --add-dir "$clone_git" "${args[@]}" ) <&0 &
 child=$!
 forwarded=0

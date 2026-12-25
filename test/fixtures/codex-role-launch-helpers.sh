@@ -129,19 +129,41 @@ while i < len(args):
 PY2
 }
 
+# The three settings the launcher inserts itself (#1035, A107 addendum 6 §3):
+# no network, no web search, no MCP server, whatever config.toml says.
+CRL_NET_OFF=('sandbox_workspace_write.network_access=false' 'web_search="disabled"' 'mcp_servers={}')
+
+# The variables the launcher removes from the child (the same section).
+CRL_TOKENS="GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN"
+
+# crl_set_tokens: puts a fixture value for each of CRL_TOKENS on the run
+# environment.
+crl_set_tokens() {
+  local n
+  for n in $CRL_TOKENS; do rc_env_set "$n=fixture-$n"; done
+}
+
 # crl_widening: prints every child argument that widens the sandbox or the
 # network beyond workspace-write plus one grant: a bypass flag, a working-root
-# change, danger-full-access, a writable_roots or network_access override,
-# the network-enabling sandbox_permissions, a managed worktree.
+# change, danger-full-access, a writable_roots override, the network-enabling
+# sandbox_permissions, a managed worktree, --search, and any network_access,
+# web_search or mcp_servers setting other than the launcher's own three
+# (CRL_NET_OFF), each allowed once directly after `-c`.
 crl_widening() {
   [ -e "$RC/child.args" ] || return 0
-  python3 -I - "$RC/child.args" <<'PY'
+  python3 -I - "$RC/child.args" "${CRL_NET_OFF[@]}" <<'PY'
 import re, sys
 args = [a.decode("utf-8", "replace") for a in open(sys.argv[1], "rb").read().split(b"\0")[:-1]]
 if "--" in args:
     args = args[:args.index("--")]  # after a lone --: prompt text, not options
-bad = re.compile(r"^(--dangerously-bypass-approvals-and-sandbox|--full-auto|--worktree|-C|--cd(=.*)?)$"
-                 r"|danger-full-access|network_access|writable_roots|sandbox_permissions|network-access")
+for own in sys.argv[2:]:
+    for i in range(len(args) - 1):
+        if args[i] == "-c" and args[i + 1] == own:
+            del args[i:i + 2]
+            break
+bad = re.compile(r"^(--dangerously-bypass-approvals-and-sandbox|--full-auto|--worktree|-C|--cd(=.*)?|--search(=.*)?)$"
+                 r"|danger-full-access|network_access|writable_roots|sandbox_permissions|network-access"
+                 r"|web_search|mcp_servers")
 for a in args:
     if bad.search(a):
         print(a)
@@ -156,12 +178,13 @@ crl_role_tmp() {
 
 # crl_inserted_problem <n caller args>: empty when the child's arguments are
 # `exec`, at most one F75 routing `-c model_provider...` pair, then exactly
-# A87's inserted set (D860-2), then the last <n> (caller) arguments; else one
-# line naming what the child got instead. So each inserted part is present
-# once, before the caller's arguments, in every routing form.
+# A87's inserted set (D860-2) with CRL_NET_OFF's three `-c` pairs once each
+# anywhere within it (A107 addendum 6 §3), then the last <n> (caller)
+# arguments; else one line naming what the child got instead. So each inserted
+# part is present once, before the caller's arguments, in every routing form.
 crl_inserted_problem() {
   [ -e "$RC/child.args" ] || { echo "no child arguments"; return 0; }
-  python3 -I - "$RC/child.args" "$1" "$CRL_GIT" <<'PY'
+  python3 -I - "$RC/child.args" "$1" "$CRL_GIT" "${CRL_NET_OFF[@]}" <<'PY'
 import sys
 args = [a.decode("utf-8", "replace") for a in open(sys.argv[1], "rb").read().split(b"\0")[:-1]]
 n = int(sys.argv[2])
@@ -170,6 +193,17 @@ ins = ["-s", "workspace-write", "-c", 'approval_policy="never"', "--ignore-rules
        "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
        "--add-dir", sys.argv[3]]
 head = args[:len(args) - n] if n else args
+missing = []
+for own in sys.argv[4:]:
+    for i in range(1, len(head) - 1):
+        if head[i] == "-c" and head[i + 1] == own:
+            del head[i:i + 2]
+            break
+    else:
+        missing.append(own)
+if missing:
+    print("the launch's own arguments lack -c %s: got %r" % (", -c ".join(missing), head))
+    sys.exit(0)
 ok = head == ["exec"] + ins or (
     len(head) == 3 + len(ins) and head[0] == "exec" and head[1] == "-c"
     and head[2].startswith("model_provider") and head[3:] == ins)
@@ -204,12 +238,27 @@ if mode != 0o700:
 PY
 }
 
-# crl_expected_env_diff [<routing diff lines>]: the rc_env_diff a launched
+# crl_expected_env_diff [<routing diff lines>]: the crl_env_diff a launched
 # child must show against a direct run: the routing form's own difference
-# (the loopback lines when routed, nothing otherwise) plus exactly TMPDIR set
-# to the role temporary directory (A87, D860-2), sorted as rc_env_diff sorts.
+# (the loopback lines when routed, nothing otherwise), TMPDIR set to the role
+# temporary directory (A87, D860-2), and each of CRL_TOKENS that the run
+# environment holds removed (A107 addendum 6 §3), sorted by line.
 crl_expected_env_diff() {
-  { [ -n "${1:-}" ] && printf '%s\n' "$1"; printf '+TMPDIR=%s\n' "$(crl_role_tmp)"; } | LC_ALL=C sort
+  local n e
+  {
+    [ -n "${1:-}" ] && printf '%s\n' "$1"
+    printf '+TMPDIR=%s\n' "$(crl_role_tmp)"
+    for n in $CRL_TOKENS; do
+      for e in "${RC_ENV[@]}"; do
+        case "$e" in "$n="*) printf '%s\n' "-$n" ;; esac
+      done
+    done
+  } | LC_ALL=C sort
+}
+
+# crl_env_diff: rc_env_diff, sorted by line as crl_expected_env_diff is.
+crl_env_diff() {
+  rc_env_diff | LC_ALL=C sort
 }
 
 # crl_launch_ok <label> [caller args after `exec`...]: runs the launcher with

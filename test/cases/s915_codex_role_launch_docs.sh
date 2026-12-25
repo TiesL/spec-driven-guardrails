@@ -7,7 +7,11 @@
 # route-child.sh (F75) contains no writable-root grant. D860-2: the doc also
 # states --ignore-rules, both sandbox_workspace_write.exclude_* keys, the
 # TMPDIR redirect and why, and that adopters copy them; route-child.sh gains
-# none of them.
+# none of them. Changed (#1035; A107 addendum 6 §3): the doc also states the
+# three network, web search and MCP settings, the --search refusal, the seven
+# removed token variables and the two login variables that stay. A107 addendum
+# 6, amendment 2: the .env and config.toml refusals, the selection arguments the
+# launcher refuses itself, and what stays open.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -45,6 +49,17 @@ need = [
     ("TMPDIR redirect", r"TMPDIR.{0,120}\.git/codex-role-tmp"),
     ("redirect removed with the clone", r"codex-role-tmp.{0,200}(removed|deleted|goes away).{0,80}clone"),
     ("adopters copy the inserted set", r"adopter.{0,400}cop(y|ies).{0,300}--ignore-rules.{0,300}(both|exclude_slash_tmp)"),
+    # #1035 (A107 addendum 6 §3).
+    ("network setting", r"sandbox_workspace_write\.network_access=false"),
+    ("web search setting", r'web_search="disabled"'),
+    ("MCP setting", r"mcp_servers=\{\}"),
+    ("adopters copy the network settings",
+     r"adopter.{0,900}(network_access=false.{0,300}web_search|three (network )?settings)"),
+]
+need += [
+    # #1035 (A107 addendum 6, amendment 2): D1-D3 and the adopter's checks.
+    ("the clone's Codex config file", r"\.codex/config\.toml"),
+    ("adopters check the Codex files", r"adopter.{0,1500}\.env\b"),
 ]
 for name, rx in need:
     if not re.search(rx, flat, re.I):
@@ -81,10 +96,42 @@ else:
             and in_one_sentence(r"remov|rm -rf", r"without fetch|no fetch|not fetch", text=ssent)
             and re.search(r"security event", sec, re.I)):
         print("missing in fetch-out: drift rule (exit 97: remove without fetching, report a security event)")
+# #1035 (A107 addendum 6, amendment 2). D1: .env. D2: config.toml. D3: the
+# launcher's own refusal of selection arguments. Then what stays open.
+refusal = r"\b(refuses?|refused|starts no (child|role))\b"
+if not in_one_sentence(r"\.env\b", refusal, r"\b(assigns?|sets?)\b"):
+    print("missing: D1, a .env that sets one of the removed variables starts no child")
+if not in_one_sentence(r"shell_environment_policy\.set", refusal):
+    print("missing: D2, a config.toml whose shell_environment_policy.set holds one starts no child")
+if not in_one_sentence(r"(cannot|can't) be (read|parsed)|unreadable|unparsable", refusal):
+    print("missing: D1/D2, a file that cannot be read or parsed starts no child")
+if not in_one_sentence(r"model_provider", r"openai_base_url", r"\bexit(s)? (with )?2\b",
+                       r"whatever|regardless|every (project|adoption answer)|any (project|adoption answer)"):
+    print("missing: D3, the launcher refuses the selection keys with exit 2 whatever the project answers")
+if in_one_sentence(r"selection keys|model_provider", r"\bexit(s)? (with )?4\b") \
+        or re.search(r"pass(es)?( through)? to route-child\.sh", flat, re.I):
+    print("the doc still says the selection keys pass to route-child.sh or end in exit 4")
+if not in_one_sentence(r"shell startup file", r"managed", r"\b(not|cannot)\b[^,;]{0,40}\b(stop|prevent|read)"):
+    print("missing: what stays open, a shell startup file or an unread managed layer can add a variable")
+if not re.search(r"\b(run host|that host|that machine|this host|this machine)\b[^.]{0,40}\bonly\b"
+                 r"|\bonly\b[^.]{0,60}\b(run host|that host|that machine|this host|this machine)\b", flat, re.I):
+    print("missing: what stays open, the live check shows it for the run host only")
 for o in ["--yolo", "--not-so-yolo", "--approve-for-me", "--dangerously-bypass-hook-trust",
-          "--enable", "--disable", "resume", "fork", "review", "help"]:
+          "--enable", "--disable", "--search", "--profile", "-p", "--oss", "--local-provider",
+          "--ignore-user-config", "resume", "fork", "review", "help"]:
     if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(o), flat):
         print("missing refused option: " + o)
+# #1035: which variables the child loses, and which stay.
+removed = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "ANTHROPIC_API_KEY",
+           "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]
+for v in removed + ["OPENAI_API_KEY", "CODEX_API_KEY"]:
+    if not re.search(r"(?<![A-Z_])%s(?![A-Z_])" % v, flat):
+        print("missing variable: " + v)
+if not in_one_sentence(r"\b(removed|removes|unset|unsets)\b", r"(?<![A-Z_])GH_TOKEN(?![A-Z_])",
+                       r"CLAUDE_CODE_OAUTH_TOKEN"):
+    print("missing: the sentence that says the token variables are removed from the child")
+if not in_one_sentence(r"\b(stay|stays|kept|keeps|remain|remains)\b", r"OPENAI_API_KEY", r"CODEX_API_KEY"):
+    print("missing: the sentence that says OPENAI_API_KEY and CODEX_API_KEY stay")
 for k in ["model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity", "project_doc_max_bytes"]:
     if not re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(k), flat):
         print("missing -c allowlist key: " + k)
@@ -110,6 +157,9 @@ for name, rx in [
     ("exclude_slash_tmp", r"exclude_slash_tmp"),
     ("exclude_tmpdir_env_var", r"exclude_tmpdir_env_var"),
     ("codex-role-tmp", r"codex-role-tmp"),
+    ("network_access=false", r"network_access=false"),
+    ('web_search="disabled"', r'web_search="disabled"'),
+    ("mcp_servers={}", r"mcp_servers=\{\}"),
 ]:
     if re.search(rx, t, re.M):
         print(name)
@@ -136,7 +186,8 @@ else
     'git fetch file://<role-clone> refs/heads/<wip-branch>:refs/remotes/codex-role/<wip-branch>' \
     'codex-role-launch.sh -- codex exec --add-dir <canonical clone .git>' '--ignore-rules' \
     'sandbox_workspace_write.exclude_slash_tmp=true' 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
-    '.git/codex-role-tmp'; do
+    '.git/codex-role-tmp' 'sandbox_workspace_write.network_access=false' 'web_search="disabled"' \
+    'mcp_servers={}'; do
     i=$((i + 1))
     { cat "$R/docs/model-routing.md"; printf '\n%s\n' "$part"; } >"$SANDBOX/r$i.md"
     [ -n "$(s915_repeat_parts "$SANDBOX/r$i.md")" ] || fail "S915/repeat-$i — a doc repeating [$part] is still accepted"
@@ -176,11 +227,16 @@ muts = {
     "drift-rule": re.sub(r"(?i)security event", "note", re.sub(r"\b97\b", "a status", t)),
     "yolo": t.replace("--yolo", "--y"),
     "allowlist": re.sub(r"(?i)allowlist|allow-list", "list", t).replace("model_verbosity", "verbosity"),
+    "dotenv": t.replace(".env", ".envfile"),
+    "policy-set": t.replace("shell_environment_policy", "shell_policy"),
+    "local-provider": t.replace("--local-provider", "--lp"),
+    "startup": re.sub(r"(?i)startup(\s+)file", r"profile\1file", t),
+    "pass-through": t + "\nF75's selection keys (model_provider) pass to route-child.sh, which refuses them with exit 4.\n",
 }
 for k, v in muts.items():
     open("%s/m-%s.md" % (d, k), "w", encoding="utf-8").write(v)
 PY
-  for m in untrusted section drift-rule yolo allowlist; do
+  for m in untrusted section drift-rule yolo allowlist dotenv policy-set local-provider startup pass-through; do
     [ -z "$p" ] || break
     cmp -s "$docs" "$SANDBOX/m-$m.md" && { fail "S915/mutant-$m — fixture: the mutation changed nothing"; continue; }
     [ -n "$(s915_doc_problems "$SANDBOX/m-$m.md")" ] || fail "S915/mutant-$m — the mutated doc is still accepted"
