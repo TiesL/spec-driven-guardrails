@@ -41823,7 +41823,7 @@ No decision remains for the maintainer: the hash's reference, the chain's place,
 **Where a maintainer answer changes the plan.** Version, date, headline or theme, late items (#1022, #1028), #1054 and publication change text only (publication changes no file; any version above v0.13.0 fits the cases). Two answers change the structure:
 
 - *#1057 corrections edited into the v0.13.0 section* instead of the v0.14.0 one: that section's adopter paragraph and refresh paragraph are pinned (`test/fixtures/prose-pins-977.tsv`; S991, S1042, S1043, S1051 and S1083 read the section). It needs AC8 amended and a QA re-pin before the Developer's commit.
-- *A meaning-version bump for #1076:* `CHANGES.md` joins the diff, its Meaning-version pins (S336) join QA's work, and AC6's "no new question, one fewer re-confirmation" text is revisited. It is outside this design.
+- *A meaning-version bump for #1076:* `CHANGES.md` joins the diff, its Meaning-version pins (S336) join QA's work, and AC6's re-confirmation list and its "no new `CHANGES.md` question" statement are revisited. It is outside this design.
 
 **Affected checks** (by name, for QA and the Developer; `test/cases/`):
 
