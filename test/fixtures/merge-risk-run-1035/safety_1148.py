@@ -303,13 +303,17 @@ def manifest_live(runner):
              ("run", ("run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha)),
              ("author", ("author", "--run-dir", lab.run_dir, "--repo", lab.repo)),
              ("preflight", ("preflight", "--run-dir", lab.run_dir)))
+    ledger = j(lab.run_dir, "evidence", "ledger.jsonl")
     for name, args in calls:
         overwrite(stored, b'{"schema": "merge-risk-run/1", ')
-        before = len(lab.obs())
+        before, held = len(lab.obs()), rb(ledger)
         r = live(*args)
+        # A live `preflight` appends `preflight-start`, which retires the old admission, before it reads the
+        # manifest (`op_preflight`), so only the other three must leave the ledger as it was.
         expect(r.rc != 0 and r.has("refused", reason="approval-mismatch") and not r.has("internal-error")
-               and len(lab.obs()) == before, "live `%s` on a malformed stored manifest was not refused "
-               "approval-mismatch: %s" % (name, r.brief()))
+               and len(lab.obs()) == before and (name == "preflight" or rb(ledger) == held), "live `%s` on a "
+               "malformed stored manifest was not refused approval-mismatch with no session and nothing appended "
+               "(ledger %s): %s" % (name, "unchanged" if rb(ledger) == held else "changed", r.brief()))
         overwrite(stored, approved)
         # No restored-bytes call for preflight: it would go on into a live preflight's own checks.
         if name != "preflight":

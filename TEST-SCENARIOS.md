@@ -20549,7 +20549,7 @@ S1310 is not used: AC7 waits for the maintainer's answer to D210.
 ### S1305 — Every later operation uses the planned manifest bytes or refuses (#1148 AC2; A136 D1)
 **Covers:** F74
 - Given: a stored manifest that differs from the planned one: an order seed byte before `approve`; a hook hash that matches an altered hook before `push`; a grader count changed while pairs run; malformed before live `grade`, `run`, `author`, `preflight`; changed after `grade`, locally or only in the sealed copy, before `report`.
-- Then: `approve`, `push`, the live calls and `report` are refused `approval-mismatch` (no approval kept, nothing pushed, no session, no results, no `internal-error`); the trial report is built from the planned bytes, or `run` refuses and writes none. Controls: with the planned bytes each gets past the check (none for `preflight`); `push` with only the hook changed stays `push-precondition`.
+- Then: `approve`, `push`, the live calls and `report` are refused `approval-mismatch` (no approval kept, nothing pushed, no session, no results, no `internal-error`; live `grade`, `run` and `author` append nothing); the trial report is built from the planned bytes, or `run` refuses and writes none. Controls: with the planned bytes each gets past the check (none for `preflight`); `push` with only the hook changed stays `push-precondition`.
 - Counterexamples: the hash checked only at `approve`; the manifest read again for the trial report; parsed before compared; `report` trusting the sealed copy.
 - Seam: `test/cases/s1305_mrr_stored_manifest_one_reader.sh`.
 - Red-before-green: red because a changed manifest is approved, pushed and reported on, and a malformed one ends `internal-error`.
