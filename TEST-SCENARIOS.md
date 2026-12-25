@@ -18325,6 +18325,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the two statements read as text; case `test/cases/s1058_s1059_highest_score_wording.sh`.
 
 ### S1060 — the adoption-registry skill names none of the six legacy Dutch labels: `Standaard`, `Van toepassing als`, `Ja betekent`, `Niet-functionele`, `` `ja` `` and `` `vraag` `` (#1000 AC1, AC3; A91 addendum 2 D1 item 2)
+**Review-only:** no test case; guarded by S1061 (#1022)
 **Covers:** F6, F3
 - Given: `skills/adoption-registry/SKILL.md`, read as one text with its whitespace normalised (a line wrap inside a label is no escape), and the six spellings of AC1's grep as a named set that the case holds. The set is not computed: the archive spells them `Ja betekende` and `Vraag`, so a set computed from `CHANGES-ARCHIEF.md` would miss.
 - When: the text is searched for each spelling. Only the skill is read; no other file is scanned. The bare word `ja` is not on the set, because a pre-migration adopter's answer rows still read `ja` and `nee` and `adopt.sh` and `pending-changes.sh` keep reading them.
