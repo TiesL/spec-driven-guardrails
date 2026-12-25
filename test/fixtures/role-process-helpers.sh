@@ -360,19 +360,22 @@ rp_group_ensure() {
   set +m
 }
 
-# RP_JOIN_GROUP: python that joins the group argv[1] and execs argv[2:]. Python
-# ignores SIGPIPE and SIGXFSZ and an exec keeps an ignored signal ignored, so
-# both get their default back first.
+# RP_JOIN_GROUP: perl that joins the group $ARGV[0] and execs the rest (A130
+# addendum 1). It touches no %SIG entry, so SIGPIPE and SIGXFSZ pass through as
+# inherited. Not python, whose startup ignores both and forgets what it found.
+# The id is checked first: perl reads a word or nothing as 0, a new group.
 RP_JOIN_GROUP='
-import os, signal, sys
-try:
-    os.setpgid(0, int(sys.argv[1]))
-except (OSError, ValueError) as e:
-    sys.stderr.write("rp_run: cannot join process group %r: %s\n" % (sys.argv[1], e))
-    sys.exit(125)
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
-os.execvp(sys.argv[2], sys.argv[2:])
+my ($group, @cmd) = @ARGV;
+my $why;
+if ($group !~ /\A[1-9][0-9]*\z/) { $why = "not a process group id" }
+elsif (!setpgrp(0, $group)) { $why = "$!" }
+if (defined $why) {
+    print STDERR "rp_run: cannot join process group \x27$group\x27: $why\n";
+    exit 125;
+}
+exec { $cmd[0] } @cmd;
+print STDERR "rp_run: cannot exec $cmd[0]: $!\n";
+exit 127;
 '
 
 # rp_run <args...>: runs role-process.sh in $RP_CWD under env -i with a 90 s
@@ -381,7 +384,7 @@ os.execvp(sys.argv[2], sys.argv[2:])
 rp_run() {
   local pid n=0
   rp_group_ensure
-  (cd "$RP_CWD" && exec python3 -I -c "$RP_JOIN_GROUP" "$RP_GROUP" env -i "${RP_ENV[@]}" "$RP_SCRIPT" "$@") >"$RP/out" 2>"$RP/err" &
+  (cd "$RP_CWD" && exec perl -e "$RP_JOIN_GROUP" -- "$RP_GROUP" env -i "${RP_ENV[@]}" "$RP_SCRIPT" "$@") >"$RP/out" 2>"$RP/err" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 0.1
