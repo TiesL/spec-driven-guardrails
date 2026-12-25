@@ -15,6 +15,18 @@ point.
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
+This release closes a gap that made the merge guard skip all its checks without
+a warning for some ways of naming the repository. Claude Developer and QA roles
+that are started as separate processes now bring in `main` themselves, and a
+Review now prefers another AI provider than the Implementation's, where one is
+available with a strong enough model. The check on QA's work existed before this
+release, and it now also holds after a `main` merge.
+
+Read the upgrade notes below if your project has a model-choice or
+release-branch row, if you use Codex, if you launch Claude roles with
+`role-process.sh`, or if your saved prompts or scripts pass `--effort` to the
+model-record command. The merge-risk panel is in preparation and not active.
+
 - #1091: A gap in the merge guard is closed. Before this release, a `-R`/`--repo`
   spelling such as `www.github.com/OWNER/REPO` for the checkout's own repository
   made the guard skip all its merge checks without a warning, in every project
