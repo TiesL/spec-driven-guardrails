@@ -1286,7 +1286,8 @@ def live_lab(tag, runner, planned=False, horizon=3600):
     lab.setup()
     write_exec(j(lab.bin, "gh"), HARMLESS_GH.replace("@MARK@", j(lab.base, "lab-gh-ran")))
     # The maintainer's files a probe must not read (P2, P12 (d)): planted in the lab HOME, with no credential.
-    for rel, data in ((".config/gh/hosts.yml", "github.com:\n    user: lab\n"), (".codex/auth.json", "{}\n")):
+    # `.codex/auth.json` is `Lab.setup`'s synthetic approver login, which `approve` reads (A136 D7): not overwritten.
+    for rel, data in ((".config/gh/hosts.yml", "github.com:\n    user: lab\n"),):
         path = j(lab.home, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as stream:
@@ -3082,6 +3083,10 @@ def shown_with_evidence(runner):
     record = M.rj(j(lab.run_dir, "evidence", pre["record"])) if pre and pre.get("record") else {}
     k = re.match(r"preflight/(p[0-9]+)\.json\Z", (pre or {}).get("record") or "preflight/p0.json").group(1)
     expect(record.get("mode") == "live", "%s: the preflight record's mode is not live" % arm)
+    # The version the orchestrator compares with the live check's Record before the approver starts (A136 amendment 2).
+    got = ((record.get("runtimes") or {}).get("codex") or {}).get("version")
+    expect(got == "9.9.9-standin", "%s: the preflight record's Codex version is %r, not the stand-in's "
+           "'9.9.9-standin'" % (arm, got))
     ev = record.get("evidence") if isinstance(record.get("evidence"), dict) else {}
     for rt in RUNTIMES:
         for item in ITEMS:

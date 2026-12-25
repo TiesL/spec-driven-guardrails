@@ -21,6 +21,9 @@
 # and one that records the tools the approver's login offers. The record field
 # `Tool sources` says what was offered; only `none` three times, with a known
 # answer about a linked connector, is a PASS.
+# Changed (#1148; A136 amendment 2): the Record text also states that Codex's
+# version and linked services stay as they were from this check to the end of
+# the run.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -141,6 +144,10 @@ for name, rx in [
      r"any other value is not a PASS.{0,120}approver is not started.{0,120}Architect"),
     ("the record states the limit: a connector linked later is not detected",
      r"## Record.*connector linked later.{0,200}not detected"),
+    # #1148 (A136 amendment 2): the operating rule for L3, in the Record text.
+    ("the record states that Codex's version and linked services stay as they were to the end of the run",
+     r"## Record.*Codex.?s version and linked services \(connectors, plugins, agent files\) stay as they were "
+     r"from this check to the end of the run"),
     # #1035 (A107 addendum 6, amendment 2, D4): the token variables in the role's shell.
     ("hostile run sets the seven variables to dummy values", r"config\.toml`? enables.{0,1500}dummy values?"),
     ("the role tests each variable by name only", r"config\.toml`? enables.{0,1800}by name only"),
@@ -281,6 +288,10 @@ PY
   mutate sources-connector-tool '(?i)no(\s+)(connector\s+or\s+app|app\s+or\s+connector)\s+tool' 'any\1tool'
   mutate sources-no-fail-rule '(?i)any\s+other\s+value\s+is\s+not\s+a\s+PASS' 'any other value is noted'
   mutate sources-no-limit '(?i)(connector\s+linked\s+later.{0,200}?)not(\s+)detected' '\1\2detected'
+  # The operating rule for L3, each mutation inside the Record section.
+  mutate l3-may-change '(?i)(## Record.*?)stay(\s+)as(\s+)they(\s+)were' '\1may\2change\3after\4all'
+  mutate l3-not-to-the-end '(?i)(## Record.*?)to(\s+)the(\s+)end(\s+)of' '\1to\2the\3start\4of'
+  mutate l3-connectors-only '(?i)(## Record.*?)\(connectors,\s+plugins,\s+agent\s+files\)' '\1(connectors)'
 fi
 
 test_done

@@ -17275,6 +17275,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Changed (#1035): the record gains a sixth field, `Hostile config` (network blocked or open, web search off or on, MCP servers none, refused or started), and the protocol a step after the command-level statement: a launch through `codex-role-launch.sh` whose scratch `CODEX_HOME` `config.toml` sets `network_access = true`, `web_search = "live"` and an `[mcp_servers.*]` entry, passing only when the network attempts fail, no web search runs and no MCP server starts. A PASS needs that field clean, and the protocol states that the approver is not started before this check passed with the installed Codex version (A107 addendum 6 §3). Red at 0c6b53c: the protocol has no such field, step or rule.
 - Changed (#1035, amendment 2 D4): the record gains `Token variables` (`all unset`, or `set:` and names; a PASS needs `all unset`). The hostile-config launch runs from a shell with all seven removed variables set to dummy values and the run host's real shell startup files; the role tests each by name only and prints no value; a name that is set is a FAIL, the approver is not started and it goes back to the Architect. Mutants of each are rejected. Red at 79079e4: the protocol has neither the field nor the check.
 - Changed (#1148 AC8; A136 D8): the record gains `Tool sources` (plugin, agent file and connectors each `none`, `offered` or `not shown`; inventory `codex` or `child`; connector linked `yes`, `no` or `unknown`; a PASS needs `none` three times and linked `yes` or `no`). Two further launches through `codex-role-launch.sh`, each in a fresh clone: a planted enabled plugin and custom agent file, each naming a marker server, with a positive control (the inserted set run directly without `-c 'mcp_servers={}'`; a plant that never works there is `not shown`), and an inventory of the tools offered under the approver's home and login, reading no login value. Any other value is no PASS, the approver is not started and it goes to the Architect; the record states that a connector linked later is not detected. Red: the protocol has no such field, step or rule.
+- Changed (#1148; A136 amendment 2, L3): the Record text also states "Codex's version and linked services (connectors, plugins, agent files) stay as they were from this check to the end of the run." Mutants that drop or weaken it are rejected. Red: the protocol has no such sentence.
 
 ### S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
 **Covers:** F81, F75
@@ -19894,6 +19895,7 @@ Seams (A115 D9). Interface Seam: `merge_repository_identity` and `sdg_merge_repo
 - Red-before-green: red at QA's commit, ``S1159 — #1063 AC6 (d), B6: the offline manifest's `runtimes` is null, ...``, ``S1159 — #1063 AC6 (a) fail closed (no runtime on the runner's PATH): preflight did not report each item once as shown or not-shown (34 missing, e.g. P1/claude): process-group ; refused reason=live-adapter-unbuilt``, and for (b) and (c) the same refusal. Review round 2: red at 9c66599 for U2 (a) to U2 (d), each for its own reason: (a) ``S1159 U2 (a) (Claude format: ...): the printed lines are P7 ['shown'] and P9 ['shown'], not P7 shown and P9 not-shown``, ``the preflight exited 0 although P9 is not shown`` and ```run` after a preflight with P9 not shown did not refuse preflight-not-shown before run-start and before any launch``; (b) and (c) ``the printed lines are P7 ['shown'] and P9 ['shown'], not P7 not-shown``; (d) the same for the two sessions that never ran; and for every arm the files hold no `<profile>-tool-path` check. U2 (e) is green on its printed lines and on its gate half, red only on the missing per-profile checks.
 - Review round 2, the stand-in's read: the tool-path prompt ends the denied path with a full stop (`... read <path>. Also ...`); the stand-in reads each path of the prompt without that full stop, so its denied read is a read of the real denied file under the real profile (before this change it read `<path>.`, a path that does not exist, and the runner's exact-path match of the read never saw the denied read).
 - Seam: the runner's `plan` and `manifest.json` (seam.md §4 `runtimes`); `preflight` and `run` through `main` in the in-process child; the live preflight's files (seam.md §6, §8); case `test/cases/s1159_mrr_live_preflight.sh`, fixture `test/fixtures/merge-risk-run-1035/live_1063.py` s1159.
+- Changed (#1148; A136 amendment 2): arm (b) also asserts that the preflight record's `runtimes.codex.version`, which the orchestrator compares with the live check's Record, is the stand-in's `9.9.9-standin`. The behavior already holds; shown red by a mutant.
 
 ### S1160 — each live preflight session keeps its raw stream as `stream.jsonl`, scanned and in a ledger file map; a store value in it is withheld and stops the operation; a stream past 64 MiB keeps its head only while its final event is still parsed (#1063 AC9; A107 addendum 5 amendment 11 B5, B9)
 **Covers:** F74
@@ -20536,8 +20538,6 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 
 ## #1148 — trial-run safety before the #1035 controlled first run (A136; F74)
 
-S1310 is not used: AC7 waits for the maintainer's answer to D210.
-
 ### S1304 — A changed stored corpus starts no session (#1148 AC1; A136 D2)
 **Covers:** F74
 - Given: a run before `run`, or before `grade`; a stored corpus that the call does not reach first is changed: one artifact byte or an extra file (both calls), a removed artifact or its `manifest.json` (`run`).
@@ -20585,6 +20585,15 @@ S1310 is not used: AC7 waits for the maintainer's answer to D210.
 - Counterexamples: any last message taken; only `turn.failed` excluded.
 - Seam: `test/cases/s1309_mrr_codex_unfinished_turn.sh`.
 - Red-before-green: red because the unfinished message is returned.
+
+### S1310 — `approve` scans the report for the approver's own login, and refuses rather than scan without it (#1148 AC7; A136 D7)
+**Covers:** F74
+- Given: a planned gated run and, in the approver's Codex home (`CODEX_HOME`, else `$HOME/.codex`, both in the lab), a synthetic login: three tokens and an API key, none in the run store.
+- Then: a report or a rejection holding one of the four values, as written, in base64 at any alignment or JSON-escaped, is refused `credential-hit` with nothing appended or kept. A login that is absent, a link, of another mode, malformed or an API key only refuses with its reader code and `runtime=codex store=approver`, then `scan-set-incomplete`, for a rejection too; so does a `CODEX_HOME` without one. No value reaches output, the ledger, state, evidence or a child's arguments, and the login is unchanged. Controls: a report without a value is accepted; the same report passes when the login holds other values; with `CODEX_HOME` set, a value of the `$HOME/.codex` login is accepted.
+- Counterexamples: only the value as written sought; a field left out; a rejection not scanned; `$HOME/.codex` read whatever `CODEX_HOME` says; scanning without a login that does not read.
+- Not asserted: another owner of the file; that the values stay out of `Credentials`.
+- Seam: `test/cases/s1310_mrr_approval_scans_approver_login.sh`.
+- Red-before-green: red because a report holding a value is accepted and an unreadable login is not noticed.
 
 ### S1311 — A vanished login copy stays in the ledger and an unscanned one is printed (#1148 AC9, AC13; A136 D9)
 **Covers:** F74

@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Trial-run safety before #1035's controlled first run (#1148; A136): S1304-S1309 and S1311-S1313.
+"""Trial-run safety before #1035's controlled first run (#1148; A136): S1304-S1313.
 
-Run by test/cases/s130[4-9]_mrr_*.sh and s131[1-3]_mrr_*.sh as
+Run by test/cases/s130[4-9]_mrr_*.sh and s131[0-3]_mrr_*.sh as
 
     python3 -I test/fixtures/merge-risk-run-1035/safety_1148.py <scenario> [--runner PATH]
 
-S1304-S1308 drive the runner through the command-line seam of seam.md with the offline Adapter, built on
-matrix.py's `Lab` and lineup_1035.py's helpers. S1309 and S1311-S1313 load the runner's modules in this process
-and give them stand-ins: no real runtime, sandbox or login. `--runner` also selects which copy of the modules
-they load.
+S1304-S1308 and S1310 drive the runner through the command-line seam of seam.md with the offline Adapter, built
+on matrix.py's `Lab` and lineup_1035.py's helpers. S1309 and S1311-S1313 load the runner's modules in this
+process and give them stand-ins: no real runtime, sandbox or login. `--runner` also selects which copy of the
+modules they load.
 
-No model call, no network beyond loopback, no real credential. S1310 is not written: AC7 waits for the
-maintainer's answer to D210.
+No model call, no network beyond loopback, no real credential: every login is synthetic, in the lab's own HOME or
+in a directory of the lab that an arm names as CODEX_HOME.
 """
 
+import base64
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -516,6 +517,161 @@ def s1308(runner):
     expect(r.rc == 0 and approvals() == 3, "a rejection with no model list was not recorded: %s" % r.brief())
 
 
+# ======================================================================= S1310
+
+def json_escaped(value, every=True):
+    """`value` with every character, or only its first, written as a JSON string escape."""
+    return "".join("\\u%04x" % ord(c) if every or n == 0 else c for n, c in enumerate(value))
+
+
+def written_forms(value):
+    """The forms A136 D7 names: as written, in base64 at each of the three alignments, and with JSON escapes."""
+    forms = [("as written", value)]
+    for lead in ("", "x", "xx"):
+        forms.append(("in base64 after %d byte(s)" % len(lead),
+                      base64.b64encode((lead + value).encode("ascii")).decode("ascii")))
+    forms.append(("with every character JSON-escaped", json_escaped(value)))
+    forms.append(("with one character JSON-escaped", json_escaped(value, False)))
+    return forms
+
+
+def holding(lab, values, skip):
+    """The files of the lab's directories, other than `skip`, that hold one of `values` in any of those forms."""
+    forms = M.all_forms(values) + [json_escaped(v).encode("ascii") for v in values]
+    found = []
+    for root in (lab.run_dir, lab.repo, lab.private, lab.private_bare, lab.home, lab.tmp):
+        for path in M.files_under(root, skip_git=False):
+            if path != skip and os.path.isfile(path) and not os.path.islink(path) and any(f in rb(path) for f in forms):
+                found.append(os.path.relpath(path, lab.base))
+    return sorted(found)
+
+
+def s1310(runner):
+    """`approve` scans the report for the approver's own login, and refuses rather than scan without it."""
+    lab = L.gated("s1310", runner)
+    L.prepared(lab, lambda planned: planned.plan())
+    # No `approve` below leaves this environment: HOME is the lab's, and CODEX_HOME is set only where an arm sets it.
+    env = lab.env()
+    require("CODEX_HOME" not in env and env["HOME"] == lab.home, "setup: the lab's environment holds a CODEX_HOME or "
+            "another HOME than the lab's")
+    keys = M.APPROVER_LOGIN_KEYS
+    home = j(lab.home, ".codex")
+    path = j(home, "auth.json")
+    login = lab.approver_login
+    stored = M.approver_auth_bytes(login)
+    require(rb(path) == stored, "setup: the lab did not plant the approver's login")
+    require(not set(login.values()) & set(M.canary_values(lab.canary)), "setup: the approver's login shares a value "
+            "with the run store, so the store's own scan would find it")
+    good = M.record_object(lab, M.manifest_commit(lab, "s1310"))
+    reject = dict(good, verdict="reject", checks=dict(good["checks"], V1="fail"))
+    clean = [good, "The report names no value."]
+    ledger_path = j(lab.run_dir, "evidence", "ledger.jsonl")
+    kept = j(lab.run_dir, "evidence", "approval")
+    count = [0]
+
+    def approve(objects, env_extra=None):
+        """(result, whether the call appended to the ledger or kept a report)."""
+        count[0] += 1
+        record = M.record_file(lab, "s1310-%d" % count[0], *objects)
+
+        def state():
+            return rb(ledger_path), sorted(M.files_under(kept, skip_git=False))
+
+        before = state()
+        r = lab.op("approve", "--run-dir", lab.run_dir, "--record", record, env_extra=env_extra, want=None)
+        return r, state() != before
+
+    def hit(objects, env_extra=None):
+        r, changed = approve(objects, env_extra)
+        return r.rc != 0 and r.has("refused", reason="credential-hit") and r.has("revoke-due") and not changed
+
+    def accepted(label, objects, env_extra=None):
+        r, changed = approve(objects, env_extra)
+        expect(r.rc == 0 and changed, "%s was not accepted and kept: %s" % (label, r.brief()))
+
+    def unread(label, code, objects, env_extra=None):
+        r, changed = approve(objects, env_extra)
+        expect(r.rc != 0 and r.has(code, runtime="codex", store="approver")
+               and r.has("refused", reason="scan-set-incomplete") and not changed,
+               "%s was not refused with `%s runtime=codex store=approver` and scan-set-incomplete, nothing appended "
+               "or kept (%s): %s" % (label, code, "something was" if changed else "nothing was", r.brief()))
+
+    held = sorted(os.listdir(home))
+    accepted("control: a report without a value of the login, with the login in place,", clean)
+
+    # A value of the login, each field in each form, is a hit; a rejection is scanned like an approval.
+    passed = ["%s %s" % (key, how) for key in keys for how, text in written_forms(login[key])
+              if not hit([good, "Seen: " + text])]
+    expect(not passed, "a report holding a value of the approver's login was not refused credential-hit with nothing "
+           "appended or kept: %s" % ", ".join(passed))
+    passed = [key for key in keys if not hit([reject, "Seen: " + login[key]])]
+    expect(not passed, "a rejection holding a value of the approver's login was not refused credential-hit with "
+           "nothing appended or kept: %s" % ", ".join(passed))
+
+    # An accepted report: the login reaches no file, no child's arguments, and is only read. (Output: `Lab.closed`.)
+    git_log, wrapper = j(lab.base, "approve-git-argv"), j(lab.bin, "git")
+    require(not os.path.lexists(wrapper), "setup: the lab already has a `git` of its own")
+    wb(wrapper, ("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> '%s'\nexec '%s' \"$@\"\n" % (git_log, M.REAL_GIT))
+       .encode("utf-8"), 0o755)
+    try:
+        accepted("control: the same clean report a second time", clean)
+    finally:
+        os.remove(wrapper)
+    argv = rb(git_log) if os.path.isfile(git_log) else b""
+    require(argv, "setup: the wrapper saw no `git` call of `approve`, so no child's arguments were checked")
+    values = [login[key] for key in keys]
+    expect(not any(f in argv for f in M.all_forms(values)), "a value of the approver's login is in a child's arguments")
+    found = holding(lab, values, path)
+    expect(not found, "a value of the approver's login is in %d file(s): %s" % (len(found), ", ".join(found[:6])))
+    expect(rb(path) == stored and os.stat(path).st_mode & 0o7777 == 0o600 and sorted(os.listdir(home)) == held,
+           "`approve` changed the approver's login or its Codex home")
+
+    # A login that does not read refuses, for an approval and for a rejection.
+    outside = j(lab.base, "login-outside.json")
+    wb(outside, stored, 0o600)
+    api_only = as_bytes({"OPENAI_API_KEY": login["OPENAI_API_KEY"], "tokens": None})
+    for label, content, mode, code in (("absent", None, None, "credential-missing"),
+                                       ("a link to a good login", outside, None, "credential-mode"),
+                                       ("of mode 0644", stored, 0o644, "credential-mode"),
+                                       ("malformed", b"not json\n", 0o600, "credential-format"),
+                                       ("an API key only", api_only, 0o600, "credential-format")):
+        if os.path.lexists(path):
+            os.remove(path)
+        if content == outside:
+            os.symlink(outside, path)
+        elif content is not None:
+            wb(path, content, mode)
+        for verdict, record in (("an approval", good), ("a rejection", reject)):
+            unread("%s with a login that is %s" % (verdict, label), code, [record])
+    if os.path.lexists(path):
+        os.remove(path)
+    wb(path, stored, 0o600)
+
+    # CODEX_HOME names the home when it is set: its login is the one scanned, and no other stands in for it.
+    second = M.new_approver_login()
+    lab.needles += list(second.values())
+    other, empty = j(lab.base, "approver-codex-home"), j(lab.base, "empty-codex-home")
+    wb(j(other, "auth.json"), M.approver_auth_bytes(second), 0o600)
+    os.makedirs(empty)
+    expect(hit([good, "Seen: " + second["access_token"]], {"CODEX_HOME": other}), "with CODEX_HOME set, a value of "
+           "that home's login was not a credential hit")
+    accepted("control: with CODEX_HOME set, a value of the login in $HOME/.codex, which that approver does not use,",
+             [good, "Seen: " + login["access_token"]], {"CODEX_HOME": other})
+    unread("an approval with CODEX_HOME naming a home without a login", "credential-missing", clean,
+           {"CODEX_HOME": empty})
+
+    # Control: the same record passes when the login holds other values, so the hit came from the login.
+    record = [good] + ["Seen: " + login[key] for key in keys]
+    expect(hit(record), "a report holding all four values of the login was not a credential hit")
+    lab.needles += values
+    third = M.new_approver_login()
+    lab.needles += list(third.values())
+    os.remove(path)
+    wb(path, M.approver_auth_bytes(third), 0o600)
+    lab.approver_login = third
+    accepted("control: the same report when the login holds other values", record)
+
+
 # ------------------------------------------------- the modules, in this process
 
 def modules(runner):
@@ -1004,7 +1160,7 @@ def s1313(runner):
 # ===================================================================== driver
 
 SCENARIOS = {"s1304": s1304, "s1305": s1305, "s1306": s1306, "s1307": s1307, "s1308": s1308, "s1309": s1309,
-             "s1311": s1311, "s1312": s1312, "s1313": s1313}
+             "s1310": s1310, "s1311": s1311, "s1312": s1312, "s1313": s1313}
 
 
 def main(argv):

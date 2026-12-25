@@ -1548,3 +1548,18 @@ The sweep, added to section 2's:
   one per `link` or `unread` event, with no path and no value;
 - limit L1: a session copy that is a link or does not read is not scanned and
   not copied back. It is deleted, or named `left`.
+
+The approver's login (A136 D7; S1310):
+
+- `approve` reads `auth.json` in the approver's Codex home, `CODEX_HOME`, else
+  `$HOME/.codex`, of the operation's own environment, after the store's gate and
+  before it scans the record. It only reads it.
+- its token fields and `OPENAI_API_KEY` join that operation's scan set. A hit is
+  `credential-hit`, `revoke-due` and `refused reason=credential-hit`, for an
+  approval and a rejection, and nothing is appended or kept.
+- a login that does not read prints `<code> runtime=codex store=approver`, the
+  code being `credential-missing`, `credential-mode` (a link or another mode) or
+  `credential-format` (another shape, an API key only), then
+  `refused reason=scan-set-incomplete`.
+- the labs plant a synthetic login there (`Lab.setup`, mode 0600) with values no
+  run store holds. No lab takes `HOME` or `CODEX_HOME` from the host.
