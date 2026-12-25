@@ -20,6 +20,17 @@ point.
   command line: it ends a case's processes through one process group it holds,
   and kills a run's supervisor only by its recorded id, confirmed as the live
   parent of that run's held stub.
+- #1023: `model-record-emit.sh` no longer accepts `--effort`. **Adopters:** a
+  saved prompt that still passes it now gets a usage error (exit 2, no marker
+  line), so the role cannot post its marker until the flag is dropped. Remove
+  `--effort` from saved prompts; add `--launch-effort <label>` only where the
+  dispatch itself set that effort. Five Technical debt rows are closed in
+  `PRD.md`: the `--effort` compatibility flag (removed here); the unproven
+  traceability mechanism (its trigger, a first real work item through the
+  chain, has fired); short model aliases (`policy/model-ids.tsv` met the
+  trigger; an unmapped historic id stays a gap); the model-only Review floor
+  (superseded by F87/F88); and apostrophes in single-quoted `python3 -c`
+  blocks (`check-no-quote-break.sh`, #228).
 - #1035: The controlled first run's runner is one Claude and one Codex
   reviewer with the models of Decision 203. Its plan is gated: `run` needs a
   recorded approval of the exact manifest (the new `approve` operation), stops
@@ -40,18 +51,6 @@ point.
   approved hash, or `run` and `grade` refuse. The live behaviour of these
   settings is unverified until the protocol in
   `test/behavior/codex-role-commit-live.md` has run.
-- #1023: `model-record-emit.sh` no longer accepts `--effort`. **Adopters:** a
-  saved prompt that still passes it now gets a usage error (exit 2, no marker
-  line), so the role cannot post its marker until the flag is dropped. Remove
-  `--effort` from saved prompts; add `--launch-effort <label>` only where the
-  dispatch itself set that effort. Five Technical debt rows are closed in
-  `PRD.md`: the `--effort` compatibility flag (removed here); the unproven
-  traceability mechanism (its trigger, a first real work item through the
-  chain, has fired); short model aliases (`policy/model-ids.tsv` met the
-  trigger; an unmapped historic id stays a gap); the model-only Review floor
-  (superseded by F87/F88); and apostrophes in single-quoted `python3 -c`
-  blocks (`check-no-quote-break.sh`, #228).
-
 - #1010, #1108: After a `main` merge the QA provenance checks name their base and
   the QA provenance line names its script (Decision 205). The test-provenance
   command gains one fixed term, `^<main tip>` (the full SHA of `origin/main` after
