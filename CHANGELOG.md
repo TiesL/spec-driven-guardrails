@@ -13,6 +13,23 @@ point.
 
 ## Unreleased
 
+## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
+
+- #1091: A gap in the merge guard is closed. Before this release, a `-R`/`--repo`
+  spelling such as `www.github.com/OWNER/REPO` for the checkout's own repository
+  made the guard skip all its merge checks without a warning, in every project
+  that uses the guard. The guard now reads the host aliases (`*.github.com`,
+  `<x>.<tenant>.ghe.com`, a leading `www.`) and the URL and SSH forms of
+  `-R`/`--repo`, so these get the checks. What remains: a spelling the guard
+  cannot read (for example an unusual host label or an empty port) still skips
+  the checks, with a warning, for `-R`/`--repo` (D119, `PRD.md` F8).
+- #1095: The odd host spellings that stay unread are now stated as an accepted
+  residual (D119). A PR URL target with a scheme other than `http(s)` stays
+  unknown, as in v0.13.0.
+- #1047: Review now takes a clearing model of a provider other than
+  Implementation's before a cheaper one of Implementation's provider. A
+  same-provider Review is allowed when no other provider is available that
+  clears, and its `floor-basis` records why. The score floor is unchanged.
 - #1119, #1121, #1073, #1141: Four deferred lows. The release-branch merge
   check now refuses an expected head followed by a line feed (`release.head`)
   instead of taking it for the PR's head. shellcheck can parse `check-commit`
@@ -31,26 +48,21 @@ point.
   trigger; an unmapped historic id stays a gap); the model-only Review floor
   (superseded by F87/F88); and apostrophes in single-quoted `python3 -c`
   blocks (`check-no-quote-break.sh`, #228).
-- #1035: The controlled first run's runner is one Claude and one Codex
-  reviewer with the models of Decision 203. Its plan is gated: `run` needs a
-  recorded approval of the exact manifest (the new `approve` operation), stops
-  after three seed pairs and one real-PR pair with a usage report, and goes on
-  only with that report's hash. A usage limit, a server error or a failed Codex
-  turn is waited out and never counted as a return or a grade. From the second
-  replacement grader at one position on, `grade` waits at least 900 s and first
-  prints a `grader-wait` line with the next launch time. A Codex role
-  launched with `codex-role-launch.sh` now has no GitHub, Anthropic or Claude
-  token variable, no network, no web search and no MCP server, and `--search` is
-  refused. The launcher starts no Codex role child when the Codex `.env` sets one
-  of those token variables, or a `config.toml` (the user's or the clone's) sets
+- #1035: The merge-risk panel is in preparation, not active. What does change
+  for adopters now is the Codex role launch. A Codex role launched with
+  `codex-role-launch.sh` now has no GitHub, Anthropic or Claude token variable,
+  no network, no web search and no MCP server, and `--search` is refused. The
+  launcher starts no Codex role child when the Codex `.env` sets one of those
+  token variables, or a `config.toml` (the user's or the clone's) sets
   one in `shell_environment_policy.set`, or one of these files cannot be read or
   parsed: a token name there now stops every Codex role launch until you remove
   it. It refuses profile, provider and base-URL arguments itself, in every
   project. A shell startup file or a managed Codex layer can still add a token
-  variable to a role's shell (Decision 207). The stored manifest must match the
-  approved hash, or `run` and `grade` refuse. The live behaviour of these
+  variable to a role's shell (Decision 207). The live behaviour of these
   settings is unverified until the protocol in
-  `test/behavior/codex-role-commit-live.md` has run.
+  `test/behavior/codex-role-commit-live.md` has run. The rest of this item is
+  preparation in this repository for a controlled first run of the panel's
+  reviewer pair, which needs a recorded approval before it can start.
 - #1010, #1108: After a `main` merge the QA provenance checks name their base and
   the QA provenance line names its script (Decision 205). The test-provenance
   command gains one fixed term, `^<main tip>` (the full SHA of `origin/main` after
@@ -69,6 +81,8 @@ point.
   brief; the Reviewer profile is not widened. `docs/model-routing.md` gains
   "Before a Claude Reviewer": launch checks for the PR's `.claude` changes, a
   project `security-review` skill on disk, and the range `security-review` reads.
+  The check for a project `security-review` skill is a documented step before
+  launch; no code enforces it.
 - #1076: A Developer or QA role child now does its own base merge, and a QA
   role child computes its own provenance hashes (closes #1072; Decisions 179
   and 180). The permission profile of Claude role children gains, for the
@@ -87,8 +101,9 @@ point.
   (A4)" name the integration branch merged into the shared WIP branch, as the
   profile permits, and the A12 paragraph says a base merge that stops on a
   conflict stays in progress for the owning role to finish and no role is given
-  `git merge --abort`. Whether this needs a version or meaning-version bump is
-  the maintainer's decision.
+  `git merge --abort`. The new profile rows apply to Claude role processes
+  only, not to Codex. The maintainer decided that this needs no meaning-version
+  bump.
 - #1129: A process-launched Claude Reviewer may now call the `security-review`
   skill, through one new row in its permission profile. `code-review` already
   ran without a row, and a Codex Reviewer gets neither skill. A stopgap; limits
@@ -108,9 +123,12 @@ point.
   Index column. A project with the optional Codex guard bundle gets the rows
   only after the bundle's explicit `--hooks` refresh; until then `--status`
   reports it `stale` (existing behaviour, `adapters/codex/permission-baseline.md`).
-- #1065: Temporary role resources, iteration 2. A finished pipeline's resources
-  are cleaned up by a session that works outside the pipeline's clone and moves
-  a folder to the macOS Trash, and the evidence report it relies on
+- #1065: Temporary role resources, iteration 2. The report only reports. A
+  separate cleanup session moves a due folder to the Trash, and "due" needs a
+  merged or closed pull request and no session working there. A finished
+  pipeline's resources are cleaned up by a session that works outside the
+  pipeline's clone and moves a folder to the macOS Trash, and the evidence
+  report it relies on
   (`role-resources.sh`, still read-only and advisory, exit 0) now asks two
   questions of a recorded folder and nothing else (Decision 143, "the simple
   bar"; Decision 149 accepted the rule text): is the owning pull request merged
@@ -196,7 +214,71 @@ point.
   `release-branch-workflow` skill states the sync route (`main` reaches a
   release branch only through a dedicated sync item merged with a merge
   commit), the orchestrator follows it (OR49), and the Codex instructions show
-  the new preflight call. Guard-bundle file changed: `hooks/git-guardrails`.
+  the new preflight call. Adopters get the rule text; the guard does not enforce
+  it in their projects. Guard-bundle file changed: `hooks/git-guardrails`.
+
+### Upgrade notes
+
+1. **Every project with a `process-model-choice` row:** re-confirm it at meaning
+   v4 and add `(meaning v4)` to the row in `WORKFLOW-ADOPTION.md`.
+2. **Every project with a `release-branch-workflow` row:** re-confirm it at
+   meaning v3 and add `(meaning v3)`.
+3. **Codex adopters:** run `adopt.sh --runtime codex <project>` again, for the
+   managed `AGENTS.md` block and the orchestrator-core block. With the optional
+   guard bundle, run `adopt.sh --runtime codex --hooks <project>` instead. Until
+   then a project with the bundle keeps the old guard, including the #1091 gap.
+4. **Projects that launch Claude roles with `role-process.sh`:** use Claude Code
+   2.1.334 or later.
+5. **The same projects:** a variable a role needs that is set only under `env`
+   in the user settings or in `.claude/settings.local.json` moves to the shell
+   profile or to the `env` of the project's `.claude/settings.json`. The latter
+   is usually committed, so put no secret there. User deny rules, user hooks,
+   and the user's `CLAUDE.md` and rules no longer reach a role.
+6. **Projects that launch Codex roles with `codex-role-launch.sh`:** remove
+   GitHub, Anthropic and Claude token variables from the Codex `.env` and from
+   `shell_environment_policy.set` in the user's or the clone's `config.toml`;
+   otherwise every Codex role launch stops. These files, where they exist, must
+   be readable and parseable. The role has no network, web search or MCP server,
+   and `--search` and the profile, provider and base-URL arguments are refused.
+7. **Anyone with saved prompts or scripts that call `model-record-emit.sh` with
+   `--effort`:** remove the flag; add `--launch-effort <label>` only where the
+   dispatch set that effort. `role-process.sh launch` still requires `--effort`,
+   so do not remove it there.
+
+No scaffolded project file needs a refresh, and there is no new `CHANGES.md`
+question.
+
+Two limits of the headline. Codex roles cannot do a base merge. The check on
+QA's work existed before this release, and it now also holds after a `main`
+merge.
+
+### Corrections to v0.13.0
+
+The published v0.13.0 section below is unchanged. These four points correct it.
+
+- **Codex `--hooks` refresh and merge verdicts.** The refresh also changes a
+  merge verdict through #916, not only through #759. #916 changed
+  `skills/pre-merge-review/scenario-gate.sh` and `lib/link2.py`. In a project
+  that answers `traceability-link-2` yes, a scenario that a pull request adds
+  with a heading such as `### S5: x`, `### S5. x` or `### S5—x`, and that no
+  issue covers, can then block `gh pr merge`. A heading inside a fenced code
+  block no longer counts as a scenario.
+- **Updating an existing `check-traceability.sh`.** There is one instruction: the
+  refresh step in the v0.13.0 adopter paragraph (`diff`, then `cp` and
+  `chmod +x`, then run it). The "review and merge" of #806 and the "no refresh"
+  of #1018 are not instructions for this script. #760 and #916 change its
+  behavior.
+- **Files that arrive through the symlinked checkout.** The list in the adopter
+  paragraph is incomplete. v0.13.0 also changed `hooks/pre-commit`,
+  `hooks/git-guardrails`, `hooks/read-command.py`, `hooks/agent-dispatch.py`,
+  `lib/link2.py`, `lib/model-record.sh`, `lib/model-record-epic.py`,
+  `lib/model-scores.sh`, `skills/pre-merge-review/scenario-gate.sh`,
+  `skills/pre-merge-review/model-record-emit.sh`, `compliance-evidence.sh`,
+  `route-child.sh`, `docs/model-routing.md`, `CHANGES.md` and the
+  `check-convention` and `adoption-registry` skills.
+- **The `check-convention` skill.** The #979 entry does not name it. #979 also
+  changed `skills/check-convention/SKILL.md`: the hook's one line for a project
+  without `check-commit` says whether a CI workflow runs the full `./check`.
 
 ## v0.13.0 — Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. (2026-12-11)
 
