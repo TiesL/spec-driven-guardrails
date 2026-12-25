@@ -41812,6 +41812,26 @@ Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on `main` a7283b
 
 **Violated when:** the fixture selects a process to signal by name or command line in cleanup; cleanup signals a process id or group id it does not hold through a running child of its own shell; `rp_run` starts a launcher outside the group; a process of the case is alive 10 seconds after `rp_cleanup` returned 0; a process outside the group is signalled; a second call signals anything.
 
+#### A130 addendum 1 — The join step leaves `SIGPIPE` and `SIGXFSZ` as it inherited them (OR19, CI on the PR; class `design`; supersedes point 3's `python3 -I` step and its last-but-two sentence, "The step restores `SIGPIPE` and `SIGXFSZ` to their defaults before the exec…") — Planning 2026-12-25
+
+**Problem.** Point 3 sets both signals to default. S1280 requires that a descendant inherits the case shell's `SIGPIPE` disposition. On a host whose case shell ignores `SIGPIPE` (the Linux CI run) the two disagree and S1280 fails. S1280 is right: the step exists only to join a group, so it has no reason to change a disposition.
+
+**Decision.**
+
+1. The join step is `perl`, not `python3`. It joins the group with `setpgrp(0, <id>)` and execs `env -i ...` in the same process. It reads and writes `%SIG` for neither `SIGPIPE` nor `SIGXFSZ`.
+2. **The step does not learn the inherited value.** Nothing changes it, so the exec passes it on: ignored stays ignored, default stays default. Python cannot do this: its startup sets both signals to ignored and keeps no record of what it found, so `signal.getsignal` in the step cannot tell the two cases apart. `perl` is already a runtime dependency (`codex-role-launch.sh`).
+3. The rest of point 3 holds. The id must be a decimal number above 0 before `setpgrp` is called, because `perl` reads a word or nothing as 0, which would start a new group of its own. A refused id and a failed join both print `rp_run: cannot join process group ...` on stderr and exit 125. A failed exec is an error on stderr with a non-zero status.
+
+[U] Not executed: this dispatch's profile refused the `perl` probes. That `perl` leaves both signals as inherited, and that its startup sets `SIGFPE` to ignored, is the Architect's knowledge of `perl`, not checked here. No case or scenario reads `SIGFPE`. S1280's two `SIGPIPE` arms decide the `SIGPIPE` half. No scenario reads `SIGXFSZ`.
+
+**Alternatives rejected.** Restore to default (point 3): breaks S1280. Keep Python and pass in a value probed by the shell (a child that signals itself and reports whether it survived): a second step per signal, a probe that ends by a core-dumping signal for `SIGXFSZ`, and a value that is learned only to be written back. Keep Python and leave the signals alone: every descendant then ignores both.
+
+**Seam.** `rp_run`, unchanged. S1280's text is unchanged.
+
+**AC consistency:** no AC of #1073 is contradicted or narrowed.
+
+**Violated when:** a descendant of `rp_run` has a `SIGPIPE` or `SIGXFSZ` disposition that differs from the case shell's; the join step sets either one; an unusable group id starts the launcher.
+
 ### A131 — S745 takes the supervisor's process id from the run's `meta` and kills it only while it is the live parent of the run's held stub (#1141; F7; changes `test/fixtures/role-process-helpers.sh` and the S745 case) — Proposed 2026-12-24
 
 Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on the WIP branch at 52a3651; [U] not executed (no suite run in this dispatch).
