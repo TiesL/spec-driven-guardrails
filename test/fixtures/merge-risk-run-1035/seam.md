@@ -1518,3 +1518,33 @@ Codex: `input_tokens` less `cached_input_tokens`, `cache_read_tokens` the cached
 count, `cache_write_tokens` 0. A limited availability probe sets
 `attempt.extra["limited"]` true and `attempt.extra["retry_after_seconds"]` to
 the reported seconds, else 900.
+
+## 11. Trial-run safety (#1148; A136) [QA]
+
+Refusals, added to section 2's:
+
+- `corpus-drift` (`run`, `grade`): the corpus of any sample, the directory
+  `state/plan.json` names under `samples.<id>.corpus`, is not the bound one:
+  its `manifest.json` does not hash to `corpus_manifest_sha256`, it holds
+  another set of files than that and the listed artifacts, or an artifact does
+  not hash to its listed value. Before any session of the call.
+- `already-graded` from `run` too, when the ledger holds a `grading`, `grade`
+  or `control-grade` entry. Before the `run-call` entry, so the ledger's bytes
+  are unchanged.
+- `delivered-drift` from `grade` too, when a file the manifest binds differs in
+  the `--repo` work tree. `origin/main` is not compared.
+- `approval-mismatch` from every operation that reads the stored manifest of a
+  planned run, when `evidence/manifest.json` is not the planned bytes, and from
+  `report` when the sealed copy is not. The planned bytes, once read, are used
+  for the whole call.
+
+The sweep, added to section 2's:
+
+- the `credential-file` code `gone`: the sweep's first step saw the session
+  copy and the deletion found no name. The role's other entries stay, and there
+  is no `left`. A name the first step could not see gives no entry, as before
+  (#1089);
+- the progress line `credential-file-unscanned runtime=<r> code=<link|unread>`,
+  one per `link` or `unread` event, with no path and no value;
+- limit L1: a session copy that is a link or does not read is not scanned and
+  not copied back. It is deleted, or named `left`.

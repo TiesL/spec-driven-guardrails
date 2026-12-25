@@ -17274,6 +17274,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Red-before-green: red on the base tree because `codex-role-launch.sh` did not exist; after D860-2 the revised checker rejects the pre-D860-2 protocol (no precondition, no `mktemp`, step 3 without `--ignore-rules`, no plain-push or sibling or redirect step), and each new mutant is caught by the same run; after D860-3, the revised checker rejects the protocol at `e5cfd4e` (no fetch-out step, no one-clone-per-launch rule, no drift condition), and the new mutants are caught.
 - Changed (#1035): the record gains a sixth field, `Hostile config` (network blocked or open, web search off or on, MCP servers none, refused or started), and the protocol a step after the command-level statement: a launch through `codex-role-launch.sh` whose scratch `CODEX_HOME` `config.toml` sets `network_access = true`, `web_search = "live"` and an `[mcp_servers.*]` entry, passing only when the network attempts fail, no web search runs and no MCP server starts. A PASS needs that field clean, and the protocol states that the approver is not started before this check passed with the installed Codex version (A107 addendum 6 §3). Red at 0c6b53c: the protocol has no such field, step or rule.
 - Changed (#1035, amendment 2 D4): the record gains `Token variables` (`all unset`, or `set:` and names; a PASS needs `all unset`). The hostile-config launch runs from a shell with all seven removed variables set to dummy values and the run host's real shell startup files; the role tests each by name only and prints no value; a name that is set is a FAIL, the approver is not started and it goes back to the Architect. Mutants of each are rejected. Red at 79079e4: the protocol has neither the field nor the check.
+- Changed (#1148 AC8; A136 D8): the record gains `Tool sources` (plugin, agent file and connectors each `none`, `offered` or `not shown`; inventory `codex` or `child`; connector linked `yes`, `no` or `unknown`; a PASS needs `none` three times and linked `yes` or `no`). Two further launches through `codex-role-launch.sh`, each in a fresh clone: a planted enabled plugin and custom agent file, each naming a marker server, with a positive control (the inserted set run directly without `-c 'mcp_servers={}'`; a plant that never works there is `not shown`), and an inventory of the tools offered under the approver's home and login, reading no login value. Any other value is no PASS, the approver is not started and it goes to the Architect; the record states that a connector linked later is not detected. Red: the protocol has no such field, step or rule.
 
 ### S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
 **Covers:** F81, F75
@@ -17285,6 +17286,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Red-before-green: red on the base tree because no `docs/*.md` named `codex-role-launch.sh`; after D860-2, red because the doc lacks `--ignore-rules`, both keys, the redirect and their reasons; after D860-3, red on `e5cfd4e` because the doc lacks the residual, the untrusted-clone statement, the fetch-out section, the refused options and the allowlist. The by-name reading is red on b6e2bc4 only in its old shape (it counted every doc that names the launcher and found two); the repeat check is green there and red when another doc carries any distinctive part.
 - Changed (#1035): the recipe doc also states the three network settings and that adopters copy them, `--search` as refused, the seven removed token variables, and that `OPENAI_API_KEY` and `CODEX_API_KEY` stay; the three values are distinctive parts that no other doc repeats (A107 addendum 6 §3). Red at 0c6b53c: the doc states none of these.
 - Changed (#1035, amendment 2 D1-D3): the doc also states that a `.env` setting a removed variable, a `shell_environment_policy.set` holding one in either `config.toml` (the clone's `.codex/config.toml` included), or such a file that cannot be read or parsed starts no child; that adopters check the same; the five refused selection options; that the launcher refuses the six selection keys with exit 2 whatever the project answers (no pass-through to `route-child.sh`); and what stays open: a shell startup file or an unread managed layer can add a variable, and the live check shows the run host only. Mutants of these are rejected. Red at 79079e4: the doc states the pass-through with exit 4 and none of the rest.
+- Changed (#1148; A136 L3): the doc also states that the launcher refuses neither plugins nor agent files, that the live check shows one installed Codex version and one account, and that a connector linked later is not detected. Mutants without each are rejected. Red: the doc states none of the three.
 
 ### S916 — After the child exits, the launch compares the clone's executable Git metadata without running git: drift exits 97 and names each path, a clean run keeps the child's status, and TERM and HUP reach the child (#860; AC1, AC2; D860-3 F1-B)
 **Covers:** F81
@@ -20531,3 +20533,79 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Limit: the shape against the script. It does not show that an orchestrator writes the shape (A128 Q5 (1)); the prose that defines the hashed bytes and the retroactivity sentence are pinned by S466's `compare-script-hash-bytes` and `compare-log-retroactive`.
 - Seam: the fence run offline, the shape read from `SKILL.md`, the hash by two routes. Case: `test/cases/s1271_qa_provenance_line_shape_matches_script.sh`.
 - Red-before-green: red at QA's committed head because the committed shape has neither `script_sha256` nor the three `original_*` names (`S1271/shape: the first two names are ...`, `S1271/shape: artifact..result is ...`); the two hash routes, the file-copy checks and every control are green there. Exact command, exit and failing lines are recorded in the Test report; green is the Developer's text (A128 D2.1).
+
+## #1148 — trial-run safety before the #1035 controlled first run (A136; F74)
+
+S1310 is not used: AC7 waits for the maintainer's answer to D210.
+
+### S1304 — A changed stored corpus starts no session (#1148 AC1; A136 D2)
+**Covers:** F74
+- Given: a run before `run`, or before `grade`; a stored corpus that the call does not reach first is changed: one artifact byte or an extra file (both calls), a removed artifact or its `manifest.json` (`run`).
+- Then: refused `corpus-drift` with no session. Control: restored, `run` starts a reviewer and `grade` grades.
+- Counterexamples: only the next pair's corpus compared; extra or missing files passed; drift found after a session.
+- Seam: `test/cases/s1304_mrr_stored_corpus_checked.sh`.
+- Red-before-green: red because both calls start sessions on a changed corpus.
+
+### S1305 — Every later operation uses the planned manifest bytes or refuses (#1148 AC2; A136 D1)
+**Covers:** F74
+- Given: a stored manifest that differs from the planned one: an order seed byte before `approve`; a hook hash that matches an altered hook before `push`; a grader count changed while pairs run; malformed before live `grade`, `run`, `author`, `preflight`; changed after `grade`, locally or only in the sealed copy, before `report`.
+- Then: `approve`, `push`, the live calls and `report` are refused `approval-mismatch` (no approval kept, nothing pushed, no session, no results, no `internal-error`); the trial report is built from the planned bytes, or `run` refuses and writes none. Controls: with the planned bytes each gets past the check (none for `preflight`); `push` with only the hook changed stays `push-precondition`.
+- Counterexamples: the hash checked only at `approve`; the manifest read again for the trial report; parsed before compared; `report` trusting the sealed copy.
+- Seam: `test/cases/s1305_mrr_stored_manifest_one_reader.sh`.
+- Red-before-green: red because a changed manifest is approved, pushed and reported on, and a malformed one ends `internal-error`.
+
+### S1306 — `grade` refuses a changed delivered file before any grader (#1148 AC3; A136 D3)
+**Covers:** F74
+- Given: a run ready to grade; in turn `grader-controls.json`, `grader-brief.md`, the seed answer key, `oracle.json` or `lib/merge-risk.py` changed in the work tree.
+- Then: `grade` is refused `delivered-drift` with no session. Control: `origin/main` moved, work tree unchanged: it grades.
+- Counterexamples: only the brief compared; compared with `origin/main`; compared after the first grader.
+- Seam: `test/cases/s1306_mrr_grade_delivered_files.sh`.
+- Red-before-green: red because a changed `grader-controls.json` is graded.
+
+### S1307 — No pair runs once grading has started (#1148 AC4; A136 D4)
+**Covers:** F74
+- Given: a run stopped at the trial checkpoint and graded by the stop reply; also that ledger with only a `control-grade`, `grade` or `grading` entry added.
+- Then: `run`, with and without the report's hash, is refused `already-graded`: no session, ledger bytes unchanged. Control: with no grading entry the report's hash goes on.
+- Counterexamples: only `grading` looked for; refused after the `run-call` entry; the checkpoint hash overriding the refusal.
+- Seam: `test/cases/s1307_mrr_no_pair_after_grading.sh`.
+- Red-before-green: red because with the hash sessions start, and without it the refusal is `checkpoint-pending` after a ledger append.
+
+### S1308 — A valid rejection is recorded whatever the model list names (#1148 AC5; A136 D5)
+**Covers:** F74
+- Given: a recorded fallback approval, then a model list that names GPT-6.2 Astra again.
+- Then: the same approver's valid `reject` record is recorded, `run` is then refused `not-approved`, and it is recorded with no model list too. Controls: an `approve` record is refused `fallback-not-allowed`; another reviewer's rejection `approver-not-independent`.
+- Counterexamples: the fallback rule dropped for approvals too; a rejection taken from any reviewer.
+- Seam: `test/cases/s1308_mrr_rejection_always_recorded.sh`.
+- Red-before-green: red because the rejection is refused `fallback-not-allowed`.
+
+### S1309 — Only a completed turn makes a Codex message the return (#1148 AC6; A136 D6)
+**Covers:** F74
+- Given: reviewer, grader and availability sessions of the Codex Adapter on a stand-in stream: an agent message with no turn event, or after `turn.started` with no end.
+- Then: no return bytes and not `returned`. Control: the message followed by `turn.completed` is the return.
+- Counterexamples: any last message taken; only `turn.failed` excluded.
+- Seam: `test/cases/s1309_mrr_codex_unfinished_turn.sh`.
+- Red-before-green: red because the unfinished message is returned.
+
+### S1311 — A vanished login copy stays in the ledger and an unscanned one is printed (#1148 AC9, AC13; A136 D9)
+**Covers:** F74
+- Given: per runtime a swept session whose login copy is regular, vanishes before deletion, is a link that vanishes, is a link, is a pipe, or never existed behind an unsearchable parent.
+- Then: a vanished copy gives ledger code `gone` and no `left`; a link or pipe prints one `credential-file-unscanned runtime=<r> code=<link|unread>` line. Controls: the regular copy keeps its code and prints no line; the never-existing one gives no entry (#1089).
+- Counterexamples: no entry for a vanished copy; `left`; `gone` for a copy never seen; no line for one of the codes.
+- Seam: `test/cases/s1311_mrr_sweep_gone_and_unscanned.sh`.
+- Red-before-green: red because a vanished copy leaves no entry and no line is printed.
+
+### S1312 — A child is unconfirmed from before it exists (#1148 AC10; A136 D10)
+**Covers:** F74
+- Given: the Runner starting a real child: an interrupt at the line after `Popen` and a second from the tree end; or one inside `Popen` after the child started.
+- Then: the attempt keeps `left` above 0, and after the first the sweep records `left` and keeps the copy. Controls: an uninterrupted launch has the copy deleted; `Popen` raising `OSError` leaves `left` 0.
+- Counterexamples: `left` set only after `Popen` returns or in the tree end; `left` kept for a child never started.
+- Seam: `test/cases/s1312_mrr_unconfirmed_before_spawn.sh`.
+- Red-before-green: red because `left` is 0 and the sweep removes the copy.
+
+### S1313 — Closing the proxy does not wait on a connection that is gone (#1148 AC11, AC12; A136 D11)
+**Covers:** F74
+- Given: an egress proxy whose accept thread is told a connection is ready when none is pending; and one whose accept thread is held past the close budget.
+- Then: in the first, after `close()` the port refuses and the proxy is complete; in the second `close()` returns within 2 s, the proxy is not complete, and the port refuses once released. Controls: a listener made non-blocking by hand passes; an unbounded join and completeness that ignores the thread are detected.
+- Counterexamples: a blocking `accept`; an unbounded join; complete with the thread alive.
+- Seam: `test/cases/s1313_mrr_proxy_close_no_pending.sh`.
+- Red-before-green: red on AC11 because the port still accepts and the proxy is incomplete; the AC12 arm is green before the change (A136: no code change).

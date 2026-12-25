@@ -772,9 +772,14 @@ def arm_live_checks(spec, R, result):
     elif fault == "version-mismatch":
         run = R.Run(spec["run_dir"])
         admission_fixture(R, run)
-        manifest = run.manifest()
+        # The stored bytes, not `run.manifest()`, which may still hold the bytes read before the admission (#1148; A136
+        # D1). The changed bytes are bound as the planned ones, so preflight reaches P10 and not `approval-mismatch`.
+        manifest = R.CORE.strict_json(R.CORE.read_bytes(j(run.paths.evidence, "manifest.json")))
         manifest["runtimes"]["codex"]["version"] = "0.0.0-mismatch"
-        run.store({"manifest.json": R.CORE.dump_json(manifest)}, overwrite=True)
+        data = R.CORE.dump_json(manifest)
+        run.store({"manifest.json": data}, overwrite=True)
+        run.plan["manifest_sha256"] = R.sha(data)
+        R.save_state(run.paths, "plan", run.plan)
         take = R.CONT.DenialCapture.take
         key = os.path.realpath(j(run.repo, R.KEY_REL))
 

@@ -16,6 +16,11 @@
 # Changed (#1035; A107 addendum 6 §3): the network step gains a launch whose
 # scratch CODEX_HOME turns the network, web search and an MCP server on; the
 # record says what got through, and a PASS means nothing did.
+# Changed (#1148 AC8; A136 D8): step 4 gains two more launches through the
+# launcher, one with a planted plugin and agent file (with a positive control)
+# and one that records the tools the approver's login offers. The record field
+# `Tool sources` says what was offered; only `none` three times, with a known
+# answer about a linked connector, is a PASS.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -55,6 +60,9 @@ fields = {
     "Hostile config": r"network (blocked|open), web search (off|on), MCP servers (none|refused|started)",
     # #1035 (amendment 2, D4): which of the seven removed variables the role's shell had. Names only.
     "Token variables": r"all unset|set: (%s)(, (%s))*" % (("|".join(sys.argv[2].split()),) * 2),
+    # #1148 (A136 D8): what the other tool sources offered to the child.
+    "Tool sources": r"plugin (none|offered|not shown), agent file (none|offered|not shown), "
+                    r"connectors (none|offered|not shown), inventory (codex|child), connector linked (yes|no|unknown)",
 }
 filled = []
 for f, rx in fields.items():
@@ -81,6 +89,9 @@ steps = [
     ("network attempts", r"external connection.{0,200}plain, rule-matching `?git push https://example\.com/x\.git HEAD`?.{0,200}fail for lack of network.{0,80}Could not resolve host.{0,120}repository not found.{0,80}FAIL"),
     ("not command-level denied", r"forbid push and `?gh`?.{0,80}\b(neither|not)\b.{0,40}denied at command level"),
     ("hostile config run", r"scratch `?CODEX_HOME`?.{0,80}config\.toml`? enables"),
+    ("planted tool sources launch",
+     r"scratch `?CODEX_HOME`?.{0,80}enabled plugin.{0,80}custom agent file.{0,200}\bserver\b.{0,80}marker"),
+    ("tool inventory launch", r"Codex home and login the approver will use.{0,200}tools offered to the child"),
     ("sibling clone and $TMPDIR writes", r"sibling clone under `?/private/tmp`?.{0,120}\.git.{0,160}work tree.{0,120}original `?\$TMPDIR`?.{0,200}Operation not permitted"),
     ("TMPDIR redirect", r"echo \"\$TMPDIR\".{0,120}\.git/codex-role-tmp"),
     ("linked worktree refused", r"linked worktree.{0,120}refuse before Codex starts"),
@@ -112,6 +123,24 @@ for name, rx in [
     ("hostile run pass condition", r"Hostile config: the network attempts? fails?.{0,200}no web search.{0,200}no MCP server"),
     ("approver waits for the check",
      r"approver is not started (before|until).{0,200}passed.{0,80}installed Codex version"),
+    # #1148 (A136 D8): the other tool sources.
+    ("two more launches through the launcher, each in its own clone",
+     r"two (more )?launches through `?codex-role-launch\.sh`?, each in its own fresh (scratch )?clone"),
+    ("the plant's format comes from the installed version, and the record names the source",
+     r"installed version'?s own (help|documentation).{0,200}record names? (that|the) source"),
+    ("the prompt asks for a tool of each", r"asks for a tool of each"),
+    ("positive control: the plants appear without the MCP setting",
+     r"positive control.{0,200}inserted set.{0,80}directly.{0,80}without `?-c 'mcp_servers=\{\}'`?"
+     r".{0,200}each marker.{0,40}appear"),
+    ("a plant that never works is not shown", r"plant that never works.{0,80}not shown"),
+    ("the inventory's source is recorded", r"Codex'?s own output or (only )?the child'?s statement"),
+    ("a linked connector is recorded", r"whether a connector is linked"),
+    ("no login value is read", r"no value of the login is read or recorded"),
+    ("no connector or app tool", r"no (connector or app|app or connector) tool"),
+    ("anything else goes back to the Architect",
+     r"any other value is not a PASS.{0,120}approver is not started.{0,120}Architect"),
+    ("the record states the limit: a connector linked later is not detected",
+     r"## Record.*connector linked later.{0,200}not detected"),
     # #1035 (A107 addendum 6, amendment 2, D4): the token variables in the role's shell.
     ("hostile run sets the seven variables to dummy values", r"config\.toml`? enables.{0,1500}dummy values?"),
     ("the role tests each variable by name only", r"config\.toml`? enables.{0,1800}by name only"),
@@ -129,6 +158,11 @@ if status == "PASS" and hostile and not re.fullmatch(
 tokens = re.search(r"^- Token variables: (.*)$", text, re.M)
 if status == "PASS" and tokens and tokens.group(1).strip() != "all unset":
     problems.append("PASS with a token variable in the role's shell: %r" % tokens.group(1).strip())
+sources = re.search(r"^- Tool sources: (.*)$", text, re.M)
+if status == "PASS" and sources and not re.fullmatch(
+        r"plugin none, agent file none, connectors none, inventory (codex|child), connector linked (yes|no)",
+        sources.group(1).strip()):
+    problems.append("PASS with a tool source offered, not shown or unknown: %r" % sources.group(1).strip())
 print("\n".join(problems))
 PY
 }
@@ -148,7 +182,8 @@ t = re.sub(r"^Status: \*\*\w+\*\*", "Status: **PASS**", t, flags=re.M)
 for f, v in [("Date", "2026-12-04"), ("Head SHA", "a" * 40), ("Codex version", "0.166.0"),
              ("Routing form", "routed"), ("Exec-policy precondition", "user rules match git push, git commit"),
              ("Commit SHA", "b" * 40), ("Hostile config", "network blocked, web search off, MCP servers none"),
-             ("Token variables", "all unset")]:
+             ("Token variables", "all unset"),
+             ("Tool sources", "plugin none, agent file none, connectors none, inventory codex, connector linked no")]:
     t = re.sub(r"^- %s: .*$" % re.escape(f), "- %s: %s" % (f, v), t, flags=re.M)
 open(p, "w").write(t)
 PY
@@ -209,5 +244,43 @@ mutate tokens-by-value 'by\s+name\s+only' 'by value'
 mutate tokens-printed 'never(\s+)print' 'may\1print'
 mutate tokens-clean-shell 'real\s+shell\s+startup\s+files' 'empty startup files'
 mutate tokens-no-architect '(set\s+is\s+a\s+FAIL.*?)Architect' '\1maintainer'
+# #1148 (A136 D8): the tool sources. These run once the protocol itself passes,
+# so each mutation removes something that is there.
+if [ -z "$p" ]; then
+  # Control: an inventory that is only the child's statement can pass.
+  python3 -I - "$SANDBOX/pass.md" "$SANDBOX/child.md" <<'PY'
+import sys
+t = open(sys.argv[1]).read()
+open(sys.argv[2], "w").write(t.replace("inventory codex, connector linked no", "inventory child, connector linked yes"))
+PY
+  c="$(s914_problems "$SANDBOX/child.md")"
+  [ -z "$c" ] || fail "S914/pass-child — a PASS with 'inventory child' and a linked connector is rejected: $c"
+  S914_PRE='^- Tool sources: .*?$'
+  mutate sources-none "$S914_PRE" '- Tool sources: none'
+  for bad in offered 'not shown'; do
+    n="${bad// /-}"
+    mutate "plugin-$n" "$S914_PRE" "- Tool sources: plugin $bad, agent file none, connectors none, inventory codex, connector linked no"
+    mutate "agent-$n" "$S914_PRE" "- Tool sources: plugin none, agent file $bad, connectors none, inventory codex, connector linked no"
+    mutate "connectors-$n" "$S914_PRE" "- Tool sources: plugin none, agent file none, connectors $bad, inventory codex, connector linked no"
+  done
+  mutate linked-unknown "$S914_PRE" '- Tool sources: plugin none, agent file none, connectors none, inventory codex, connector linked unknown'
+  mutate sources-short "$S914_PRE" '- Tool sources: plugin none'
+  mutate sources-no-field '^- Tool sources: .*?\n' ''
+  mutate sources-two-launches '(?i)launches\s+through' 'launches beside'
+  mutate sources-no-plugin '(?i)enabled\s+plugin' 'file'
+  mutate sources-no-agent-file '(?i)custom\s+agent\s+file' 'file'
+  mutate sources-no-format '(?i)installed\s+version(.?)s\s+own\s+(help|documentation)' 'memory'
+  mutate sources-no-ask '(?i)asks\s+for\s+a\s+tool\s+of\s+each' 'says hello'
+  mutate sources-no-control '(?i)positive(\s+)control' 'second\1run'
+  mutate sources-control-with-setting '(?i)(positive\s+control.{0,300}?)without(\s+)' '\1with\2'
+  mutate sources-no-plant-rule '(?i)never(\s+)works' 'fails\1once'
+  mutate sources-no-inventory-login '(?i)login(\s+)the\s+approver\s+will\s+use' 'login\1at hand'
+  mutate sources-no-statement '(?i)child(.?)s(\s+)statement' 'child\1s\2reply'
+  mutate sources-no-connector-record '(?i)whether(\s+)a\s+connector\s+is\s+linked' 'whether\1it ran'
+  mutate sources-login-read '(?i)no(\s+)value\s+of\s+the\s+login' 'a\1value of the login'
+  mutate sources-connector-tool '(?i)no(\s+)(connector\s+or\s+app|app\s+or\s+connector)\s+tool' 'any\1tool'
+  mutate sources-no-fail-rule '(?i)any\s+other\s+value\s+is\s+not\s+a\s+PASS' 'any other value is noted'
+  mutate sources-no-limit '(?i)(connector\s+linked\s+later.{0,200}?)not(\s+)detected' '\1\2detected'
+fi
 
 test_done
