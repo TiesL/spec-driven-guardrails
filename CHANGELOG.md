@@ -190,9 +190,13 @@ point.
   user's `CLAUDE.md` and `~/.claude/rules` no longer reach it, so the brief must
   carry what a role has to follow. A variable named under `env` in the user's
   settings or `.claude/settings.local.json` no longer reaches a role child,
-  even when the launching session holds it; it belongs in the shell profile or
-  the project's settings file. Needs a Claude Code version that accepts
-  `--setting-sources` (2.1.334 or later); an older one fails the run.
+  even when the launching session holds it. Remove it from `env` in those files
+  and set it in the environment that starts `role-process.sh`, for example in
+  the shell profile, before the session that launches roles starts; the shell
+  profile alone is not enough while either file still names it. Do not add it to
+  the project's `.claude/settings.json`: in an adopted project that is a link
+  into the shared checkout (upgrade note 5). Needs a Claude Code version that
+  accepts `--setting-sources` (2.1.334 or later); an older one fails the run.
 - #1052: in spec-driven-guardrails itself, the merge guard now refuses a
   `gh pr merge` into a `release/*` branch by squash or rebase when the PR head
   holds commits of `main` that the release branch lacks: such a merge keeps the
@@ -226,14 +230,24 @@ point.
 3. **Codex adopters:** run `adopt.sh --runtime codex <project>` again, for the
    managed `AGENTS.md` block and the orchestrator-core block. With the optional
    guard bundle, run `adopt.sh --runtime codex --hooks <project>` instead. Until
-   then a project with the bundle keeps the old guard, including the #1091 gap.
+   then, in a project with the bundle the merge hook stays the old guard,
+   including the #1091 gap. The required `.guardrails/source/merge-preflight.sh`
+   already runs the new guard from the shared checkout.
 4. **Projects that launch Claude roles with `role-process.sh`:** use Claude Code
    2.1.334 or later.
-5. **The same projects:** a variable a role needs that is set only under `env`
-   in the user settings or in `.claude/settings.local.json` moves to the shell
-   profile or to the `env` of the project's `.claude/settings.json`. The latter
-   is usually committed, so put no secret there. User deny rules, user hooks,
-   and the user's `CLAUDE.md` and rules no longer reach a role.
+5. **The same projects:** a variable a role needs that is set under `env` in the
+   user settings or in `.claude/settings.local.json` no longer reaches the role.
+   Remove it from `env` in those files and set it in the environment that starts
+   `role-process.sh`, for example in the shell profile, before the session that
+   launches roles starts. Setting it in the shell profile alone is not enough:
+   while either file still names it under `env`, the launcher removes it from the
+   role's environment. Do not add it to the project's `.claude/settings.json`: in
+   a project adopted with `adopt.sh` that path is a git-ignored link to
+   `settings/session-hooks.json` of the shared checkout, so an edit changes every
+   project that links it. `docs/model-routing.md` still names that file as a
+   destination; adopted projects must not follow it there (#1154). User deny
+   rules, user hooks, and the user's `CLAUDE.md` and rules no longer reach a
+   role.
 6. **Projects that launch Codex roles with `codex-role-launch.sh`:** remove
    GitHub, Anthropic and Claude token variables from the Codex `.env` and from
    `shell_environment_policy.set` in the user's or the clone's `config.toml`;
