@@ -1374,8 +1374,47 @@ def s1190():
     expect(p.returncode == 0, "generator", "check-workflow-adapters.sh reports drift: %s" % tail(p.stdout + p.stderr))
 
 
+# A138: the #1052 bullet and its indented and blank lines; the first other non-empty line ends it.
+NOTICE_1052 = r"(?m)^- #1052:[^\n]*(?:\n(?: [^\n]*)?(?=\n|\Z))*"
+PHRASES_1052 = ("`release/*` branch", "squash or rebase",
+                "merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]",
+                "Guard-bundle file changed: `hooks/git-guardrails`")
+
+
+def notice_1052(log):
+    """The failures of the #1052 notice in a CHANGELOG.md text, in any section, as (label, message)."""
+    entries = re.findall(NOTICE_1052, log)
+    if len(entries) != 1:
+        return [("changelog-entry", "CHANGELOG.md must hold exactly one #1052 entry; found %d" % len(entries))]
+    e = norm(entries[0])
+    return [("changelog-" + phrase[:20], "the #1052 entry does not name %r" % phrase)
+            for phrase in PHRASES_1052 if norm(phrase) not in e]
+
+
+def notice_1052_controls(log):
+    """A138: notice_1052 on changed in-memory copies of the real text."""
+    def labels(text):
+        return [label for label, _ in notice_1052(text)]
+
+    entry = re.search(NOTICE_1052, log).group(0).rstrip()
+    rest = log.replace(entry, "", 1)
+    moved = rest.replace("\n## v", "\n## v99.0.0 — control (2000-01-01)\n\n" + entry + "\n\n## v", 1)
+    expect(moved != rest and labels(moved) == [], "control-moved",
+           "the entry under a release heading must pass: %r" % labels(moved))
+    expect(labels(rest) == ["changelog-entry"], "control-removed", "a removed entry must fail: %r" % labels(rest))
+    doubled = log + "\n## Control\n\n" + entry + "\n"
+    expect(labels(doubled) == ["changelog-entry"], "control-doubled",
+           "a second entry in another section must fail: %r" % labels(doubled))
+    for phrase in PHRASES_1052:
+        cut = re.sub(r"\s+".join(map(re.escape, phrase.split())), "", entry)
+        outside = log.replace(entry, cut + "\n\nControl paragraph: " + phrase, 1)
+        expect(labels(outside) == ["changelog-" + phrase[:20]], "control-outside-" + phrase[:20],
+               "%r in the paragraph after the entry must not count: %r" % (phrase, labels(outside)))
+
+
 def s1191():
-    """AC12: merge-preflight.sh's usage text and header name the new arguments; CHANGELOG.md has one #1052 entry."""
+    """AC12: merge-preflight.sh's usage text and header name the new arguments; CHANGELOG.md has one #1052 entry,
+    in any section (#1151, A138)."""
     usage = ("usage: merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]\n"
              "       <pr-number> is a positive integer. A merge into a release/* branch needs the method.\n")
     p = subprocess.run([str(ROOT / "merge-preflight.sh")], env=clean_env(), capture_output=True, text=True)
@@ -1391,16 +1430,11 @@ def s1191():
     expect("./merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]" in header,
            "header", "the header comment does not give the usage with the method and the expected head")
     log = read("CHANGELOG.md")
-    unreleased = section(log, "## Unreleased") or ""
-    entries = re.findall(r"(?ms)^- #1052:.*?(?=^- |\Z)", unreleased)
-    expect(len(entries) == 1, "changelog-entry", "## Unreleased must hold exactly one #1052 entry; found %d"
-           % len(entries))
-    if entries:
-        e = norm(entries[0])
-        for phrase in ("`release/*` branch", "squash or rebase",
-                       "merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]",
-                       "Guard-bundle file changed: `hooks/git-guardrails`"):
-            expect(norm(phrase) in e, "changelog-" + phrase[:20], "the #1052 entry does not name %r" % phrase)
+    found = notice_1052(log)
+    for label, message in found:
+        expect(False, label, message)
+    if not found:
+        notice_1052_controls(log)
 
 
 CANON_REPO = "github.com/tiesl/spec-driven-guardrails"
