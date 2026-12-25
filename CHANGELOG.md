@@ -13,6 +13,7 @@ point.
 
 ## Unreleased
 
+<<<<<<< HEAD
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
 This release closes a gap that made the merge guard skip all its checks without
@@ -42,6 +43,35 @@ model-record command. The merge-risk panel is in preparation and not active.
   Implementation's before a cheaper one of Implementation's provider. A
   same-provider Review is allowed when no other provider is available that
   clears, and its `floor-basis` records why. The score floor is unchanged.
+=======
+- #1148: Trial-run safety before the #1035 controlled first run. A changed
+  stored corpus starts no session (`corpus-drift`). Every operation that reads
+  the planned manifest compares it first (`approval-mismatch`), and `report`
+  also compares the sealed copy. `grade` refuses changed delivered files
+  (`delivered-drift`), and `run` refuses `already-graded` once grading has
+  started. A rejection by the approver is recorded whatever the model list
+  names. `approve` also scans the report for the approver's own Codex login,
+  which it only reads. It refuses when that login does not read
+  (`scan-set-incomplete`), or when the `codex-home` record beside the report,
+  which `role-process.sh` now writes for every Codex run, does not name the
+  same Codex home (`approver-home-mismatch`). What that scan does not find is in
+  A136 D7 and its amendments. Only a completed Codex turn gives a return. A
+  login copy that vanishes during the sweep stays in the ledger (`gone`), and
+  one that is not scanned prints `credential-file-unscanned`. A session stays
+  unconfirmed from before its process exists, and closing the routing proxy no
+  longer waits on a connection that is gone. The live protocol for Codex roles
+  now also checks plugins, agent files and connectors, and its record gains
+  `Tool sources`. SIGTERM now ends `grade`, `author` and `preflight` as
+  `stopped`, after the sweep of the session under way, and the cut session is
+  never judged or stored. A `grade` that ended without a `grading` entry can be
+  repeated whole with `seal`, `push` and `grade`, under `repeats/r<n>/` and
+  without overwriting anything; a finished one cannot. What stays open is in the
+  limits table of A136 (`ARCHITECTURE.md`), L1-L5. Stop `run`, `grade`,
+  `author` and `preflight` by `kill -TERM -- -<id>` with the printed
+  `process-group id` and wait for the process to end (its session gets 10 s);
+  SIGKILL only if it does not end. Do not stop with Ctrl-C or by closing the
+  terminal.
+>>>>>>> origin/main
 - #1119, #1121, #1073, #1141: Four deferred lows. The release-branch merge
   check now refuses an expected head followed by a line feed (`release.head`)
   instead of taking it for the PR's head. shellcheck can parse `check-commit`

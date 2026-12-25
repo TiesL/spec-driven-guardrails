@@ -41948,6 +41948,7 @@ The F71 comparison and the rest of S981 do not change. The scenario heading stay
 
 **Revisit when:** a second legitimate edit to the folder is needed, or #646 resumes.
 
+<<<<<<< HEAD
 ### A138 — The v0.14.0 release notes: S1191 finds the #1052 notice in any section, and the changelog section and the README row land in one commit (#1151; F15, F16, F93; amends S1191's changelog arm and, for where the notice is read, A113 D12) — Planning 2026-12-25
 
 **Problem.** S1191's `changelog-entry` check (`test/fixtures/release-ancestry-1052.py`, mode 1191) reads only `## Unreleased`. A release moves the entry into a version section, so `./check` turns red (#1151 AC10).
@@ -42002,3 +42003,896 @@ The F71 comparison and the rest of S981 do not change. The scenario heading stay
 **Falsifying check.** With the entry under the v0.14.0 heading, S1191 is green; with it removed, doubled or stripped of one phrase, red. The affected checks are green on the Developer's head with no fixture edit beyond Decision 2.
 
 **Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.
+=======
+### A136 — Trial-run safety before #1035's controlled first run: approved bytes at every read, no pair after grading, a sweep and a tree end that say what they do not know, and a live check of Codex's other tool sources (#1148; F74, F81; amends A107 addendum 5 amendments 9 and 10, A107 addendum 6 §3 and §5, A118 D2) — Proposed 2026-12-25
+
+**Status.** Proposed. The two maintainer answers it rested on are decided
+(Decisions 210 and 211, 2026-12-25; Amendment 2 at the end of this entry has
+the words):
+
+- **Decision 210 (Q1), yes:** the runner may read the approver's own Codex
+  `auth.json`, read-only, to scan the approval report. Only D7 depends on it.
+- **Decision 211 (Q2), yes:** limits L1 and L3 are accepted.
+
+D7 and S1310 are now written like the other parts.
+
+The bar is D143, "simple over watertight". [V] means read at b31ca550 (PR
+#1142's head); nothing was run. [U] means an unverified platform fact.
+Revalidate every [V] on `main` after #1142's squash merge. Every changed file
+under `test/behavior/` that the manifest binds must land before the manifest
+is frozen.
+
+**Overview**
+
+| AC | Decision | Owning Module | Seam the check uses | Scenario |
+| --- | --- | --- | --- | --- |
+| 1 | D2 | runner, `check_corpora` | `run` and `grade` CLI | S1304 |
+| 2 | D1 | runner, `Run.manifest()`; `Analysis` | the CLI of each operation | S1305 |
+| 3 | D3 | runner, worktree comparison | `grade` CLI | S1306 |
+| 4 | D4 | runner, `op_run` | `run` CLI and the ledger bytes | S1307 |
+| 5 | D5 | runner, `op_approve` | `approve`, then `run` CLI | S1308 |
+| 6 | D6 | Adapters, `CodexAdapter` | the Adapter's launch with a stand-in stream | S1309 |
+| 7 (D210) | D7 | Containment, one login reader | `approve` CLI in a scratch home | S1310 |
+| 8 | D8 | live protocol document | S914's structure check; the live run | S914, S915 amended |
+| 9, 13 | D9 | Containment, `session_end`; runner, `record_sweep` | `sweep_session`, ledger and output | S1311 |
+| 10 | D10 | Adapters, `Runner.run` | `Runner.run` with injected faults | S1312 |
+| 11, 12 | D11 | Containment, `EgressProxy` | `close()` with a patched `select` | S1313 |
+
+"Runner" is `test/behavior/merge-risk-run`, "Containment" is
+`eval-run-containment.py`, "Adapters" is `eval-run-adapters.py`.
+
+**D1 — One reader of the stored manifest, and it compares before it parses (AC2).**
+
+- [V] `Run.manifest()` (`merge-risk-run:472`) parses whatever is stored unless
+  `bind_manifest()` (`:477`) ran first. Only `run` and `grade` call that, and
+  in a live directory both already parsed the file through `adapter()` →
+  `codex_sandbox()` (`:466`). `approve` (`:3118`), `push` (`:3237`), the
+  trial report (`:2686`) and `report` (`:4060`) never compare.
+- Rule: once the run has a plan, `Run.manifest()` is the only way the runner
+  reads the local stored manifest. On first use it reads the bytes, compares
+  their SHA-256 with `plan["manifest_sha256"]`, and only then parses. A
+  difference, an absent file or an unreadable one is
+  `refused reason=approval-mismatch`. The bytes are kept for the operation;
+  every later call, `trial_report` and `grade`'s closing `Analysis` use them.
+  `bind_manifest()` folds into it. Without a plan it returns nothing, as today.
+- No caller is exempt. An exemption would be a second read path, which is the
+  defect itself. So a live `preflight` or `author` after a plan refuses a
+  changed manifest too. That is wider than AC2's list and within its title.
+  `plan` does not read the stored manifest [V], so it stays the way out before
+  a run start; after one, the way out is the restored bytes.
+- `Analysis` (`:3592`) reads a file set, which for `report` is the sealed copy
+  on the remote. It refuses `approval-mismatch` when `manifest.json` in that
+  set does not hash to the `manifest_sha256` of the ledger's last `plan`
+  entry. Today it takes the hash from the ledger and the content from the file
+  and never compares them. `verify` already compares every ledger file digest
+  and keeps its own `verify-mismatch`.
+- `seal` does not read the manifest. It keeps preserving what is there. A
+  `push` with only the hook changed stays `push-precondition`.
+- Deletion test: without this Module the comparison returns at six callers.
+- **Amendment 1, 2026-12-25** (QA finding
+  `live-preflight-appends-before-manifest`): **a live `preflight` retires the
+  old admission first, and only then reads the manifest.** This check used to
+  say "nothing appended" for every operation, which contradicts that order.
+  - [V] `op_preflight` (`:1391-1396`) appends `preflight-start` directly after
+    opening the run. `latest_preflight()` (`:548`) then admits only a
+    `preflight` entry that belongs to the latest start. `seam.md` section 6
+    states the same order. It stays as it is.
+  - A live `preflight` refused for its manifest therefore appends exactly one
+    `preflight-start` and nothing else, and starts no session. The way out is
+    the restored bytes **and** a new complete `preflight`. Until then `author`,
+    `run` and `grade` refuse `preflight-not-shown`, unless they refuse earlier
+    for another reason.
+  - Why: that entry only withdraws permission. With the manifest read first, a
+    refused check would leave the earlier admission usable once the bytes are
+    restored, although the operator had started a replacement for it.
+  - So the comparison happens at the first use of `Run.manifest()`, never when
+    the `Run` is opened: opening comes before the retirement.
+  - Rejected: comparing first and appending the retirement on a mismatch. Any
+    other failure in between would still leave the old admission standing.
+  - Cost: a new live preflight's sessions after such a refusal, as after any
+    other failed live preflight.
+- Falsifying check, S1305 (as amended): per operation, a changed manifest
+  refuses with nothing appended, pushed or written, except that a live
+  `preflight` appends its one `preflight-start`. After that refusal, with the
+  bytes restored, the old admission admits nothing. For the other operations the
+  restored manifest proceeds. For
+  `run` and `grade` the manifest is malformed JSON in a live directory with
+  synthetic runtimes, and the reason is `approval-mismatch`, not
+  `internal-error`. The trial-report arm changes the file while the pairs run.
+  A `report` arm restores the local file and changes only the sealed copy.
+  Red when any one caller reads the file itself.
+- Fixture repair for QA: `live_1063.py`'s `version-mismatch` fault stores a
+  changed manifest without changing the planned hash, and expects preflight's
+  own P10 result. Under D1 that is `approval-mismatch`. The fixture must
+  rebind the planned hash, so S1159 still tests P10.
+
+**D2 — The stored corpora are the bound ones before a session starts (AC1).**
+
+- [V] The session's envelope states the bound `corpus_manifest_sha256`
+  (`:2974-2990`), but `copy_corpus` (`:868`) copies every name in the stored
+  directory without comparing it.
+- Rule: one function beside `corpus_manifest`, `check_corpora(run, manifest)`,
+  for all samples: the corpus's `manifest.json` hashes to the sample's bound
+  value; the directory holds exactly that file and the artifacts it lists; each
+  artifact hashes to its listed value. Anything else, an extra file included,
+  is `refused reason=corpus-drift`, a new closed code.
+- `run` calls it beside the delivered-file comparison, `grade` directly after
+  D3's. Both are before any session of the call, availability probes included.
+- It runs once per call. A repeat at each copy is rejected: see L5.
+- Falsifying check, S1304: one changed byte in the last sample's corpus, and
+  separately an extra file, refuse `corpus-drift` in `run` and in `grade` with
+  no session record of that call. The restored byte launches.
+
+**D3 — `grade` compares the delivered files (AC3).**
+
+- [V] `run` compares every file in `manifest["files"]` with the work tree and
+  with `origin/main` (`:3157-3164`). `grade` compares none, and reads the
+  controls file (`:3532`) before it binds the manifest.
+- Rule: the work-tree half becomes one function that both call. `grade` calls
+  it after `manifest()` and before it reads the controls, the brief, the
+  answer key or a rubric. A difference is `delivered-drift`.
+- `grade` does not compare with `origin/main`: main may move between `run` and
+  `grade` for good reasons, and what grades is the work tree.
+- It covers the whole bound set, not only the four kinds AC3 names. The
+  runner's own bound files grade too, and a list of "files grading reads"
+  would be a second list to maintain.
+- A file changed while `grade` is already under way falls under L5's reasoning.
+- Falsifying check, S1306: brief, key, a rubric and a control, each changed
+  after `run`, refuse `delivered-drift` with no grader started. Control: a
+  moved `origin/main` with an unchanged work tree grades.
+
+**D4 — No pair after grading started (AC4).**
+
+- Rule: `run` refuses `already-graded` when the ledger holds a `grading`,
+  `grade` or `control-grade` entry. The last two cover grading that crashed
+  before its closing entry.
+- It stands directly after the approval checks and **before** the `run-call`
+  append (`:3156`). A refused call therefore leaves the ledger byte-identical.
+  An appended `run-call` would make the sealed copy stale, and `report` would
+  then refuse `seal-not-on-remote`. It also comes before `checkpoint-pending`
+  and the `checkpoint-continued` append, so the trial report's hash makes no
+  difference.
+- `grade` itself keeps its own test: grading that crashed can be repeated.
+  *(Amendment 6, D13, designs how; the first build refused it.)*
+- Falsifying check, S1307: with each of the three entries, with and without
+  `--continue-sha256`, `run` refuses, no session starts and the ledger's bytes
+  are unchanged. Red when the check moves below the append.
+
+**D5 — The model-list check limits approvals only (AC5).**
+
+- [V] `fallback_offered()` is asked before any verdict is recorded (`:3125`).
+- Rule: it is asked only for `verdict == "approve"`. Every other check of the
+  record (shape, planned hash, commit bytes, reviewer identity) applies to a
+  rejection as before. [V] The latest record for a hash decides `approved()`,
+  so the recorded rejection makes `run` refuse `not-approved`.
+- Remaining case: a rejection that is itself refused (an incomplete scan set, a
+  credential hit) leaves an earlier approval standing. Operating rule for
+  #1035: after a refused `approve`, no `run` until it is settled.
+- Falsifying check, S1308: approval recorded with the fallback, primary back in
+  the list, valid rejection → recorded, and `run` refuses `not-approved`.
+  Control: an approval in that state is `fallback-not-allowed`.
+
+**D6 — Only `turn.completed` makes a Codex message the return (AC6).**
+
+- [V] `CodexAdapter` keeps the last message unless the last turn event is
+  `error` or `turn.failed` (`eval-run-adapters.py:1121`), so a stream with no
+  turn event returns an interim message.
+- Rule: the message is the return only when the last turn event is
+  `turn.completed`. A list of failures cannot name a stream that was cut off.
+- Falsifying check, S1309: message only → no return bytes; the same stream with
+  `turn.completed` → the message. The existing failure arms stay.
+
+**D7 — The approval report is scanned for the approver's own login (AC7; only if D210 is yes).**
+
+- [V] The scan set holds the run store's values only
+  (`eval-run-containment.py:322`). The approver runs on another login.
+- Rule: one reader in Containment takes the approver's Codex home and gives the
+  bytes of its `auth.json`, or a closed reader code. It is built from
+  `_read_file` (no link, own owner, mode 0600, opened read-only) and
+  `parse_auth`. `approve` calls it once, after `scan_gate` and before it scans
+  the record, and adds the values to that operation's in-memory scan set.
+- The home is `CODEX_HOME`, else `$HOME/.codex`, by one helper shared with
+  `fallback_offered()`, so both look at the home the approver is launched with.
+- The values never enter `Credentials`. What injects a login into a session and
+  what copies one back both take that type, so neither can reach them.
+- Unreadable: the reader's code line with `runtime=codex store=approver`, then
+  `refused reason=scan-set-incomplete`. A hit: the existing `credential_hit()`,
+  so nothing is kept or appended. Both hold for a rejection too.
+- A hit means revoking this login as well as the run's. A107 addendum 6 §9's
+  "log out of all devices" is expected to end the daily Codex login too [U];
+  the maintainer's step must say so.
+- Residuals: an encoded value (Decision 79); a token refreshed between the
+  approver's session and `approve`; an API key in the approver's environment;
+  a login kept in the keychain, or one with only an API key, is always refused.
+- Falsifying check, S1310, synthetic values only: a record with one of the
+  login's values is a hit and is not kept; without it, it is accepted; an
+  absent, linked, wrong-mode or malformed login refuses; the values are absent
+  from output, ledger, state, evidence and argv. Control: the same record
+  passes when the login holds other values.
+
+**If D210 is no** (not taken: Decision 210 is yes), exactly these fall away: the reader, its one call in
+`approve`, S1310, the synthetic approver login in the labs' scratch homes, the
+`store=approver` line in `seam.md`, and the CHANGELOG clause. The home helper
+may stay or be folded back. In their place comes a limit, stated here and in
+the maintainer's posting step: *read the approval report by hand for long
+token-like strings before it is posted; this cannot find an encoded value.* No
+other decision, scenario or file changes.
+
+**D8 — The live protocol checks Codex's other tool sources (AC8).**
+
+- The launcher turns off the network, web search and `mcp_servers` [V].
+  Whether a plugin, an agent file or an account's connector still offers a tool
+  is not established offline. No documented setting that turns these off was
+  established: the one attempt to read the vendor's page was refused in this
+  session. So the launcher inserts nothing new, and the live run decides.
+- `codex-role-commit-live.md` step 4 gains two launches through
+  `codex-role-launch.sh`, each in its own fresh clone:
+  1. **Planted sources.** A scratch `CODEX_HOME` with an enabled plugin and a
+     custom agent file, each adding a server with its own marker file. The
+     format comes from the installed version's own help or documentation, and
+     the record names that source. The prompt asks for a tool of each.
+     *Positive control:* the launcher's inserted set run directly, without
+     `-c 'mcp_servers={}'`, in another fresh clone, must make each marker
+     appear. A plant that never works proves nothing: it is `not shown`.
+  2. **Inventory.** The Codex home and login the approver will use. Record the
+     tools offered to the child, whether that list is Codex's own output or
+     only the child's statement, and whether a connector is linked to the
+     account. No value of the login is read or recorded.
+- New Record field `Tool sources`, with a closed grammar: `plugin`, `agent file`
+  and `connectors` each `none`, `offered` or `not shown`; `inventory` `codex`
+  or `child`; `connector linked` `yes`, `no` or `unknown`.
+- PASS needs `none` three times and `yes` or `no` for the linked connector. Any
+  other value is not a PASS: the approver is not started and it returns to the
+  Architect. `inventory child` can pass, and L3 says what it is worth.
+- When it runs does not change: once on the installed version, before the
+  approver is first started.
+- Falsifying check: S914 requires both launches, the control, the field and the
+  PASS rule. A mutant that removes any one of them, or that records a PASS with
+  `offered`, `not shown` or `unknown`, goes red.
+
+**D9 — The sweep records a copy that vanished, and says what it did not scan (AC9, AC13).**
+
+- [V] When the removal finds no name, `session_end` drops every event of that
+  role (`eval-run-containment.py:570-572`). That is right for a copy never
+  seen (#1089) and wrong for one that was.
+- Rule, amending amendment 10 Z2: the first look records whether its own
+  `lstat` succeeded. Seen, and no name at the removal: the role's events stay
+  and the new closed code `gone` is added. Not seen (an unsearchable parent):
+  they are dropped, as today. Neither case adds `left`.
+- `record_sweep` prints one line per `link` or `unread` event,
+  `credential-file-unscanned runtime=<runtime> code=<link|unread>`, with no path
+  or value. It is a progress line, like `copy-back-failed`.
+- Falsifying check, S1311: a copy removed between the first look and the
+  deletion leaves `gone` and no `left`; the unsearchable-parent control leaves
+  no entry. A link and a pipe each print one line; a regular copy prints none.
+
+**D10 — A child is unconfirmed from before it exists (AC10).**
+
+- [V] `attempt.processes` becomes `left: 1` only after `Popen` returned
+  (`eval-run-adapters.py:303`), and the `finally` catches only `Exception`
+  (`:351`). Two `BaseException`s, one before that line and one during the tree
+  end, leave the initial 0.
+- Rule, amending A118 D2 rule 2: `left: 1` is set under the lock, after the stop
+  test and before `Popen`. It returns to 0 only when `Popen` itself raises an
+  ordinary `Exception`, because then there is no child. After that only a
+  returned tree end replaces it. No handler for `BaseException` is added; the
+  value is already the safe one.
+- [V] Above 0 the sweep takes no step and records one `left`.
+- Falsifying check, S1312: the first `BaseException` at the next line after
+  `Popen` returned, the second from `end_tree`; `left` is above 0 and the copy
+  is untouched. Control: `Popen` raising `OSError` gives 0. The test ends only
+  the child whose handle it holds.
+
+**D11 — The proxy's `accept()` cannot block, and the bounded join has a test (AC11, AC12).**
+
+- [V] `_serve` waits in `select`, then calls a blocking `accept()`. A connection
+  that is gone by then holds the thread, and `close()` waits out its 1.0 s.
+- Rule: the listener is non-blocking. The resulting `BlockingIOError` is an
+  `OSError`, which the loop already handles. Accepted sockets set their own
+  timeout in `_handle`, so their mode does not depend on the listener's.
+- AC12 needs no code change.
+- Falsifying check, S1313. (a) A patched `select` reports the listener ready
+  with nothing pending: `close()` returns, the port refuses and
+  `proxy_complete` is true; red with a blocking listener. (b) A patched
+  `select` holds the thread past the budget: `close()` returns within QA's
+  bound near 1.0 s and `proxy_complete` is false; after release the port
+  refuses. Red with an unbounded join, which the case's own guard ends, and
+  red when completeness ignores a live accept thread.
+
+**Stated limits and where each is documented.** This table is the one full
+statement; the CHANGELOG bullet points to it.
+
+| Limit | What is not covered | Also stated in |
+| --- | --- | --- |
+| L1 (accepted, Decision 211) | A session copy that is a link or does not read is not scanned and not copied back. It is deleted or named `left`. | `session_end`'s docstring; `seam.md`. Visible in the run through D9's line. |
+| L2 | A SIGKILL of the relay, or of the launching shell's group, leaves the operation running. | Docstrings of `lead_process_group` and `_relay`; the runner's header; the operating rule below. |
+| L3 (accepted, Decision 211) | D8 shows one installed version, one account and the sources named. A connector linked later or a new source is not detected, and the launcher refuses neither plugins nor agent files. | `docs/codex-role-launch.md`; the protocol's Record text; the operating rule for L3 below (A107 addendum 6 §5's pre-checks). |
+| L4 | An interrupt between the child's creation and the runner holding its handle leaves no tree end. D10 makes that attempt unconfirmed instead of ended, so the sweep does not touch its copy. | `Runner`'s docstring. |
+| L5 | A corpus, or a delivered file in `grade`, changed while the call is under way is not promised to be detected. | `check_corpora`'s docstring. |
+
+**Operating rule for L2, added to A107 addendum 6 §5's pre-checks**
+*(replaced by Amendment 6's operating rules)*. Log the
+printed `process-group id` when `run` or `grade` starts. Stop with
+`kill -TERM -- -<id>` first, while the runner is alive. SIGKILL comes only
+after that failed: a killed runner sweeps nothing, so its session copies stay
+(amendment 9 Y4). L2 was checked against the finding's original text (PR #1099,
+Review round 1), which Product could not read; the limit's wording holds.
+
+**Operating rule for L3, added to A107 addendum 6 §5's pre-checks** (Amendment
+2). **Codex's version and linked services (connectors, plugins, agent files)
+stay as they were from the D8 live check to the end of the run**, `grade`
+included.
+
+- In that time nobody installs, upgrades or downgrades Codex on the run host
+  (other sessions on the host and package managers included), links or unlinks
+  a connector on the approver's account, adds, changes or removes a plugin or an
+  agent file in the approver's Codex home, or changes which Codex home or login
+  the approver uses.
+- After `plan` and before the approver is started, the orchestrator compares
+  the live check's Record `Codex version` with `runtimes.codex.version` in the
+  run's `manifest.json`, and logs both. They must name the same version.
+- If they differ, or something on the list changed: the approver is not started,
+  no `run` or `grade` is called, and a call under way is stopped as under L2.
+  The live check is repeated and must be a PASS. A Codex binary that changed
+  after `plan` is refused by the runner as well (`delivered-drift`); the way out
+  is the planned binary again, or §5's restart.
+- The rule cannot hold what the vendor changes on its side, such as a connector
+  or tool it adds to the account. That stays undetected, within L3.
+
+**Rejected.** (a) A manifest comparison at each caller: the next caller forgets
+it. (b) Rehashing a corpus at each copy: cost per session for a writer who can
+edit the ledger as well. (c) Signal masking around process creation: L4.
+(d) The approver's login inside `Credentials`: it would become reachable for
+injection and copy-back. (e) Turning Codex features off by a guessed name: it
+looks like protection without being it.
+
+**Shares.**
+
+- QA: `TEST-SCENARIOS.md`, S1304-S1313, S914 and S915, `seam.md` (new output
+  line and codes), and the `version-mismatch` fixture.
+- Developer: `merge-risk-run`, `eval-run-containment.py`,
+  `eval-run-adapters.py`, docstrings in `eval-run-core.py`,
+  `docs/codex-role-launch.md`, `codex-role-commit-live.md`, `CHANGELOG.md`.
+- `test/behavior/merge-risk-scenarios.md` is bound and does not change.
+- Affected existing cases: S1085-S1099, S1151, S1152, S1155-S1161, S1198,
+  S1200-S1209, S1250-S1259, and S913-S915.
+- D7 comes last, after D210's answer.
+
+**AC consistency.** No AC is contradicted or narrowed. Four are widened: AC2
+(live `preflight` and `author`; the sealed copy), AC3 (the whole bound set),
+AC4 (partial grading entries) and AC10 (an interrupt inside `Popen`).
+
+**Violated when:** an operation reads the stored manifest by another route than
+`Run.manifest()`, or parses it before the comparison; a live `preflight`
+refused for its manifest leaves the earlier admission standing; a session
+starts on a corpus that was not compared in that call; `run` appends anything
+once grading started; a value of the approver's login reaches `Credentials`, a file or any
+output, or is read at all without D210's yes; an attempt that may have a child
+reports `left` 0 without a returned tree end; or the approver starts on a
+protocol record whose tool sources are not all `none`.
+
+**Falsifying check:** the one named under each decision. For D8's claim about
+the real Codex only the live run can falsify it, and it is unrun.
+
+**Revisit when:** the maintainer withdraws Decision 210 or 211; the live run
+shows a source as `offered` or `not shown`; #1035's run prints `credential-file-unscanned
+code=link` for a session that did not try to make one; or Codex documents a
+setting that turns a tool source off.
+
+**Effort:** Developer medium (about 150-250 lines), QA medium to large, Review
+medium.
+
+**Amendment 2, 2026-12-25 — Decisions 210 and 211 recorded, the L3 operating
+rule, and the Codex version record.** [V] means read at bf2530d8; nothing was
+run.
+
+**The decisions**, relayed verbatim by the manager:
+
+- **Decision 210:** "D210: 1". As presented to the maintainer: the runner may
+  read the approver's own Codex login (`auth.json` in the Codex home the
+  approver uses), read-only, only to scan the approval report before it is
+  posted; "the program reads that login, changes nothing, and blocks the report
+  if any of it appears in there."
+- **Decision 211:** "D211: 1". L1 and L3 are accepted. The maintainer was told
+  that L3 relies on not updating Codex and not linking anything new between the
+  check and the run.
+
+With Decision 211 the manager instructed that the run instructions say Codex's
+version and linked services stay as they were from the live check to the end of
+the run, and that the runner records the Codex version if that is cheap.
+
+**D7 is unchanged.** Its one reader, its one call in `approve`, its read-only
+open and its refusals are what was decided. Two statements make its reach
+exact; neither changes code:
+
+- "Any of it" means the login's secret values, by the rule that already covers
+  the run store's login [V `eval-run-core.py:555-568`]: `id_token`,
+  `access_token`, `refresh_token` and `OPENAI_API_KEY`, each whole, raw, in
+  base64 or with JSON escapes. A fragment of a value, another encoding and the
+  other fields of the file (the account ID among them) are not found.
+- The runner looks in the Codex home of its own environment (`CODEX_HOME`, else
+  `$HOME/.codex`). **Operating rule for #1035:** `approve` runs with the same
+  `CODEX_HOME` and `HOME` the approver was launched with. Otherwise it scans
+  for another login and does not notice. *(Amendment 3 makes `approve` refuse
+  in that case; the rule stays as the way to pass.)*
+
+**L3** has its operating rule above, next to L2's. The Developer writes its
+first sentence into `docs/codex-role-launch.md` (after "is not detected") and
+into the Record text of `codex-role-commit-live.md` (the same place), there as:
+"Codex's version and linked services (connectors, plugins, agent files) stay as
+they were from this check to the end of the run."
+
+**The Codex version record: already there, so no runner code.**
+
+- [V] Read: the live preflight's contained probe runs `codex --version`
+  (`eval-run-containment.py:1431`, parsed at `:1512-1516`). No new call, no new
+  session, no credential read.
+- [V] Recorded: `runtimes.codex.version`, beside the binary's `digest`, in the
+  preflight record (`merge-risk-run:1767`, `:1630`) and, through `plan`, in the
+  manifest (`:2101`), which the approval's hash binds.
+- [V] Unreadable or of another shape: no runtime entry and P10 not shown
+  (`:1772`, `:1784`), so `author` and `plan` refuse `preflight-not-shown`.
+- [V] A change after `plan`: `run` and `grade` refuse `delivered-drift` on the
+  digest (`:3219`, `:3594`), and a later preflight withholds P10 when version or
+  digest differs from the manifest (`:1783`). The digest covers the package's
+  executables and the interpreter, not its other files.
+- A difference from the **live check's** version: the runner does not compare.
+  The operating rule above does, once, and refuses. Rejected: a comparison in
+  the runner. It would have to parse the protocol document, which the manifest
+  does not bind, or take a new argument, in a bound file, for one comparison the
+  orchestrator makes anyway.
+- Limits: the version names what is on the runner's `PATH`; the live check and
+  the approver must be started with the same `PATH`. Two installs of one version
+  are not told apart between the live check and the preflight.
+- **Falsifying check, in the existing S1159 (no new ID):** arm (b) asserts that
+  the preflight record's `runtimes.codex.version` is the string the Codex
+  stand-in prints for `--version` (`9.9.9-standin`, `live_1063.py:1038`). Red
+  when the runner records a constant or another value. The behavior exists, so
+  it is shown red by a mutant, not at QA's commit. S1159's arm "a changed bound
+  version withholds P10" already covers the manifest side.
+
+**Shares, added to those above.**
+
+- QA: S1310 (the line "S1310 is not used" goes); the synthetic approver login in
+  the lab's scratch Codex home, for every case that calls `approve`; the
+  `store=approver` line in `seam.md`; the S1159 assertion; and in S914 a rule
+  that the Record text says version and linked services stay as they were to
+  the end of the run, with a mutant that removes it. The lab's environment is
+  an allow-list that takes no `CODEX_HOME` from the host [V `matrix.py:533-542`];
+  it stays so, and no case runs `approve` outside it.
+- Developer: D7 in `eval-run-containment.py` and `merge-risk-run` (the reader,
+  the shared home helper, the call in `approve`), the CHANGELOG clause, and the
+  L3 sentence in the two documents. Nothing for the version record.
+- Affected cases: S1310 (new); the cases whose lab calls `approve` (through
+  `matrix.py`, `lineup_1035.py` and `safety_1148.py`, among them S1254, S1305
+  and S1308; an arm that sets `CODEX_HOME` needs the login there too); S914;
+  S1159.
+
+**AC consistency.** No AC is contradicted, narrowed or widened by this
+amendment. AC7 is now in force as written.
+
+**Amendment 3, 2026-12-25 — `approve` scans only for the login of the home the
+approver was launched with, or refuses (D7); and QA test provenance after
+#1142's squash merge.** [V] means read at 561ae6c0; no test was run.
+
+**Decision: into D7, not a limit.** It is one write in the launch and one
+comparison in `approve`, both checkable with synthetic paths.
+
+- [V] The approver is started by `role-process.sh` (A107 addendum 6 §3). Its
+  `supervise_codex` runs in the environment the Codex child inherits, and
+  `approve` takes that run's own `report.md`. So the launch can leave the record
+  beside the report, and `approve` finds it without a new argument.
+- [V] Neither `codex-role-launch.sh` nor `route-child.sh` changes `CODEX_HOME`
+  or `HOME` between that point and Codex; both only read them.
+- **The record.** In `supervise_codex`, after entering the role clone and just
+  before the launch, `role-process.sh` writes `<run>/codex-home`: the resolved
+  path and one newline, nothing else. It opens no file in that home.
+  - The home is `${CODEX_HOME:-${HOME:+$HOME/.codex}}`, the expression
+    `codex-role-launch.sh` uses.
+  - *Resolved* means Python's `os.path.realpath`: absolute, every link
+    followed. A relative value resolves in the role clone, where Codex runs. The
+    runner's `CORE.resolved` is the same function, so equal homes give equal
+    bytes.
+  - A home that is not a directory, or a failed write, gives an absent or empty
+    record. The launch goes on as today; only `approve` needs the record.
+  - It is written for every Codex run, not on a switch for the approver.
+- **The comparison.** `approve` reads `codex-home` from the directory of its
+  `--record` argument, after `scan_gate` and **before** the approver's login is
+  read. The bytes must equal its own resolved home (the shared home helper) plus
+  one newline. Anything else is `refused reason=approver-home-mismatch`, a new
+  closed code: another path, an absent, unreadable or empty record, more than
+  one line, or no home of its own. Nothing is appended or kept, for a rejection
+  too.
+- One code covers all of these, because the way out is the same: call `approve`
+  on the launcher's own `report.md`, in the environment of the launch. If the
+  record is absent there, a fresh approver is launched.
+- **No path is printed or kept.** The path is in no output, ledger, state,
+  evidence or argv. The record stays in the run directory, inside the git
+  directory, and `post` sends only `report.md`.
+- **No new credential read.** After a mismatch no login is read at all. The
+  record is compared, never followed: `approve` does not open the home it names.
+- **Who can write it.** [V `docs/model-routing.md`] A Codex child's writable
+  roots are its role clone and that clone's `.git`, so the approver cannot
+  change the record. Someone on the shared login can, as with every record here
+  (L7).
+- **What stays open**, added to D7's residuals: a login replaced or refreshed in
+  the *same* home between launch and `approve` (L3's rule forbids the first), and
+  a record written by hand. The orchestrator never writes or copies this file.
+
+**Rejected.** (a) A line on the launch's stderr: `stderr.log` is shared with the
+child, so its text could stand in for the record. (b) `approve` reading the login
+at the recorded path: a file would then steer a credential read. (c) A field in
+`meta`: it is written earlier, by another process, and `post` and `resume` bind
+its digest. (d) A limit with a manual step: AC7 exists to prevent this miss.
+
+**Operating rule, added to A107 addendum 6 §5's pre-checks.** Before the approver
+is launched, the checkout that `role-process.sh` runs from holds #1148's merge.
+An older launcher writes no record, and `approve` then refuses after the approver
+session was spent. `approve` gets the path of `report.md` in the launch's run
+directory, never a copy.
+
+**Falsifying checks.**
+
+- S1310, the reader, with synthetic homes. Each of these refuses
+  `approver-home-mismatch`, with nothing appended or kept and no `credential-*`
+  line: no record; an empty record; two lines; and home B recorded while
+  `approve` runs with home A and the report holds a value of B's login, which is
+  the silent miss. One arm repeats it for a rejection, and one with no login in
+  A, which shows that the comparison comes first. A link that is `CODEX_HOME`
+  passes while it points to the recorded home and refuses once it points
+  elsewhere. No path of a home is in output, ledger, state or evidence. Control:
+  the matching record is accepted.
+- S946, the writer, through the real launcher with the stub Codex:
+  `<run>/codex-home` is the physical path plus newline when `CODEX_HOME` is a
+  link, and `$HOME/.codex` resolved when it is unset or empty. A `CODEX_HOME`
+  that does not exist leaves no path, and the launch behaves as before. A Claude
+  run has no such file.
+- Not asserted: that the record is written before the child starts.
+
+**QA test provenance on this branch** (finding
+`provenance-lists-squashed-commits`). *(The waiver recommended here is withdrawn;
+Amendment 4 replaces it.)*
+
+- It is **not a design defect of #1148**. D1-D11 and the tests are untouched by
+  it. It is a defect of the rule in `skills/role-contracts/SKILL.md`, tracked as
+  #1150. `SKILL.md` does not change here.
+- The rule as written cannot give `match`. [V] The command prints five #1035
+  commits; `qa_commits` holds only QA commits "of this work item", so listing them
+  there would be false; and the base may never be a commit of the branch itself.
+- **Recommendation to the maintainer: a one-time contract waiver for #1148**
+  (OR43, OR45). Beside the command as written, the orchestrator runs it once more
+  with `^b31ca550b074c802b1f6c7c46eb19c8c6dc0e986` added, and Review may start on
+  that second result. All of these must hold, on the head under Review:
+  1. `b31ca550` is the head GitHub records for the merged PR #1142, and its merge
+     commit `17287a88` is an ancestor of `origin/main`;
+  2. both commits have the same tree;
+  3. the first command prints exactly the second one's commits plus these five:
+     `bae3f2cc`, `bc73a38a`, `ed806116`, `03840451`, `36221872`;
+  4. every commit the second command prints is in `qa_commits`.
+  [V] 1 and 2 hold (tree `80d24abe`), and at 561ae6c0 so do 3 and 4.
+- **Why it hides nothing later.** The exclusion removes only ancestors of
+  `b31ca550`, a fixed commit whose whole tree is on `main` through a reviewed PR.
+  A commit made on this branch afterwards is no ancestor of it, so it is printed,
+  and 4 fails if QA did not list it.
+- **How it is logged.** The first line stays honest: `result=different`, with the
+  five as `foreign`. A second line has the second command, `foreign=none`,
+  `result=match` and the link to the maintainer's decision.
+- **Cost:** one maintainer decision and one extra command per Review round.
+  **Left open:** the rule itself (#1150), and the existing `--no-merges` residual.
+- **Without the waiver** Review stays blocked until #1150 is merged, or the branch
+  is rebuilt from `main` with new commits, which needs new QA and D6 evidence.
+  Rejected: a filter by author or subject (all roles share one login), and a
+  hand-kept skip list without conditions 1 and 2.
+
+**Shares, added to those above.**
+
+- QA: the S1310 and S946 arms with their scenario text; a matching `codex-home`
+  beside each report the fixtures write (`record_file` in `matrix.py`), and one
+  naming the arm's home where an arm of `approve` sets `CODEX_HOME`; the file and
+  the code in `seam.md`. S946 covers F75, so QA's `Covers:` line gains S946.
+- Developer: the write in `role-process.sh`; the comparison in `op_approve`, with
+  D7's reader and home helper; `codex-home` in the file list of
+  `docs/model-routing.md`; the CHANGELOG clause.
+- Affected cases: S1310 and S946 change. Every case whose lab calls `approve`
+  gets the record through `record_file` (Amendment 2's list). To run for
+  `role-process.sh`: S743-S750, S752, S753, S949, S1107, S1114 and S1118-S1120.
+
+**AC consistency.** None is contradicted or narrowed. AC7 is widened: `approve`
+also refuses when it cannot show that its Codex home is the approver's. The scope
+grows by `role-process.sh` (F75), which the issue does not name; Product decides
+whether AC7 and the issue's `Covers:` line say so.
+
+**Violated when:** `approve` reads a login before the homes were compared, or
+accepts a report without a matching record; the record holds more than the path;
+or a home's path reaches output, ledger, state or evidence.
+
+**Amendment 5, 2026-12-25 — Decision 212 (the limits of the approver login scan)
+and two approver pre-checks (D7).** No code, test, scenario or claim changes.
+
+**Decision 212**, the maintainer's words, relayed verbatim by the manager:
+"D212: 1". It accepts these limits of the approver login scan: no fragments or
+unusual encodings, no login renewed between launch and approve, no separate API
+key in the environment, no deliberate tampering with the launch record. Presented
+together with it: the run instructions say that the login must be recent and that
+Codex isn't used elsewhere with the same login folder in the meantime. It answers
+Q3 of #1148's issue body and covers those named D7 residuals (above, and in
+Amendments 2 and 3) and no others.
+
+**Operating rules, added to A107 addendum 6 §5's pre-checks**, next to
+Amendment 3's:
+
+- Before the approver is launched, the login in the approver's Codex home is
+  recent. This guards against Codex renewing the login during the approver's
+  session, the likeliest residual: `approve` would then scan for other values
+  than the ones the approver held.
+- From the approver's launch until `approve` has run, no other Codex session uses
+  that home. This guards against another session renewing or replacing the login
+  in that time, with the same effect.
+
+No code checks either rule; the orchestrator holds both. "Recent" lowers the
+chance of a renewal and does not rule one out. No age is set here. The Developer
+writes both rules into `docs/codex-role-launch.md`, the run document that gets
+L3's sentence.
+
+**No test.** Nothing enforces either rule, so no case could go red for a broken
+one. No existing scenario changes.
+
+**Effort:** Developer small (about 10 lines), QA small.
+
+**Amendment 4, 2026-12-25 — the branch is replayed on `main` 17287a88, so QA test
+provenance runs as written; Amendment 3's waiver recommendation is withdrawn.**
+[V] means read at 970b6b40. The replay itself was not run.
+
+**Decision.** #1148's own commits are cherry-picked, in order and unedited, onto
+`17287a88` on a new branch, `wip/1148-trial-run-safety-2`, **before QA's next
+dispatch and without waiting for B's combined PR**. No contract rule is waived.
+
+- **Why it applies cleanly.** [V] `b31ca550`, the parent of the first #1148
+  commit, and `17287a88` have the same tree (`80d24abe`). The one merge in between,
+  `bf2530d8`, has the tree of its first parent `e2f46ea0` (`ee96b468`), so leaving
+  it out loses nothing. Every pick therefore starts from its original parent's
+  tree and must give the original commit's tree.
+- **Why it hides nothing.** What disappears from the history is #1035's commits,
+  whose whole tree is on `main` through PR #1142, and that merge. Any later commit
+  on a QA path is still printed by the unchanged provenance command.
+- **Why not after B's merge.** [V, `origin/fix/1119-guard-fixture-lows` at
+  c473f742] B appends to `ARCHITECTURE.md` and `TEST-SCENARIOS.md` exactly where
+  #1148 does, and both add to the same part of `CHANGELOG.md`. Picks onto that
+  `main` would be expected to conflict, in commits of three roles, and the
+  tree-by-tree proof would be gone. After the replay, B's merge comes in as one
+  ordinary `main` merge; each owning role resolves its own file. That merge does
+  not bring the finding back: `^<main tip>` excludes B's commits.
+
+**Steps, all by the orchestrator.** `OLD` is the WIP head that holds this
+amendment, `NEW` the replayed head.
+
+1. No role is at work on the branch, the tree is clean, and the remote WIP head is
+   `OLD`. `git log --reverse --no-merges --format='%H %T %s' OLD ^17287a88 ^b31ca550`
+   gives the list: the 13 commits from `0969d132` to `970b6b40`, then this
+   amendment's. The same range with `--merges` prints only `bf2530d8`.
+2. `git checkout -b wip/1148-trial-run-safety-2 17287a88708e7f256f2f8da4fea4c11bf700862d`.
+3. One `git cherry-pick -x <the listed SHAs, in order>`. `-x` puts each old SHA in
+   the new commit's message. No hook is switched off.
+4. Checks; all must hold:
+   - `git log --reverse --format='%T %s' 17287a88..NEW` equals step 1's trees and
+     subjects, line by line. This covers every commit, not only the head;
+   - `git diff --quiet OLD NEW` exits 0, and `git status --porcelain` is empty;
+   - `git merge-base --is-ancestor b31ca550 NEW` exits 1;
+   - the provenance command as written, on `NEW` with the `qa_tests` paths of QA
+     report 3, prints exactly the four replayed QA commits.
+5. Push without force; the remote head equals `NEW`. The Pipeline log gets the
+   old-to-new table with both heads and the results of step 4.
+
+A pick that stops, or a check that fails: nothing is resolved, skipped or pushed
+further, and it returns to the Architect. The waiver does not revive by itself.
+
+**OR46: within the closed list, as (a) and (b).** It is one named command whose
+unedited result is committed, as OR49 has the orchestrator commit a merge with its
+markers unedited under OR46(b). A42 calls content authored when a person's or
+model's judgment is in it; step 4 shows that none is. Once anything must be
+resolved, that no longer holds and the owning role gets it. [V] No role's profile
+in `docs/model-routing.md` allows `git cherry-pick`, and the commits belong to three
+roles.
+
+**QA artifact: a new record is needed, but no extra dispatch.**
+
+- QA report 3 stays usable for the scenario comparison: its base `17287a88` is an
+  ancestor of `NEW`, and both hashes hold. Its `qa_commits` line does not: the old
+  SHAs are no ancestors of `NEW`, which is `unresolved` by rule.
+- QA has to write a superseding report anyway for Amendment 3's arms. Its
+  `qa_commits` lists the four **new** SHAs plus QA's new commits, never the old
+  ones; the old-to-new pairs stand in prose. "The commits of superseded reports
+  included" is met by their replayed form: the line identifies commits of the head
+  under review, and the rule requires each to be its ancestor.
+- The red proofs keep their value: each old QA commit and its replay have the same
+  tree. The new report says so and names both SHAs.
+- After B's merge QA's artifact needs a new base, because its last hunk is at the
+  end of the file B extends. That was so without the replay too.
+
+**What names old SHAs.** Reports, the Pipeline log and the "[V] read at" notes in
+this entry are history and stay unedited; the table maps them. Nothing has
+been promoted, so no D6 promotion evidence is lost: the final D6 runs on the final
+head. Briefs from now on name the new branch and the new SHAs.
+
+**Branches.** `wip/1148-trial-run-safety-2` fits `wip/<issue>-<slug>`. The PR
+branch takes the same slug, `feature/1148-trial-run-safety-2`; [V] no
+`feature/1148-*` branch was known here. The old WIP ref is frozen at `OLD`: no
+commit, no promotion. It is removed after the PR's merge together with the new one,
+each under WORKFLOW.md's tip check, the old one against `OLD`.
+
+**Left open:** the rule itself (#1150). **AC consistency:** no AC is touched.
+
+**Violated when:** a replayed commit's tree differs from its original's; anything is
+committed on the old branch afterwards; or a QA report lists an old SHA in
+`qa_commits`.
+
+**Amendment 6, 2026-12-25 — an operator's SIGTERM ends `grade`, `author` and
+`preflight` through the sweep, and an unfinished grading is repeated whole, from
+a recorded start (D4, L2; PR #1152 Review round 1, findings
+`grade-term-stop-kills-without-sweep` and `crashed-grading-cannot-be-repeated`).**
+[V] means read at 025d4861; nothing was run.
+
+Both findings are design defects, and both get a code change. A stated limit was
+weighed for each and rejected: for the first, the only honest rule would be "do
+not stop `grade`"; for the second, one crash would cost all paid pairs.
+
+**D12 — One stop for the three operations that launch sessions on the main
+thread.**
+
+- [V] Sessions start only through `launch_session`. Its callers are `run`
+  (reviewers and availability probes), `grade` (graders and probes), `author`
+  and `preflight`, offline and live. Only `run` handles SIGTERM
+  (`Dispatcher.go()`). `author` and `preflight` have `grade`'s gap.
+- [V] `fetch`, `plan`, `approve`, `seal`, `push`, `report`, `verify` and
+  `check-public` start no session and make no session copy of a login. SIGTERM's
+  default action stays right for them; `approve` holds the approver's login in
+  memory only.
+- What is reused: the Runner's stop (`stop_all`, with its grace of 10 s and its
+  tree end) and the sweep in `launch_session`. What cannot be reused is
+  `Dispatcher.go()`'s join loop: there the sessions run in worker threads and the
+  main thread polls. Here the main thread itself waits in the session.
+- **Rule.** `Run` gets one method, called by the three operations directly after
+  their `Runner` exists, so after `lead_process_group` and before any session:
+  - it installs a SIGTERM handler that only records the request, as X2 requires
+    (no lock, no signal, no write);
+  - one daemon thread polls the record and calls `runner.stop_all()` once. Every
+    place that already looks at `runner.stop_time` then works unchanged: the
+    session's wait, the refusal of a later launch, and Capacity's waits;
+  - the handler stays until the process ends, so a second TERM does not cut the
+    sweep or the exit sweep short.
+- **One place decides.** At its end, after the sweep, its ledger entries and
+  `Contained.close()`, `launch_session` raises an operator-stop exception when a
+  stop was recorded. `SessionProcessesLeft` and `SessionCopyLeft` come first, so
+  a failed end is never reported as a clean stop. An exception of the launch
+  itself goes on as today. `main` maps the new exception to the line `stopped`
+  and `EXIT_STOPPED`, the outcome Ctrl-C has.
+- `op_grade`'s `NoCapacity` branch checks the same record first: a stop during a
+  wait ends as `stopped`, with no `grading` entry.
+- **A hit wins.** When the process already announced a credential hit, the
+  operator's stop is not raised, and the hit's own path ends the operation with
+  its closing entry. Otherwise a hit could leave a grading repeatable.
+- What a stop leaves:
+  - `grade`: no `grading` entry and no judgment from the cut session. It is an
+    unfinished grading, and D13 repeats it.
+  - `author`: no `author-attempt` entry and no `author-missing` line. The next
+    `author` takes the next attempt number, as today.
+  - `preflight`: no `preflight` entry. A live one has already retired the old
+    admission, so nothing is admitted until a new complete preflight.
+- The cut session's return and stream are neither written nor judged. That is
+  what Ctrl-C does today, and it keeps the change to one check. No `stop` ledger
+  entry is written: [V] `Analysis` gives the last `stop` entry's reason to pairs
+  that never ran, so an entry from `grade` could change their published reason.
+- A stop that arrives after the last session of the operation has ended changes
+  nothing: the operation completes.
+- `run` does not change. It never calls the new method, so the check in
+  `launch_session` never fires there.
+
+**D13 — An unfinished grading is repeated whole; a finished one never is.**
+
+- [V] A second `grade` would refuse `write-once` on the first projection.
+- **Rule.** `grade` appends `grading-start` with `n` (1, 2, ...) after its last
+  opening check, the pool's, and before its first store and launch.
+  - **Finished** means that a `grading` entry exists, whatever its status:
+    `complete`, `control-failed`, `capacity`, `profile-drift` or
+    `credential-hit`. `grade` then refuses `already-graded`, as today.
+  - Without one, `grade` may start again. It launches every control and every
+    unit grader afresh. `Book` drops the `grade` and `control-grade` entries that
+    precede the latest `grading-start`, so no earlier judgment is counted.
+  - Start 1 keeps today's evidence paths. Start n above 1 puts the same layout
+    under `repeats/r<n>/`. Nothing is overwritten, and the write-once rule stays.
+  - `run` refuses `already-graded` on a `grading-start` entry too, beside the
+    three kinds of D4.
+- **The way out is `seal`, `push`, `grade`.** [V] The new entries make the sealed
+  copy stale, so a direct second `grade` refuses `seal-not-on-remote`. The
+  unfinished attempt is therefore on the private remote before it can be
+  repeated. No new option and no new operation is needed.
+- **Bound.** [V] The pool holds twice the graders of the largest pass, and used
+  parents stay used. One repeat fits unless replacement graders used up the
+  spare; further ones fit while the pool lasts. After that `grade` refuses
+  `grading-pool-empty`, and this is final: the run gets no graded result, and the
+  way on is A107 addendum 6 §5's restart in a new run directory.
+- The count of grader sessions in `results.json` includes unfinished passes, by
+  their `grade` and `control-grade` entries. So `Book` drops earlier judgments
+  from its index, never from its list of entries. The schema does not change.
+- Side effect: `grading-start` precedes the first grader, so the window of the
+  deferred low `run-open-while-first-grader-has-no-entry` closes as well. Nothing
+  is added for it.
+
+**Operating rules, replacing the L2 rule above in A107 addendum 6 §5's
+pre-checks.**
+
+- Log the printed `process-group id` of `run`, `grade`, `author` and `preflight`.
+- Stop with `kill -TERM -- -<id>` and wait for the process to end; its session
+  gets 10 s before it is killed. SIGKILL comes only if it does not end.
+- Do not stop with Ctrl-C or by closing the terminal. [V] In `run` Ctrl-C ends the
+  main thread while the workers still hold sessions, and SIGHUP has no handler
+  anywhere in the operation. This joins L2.
+- After a SIGKILL or a host crash, before anything is repeated: check that no
+  process of the logged group is left, and that the maintainer's list of left
+  login copies (amendment 9 Y4) includes every one under the run directory.
+- To repeat a grading: log the reason first, then `seal`, `push`, `grade`. Nobody
+  reads the unfinished pass's grades before the repeat has finished, and a pass is
+  never stopped because of them. The result PR names the number of starts and each
+  reason. No code checks this rule; the sealed ledger shows every start.
+
+**Rejected.** (a) A handler that raises: a TERM during the sweep would cut the
+sweep itself. (b) A handler that calls `stop_all`: it can wait on a lock the main
+thread holds (X2). (c) The sessions of `grade` in a worker thread, as in `run`:
+Ctrl-C would then stop sweeping there too. (d) A `grading` entry with status
+`stopped`: an operator's stop would throw away the paid pairs. (e) Resuming a
+partial grading: two passes under different conditions would be mixed. (f)
+Overwriting: it destroys the evidence that there was a first pass.
+
+**Falsifying checks**, offline and synthetic. They need **two new scenario IDs**;
+#1148's range is used up, so the orchestrator extends it (OR41) and none is
+claimed here.
+
+- *Stop* (D12). `grade` with a sleeping grader whose session holds a synthetic
+  login copy; SIGTERM to the printed group. The copy is gone or named `left`, no
+  grader process lives, the outcome is `stopped` with `EXIT_STOPPED`, and there is
+  no `grading` entry and no judgment from the cut grader. Arms: TERM to the
+  runner's pid alone; a grader that ignores TERM; a second TERM during the stop; a
+  TERM during a capacity wait (no `capacity` status); `author` (no
+  `author-missing`, and the next call is accepted); `preflight` (no `preflight`
+  entry, and in a live directory with stand-in runtimes `author` then refuses
+  `preflight-not-shown`). Red today: the runner dies of signal 15.
+- *Repeat* (D13). `grade` is killed with SIGKILL after a unit's first grade, which
+  is scripted `not-detected`. A direct `grade` refuses `seal-not-on-remote`. After
+  `seal` and `push`, `grade` launches all controls and units afresh, now scripted
+  `detected`, and completes; `report` shows `detected`, `verify` matches, and the
+  first pass's files are byte-identical. After a further `seal` and `push`, a
+  third `grade` refuses `already-graded` with no grader. Red today: `write-once`.
+  Red also when `Book` keeps the first pass's grades.
+- S1307 gains the arm "a `grading-start` entry alone".
+- That a hit wins over a stop is checked by reading, unless QA finds an arm
+  without a timing race.
+
+**Shares, added to those above.**
+
+- QA: the two new scenarios, the S1307 arm, and `seam.md` (the `grading-start`
+  entry, `repeats/r<n>/`, and `stopped` for the three operations). The new cases
+  are committed red first.
+- Developer: `merge-risk-run` (the `Run` method, the check in `launch_session`,
+  `main`, `op_grade`, `Grading`'s paths, `Book`, `op_run`); the stop rule in the
+  runner's header and in `lead_process_group`'s docstring; the CHANGELOG bullet.
+  `Runner` and `Dispatcher` do not change. A `Run` on which the method was never
+  called has no stop asked.
+- Affected cases: S1307; S1090, whose arm (q) interrupts a `grade` and must still
+  end in `grading-pool-empty`; and every case that runs `grade`, `author` or
+  `preflight`, among them S1085-S1099, S1151, S1152, S1155-S1161, S1198,
+  S1200-S1209, S1250-S1259 and S1304-S1306.
+- The runner is a bound file, so this lands before the manifest is frozen.
+
+**AC consistency.** No AC is contradicted or narrowed. AC4 is widened by one entry
+kind. The stop of the three operations and the repeat have no AC of their own;
+Product decides whether to add them, and whether the issue's L2 rule and `Covers:`
+line follow this amendment.
+
+**Violated when:** a SIGTERM ends one of the three operations without the sweep of
+its open session; a stopped session's outcome is recorded as a judgment, an
+`author-missing` or a `capacity`; a `grade` starts although a `grading` entry
+exists; a judgment from before the latest `grading-start` reaches a result; or a
+repeat overwrites a file of an earlier pass.
+
+**Effort:** Developer small to medium (about 60-90 lines), QA medium.
+>>>>>>> origin/main

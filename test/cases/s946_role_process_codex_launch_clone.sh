@@ -126,6 +126,68 @@ rp_until 20 test -e "$RP_RUN/exit"
 [ ! -e "$RP_RUN/clone" ] || fail "S946/claude-no-clone — a Claude run got a role clone"
 [ "$(cat "$RP/stub/claude.1.cwd" 2>/dev/null)" = "$(rp_real "$RP_PROJ")" ] || fail "S946/claude-cwd-is-the-top-level — the Claude child left the invoking top level"
 grep -qxe '--add-dir' -e '--ignore-rules' "$RP/stub/claude.1.argv" 2>/dev/null && fail "S946/claude-not-through-the-launcher — the Claude argv holds the launcher's inserted set"
+[ ! -e "$RP_RUN/codex-home" ] && [ ! -L "$RP_RUN/codex-home" ] || fail "S946/claude-no-codex-home — a Claude run got a codex-home record"
+
+# --- the Codex home record beside the report (#1148 AC7; A136 amendment 3) ----------------------------------
+# <run>/codex-home: the resolved path of the home codex-role-launch.sh uses, ${CODEX_HOME:-$HOME/.codex}, and one
+# newline. Every home below is a path of this fixture.
+rp_env_set "STUB_RESULT=$(rp_report Developer "$RP_CODEX_MODEL")"
+
+# the record of the run in RP_RUN, one '|' per newline
+record_text() {
+  if [ -f "$RP_RUN/codex-home" ]; then tr '\n' '|' <"$RP_RUN/codex-home"; else printf '<absent>'; fi
+}
+# home_record <tag> <dir>: the run in RP_RUN holds exactly <dir>, resolved, and one newline
+home_record() {
+  printf '%s\n' "$(rp_real "$2")" >"$RP/expected-home"
+  [ -f "$RP_RUN/codex-home" ] && cmp -s "$RP/expected-home" "$RP_RUN/codex-home" \
+    || fail "S946/codex-home-$1 — <run>/codex-home is '$(record_text)', not '$(rp_real "$2")|'"
+}
+codex_run() {
+  rp_launch Developer codex "issue:$RP_WORK_ITEM"
+  [ "$rp_st" = 0 ] || fail "S946/codex-home-$1-launch — launch exited $rp_st: $rp_err"
+  rp_until 20 test -e "$RP_RUN/exit" || fail "S946/codex-home-$1-ends — no exit sentinel"
+}
+
+# the default fixture CODEX_HOME, a directory (launch 1)
+RP_RUN="$RUN1"
+home_record set "$RC/codexhome"
+
+# a link: the physical path, not the link's
+mkdir -p "$RC/real-home"
+ln -s "$RC/real-home" "$RC/home-link"
+rp_env_set "CODEX_HOME=$RC/home-link"
+codex_run link
+home_record link "$RC/real-home"
+
+# a relative value resolves in the role clone, where Codex runs: `..` is the run directory
+rp_env_set "CODEX_HOME=.."
+codex_run relative
+home_record relative "$RP_RUN"
+
+# unset, and empty: $HOME/.codex, itself a link here
+mkdir -p "$RC/dot-codex-real"
+rm -rf "$RC/home/.codex"
+ln -s "$RC/dot-codex-real" "$RC/home/.codex"
+rp_env_del CODEX_HOME
+codex_run unset
+home_record unset "$RC/dot-codex-real"
+rp_env_set "CODEX_HOME="
+codex_run empty
+home_record empty "$RC/dot-codex-real"
+
+# no directory there: no path is recorded, nothing is made there, and the run goes on as before
+: >"$RC/home-is-a-file"
+for spec in "missing:$RC/no-such-home" "file:$RC/home-is-a-file"; do
+  tag="${spec%%:*}"
+  rp_env_set "CODEX_HOME=${spec#*:}"
+  before="$(rp_codex_calls)"
+  codex_run "$tag"
+  [ ! -s "$RP_RUN/codex-home" ] || fail "S946/codex-home-$tag-no-path — a home that is not a directory is recorded: '$(record_text)'"
+  [ "$(rp_codex_calls)" = "$((before + 1))" ] && [ "$(cat "$RP_RUN/exit" 2>/dev/null)" = 0 ] && [ -s "$RP_RUN/report.md" ] \
+    || fail "S946/codex-home-$tag-run-unchanged — the child did not run to exit 0 with a report (exit '$(cat "$RP_RUN/exit" 2>/dev/null)')"
+done
+[ ! -e "$RC/no-such-home" ] || fail "S946/codex-home-missing-not-made — the launch made the missing home"
 
 # --- the source: the launcher is named, the retired Codex line is gone (comments excluded) -------------------------------
 if rp_src_code >"$RP/src.txt"; then

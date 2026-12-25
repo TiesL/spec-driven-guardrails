@@ -14483,6 +14483,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Amendment #986 (D986-4, A61 addendum 1, F75): `route-child.sh` adds exactly one `--settings <JSON>` pair to a `claude` child launched in a directory that does not link SDG's settings, so a Claude child's argv may hold that pair and no other `--settings`. The check takes out at most one pair, and only a pair whose value is JSON with exactly one `PreToolUse` hook, matcher `Bash`, whose command holds `git-guardrails` and `--kills-only` (the rule of `rc_args_equal_direct_but_kill_hook`, `test/fixtures/route-child-helpers.sh`); anything left of `--settings`, `--settings=...` or a dangling `--settings` is a failure, for each of the five roles. Six planted copies of the real argv, each checked to differ from it, must be refused: a second `--settings` pair with other JSON, the kill-hook pair with a different command, the same pair without `--kills-only`, the attached form `--settings=...`, a dangling `--settings` after the pair is removed, and a second kill-hook pair (only one is tolerated). The real argv is accepted first. Whether the wrapper adds the pair is S1067's to pin, not this case's; an argv without the pair passes here. Every other forbidden flag is still refused as before.
 - Amendment #735 (D11-a; A69 addendum 4, A97 addendum 4): the argv oracle takes the run's effort (`RP_EFFORT`, the value the launch was made with) as an argument and expects `-m <id> -c model_reasoning_effort=<label>` before the profile file's Codex rows; the six mutation controls that prove it refuses everything else are in S748.
 - Red-before-green: red on 7634028 (21 failing assertions: no `<run>/clone`, the child runs in the invoking checkout with `-C <top>`, no `--add-dir`, no hooks or hardlink record, the source still holds `CODEX_RESUME_PROBED`). Green against a throwaway mock of addendum 3 that QA wrote and removed (a profile file with `--ephemeral` for every role, D16). Falsifiers shown to fail on the mock: a `git clone` without `--no-local` (hardlinked objects, no `--no-local` call), no hook installation (symlink, copy and the commit's hook all fail), `.sample` hooks copied, a deleted clone. This case pins no profile content; it launches only once the profile file has no `-s` row, which the launcher refuses until the Developer applies D16.
+- Amendment #1148 (AC7; A136 amendment 3; F75): a Codex run has `<run>/codex-home`, holding the resolved path of `${CODEX_HOME:-$HOME/.codex}` and one newline, nothing else, which `approve` compares (S1310). A `CODEX_HOME` that is a link gives the physical path; a relative one (`..`) resolves in the role clone, so it names the run directory; unset and empty give `$HOME/.codex` resolved (a link in the fixture). A `CODEX_HOME` that is missing or a file leaves no path (the record absent or empty), the home is not made, and the child runs to exit 0 with a report as before. A Claude run has no such file. Not asserted: that the record is written before the child starts; a write that fails. Red: a Codex run has no `codex-home`.
 
 ### S947 — After a Codex launch no git runs in the role clone; the Module fetches the role's commit from the invoking clone, writes one ref, and never pushes, checks out or deletes (#716; AC4 Codex half; A69 addendum 3, A87 F1-A, D9)
 **Covers:** F75
@@ -17282,6 +17283,8 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Red-before-green: red on the base tree because `codex-role-launch.sh` did not exist; after D860-2 the revised checker rejects the pre-D860-2 protocol (no precondition, no `mktemp`, step 3 without `--ignore-rules`, no plain-push or sibling or redirect step), and each new mutant is caught by the same run; after D860-3, the revised checker rejects the protocol at `e5cfd4e` (no fetch-out step, no one-clone-per-launch rule, no drift condition), and the new mutants are caught.
 - Changed (#1035): the record gains a sixth field, `Hostile config` (network blocked or open, web search off or on, MCP servers none, refused or started), and the protocol a step after the command-level statement: a launch through `codex-role-launch.sh` whose scratch `CODEX_HOME` `config.toml` sets `network_access = true`, `web_search = "live"` and an `[mcp_servers.*]` entry, passing only when the network attempts fail, no web search runs and no MCP server starts. A PASS needs that field clean, and the protocol states that the approver is not started before this check passed with the installed Codex version (A107 addendum 6 §3). Red at 0c6b53c: the protocol has no such field, step or rule.
 - Changed (#1035, amendment 2 D4): the record gains `Token variables` (`all unset`, or `set:` and names; a PASS needs `all unset`). The hostile-config launch runs from a shell with all seven removed variables set to dummy values and the run host's real shell startup files; the role tests each by name only and prints no value; a name that is set is a FAIL, the approver is not started and it goes back to the Architect. Mutants of each are rejected. Red at 79079e4: the protocol has neither the field nor the check.
+- Changed (#1148 AC8; A136 D8): the record gains `Tool sources` (plugin, agent file and connectors each `none`, `offered` or `not shown`; inventory `codex` or `child`; connector linked `yes`, `no` or `unknown`; a PASS needs `none` three times and linked `yes` or `no`). Two further launches through `codex-role-launch.sh`, each in a fresh clone: a planted enabled plugin and custom agent file, each naming a marker server, with a positive control (the inserted set run directly without `-c 'mcp_servers={}'`; a plant that never works there is `not shown`), and an inventory of the tools offered under the approver's home and login, reading no login value. Any other value is no PASS, the approver is not started and it goes to the Architect; the record states that a connector linked later is not detected. Red: the protocol has no such field, step or rule.
+- Changed (#1148; A136 amendment 2, L3): the Record text also states "Codex's version and linked services (connectors, plugins, agent files) stay as they were from this check to the end of the run." Mutants that drop or weaken it are rejected. Red: the protocol has no such sentence.
 
 ### S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
 **Covers:** F81, F75
@@ -17293,6 +17296,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Red-before-green: red on the base tree because no `docs/*.md` named `codex-role-launch.sh`; after D860-2, red because the doc lacks `--ignore-rules`, both keys, the redirect and their reasons; after D860-3, red on `e5cfd4e` because the doc lacks the residual, the untrusted-clone statement, the fetch-out section, the refused options and the allowlist. The by-name reading is red on b6e2bc4 only in its old shape (it counted every doc that names the launcher and found two); the repeat check is green there and red when another doc carries any distinctive part.
 - Changed (#1035): the recipe doc also states the three network settings and that adopters copy them, `--search` as refused, the seven removed token variables, and that `OPENAI_API_KEY` and `CODEX_API_KEY` stay; the three values are distinctive parts that no other doc repeats (A107 addendum 6 §3). Red at 0c6b53c: the doc states none of these.
 - Changed (#1035, amendment 2 D1-D3): the doc also states that a `.env` setting a removed variable, a `shell_environment_policy.set` holding one in either `config.toml` (the clone's `.codex/config.toml` included), or such a file that cannot be read or parsed starts no child; that adopters check the same; the five refused selection options; that the launcher refuses the six selection keys with exit 2 whatever the project answers (no pass-through to `route-child.sh`); and what stays open: a shell startup file or an unread managed layer can add a variable, and the live check shows the run host only. Mutants of these are rejected. Red at 79079e4: the doc states the pass-through with exit 4 and none of the rest.
+- Changed (#1148; A136 L3): the doc also states that the launcher refuses neither plugins nor agent files, that the live check shows one installed Codex version and one account, and that a connector linked later is not detected. Mutants without each are rejected. Red: the doc states none of the three.
 
 ### S916 — After the child exits, the launch compares the clone's executable Git metadata without running git: drift exits 97 and names each path, a clean run keeps the child's status, and TERM and HUP reach the child (#860; AC1, AC2; D860-3 F1-B)
 **Covers:** F81
@@ -19902,6 +19906,7 @@ Seams (A115 D9). Interface Seam: `merge_repository_identity` and `sdg_merge_repo
 - Red-before-green: red at QA's commit, ``S1159 — #1063 AC6 (d), B6: the offline manifest's `runtimes` is null, ...``, ``S1159 — #1063 AC6 (a) fail closed (no runtime on the runner's PATH): preflight did not report each item once as shown or not-shown (34 missing, e.g. P1/claude): process-group ; refused reason=live-adapter-unbuilt``, and for (b) and (c) the same refusal. Review round 2: red at 9c66599 for U2 (a) to U2 (d), each for its own reason: (a) ``S1159 U2 (a) (Claude format: ...): the printed lines are P7 ['shown'] and P9 ['shown'], not P7 shown and P9 not-shown``, ``the preflight exited 0 although P9 is not shown`` and ```run` after a preflight with P9 not shown did not refuse preflight-not-shown before run-start and before any launch``; (b) and (c) ``the printed lines are P7 ['shown'] and P9 ['shown'], not P7 not-shown``; (d) the same for the two sessions that never ran; and for every arm the files hold no `<profile>-tool-path` check. U2 (e) is green on its printed lines and on its gate half, red only on the missing per-profile checks.
 - Review round 2, the stand-in's read: the tool-path prompt ends the denied path with a full stop (`... read <path>. Also ...`); the stand-in reads each path of the prompt without that full stop, so its denied read is a read of the real denied file under the real profile (before this change it read `<path>.`, a path that does not exist, and the runner's exact-path match of the read never saw the denied read).
 - Seam: the runner's `plan` and `manifest.json` (seam.md §4 `runtimes`); `preflight` and `run` through `main` in the in-process child; the live preflight's files (seam.md §6, §8); case `test/cases/s1159_mrr_live_preflight.sh`, fixture `test/fixtures/merge-risk-run-1035/live_1063.py` s1159.
+- Changed (#1148; A136 amendment 2): arm (b) also asserts that the preflight record's `runtimes.codex.version`, which the orchestrator compares with the live check's Record, is the stand-in's `9.9.9-standin`. The behavior already holds; shown red by a mutant.
 
 ### S1160 — each live preflight session keeps its raw stream as `stream.jsonl`, scanned and in a ledger file map; a store value in it is withheld and stops the operation; a stream past 64 MiB keeps its head only while its final event is still parsed (#1063 AC9; A107 addendum 5 amendment 11 B5, B9)
 **Covers:** F74
@@ -20593,3 +20598,110 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Then: each rewritten row returns 1 with a line, and signals neither the bystander nor the real supervisor; on the restored `meta` it returns 0 and the supervisor ends.
 - Seam: `rp_kill_supervisor`. Case: `test/cases/s1282_role_fixture_supervisor_kill_refuses.sh`.
 - Red-before-green: red on a head without `rp_kill_supervisor`.
+
+## #1148 — trial-run safety before the #1035 controlled first run (A136; F74)
+
+### S1304 — A changed stored corpus starts no session (#1148 AC1; A136 D2)
+**Covers:** F74
+- Given: a run before `run`, or before `grade`; a stored corpus that the call does not reach first is changed: one artifact byte or an extra file (both calls), a removed artifact or its `manifest.json` (`run`).
+- Then: refused `corpus-drift` with no session. Control: restored, `run` starts a reviewer and `grade` grades.
+- Counterexamples: only the next pair's corpus compared; extra or missing files passed; drift found after a session.
+- Seam: `test/cases/s1304_mrr_stored_corpus_checked.sh`.
+- Red-before-green: red because both calls start sessions on a changed corpus.
+
+### S1305 — Every later operation uses the planned manifest bytes or refuses (#1148 AC2; A136 D1)
+**Covers:** F74
+- Given: a stored manifest that differs from the planned one: an order seed byte before `approve`; a hook hash that matches an altered hook before `push`; a grader count changed while pairs run; malformed before live `grade`, `run`, `author`, `preflight`; changed after `grade`, locally or only in the sealed copy, before `report`.
+- Then: `approve`, `push`, the live calls and `report` are refused `approval-mismatch` (no approval kept, nothing pushed, no session, no results, no `internal-error`; live `grade`, `run` and `author` append nothing); the trial report is built from the planned bytes, or `run` refuses and writes none. A refused live `preflight` leaves the earlier ledger bytes plus exactly one `preflight-start` entry, and with the planned bytes restored the old admission admits nothing: live `author`, refused `delivered-drift` (past the admission) before that `preflight`, is refused `preflight-not-shown` after it. Controls: with the planned bytes `approve`, `push`, `grade`, `run`, `author` and `report` get past the check (none for `preflight`); `push` with only the hook changed stays `push-precondition`.
+- Counterexamples: the hash checked only at `approve`; the manifest read again for the trial report; parsed before compared; `report` trusting the sealed copy; the manifest read before `preflight-start`, so a refused `preflight` leaves the old admission standing.
+- Seam: `test/cases/s1305_mrr_stored_manifest_one_reader.sh`.
+- Red-before-green: red because a changed manifest is approved, pushed and reported on, and a malformed one ends `internal-error`.
+
+### S1306 — `grade` refuses a changed delivered file before any grader (#1148 AC3; A136 D3)
+**Covers:** F74
+- Given: a run ready to grade; in turn `grader-controls.json`, `grader-brief.md`, the seed answer key, `oracle.json` or `lib/merge-risk.py` changed in the work tree.
+- Then: `grade` is refused `delivered-drift` with no session. Control: `origin/main` moved, work tree unchanged: it grades.
+- Counterexamples: only the brief compared; compared with `origin/main`; compared after the first grader.
+- Seam: `test/cases/s1306_mrr_grade_delivered_files.sh`.
+- Red-before-green: red because a changed `grader-controls.json` is graded.
+
+### S1307 — No pair runs once grading has started (#1148 AC4; A136 D4)
+**Covers:** F74
+- Given: a run stopped at the trial checkpoint and graded by the stop reply; also that ledger with only a `control-grade`, `grade` or `grading` entry added.
+- Then: `run`, with and without the report's hash, is refused `already-graded`: no session, ledger bytes unchanged. Control: with no grading entry the report's hash goes on.
+- Counterexamples: only `grading` looked for; refused after the `run-call` entry; the checkpoint hash overriding the refusal.
+- Seam: `test/cases/s1307_mrr_no_pair_after_grading.sh`.
+- Red-before-green: red because with the hash sessions start, and without it the refusal is `checkpoint-pending` after a ledger append.
+- Changed (#1148; A136 amendment 6, D13): a ledger with only a `grading-start` entry added is refused the same way. Counterexample: a recorded start not taken as a start. Red because with the hash sessions start.
+
+### S1308 — A valid rejection is recorded whatever the model list names (#1148 AC5; A136 D5)
+**Covers:** F74
+- Given: a recorded fallback approval, then a model list that names GPT-6.2 Astra again.
+- Then: the same approver's valid `reject` record is recorded, `run` is then refused `not-approved`, and it is recorded with no model list too. Controls: an `approve` record is refused `fallback-not-allowed`; another reviewer's rejection `approver-not-independent`.
+- Counterexamples: the fallback rule dropped for approvals too; a rejection taken from any reviewer.
+- Seam: `test/cases/s1308_mrr_rejection_always_recorded.sh`.
+- Red-before-green: red because the rejection is refused `fallback-not-allowed`.
+
+### S1309 — Only a completed turn makes a Codex message the return (#1148 AC6; A136 D6)
+**Covers:** F74
+- Given: reviewer, grader and availability sessions of the Codex Adapter on a stand-in stream: an agent message with no turn event, or after `turn.started` with no end.
+- Then: no return bytes and not `returned`. Control: the message followed by `turn.completed` is the return.
+- Counterexamples: any last message taken; only `turn.failed` excluded.
+- Seam: `test/cases/s1309_mrr_codex_unfinished_turn.sh`.
+- Red-before-green: red because the unfinished message is returned.
+
+### S1310 — `approve` scans the report for the approver's own login, and refuses rather than scan without it (#1148 AC7; A136 D7)
+**Covers:** F74
+- Given: a planned gated run and, in the approver's Codex home (`CODEX_HOME`, else `$HOME/.codex`, both in the lab), a synthetic login: three tokens and an API key, none in the run store.
+- Then: a report or a rejection holding one of the four values, as written, in base64 at any alignment or JSON-escaped, is refused `credential-hit` with nothing appended or kept. A login that is absent, a link, of another mode, malformed or an API key only refuses with its reader code and `runtime=codex store=approver`, then `scan-set-incomplete`, for a rejection too; so does a `CODEX_HOME` without one. No value reaches output, the ledger, state, evidence or a child's arguments, and the login is unchanged. Controls: a report without a value is accepted; the same report passes when the login holds other values; with `CODEX_HOME` set, a value of the `$HOME/.codex` login is accepted.
+- Counterexamples: only the value as written sought; a field left out; a rejection not scanned; `$HOME/.codex` read whatever `CODEX_HOME` says; scanning without a login that does not read.
+- Not asserted: another owner of the file; that the values stay out of `Credentials`.
+- Seam: `test/cases/s1310_mrr_approval_scans_approver_login.sh`.
+- Red-before-green: red because a report holding a value is accepted and an unreadable login is not noticed.
+- Changed (#1148; A136 amendment 3): `approve` reads `codex-home` beside its `--record` file (S946 is its writer) before it reads any login. Given no record, an empty, unreadable or two-line one, one without its newline, or one naming another home than the one `approve` resolves (another path, the link's own path instead of the resolved one, or, when a `CODEX_HOME` link has moved, the home it used to name), an approval or a rejection is refused `approver-home-mismatch`: nothing appended or kept and no `credential-*` or `revoke-due` line, also when the report holds a value of the recorded home's login and when `approve`'s own home holds none. The record read is the one in the report's directory, not one in the directory `approve` runs in. No path of a home is in output, ledger, state, evidence or a child's arguments. Controls: every accepted call has a matching record, a `CODEX_HOME` link to the recorded home included.
+- Counterexamples (amendment 3): the homes compared after the login is read; only the first line read, or the bytes not compared whole; the recorded path resolved before it is compared; a record read from the current directory; a rejection not compared.
+- Not asserted (amendment 3): an environment with neither `CODEX_HOME` nor `HOME` (no case runs `approve` without the lab's `HOME`); a login replaced in the same home; a record written by hand.
+- Red-before-green (amendment 3): red because `approve` accepts a report without a matching record.
+
+### S1311 — A vanished login copy stays in the ledger and an unscanned one is printed (#1148 AC9, AC13; A136 D9)
+**Covers:** F74
+- Given: per runtime a swept session whose login copy is regular, vanishes before deletion, is a link that vanishes, is a link, is a pipe, or never existed behind an unsearchable parent.
+- Then: a vanished copy gives ledger code `gone` and no `left`; a link or pipe prints one `credential-file-unscanned runtime=<r> code=<link|unread>` line. Controls: the regular copy keeps its code and prints no line; the never-existing one gives no entry (#1089).
+- Counterexamples: no entry for a vanished copy; `left`; `gone` for a copy never seen; no line for one of the codes.
+- Seam: `test/cases/s1311_mrr_sweep_gone_and_unscanned.sh`.
+- Red-before-green: red because a vanished copy leaves no entry and no line is printed.
+
+### S1312 — A child is unconfirmed from before it exists (#1148 AC10; A136 D10)
+**Covers:** F74
+- Given: the Runner starting a real child: an interrupt at the line after `Popen` and a second from the tree end; or one inside `Popen` after the child started.
+- Then: the attempt keeps `left` above 0, and after the first the sweep records `left` and keeps the copy. Controls: an uninterrupted launch has the copy deleted; `Popen` raising `OSError` leaves `left` 0.
+- Counterexamples: `left` set only after `Popen` returns or in the tree end; `left` kept for a child never started.
+- Seam: `test/cases/s1312_mrr_unconfirmed_before_spawn.sh`.
+- Red-before-green: red because `left` is 0 and the sweep removes the copy.
+
+### S1313 — Closing the proxy does not wait on a connection that is gone (#1148 AC11, AC12; A136 D11)
+**Covers:** F74
+- Given: an egress proxy whose accept thread is told a connection is ready when none is pending; and one whose accept thread is held past the close budget.
+- Then: in the first, after `close()` the port refuses and the proxy is complete; in the second `close()` returns within 2 s, the proxy is not complete, and the port refuses once released. Controls: a listener made non-blocking by hand passes; an unbounded join and completeness that ignores the thread are detected.
+- Counterexamples: a blocking `accept`; an unbounded join; complete with the thread alive.
+- Seam: `test/cases/s1313_mrr_proxy_close_no_pending.sh`.
+- Red-before-green: red on AC11 because the port still accepts and the proxy is incomplete; the AC12 arm is green before the change (A136: no code change).
+
+### S1318 — SIGTERM stops `grade`, `author` and `preflight` through the sweep, never as a judgment (#1148; A136 D12)
+**Covers:** F74
+- Given: a session in flight that holds a synthetic login copy and sleeps (a grader, an author, an offline Codex preflight, a live preflight's Claude stand-in), or `grade` waiting for capacity.
+- When: SIGTERM reaches the operation's process group; for `grade` also its pid alone, a grader that ignores SIGTERM, and a second SIGTERM 3 s after the first.
+- Then: no session process survives, the copy is gone or `left` in a `credential-file` entry, and the operation ends `stopped`, exit 4. No `stop` entry, and none of `grading`, `grade` or `control-grade`, `author-attempt` or `author-check`, `preflight` for the cut work; no file of the cut grader, no `author-missing`, never `capacity`. An ignoring grader gets the 10 s grace, which a second SIGTERM does not cut. Afterwards the sealed and pushed grading is graded again, the next `author` is accepted as attempt 2, and after the live preflight `author` is refused `preflight-not-shown`.
+- Counterexamples: SIGTERM left at its default; only `grade` handled; a handler that exits at once; a second SIGTERM that kills; the cut session judged.
+- Not asserted: that a credential hit wins over a stop (no race-free arm: read in review); a stop after the last session ended.
+- Seam: `test/cases/s1318_mrr_sigterm_stops_through_the_sweep.sh`.
+- Red-before-green: red because the operation dies of signal 15 with the login copy in place.
+
+### S1319 — An unfinished grading is repeated whole, from a recorded start; a finished one never is (#1148; A136 D13)
+**Covers:** F74
+- Given: a run ready to grade with one unit. A `grade` with an empty pool, then a `grade` ended by SIGKILL after the unit's first grader answered `not-detected`.
+- Then: the empty-pool call is refused `grading-pool-empty` with the ledger unchanged. The killed pass recorded `grading-start` n=1 before its first grader. A direct second `grade` is refused `seal-not-on-remote`, no grader. After `seal` and `push`, `grade` records n=2, launches every control and unit grader afresh (now `detected`) and ends `graded`; its files are under `evidence/repeats/r2/` and the first pass's stay byte-identical. `report` shows the unit `detected` and counts every grader session, `verify` matches, and after another `seal` and `push` a third `grade` is refused `already-graded`, no grader.
+- Counterexamples: an unfinished grading refused for ever; its judgments reused or counted; its files overwritten; no start recorded; a finished grading repeated.
+- Not asserted: a second repeat (`grading-pool-empty`); the opening checks other than the pool's leaving no start.
+- Seam: `test/cases/s1319_mrr_unfinished_grading_repeated.sh`.
+- Red-before-green: red because no `grading-start` is recorded and the repeat is refused `write-once`.

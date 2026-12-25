@@ -1518,3 +1518,91 @@ Codex: `input_tokens` less `cached_input_tokens`, `cache_read_tokens` the cached
 count, `cache_write_tokens` 0. A limited availability probe sets
 `attempt.extra["limited"]` true and `attempt.extra["retry_after_seconds"]` to
 the reported seconds, else 900.
+
+## 11. Trial-run safety (#1148; A136) [QA]
+
+Refusals, added to section 2's:
+
+- `corpus-drift` (`run`, `grade`): the corpus of any sample, the directory
+  `state/plan.json` names under `samples.<id>.corpus`, is not the bound one:
+  its `manifest.json` does not hash to `corpus_manifest_sha256`, it holds
+  another set of files than that and the listed artifacts, or an artifact does
+  not hash to its listed value. Before any session of the call.
+- `already-graded` from `run` too, when the ledger holds a `grading`, `grade`,
+  `control-grade` or `grading-start` entry. Before the `run-call` entry, so the
+  ledger's bytes are unchanged.
+- `delivered-drift` from `grade` too, when a file the manifest binds differs in
+  the `--repo` work tree. `origin/main` is not compared.
+- `approval-mismatch` from every operation that reads the stored manifest of a
+  planned run, when `evidence/manifest.json` is not the planned bytes, and from
+  `report` when the sealed copy is not. The planned bytes, once read, are used
+  for the whole call.
+
+The sweep, added to section 2's:
+
+- the `credential-file` code `gone`: the sweep's first step saw the session
+  copy and the deletion found no name. The role's other entries stay, and there
+  is no `left`. A name the first step could not see gives no entry, as before
+  (#1089);
+- the progress line `credential-file-unscanned runtime=<r> code=<link|unread>`,
+  one per `link` or `unread` event, with no path and no value;
+- limit L1: a session copy that is a link or does not read is not scanned and
+  not copied back. It is deleted, or named `left`.
+
+The approver's login (A136 D7; S1310):
+
+- `approve` reads `auth.json` in the approver's Codex home, `CODEX_HOME`, else
+  `$HOME/.codex`, of the operation's own environment, after the store's gate and
+  before it scans the record. It only reads it.
+- its token fields and `OPENAI_API_KEY` join that operation's scan set. A hit is
+  `credential-hit`, `revoke-due` and `refused reason=credential-hit`, for an
+  approval and a rejection, and nothing is appended or kept.
+- a login that does not read prints `<code> runtime=codex store=approver`, the
+  code being `credential-missing`, `credential-mode` (a link or another mode) or
+  `credential-format` (another shape, an API key only), then
+  `refused reason=scan-set-incomplete`.
+- the labs plant a synthetic login there (`Lab.setup`, mode 0600) with values no
+  run store holds. No lab takes `HOME` or `CODEX_HOME` from the host.
+
+The launch's Codex home (A136 amendment 3; S946, S1310):
+
+- `<run>/codex-home`: `role-process.sh` writes it for every Codex run, the
+  resolved path (`os.path.realpath`) of the home the launcher uses,
+  `${CODEX_HOME:-$HOME/.codex}`, and one newline, nothing else. A relative value
+  resolves in the role clone. A home that is not a directory, or a failed write,
+  leaves it absent or empty. A Claude run has none.
+- `approve` reads `codex-home` in the directory of its `--record` file, after the
+  store's gate and before it reads any approver login. Bytes other than its own
+  resolved home and one newline, an absent or unreadable file or no home of its
+  own are `refused reason=approver-home-mismatch`, for an approval and a
+  rejection, with no `credential-*` line and nothing appended or kept. The
+  recorded path is compared, never opened or followed, and no home's path is in
+  output, the ledger, state, evidence or argv.
+- the labs write a matching record beside each report they give `approve`
+  (`record_file` in `matrix.py`, which takes the home when the call sets
+  `CODEX_HOME`).
+
+An operator's stop (A136 D12; S1318), for `grade`, `author` and `preflight`:
+
+- SIGTERM to the operation's process group, or to its pid, ends the session in
+  flight through the sweep and its `credential-file` entries, then the output
+  line `stopped` and `EXIT_STOPPED` (4). A second SIGTERM does not cut that
+  short. A wait for capacity ends the same way, never as `capacity`.
+- no `grading`, `author-attempt`, `preflight` or `stop` entry is appended for
+  it, and nothing of the cut session's return or stream is stored.
+- the labs stall one offline session in `safety_1148.py`: a session stand-in
+  that writes or keeps a synthetic login copy and sleeps, run by a driver that
+  loads the runner, points its Adapter's `OFFLINE_SESSION` at the stand-in and
+  calls its `main`. The live arm uses section 8's stand-in runtime.
+
+A repeated grading (A136 D13; S1319):
+
+- `grade` appends `grading-start` with `n` (1, 2, ...) after its last opening
+  check and before its first store or launch. A refused check leaves none.
+- a `grading` entry makes the next `grade` `already-graded`. Without one,
+  `grade` may start again, after `seal` and `push`, and launches every control
+  and unit grader afresh. Only `grade` and `control-grade` entries after the
+  latest `grading-start` count for a judgment; the grader session count keeps
+  them all.
+- start 1 keeps today's evidence paths; start `n` above 1 puts the same layout
+  under `evidence/repeats/r<n>/`. Nothing is overwritten.
