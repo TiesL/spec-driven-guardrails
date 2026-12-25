@@ -55,7 +55,14 @@ STATEMENTS = [
     # launching session holds it; where such a value belongs instead; the fail-closed case
     ("user-env-removed", ["env", "user", "settings.local.json", "launching OR inherit OR already hold",
                           "removed OR no longer reach OR not reach OR does not reach"]),
-    ("user-env-belongs", ["env", "shell profile", ".claude/settings.json"]),
+    # #1154 (AC4; F91 item 3): the three points in one sentence: remove the name from `env` in the user and
+    # local settings, set it in the environment that starts the launcher, and do not add it to an adopted
+    # project's settings file (a link into the shared checkout). The negation is bound to that file.
+    ("user-env-belongs", ["remove", "`env`", "user", "settings.local.json",
+                          "environment that starts `role-process.sh`", "shell profile",
+                          "do not add it to an adopted project's `.claude/settings.json` OR "
+                          "never add it to an adopted project's `.claude/settings.json`",
+                          "link", "shared checkout"]),
     ("user-env-fail-closed", ["env", "settings", "not JSON OR malformed OR cannot be read OR unreadable",
                               "failed reason=exit OR fails closed OR fail closed"]),
     # #1076 (F94, F95; D179, A119 E10 seam 2; AC7): the base-merge rows of Developer and QA, what stays refused, the
@@ -92,9 +99,12 @@ STATEMENTS = [
 # Sentences that were true before #1069 and no longer are (A69 addendum 5): a Claude role child
 # no longer merges the user's settings, and a settings source is cut off. Matched on the
 # whitespace-flattened prose, case-insensitively.
+# #1154: and the two wordings that named the project's settings file as a destination for a variable.
 STALE = [
     ("user-settings-merged", "user's and the project's settings"),
     ("no-source-cut-off", "no settings source is cut off"),
+    ("user-env-old-destination", "shell profile or in the `env` of the project's `.claude/settings.json`"),
+    ("user-env-old-destination-short", "shell profile or the project's `.claude/settings.json`"),
 ]
 
 
