@@ -219,9 +219,10 @@ def lead_process_group():
     setpgid, or a hand-over channel that closes without the relay's done (note 4 F1 step 4), fails it before any
     session starts. The original process only relays (`_relay`) and never returns.
 
-    Stop rule (#1148 A136 D12): stop by `kill -TERM -- -<id>` with the printed `process-group id`, then wait for the
-    process to end; its session gets 10 s before it is killed, and SIGKILL comes only if the process does not end. Do
-    not stop with Ctrl-C or by closing the terminal.
+    Stop rule (#1148 A136 D12; the form is #1156 A136 D15): stop by `kill -TERM <id>`, not to the group, where `<id>`
+    is the printed `process-group id`, the operation's own pid; then wait for the process to end. Its session gets 10 s
+    before it is killed. Only if the process does not end, `kill -KILL -- -<id>`, which is no stop and sweeps nothing.
+    Do not stop with Ctrl-C or by closing the terminal.
 
     Limit L2 (#1148 A136): in case (3), a SIGKILL of the relay alone, or of the launching shell's group, leaves the
     operation running, because SIGKILL cannot be forwarded."""
