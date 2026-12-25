@@ -555,15 +555,26 @@ def s1321_preflight(runner, form):
 GROUP_FORM = re.compile(r"kill\s+-TERM\s+--\s+-")
 
 
-def documented_text(label, text):
+def group_form_problems(label, text):
+    named = GROUP_FORM.search(" ".join(text.split()))
+    return ["%s still names the group form `kill -TERM -- -<id>`" % label] if named else []
+
+
+def text_problems(label, text):
     flat = " ".join(text.split())
-    expect("kill -TERM <id>" in flat and "not to the group" in flat.lower(), "%s does not name the documented stop "
-           "form, `kill -TERM <id>`, \"not to the group\"" % label)
-    expect(not GROUP_FORM.search(flat), "%s still names the group form `kill -TERM -- -<id>`" % label)
+    found = []
+    if "kill -TERM <id>" not in flat or "not to the group" not in flat.lower():
+        found.append("%s does not name the documented stop form, `kill -TERM <id>`, \"not to the group\"" % label)
+    return found + group_form_problems(label, text)
 
 
-def changelog_entry(text, issue):
-    """The one CHANGELOG bullet labelled `issue`, in whatever section it stands: a release moves it from
+def documented_text(label, text):
+    for line in text_problems(label, text):
+        problem(line)
+
+
+def changelog_entries(text, issue):
+    """The CHANGELOG bullets labelled `issue`, in whatever section they stand: a release moves them from
     `## Unreleased` under its version heading."""
     bullets, cur = [], None
     for line in text.split("\n"):
@@ -574,9 +585,38 @@ def changelog_entry(text, issue):
             cur.append(line)
         else:
             cur = None
-    mine = [" ".join(b) for b in bullets if re.match(r"- [^:]*#%d(?![0-9])" % issue, b[0])]
-    expect(len(mine) == 1, "CHANGELOG.md has %d bullets labelled #%d, not one" % (len(mine), issue))
-    return " ".join(mine)
+    return [" ".join(b) for b in bullets if re.match(r"- [^:]*#%d(?![0-9])" % issue, b[0])]
+
+
+def changelog_problems(text):
+    """What is wrong with the stop form in the #1156 entry, and in #1148's, which held the group form before."""
+    found = []
+    for issue, check in ((1156, text_problems), (1148, group_form_problems)):
+        mine = changelog_entries(text, issue)
+        if len(mine) != 1:
+            found.append("CHANGELOG.md has %d bullets labelled #%d, not one" % (len(mine), issue))
+        else:
+            found += check("CHANGELOG.md's #%d entry" % issue, mine[0])
+    return found
+
+
+def changelog_controls(text):
+    """The same check on copies of `text` as a release leaves it, with a version heading directly below
+    `## Unreleased`: it passes there, and still reports each planted fault."""
+    def planted(old, new, source):
+        changed = source.replace(old, new, 1)
+        require(changed != source, "setup: the CHANGELOG control found no %r" % old)
+        return changed
+
+    released = planted("\n## Unreleased\n", "\n## Unreleased\n\n## v999.0.0 - synthetic (2099-01-01)\n", text)
+    found = changelog_problems(released)
+    expect(not found, "control: after a release moves the entry: %s" % "; ".join(found))
+    group = "`kill -TERM -- -<id>`"
+    for label, old, new in (
+            ("the #1156 entry without the documented form", "kill -TERM <id>", "kill <id>"),
+            ("the #1156 entry naming the group form", "- #1156:", "- #1156: " + group),
+            ("the #1148 entry naming the group form", "- #1148:", "- #1148: " + group)):
+        expect(changelog_problems(planted(old, new, released)), "control: not reported: %s" % label)
 
 
 def section(text, heading, level):
@@ -599,10 +639,9 @@ def s1321_texts(runner, _form):
     require(lead and lead[0], "setup: no `lead_process_group` docstring")
     documented_text("`lead_process_group`'s docstring", lead[0])
     changelog = rb(j(M.ROOT, "CHANGELOG.md")).decode("utf-8")
-    documented_text("CHANGELOG.md's #1156 entry", changelog_entry(changelog, 1156))
-    # #1148's entry held the group form before this change; it need not repeat the pid form.
-    expect(not GROUP_FORM.search(" ".join(changelog_entry(changelog, 1148).split())),
-           "CHANGELOG.md's #1148 entry still names the group form `kill -TERM -- -<id>`")
+    for line in changelog_problems(changelog):
+        problem(line)
+    changelog_controls(changelog)
     seam = rb(j(HERE, "seam.md")).decode("utf-8")
     documented_text("seam.md section 11", section(seam, "## 11.", 2))
 
