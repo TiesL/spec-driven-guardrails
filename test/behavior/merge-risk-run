@@ -1050,11 +1050,9 @@ def fallback_offered():
     """A107 addendum 6 §3: "not offered" is established by the installed Codex's model list, in the home the approver
     is launched with: it reads, names the fallback approver and does not name the primary one. Anything else, a list
     that is missing, unreadable or of another shape included, is no."""
-    home = os.environ.get("CODEX_HOME")
-    if not home:
-        if not os.environ.get("HOME"):
-            return False
-        home = j(os.environ["HOME"], ".codex")
+    home = CONT.approver_home()
+    if home is None:
+        return False
     try:
         listed = CORE.strict_json(CORE.read_bytes(j(home, "models_cache.json")))
         names = {model["slug"] for model in listed["models"]}
@@ -3139,6 +3137,24 @@ def approved_bytes_differ(run, manifest, commit):
     return any(there[rel] is None or sha(there[rel]) != digest for rel, digest in want.items())
 
 
+def scan_for_approver_login(run, record):
+    """#1148 A136 D7 and amendment 3: the approver's own login joins this operation's scan set, or `approve`
+    refuses. No login is read unless `codex-home`, which the launch wrote beside the report `record`, names this
+    process's own Codex home. That record is compared, never followed, and no home's path is printed or kept."""
+    home = CONT.approver_home()
+    try:
+        recorded = CORE.read_bytes(j(os.path.dirname(record) or ".", "codex-home"))
+    except OSError:
+        recorded = None
+    if home is None or recorded != os.fsencode(home) + b"\n":
+        raise Refused("approver-home-mismatch")
+    try:
+        run.scan.add_auth(CONT.read_approver_login(home))
+    except CONT.StoreError as err:
+        emit(err.code, runtime="codex", store="approver")
+        raise Refused("scan-set-incomplete")
+
+
 def op_approve(args):
     """A107 addendum 6 §3: take the approver's report as the launcher wrote it. A refusal appends and keeps
     nothing; the exact-value scan sees the report before anything else does (approve first, then post)."""
@@ -3148,6 +3164,7 @@ def op_approve(args):
     if run.plan is None:
         raise Refused("not-planned")
     scan_gate(run)
+    scan_for_approver_login(run, args["record"])
     try:
         data = CORE.read_bytes(args["record"])
     except OSError:
