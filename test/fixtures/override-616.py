@@ -90,6 +90,9 @@ def boundaries(tmp):
         script = copy(root)
         (root / 'test/cases').mkdir(parents=True)
         shutil.copy2(ROOT / 'test/lib.sh', root / 'test/lib.sh')
+        # lib.sh sources this file (A143 amendment 4); guarded so the copy holds before it exists.
+        if (ROOT / 'test/remove-tree.sh').exists():
+            shutil.copy2(ROOT / 'test/remove-tree.sh', root / 'test/remove-tree.sh')
         case = next((ROOT / 'test/cases').glob('s376_*'))
         shutil.copy2(case, root / 'test/cases' / case.name)
         replace(script, old, new)

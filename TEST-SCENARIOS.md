@@ -20883,6 +20883,65 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Seam: `test/cases/s1319_mrr_unfinished_grading_repeated.sh`.
 - Red-before-green: red because no `grading-start` is recorded and the repeat is refused `write-once`.
 
+## #1160 — every file a suite run makes is removed when its case or run ends, also after a stop (A143; F1)
+
+### S1334 — A case's files are gone when it ends, before its worker starts the next one (#1160 AC5; A143 E1, E2, E7)
+**Covers:** F1, F117
+- Given: the real `test/run.sh` and `test/lib.sh` in a sandbox with probe cases and one worker: a passing case, a failing one, one with its own `sandbox_destroy` trap and a last one. Each makes a sandbox, and a file and a directory in its `TMPDIR`, and at its start names what an earlier case left.
+- Then: at every case start nothing of an earlier case is left (sandbox, `HOME` sentinel, temp directory, files); after the run nothing is left and the run's `TMPDIR` is empty; the verdicts are unchanged. A nested script that sources `test/lib.sh` without making a sandbox, with or without a `sandbox_destroy` trap, leaves its parent's sandbox. Run by hand, a passing and a failing case leave no sandbox. With `TEST_KEEP_SANDBOX=1` or `MRR_KEEP=1`, by hand and in a run, sandboxes and files stay, and the run names its `sdg-test.*` directory.
+- Counterexamples: removal only when the run ends; only cases with their own trap cleaned; a nested script removing its parent's sandbox; keep ignored by the case's own trap; the kept directory not named.
+- Not asserted: files a production script under test makes with a bare `mktemp` on macOS (AC5's limit); by hand, files in `TMPDIR` outside the sandbox.
+- Seam: `test/cases/s1334_case_files_gone_before_next.sh` (arms `run nested hand keep`), harness `test/fixtures/run1160.sh`.
+- Red-before-green: red because cases without a trap keep their sandbox, temp files and `HOME` sentinels stay, a nested script removes its parent's sandbox, and keep is ignored.
+
+### S1335 — A lab or sandbox past its last read is removed before the next is built (#1160 AC6; A143 E2, E6, E7)
+**Covers:** F1, F117
+- Given: a probe case run by hand that calls `sandbox_create` twice; one that calls it in a command substitution and `sandbox_destroy` in a subshell; `Lab` objects of `matrix.py` (no repository, no session), one with a snapshot directory, and a lab-like base made with `mkdtemp` and registered as `hook_mode` registers it.
+- Then: after the second `sandbox_create` the first sandbox is gone; a subshell's calls leave the parent's. Building a lab removes every earlier lab, its snapshot and the lab-like base; an earlier lab's canary stays redacted; a scenario that reads a removed lab fails through `main`, one that reads only its current lab passes. `alongside=[lab]` keeps the named lab for that one construction. With `TEST_KEEP_SANDBOX=1` or `MRR_KEEP=1` nothing is removed.
+- Counterexamples: labs kept to the end; a removed lab still answering its paths; `alongside` keeping every lab, or a named lab for ever; keep ignored; a subshell removing the parent's sandbox.
+- Not asserted: an arm that kept only a path string of an earlier lab (A143 E6: read per scenario); `hook_mode` itself removing earlier labs (it is not run here).
+- Seam: `test/cases/s1335_one_lab_or_sandbox_at_a_time.sh` (arms `sandbox labs`), driver `test/fixtures/run1160_labs.py`.
+- Red-before-green: red because both sandboxes and both labs stay, `Lab` takes no `alongside`, and a removed lab is still readable. The subshell, current-lab and `MRR_KEEP` assertions are green before the change (preserved).
+
+### S1336 — A stopped run leaves nothing, whatever ended it (#1160 AC8; A143 E1, E3, amendment 2)
+**Covers:** F1, F117
+- Given: the real harness with probe cases that have made their files and are waiting, the runner started in its own process group: a case without a trap and one with; in one arm a case ignores `TERM`.
+- When: `INT`, `TERM`, `HUP` or `KILL` reaches the process group; `TERM` and 5 s later `KILL` with the ignoring case; `TERM` or `HUP` reaches the runner alone.
+- Then: the files the run made lie in one `sdg-test.*` directory of `TMPDIR`; within 60 s after the group's processes exit none of them is left and `TMPDIR` is empty. Signalled alone, the runner ends within 10 s while its case still runs, and the files go when the case ends.
+- Platform (arm `pins`): on `/bin/bash` and on a bash 5 where installed, in a session without a terminal, `set -m` gives a background function its own process group, which outlives a `KILL` of the script's group (control: without `set -m` it does not); the `EXIT` trap runs on `INT`, `TERM` and `HUP` to the group, with a foreground command and with a pipeline.
+- Counterexamples: removal by an `EXIT` trap alone; a remover in the run's process group; waiting for the removal when signalled; a sandbox left because only its case would remove it.
+- Not asserted: `INT` to the runner alone; a reboot, a power loss or a killed watcher; a process in its own session that keeps writing.
+- Seam: `test/cases/s1336_stopped_run_leaves_nothing.sh` (arms `pins int term hup kill ignore alone-term alone-hup`), driver `test/fixtures/run1160_drive.py`.
+- Red-before-green: every stop arm is red because files are left, under `KILL` all of them. `pins` is green before the change (platform), and the runner already ends promptly when signalled alone (preserved).
+
+### S1338 — A run leaves alone what it did not make, and names another run's directory (#1160 AC8, AC9; A143 E4)
+**Covers:** F1, F117
+- Given: one `TMPDIR` with foreign directories and a foreign file shaped like a bare `mktemp`, a lab and a case directory, with their own modes, and an old `sdg-test.*` directory; a kept run; a run still going; then a third run that passes.
+- Then: every foreign entry and the old directory keep their content, modes and times; the kept sandbox and the live run's sandbox stay; the third run adds and removes nothing else there, and names on stderr the old, the kept and the live run's directory. The live run then ends green and removes its own directory.
+- Counterexamples: removal by name, shape or age; a run removing a live or kept run's directory; the old directory removed or unnamed.
+- Not asserted: whether names other than `sdg-test.*` are mentioned.
+- Seam: `test/cases/s1338_foreign_files_left_alone.sh`.
+- Red-before-green: red because the case's trap removes the kept sandbox, no run has a directory of its own, the run leaves files in `TMPDIR`, and nothing is named. The foreign entries are unchanged before the change too (preserved).
+
+### S1339 — A tree with directories of mode 0 is removed, and nothing its links point to changes (#1160 AC9; A143 D4, E5)
+**Covers:** F1, F117
+- Given: trees whose directories, in one variant the root too, have mode 0 and hold links to a directory and a file outside and a hard link to an outside file; the outside directory is 0500 and its files are 0400. A root that is itself a link to that directory, in a parent without write permission.
+- When: `remove_tree` and `sandbox_destroy` of `test/lib.sh`, a run whose case leaves such trees in its sandbox and `TMPDIR`, and `matrix.py`'s `cleanup()` and next-lab removal and `safety_1148.py`'s `scratch()` and `Snapshot.remove()` take them.
+- Then: each tree is gone and the outside targets keep content, mode and time. For the root that is a link, `remove_tree` returns non-zero, the link stays and the outside directory keeps content, mode and time. A removal that cannot succeed keeps the verdict (a run with a passing and a failing case, a passing and a failing matrix scenario, the exit status by hand), and what is left is named: by the run, by the matrix on stderr, and by hand `rm`'s message is not swallowed.
+- Counterexamples: a `chmod` that follows a link, the root included; a root that is a link and stays reported as removed; a mode change on a hard-linked file; giving up on a mode-0 directory; a silent leftover; a failed removal changing a verdict.
+- Not asserted: a removal refused to root; a file flag such as `uchg` that no mode change lifts.
+- Seam: `test/cases/s1339_modes_and_links_removed_safely.sh` (arms `direct destroy run labs failed`), driver `test/fixtures/run1160_labs.py`.
+- Red-before-green: red because `remove_tree` does not exist, mode-0 trees stay, the three fixture removals set the outside directory to 0700 through a link (A143 D4), and a failed removal is not named. By hand the failure already shows and the hard link already keeps its mode (preserved).
+
+### S1340 — With `TMPDIR` inside a git repository, the harness works outside it and leaves the repository unchanged (#1160 AC5, AC8, AC9; A143 amendment 5)
+**Covers:** F1, F117
+- Given: a `TMPDIR` in a fixture repository's work tree, in its `.git`, in a bare repository, or a link into its `.git`; the real `test/run.sh` and `test/lib.sh`, a probe case that makes a sandbox, started by the runner and by hand. Controls: a `TMPDIR` outside every repository, plain and through a link; a `mktemp` that refuses every directory outside the repository and serves inside it; probe cases with and without a sandbox that read an unset variable.
+- Then: in the four repository arms the run and the case by hand pass; no run directory, case `TMPDIR` or sandbox has a repository at or above it, and git finds none from a plain directory of the sandbox; the repository's files, modes, change times and git state are unchanged and nothing the harness made is left; the run names on stderr the directory it used. A `TMPDIR` outside every repository is used as given. When the chosen directory refuses, the run exits non-zero and starts no case, the case by hand stops at `sandbox_create`, each with today's message, and nothing is made in the repository. A case that reads an unset variable exits non-zero by hand and is `FAIL` in a run.
+- Counterexamples: a sandbox or run directory inside the repository, also one removed again; only `sandbox_create` or only the runner moving `TMPDIR`; a link judged by its own path; a bare repository not seen; a normal `TMPDIR` replaced or resolved; a fallback into the repository; a source-time trap that turns a failed case green.
+- Not asserted: which of the two other directories is taken; the message and status when none qualifies; `TMPDIR` after sourcing `test/lib.sh` without a sandbox; a role session that may not write outside its clone (A143 amendment 5, limits).
+- Seam: `test/cases/s1340_harness_works_outside_repositories.sh` (arms `worktree gitdir bare link outside refused nounset`), harness `test/fixtures/run1160.sh`.
+- Red-before-green: red because the harness makes its directories inside the repository; the run and the case by hand pass there. `outside` and `nounset` are green before the change (preserved).
+
 ## #1156 — stop and grading-repeat fixes before the #1035 run (A136 amendment 7; F74)
 
 ### S1320 — A stop before the first grader leaves no grading start (#1156 AC1; A136 amendment 7, D14)
