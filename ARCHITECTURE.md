@@ -35809,9 +35809,9 @@ profile or provider argument.
 **Effort.** Design share: medium. Developer: medium, mostly the moved reader.
 QA: medium.
 
-#### A107 addendum 6, amendment 3 — Run-day operation: a detached start for the long operations, a pinned Claude binary, where the live Codex check is recorded, and a private log repository without a ruleset (#1035; open points 1, 2, 4 and 6 of the run-day checklist; amends §5's pre-check table and A107 reserved item 2 for this run) — Proposed 2026-12-26
+#### A107 addendum 6, amendment 3 — Run-day operation: a detached start for the long operations, a pinned Claude binary, where the live Codex check is recorded, and a private log repository without a ruleset (#1035; open points 1, 2, 4 and 6 of the run-day checklist; amends §5's pre-check table and A107 reserved item 2 for this run) — Accepted 2026-12-26
 
-Status: **Proposed**, Architect, Planning, 2026-12-26. [V] means read at 0da3d95:
+Status: **Accepted** 2026-12-26, Architect, Planning: O1, O2 and O3 settled by the manager, O4 by the maintainer ([decision D228](https://github.com/TiesL/spec-driven-guardrails/issues/1035#issuecomment-8096399614), "D228: 1": option A); the offline trial of O1 passed on 2026-12-26 ([Pipeline log](https://github.com/TiesL/spec-driven-guardrails/issues/1035#issuecomment-7620689310)). [V] means read at 0da3d95:
 `R:n` is line n of `test/behavior/merge-risk-run`, `C:n` of `eval-run-core.py`,
 `K:n` of `eval-run-containment.py`, `P:n` of `eval-run-adapters.py`. [M] is a fact
 the manager supplied; [U] as in A107. Nothing was run. **No code and no bound file
