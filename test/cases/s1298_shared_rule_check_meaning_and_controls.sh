@@ -110,6 +110,95 @@ cr "$CR" controls --root "$SCR"
 cr "$CR" list --root "$SCR"
 [ -z "$(printf '%s\n' "$out" | awk -F'\t' '$3 == "NO MATCH" { print $1 }')" ] || fail "S1298/end-state-list — a row has NO MATCH: $out"
 
+# --- Reworded copies: a pattern holds the meaning of its rule, not the exact words (AC11; A134 D7b.4) ---
+
+# One reworded copy per row, in the table's order: <row id> ==> <old> ==> <new>. <old> is a span of the
+# row's file that occurs exactly once in that file, lies inside the row's sentence and outside its anchor;
+# <new> changes one word that is no key term, or one punctuation mark, and leaves the row's flip_from as
+# it was. All the copies are made in one scratch root. check must accept that root (every pattern still
+# finds its key terms, in order), and controls must still fail every deletion, anchor removal and reversal
+# on it: a pattern that only passes by keeping the exact words fails here, one that no longer fails on
+# its reversal fails control (c).
+cat > "$SANDBOX/rewordings.txt" <<'REWORDINGS'
+s10.1 ==> still says ==> still reads
+s450.1 ==> from the project checkout. Surface ==> from your project checkout. Surface
+s450.2 ==> remains the sole owner of ==> stays the sole owner of
+s462.1 ==> Implementation divergence requires owning-role reconciliation, never ==> Implementation divergence requires owning-role reconciliation; never
+s462.2 ==> unchanged-behavior clause needs ==> unchanged-behavior clause also needs
+s462.3 ==> observed main SHA and the PR ==> observed main SHA as well as the PR
+s462.4 ==> Preservation assertions run on that ==> Preservation assertions are run on that
+s463.1 ==> recorded main merge base; ==> recorded main merge base,
+s741.1 ==> temporary-resource check of the `role-contracts` skill ==> temporary-resource check from the `role-contracts` skill
+s741.2 ==> explicitly delete the remote WIP ref with ==> explicitly delete the remote WIP ref using
+s723.1 ==> recorded checkpoint/promoted head ==> recorded checkpoint or promoted head
+s575.1 ==> these fields and the ==> these fields as well as the
+s575.2 ==> yes or a complete ledger. ==> yes or the complete ledger.
+s68.1 ==> implementation step. Agree on ==> implementation step. Agree upon
+s68.2 ==> comes first, and is demonstrably ==> comes first, and it is demonstrably
+s68.3 ==> slices.** Tests per layer ==> slices:** Tests per layer
+s69.1 ==> deterministic, self-executable ==> deterministic and self-executable
+s69.2 ==> hypotheses about the cause, and show them ==> hypotheses about the cause, then show them
+s69.3 ==> Write the test that captures the ==> Write the test which captures the
+s464.1 ==> in your own work-item issue report comment ==> in your own work item issue report comment
+s464.2 ==> `result_sha256`; include deletions and ==> `result_sha256`, and include deletions and
+s464.3 ==> publish the same diff as an ordered ==> publish that same diff as an ordered
+s465.1 ==> gets a new linked report explicitly ==> gets a new, linked report, explicitly
+s465.2 ==> holds, outside the diff fence, exactly one ==> holds, outside of the diff fence, exactly one
+s465.3 ==> QA artifact, comparison log ==> QA artifact, the comparison log
+s806.1 ==> stop the affected change, keep QA ==> stop the affected change and keep QA
+s806.2 ==> stop affected change pending owner resolution ==> stop the affected change pending owner resolution
+s213.1 ==> its class and a falsifying check, and never gives ==> its class, and a falsifying check, and never gives
+s213.2 ==> not fixes: a finding names the defect ==> not fixes: each finding names the defect
+s546.1 ==> including retained-work, escalated and superseded ==> including retained-work, escalated, and superseded
+s592.1 ==> from work-item issue comments labelled temporary, panel ==> from work item issue comments labelled temporary, panel
+s592.2 ==> unanimity, release-branch merge ==> unanimity, a release-branch merge
+rule.1 ==> or a test of another wording test ==> or any test of another wording test
+rule.2 ==> - **B**, an effect and a guard ==> - **B**: an effect and a guard
+rule.3 ==> and test that. Otherwise ==> and test that. If not, then
+rule.4 ==> or whether a guard covers it, treat ==> or whether a guard covers it, then treat
+rule.5 ==> freeze is a guard only ==> freeze counts as a guard only
+ptr-qa.1 ==> by `write-spec`, "Which criteria get a test": behavior ==> by `write-spec`: "Which criteria get a test": behavior
+ptr-rev.1 ==> a wrong group, or a guard that does not cover the effect, ==> a wrong group, or any guard that does not cover the effect,
+REWORDINGS
+
+RWD="$SANDBOX/reworded"
+while IFS= read -r f; do
+  mkdir -p "$RWD/$(dirname "$f")"
+  cp "$TEST_REPO_ROOT/$f" "$RWD/$f"
+done < <(tail -n +2 "$TABLE" | cut -f2 | sort -u)
+reworded_ids=""
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  rid="${line%% ==> *}"
+  spans="${line#* ==> }"
+  old="${spans%% ==> *}"
+  new="${spans#* ==> }"
+  reworded_ids="$reworded_ids$rid"$'\n'
+  rfile="$(awk -F'\t' -v id="$rid" '$1 == id { print $2 }' "$TABLE")"
+  if [ -z "$rfile" ] || [ -z "$old" ] || [ "$old" = "$new" ]; then
+    fail "S1298/reworded-$rid — no such row, or the rewording is empty or changes nothing"
+    continue
+  fi
+  doc="$(cat "$RWD/$rfile"; printf x)"
+  doc="${doc%x}"
+  without="${doc//"$old"/}"
+  if [ $(((${#doc} - ${#without}) / ${#old})) -ne 1 ]; then
+    fail "S1298/reworded-$rid — '$old' does not occur exactly once in $rfile"
+    continue
+  fi
+  printf '%s' "${doc/"$old"/"$new"}" > "$RWD/$rfile"
+done < "$SANDBOX/rewordings.txt"
+[ "$(printf '%s' "$reworded_ids")" = "$table_ids" ] || fail "S1298/reworded — the rewordings are not one per table row, in the table's order"
+
+cr "$CR" check --root "$RWD"
+if [ "$status" -ne 0 ]; then
+  fail "S1298/reworded-check — $(printf '%s\n' "$err" | grep -c '^critical-rules: ') of $EXPECTED_ROWS rows refuse their reworded copy (exit $status): $err"
+else
+  [ "$out" = "critical-rules: $EXPECTED_ROWS rows hold" ] || fail "S1298/reworded-check — stdout is '$out'"
+fi
+cr "$CR" controls --root "$RWD"
+[ "$status" -eq 0 ] || fail "S1298/reworded-controls — a control fails on the reworded copies (exit $status): $err"
+
 # --- Scratch arms: a small root and tables with one defect each, each with its accepting twin ------
 
 SC="$SANDBOX/scratch"
