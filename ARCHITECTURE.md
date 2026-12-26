@@ -44124,7 +44124,11 @@ that it moved. S1326 has **two arms**:
   `test/cases/` or `test/fixtures/` except `test/fixtures/freeze-resets.md`; `16ad3aa` as a
   40-hex literal only in S764's case; no case or fixture names an `archive/` ref. A retired
   identity is found as its 7-character prefix plus 33 hex digits, so that S1326's own source
-  holds no such literal.
+  holds no such literal. [A142 addendum 1 replaces the scope of the two probes in this bullet
+  (identity and archive ref): they run over the freeze's readers, not over every file, and the
+  archive probe looks for `origin/archive/` and `archive/646-pin`, not a bare `archive/`. It also
+  replaces the red-before-green line below for the base arm and adds commit C1b. The rest of this
+  bullet stands.]
 - **Registration arm** (AC14; P3; priced in run 66 at about 15 lines; in-process, light, no
   `git`). It scans `test/cases/*.sh` and every `*.py` and `*.sh` under `test/fixtures/`, except
   `test/fixtures/wip-706-substitutions.py` (the loader), for `AMENDMENTS_[0-9]+` and
@@ -44400,3 +44404,183 @@ second pattern); the S1298 table's size changes again before the Developer's com
 **Effort:** Architect small (this re-read, done). QA large as A141, plus C3b and C4: about 10
 lines of scenario text, one table row with its control and four numbers. Developer small: the
 step and one line.
+
+### A142 addendum 1 — S1326's identity and archive probes run over the freeze's readers, not over the tree: the two #1035 trial fixtures and the resource-cleanup cases pass untouched, and C1b adds the probes before C3 (#1028; F115; ruling on QA's OR19 finding of 2026-12-26; amends A142 D1's base arm, its red-before-green line and the commit order) — Planning 2026-12-26
+
+**Status.** A ruling on a `design` finding, severity medium, verdict CONFIRMED, in QA's Test report
+of C1 and C2 (section "OR19 stop (partial): S1326's identity and archive scan",
+https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8092053778). QA held the
+probes back, so nothing was reverted and there is no patch to save (A12). The finding is right,
+and the cause is A142's: this addendum replaces the scope of A142 D1's two probes.
+[V3] means read at `870587649af185629b0e3737dc83c4a95f2ab3d0` (QA's C2, the branch head); nothing
+was run, no case and no `./check`.
+
+**Re-check [V3].** QA's two greps print what QA reports.
+
+- **Identities.** `(255040e|5117885|b22b476)` plus 33 hex digits, and `16ad3aa` plus 33 hex
+  digits, over `test/cases` and `test/fixtures`, hit seven files. Five are the freeze:
+  `s764_link2_not_yes_unchanged.sh:22`, `temporary-panel-645.py:1624` (S593's base),
+  `wip-706-substitutions.py:159` (`A`), `wip-706-substitutions.json:2` (the table base) and
+  `merge-risk-646.py:40` (`A`). Two are not: `merge-risk-run-1035/matrix.py:512-513` and
+  `merge-risk-v2/run-1035/oracle.json:361,373`. They hold `16ad3aa` and `b22b476` as the real
+  heads of PR #765 and PR #675 in the #1035 trial (the oracle's samples `pr-765` and `pr-675`;
+  the commit list that `build_repos` checks). They are commits named as data, not bases, and no
+  C3 edit of the freeze can remove them.
+- **Archive refs.** A bare `archive/` hits `s737_resource_git_checks.sh` (:42, :63, :131, :154),
+  `s739_resource_due_events.sh` (:46, :80, :137-:140) and
+  `s1105_cleanup_after_the_merge_end_to_end.sh` (:365, :719): the scratch `archive/<n>-...` refs
+  of the resource-cleanup checks. It also hits `backlog-726-substitutions.json:12` and
+  `backlog-1065-substitutions.json:6`, contract prose that C3 drops with its chain files.
+  `origin/archive` and `646-pin` occur in no file of `test/cases`, `test/fixtures`,
+  `test/lib.sh`, `test/run.sh`, `.github`, `check`, `check-commit`, `lib`, `hooks` or `policy`.
+  The freeze's pin ref is named nowhere any more.
+- **Who names the loader.** `wip-706-substitutions` occurs in eleven files: the cases s627,
+  s709, s725, s764, s855, s1326 and s1327, and the fixtures `temporary-panel-645.py`,
+  `merge-risk-646.py`, `stage-selection-647.py` and `freeze-synthetic-1028.py`. Neither trial file
+  is among them, and the resource cases name neither the loader nor the record.
+- **A rule by frozen path fails.** `matrix.py:6273`, `:8607` and `:8827` name `hooks/rules.sh`,
+  a key of the record's `changes` object. A reader defined as "names a frozen path" would take
+  `matrix.py` in, with the same two literals.
+
+**Where A142 went wrong.** A141 D1 says that no retired identity occurs "in a freeze fixture or
+case" and that no "freeze fixture or case" names an `archive/` ref, and AC1 says "no freeze
+fixture or case carries a base of its own". A142 D1's base arm dropped the word "freeze" ("any
+file of `test/cases/` or `test/fixtures/`", "no case or fixture"), and I did not run the grep over
+the tree. Read as written, the arm could never go green. This is my slip, not a gap in AC1.
+
+**AC1 does not change (no route to Product).** Its words already limit the clause to the freeze's
+own fixtures and cases. The ruling gives "freeze fixture or case" a meaning that a case can test.
+
+**Ruling.** [A]
+
+1. **Readers.** A file is a *freeze reader* if it is `test/fixtures/wip-706-substitutions.py` (the
+   loader), `test/fixtures/wip-706-substitutions.json` (the record), or any other file of
+   `test/cases/` or `test/fixtures/`, at any depth and with any suffix, whose text contains the
+   string `wip-706-substitutions`. It is read as text, undecodable bytes replaced.
+   `test/fixtures/freeze-resets.md` is not a reader: it is the ledger, and it names the retired
+   identities in full. "Reader" is AC1's own word ("S709 and every other reader takes its base
+   from that one record"): a file takes its base from the record through the loader, so it names
+   the loader or the record. S1326 builds the set from the tree at run time. It holds no list of
+   files and no list of exemptions.
+2. **Identity probe.** A reader that contains a retired identity (`255040e`, `5117885` or
+   `b22b476` plus 33 lowercase hex digits) is refused, naming the file and the 7-character prefix.
+   A reader that contains `16ad3aa` plus 33 hex digits is refused unless it is
+   `test/cases/s764_link2_not_yes_unchanged.sh`: A142 D1's reading of AC1's "behavior arms of S764"
+   at file level stands. The prefixes are the only form S1326 holds; the full literals are never
+   in its source. S1326, S1327 and `freeze-synthetic-1028.py` are readers (they name the loader),
+   so the probes read them too, and each must hold no retired 40-hex literal, no `16ad3aa` plus 33
+   hex digits and no `origin/archive/`: the control strings are put together at run time.
+3. **Archive probe.** A reader that contains `origin/archive/` or `archive/646-pin` is refused,
+   naming the file. AC1 says "reads an `origin/archive/*` ref", and the freeze's old pin ref was
+   `archive/646-pin-5117885`, read through the `origin/` namespace. A142's bare `archive/` meets
+   other things (the scratch refs and the two pair files above).
+4. **Unchanged.** The record arm, the registration arm (which scans every case and every `.py`
+   and `.sh` fixture at any depth, readers or not: a pair file's name is wrong anywhere) and the
+   rest of A142 D1 stand.
+
+**Why this boundary.** A reader takes its base from the record, so a base literal in a reader is
+"a base of its own", which AC1 forbids. A file that is not a reader has no base to take. The
+trial files name two commits as data about PRs. It is also the boundary that keeps working: at
+each release the retiring base joins the retired set, and a later trial or lab fixture can name
+that commit as a real head again, as these two do now. They then pass because of what they are,
+and nobody edits S1326 or the fixture.
+
+**Known limit.** A freeze check that carries a base of its own and is neither the loader nor the
+record nor names either passes both probes. Its text cannot be told from a trial file's by any
+rule tried here (the frozen-path rule is the one above), AC1 still binds it, and Review reads for
+it. The probes check what AC1 lists for the freeze's readers; they do not claim more.
+
+**Falsifying check** (QA's sub-check of C1b; strings built at run time).
+
+- **Real tree.** At C1b the identity probe is red and names exactly four files:
+  `wip-706-substitutions.json` (`255040e`), `wip-706-substitutions.py` (`5117885`),
+  `merge-risk-646.py` (`5117885`) and `temporary-panel-645.py` (`b22b476`). It names neither
+  `s764_link2_not_yes_unchanged.sh` nor `matrix.py` nor `oracle.json`, and the archive probe finds
+  nothing. On the reset head (C3 and every later commit) both print nothing, and `git diff --stat
+  <PR base> <PR head> -- test/fixtures/merge-risk-run-1035 test/fixtures/merge-risk-v2
+  test/cases/s737_resource_git_checks.sh test/cases/s739_resource_due_events.sh
+  test/cases/s1105_cleanup_after_the_merge_end_to_end.sh` prints nothing.
+- **Refused in scratch trees, each with the file named:**
+  - a case that names `wip-706-substitutions` and holds each of the three retired identities as
+    40 hex digits (three trees);
+  - the same in a `.py` fixture in a subdirectory and in a JSON file;
+  - a scratch loader and a scratch record, at the real paths, that hold a retired identity
+    without naming themselves;
+  - `16ad3aa` plus 33 hex digits in a reader other than S764's case;
+  - a reader that contains `origin/archive/646-pin-` and digits, and one that contains
+    `archive/646-pin` alone.
+- **Accepted in scratch trees:**
+  - `16ad3aa` plus 33 hex digits in a file at S764's case's path;
+  - the trial shape: a file that names neither the loader nor the record, holding the three
+    retired identities and `16ad3aa` as 40-hex literals, and the same file also naming
+    `hooks/rules.sh`;
+  - a reader with no retired identity, a reader that holds an unrelated 40-hex SHA, and one that
+    holds a retired identity in its 7-character form;
+  - `freeze-resets.md` naming the loader, the three retired identities and `16ad3aa` in full;
+  - a reader that holds a scratch ref `archive/726-x`, and a non-reader that holds
+    `origin/archive/x`.
+- **The readers follow the tree.** A scratch file becomes a reader by gaining the string
+  `wip-706-substitutions` and stops being one by losing it, with its other bytes unchanged.
+
+**What QA does, and in which commit.** C1b, a small commit on top of C2 and before C3. It
+completes S1326's case file (the probes and their controls; the header comment's "held back"
+lines go) and S1326's text in `TEST-SCENARIOS.md` (the sentence "Held back for the Architect's
+ruling" goes; the readers' definition, the controls and the counterexamples come in; the
+red-before-green line names the four files). It touches nothing else: not `matrix.py`, not
+`oracle.json`, not the three resource cases. Why not in C3:
+
+- C3 turns S1326 green in the same commit, so the probes would never be seen red against the
+  files they guard. C1b shows them red on the four real files.
+- C3 is the commit that no case is green on the way to, and D9's evidence reads its diff; a new
+  probe among the file edits is hard to see.
+- The orchestrator's constraint: it lands before C3.
+
+Head state after C1b: S1326 red (record, registration, four readers), S1327 red. Cases at C1b:
+S1326, S1327, S147 and S124 (heavy: the scenario text changes).
+
+| # | Owner | Content | Waits for | Head state |
+| --- | --- | --- | --- | --- |
+| C1b | QA | S1326's identity and archive probes with their controls, and the scenario text that says what a reader is | nothing | S1326 and S1327 red |
+
+**Rejected, with the cost.**
+
+- *Exempt the two trial files, or their directories, by name.* A second list beside the scan.
+  Every new trial and every move of one edits S1326, and each release makes it likelier that a
+  trial names the retiring base as a real head.
+- *Readers by frozen path.* `matrix.py` is a reader by that rule (above), so the same failure.
+- *A table of allowed files in `freeze-resets.md`.* It works, but each reset must then bless data
+  files that the freeze never reads, and a data file's edit silently widens the check. Kept as the
+  fallback (Revisit).
+- *Drop the identity probe.* AC1's "no base of its own" would rest on Review alone, which is the
+  regrowth this reset is meant to stop.
+- *A bare `archive/` probe over the readers.* A reader that cleans up a scratch ref would be
+  refused for a different thing than the freeze's old read.
+
+**AC consistency.** None: no AC is contradicted or narrowed. AC1's second bullet gets a mechanical
+reading and its "reads an `origin/archive/*` ref" is checked as `origin/archive/` and
+`archive/646-pin`. Two limits are A142's and are named so that Product can object to either: the
+`16ad3aa` allowance is S764's whole case, not its three behavior arms, and the probes do not see a
+freeze check outside the readers (Known limit). A141 D1's claim that S1326 subsumes S849's second
+block holds for the readers, which are the only files that resolve the freeze's base.
+
+**Violated when:** S1326's base arm accepts a scratch reader that holds a retired 40-hex
+identity, `16ad3aa` plus 33 hex digits outside S764's case, or `origin/archive/`; it refuses a
+scratch file that names neither the loader nor the record, or a file of S737, S739 or S1105; the
+readers or the exemptions are a list in S1326's source; the PR edits `matrix.py`, `oracle.json` or
+one of the three resource cases so that the arm passes; the probes land in C3 and not in C1b.
+
+**Revisit when:** a reset's read finds a retired identity in a file that is not a reader but does
+the freeze's work (widen the readers); a reader needs a retired identity (then the ledger table
+above, not a name in S1326); the next reset retires `bf05422` (the base now). How S1326 gets that
+fourth prefix, by a tuple edit in that reset's PR or by reading the ledger, is not decided here
+and #1028 does not need it.
+
+**Effort:** Architect small (this addendum). QA small: two probes with about 12 controls in S1326's
+case and 6-8 lines of scenario text. Developer: none.
+
+**Read.** A141 and A142 (`ARCHITECTURE.md`, D1, D2 and the commit order), QA's report above and
+#1028's live body (AC1). Beyond that scope, read-only: S1326's case file and its scenario text,
+`wip-706-substitutions.py` (:9, :113-:114, :159), the record's keys, the lines named above of
+`matrix.py`, `oracle.json`, `merge-risk-646.py` and `temporary-panel-645.py`, the trial
+directories' file lists, and greps over `test/cases`, `test/fixtures`, `.github`, `lib`, `hooks`,
+`policy`, `check` and `check-commit`. Nothing was run.
