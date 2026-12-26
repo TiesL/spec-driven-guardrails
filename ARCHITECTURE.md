@@ -44057,3 +44057,102 @@ the tool is added during the trial without a decision; or the trial blocks.
 
 **Effort:** Architect small (this entry, and a check of the pin record). Developer
 small to medium, about 200 lines. QA medium.
+
+#### A148 addendum 1 — Design checked against the pin record; two unstated points made harmless (#1170) — Planning 2026-12-26
+
+Checked against the pin record for v1.33.1 (issue #1170, comment 8092573629). No stop
+condition is met: the hash is published, the archive holds one program, and nothing
+stated contradicts Decision 2. Decisions 1, 3, 4 and 5 hold. In Decision 2 the scan
+steps change as below; guard, pin, install order and exit 0 hold.
+
+The record leaves two points **not stated**: what happens with one explicit file that
+cannot be parsed, and how the kind of an explicit file outside `.github/workflows/` is
+decided. The design relies on neither.
+
+**1. One path for every scan.** Each call gets a fresh scratch directory with one
+file, `.github/workflows/scan.yml`, which holds an unchanged copy of the bytes to
+scan. The call runs from that directory and passes that relative path. The sample, the
+controls (point 2) and each real file all go through this. Whatever rule on place or
+name the tool has, it treats a real file as it treated the sample. The committed
+`sample.yml` stays in `.github/zizmor/`. The output names the real file, never the
+copy. Lines are the same, because the bytes are. The price: a check that would read
+neighbouring files sees none; the document's "Not covered" says so.
+
+**2. Two controls, on every run.** After the sample and before the real files,
+`trial.py` scans two texts it writes itself:
+
+- `syntax`: `jobs: [` (not valid YAML);
+- `content`: `not-a-workflow: true` (valid YAML, not a workflow).
+
+Each must end with exit 1 or 3, the record's codes for "error during audit" and "no
+inputs were collected". Any other result means that an unreadable file could pass as
+clean, so the run ends in `did not run` before any real file is scanned.
+`--strict-collection` is passed as well. The record states its effect for collected
+inputs only, so the controls, not the option, are the proof.
+
+**3. Calls and codes.** Every call has the same options: `--offline`,
+`--format=json-v1`, `--no-config`, `--no-ignores`, `--strict-collection`. `--offline`
+is required even with the emptied environment, since a token variable would switch the
+tool to online. `--no-ignores` keeps an ignore comment from making a file look clean.
+`--no-exit-codes` and SARIF are never used: they hide the codes. A scan is complete
+only if code and output agree: exit 0 with an empty array, or exit 11, 12, 13 or 14
+with a non-empty one. All else is a failure, 1, 2, 3 and the reserved codes included.
+
+**4. Lines.** `json-v1` counts from 0, so the printed line is `row` plus 1. A finding
+has several locations, and the record does not say which one is the main one. So
+`line=` gives all distinct lines, ascending, separated by commas
+(`line=<n>[,<n>...]`). `findings=` counts array entries, not lines.
+
+The sample's `- run:` step is one line and the **last line** of `sample.yml`. The
+sample passes if a `template-injection` finding has that line as its highest. With a
+wrong offset the highest line is one off, so it cannot pass by chance. `sample ok`
+prints that line. `kind` may hold letters, digits and hyphens; `severity` letters.
+
+**5. `files=`.** It counts the real files whose own call was complete under point 3.
+Since one failure ends the run, a `done` line always has `files=` equal to the number
+of `.yml` and `.yaml` files directly in `.github/workflows/`.
+
+**6. Archive and glibc.** `member` is `zizmor`, a regular file at the top level;
+`sha256` is the digest without its `sha256:` prefix. Whether this glibc build starts
+on `ubuntu-latest` is not stated. A loader error can also exit 1, so the sample, which
+must succeed, comes before the controls, which must fail. If the sample or a control
+fails, one more line comes before `did not run`:
+
+    zizmor-trial: tool said: <text>
+
+It is the start of the tool's stderr, at most 300 characters, with everything except
+letters, digits, spaces and `. , _ / -` replaced by `?`. Only our own planted text was
+scanned at that point. For a real file the tool's text stays unprinted.
+
+**What the first CI run decides:**
+
+| Observed | Last line | Next |
+|---|---|---|
+| Program does not start, or fails on the sample | `did not run: sample scan exit=<n>` or `did not run: program did not start` | Architect, with the `tool said` line |
+| Sample scanned, no finding on its line | `did not run: sample not found` | Architect: place, line or output differs |
+| A control is not refused | `did not run: control <syntax or content> not refused exit=<n>` | Architect: a failed read cannot be told from clean |
+| A real file fails | `did not run: scan failed file=<path> exit=<n>` | Developer looks at that file first |
+| All as designed | `done ... files=5 ...` (today's four workflows and the trial's own) | go on |
+
+Until a run ends in `done`, this item does not merge. No row allows a check to be
+dropped to get there.
+
+**Seams.** Still the same two. Changes to Seam 1: the stand-in tells calls apart by
+the **content** of the file it gets, since the path is always the same. New cases: a
+control that exits 0 with an empty array, for each control; exit 0 with findings, and
+exit 11 to 14 with an empty array; exit 1, 2 and 3 on a real file; a sample finding
+whose highest line is one too low or one too high; a finding with several lines; the
+exact options, path and working directory; the `tool said` line with a planted `::`
+command in it, and no such line for a real file. Seam 2 adds: the last line of
+`sample.yml` is the `run:` step with the issue title.
+
+**Required checks for the Developer:** unchanged, except that the real run must also
+show `files=5`, or the number of workflow files at that head.
+
+**AC consistency.** None contradicted or narrowed. The controls strengthen AC5's
+"does not show a clean result".
+
+**Limit.** The controls prove two kinds of unreadable file, not every kind. A file the
+tool reads only in part, without saying so, stays invisible.
+
+**Effort:** Developer about 40 lines more; QA about eight cases more.
