@@ -4,8 +4,10 @@
     python3 -I .github/personal-data/report.py <base-sha> <head-sha>
 
 Reads the lines added between the merge base of the two commits and the head.
-A finding names file, line and kind, never the matched text. Exit 0 after a
-complete run, with or without findings. Otherwise exit 2 and "did not run",
+A finding names file, line and kind, never the matched text. A file name that
+may hold such text is replaced whole by the id of the file's new content; "git
+ls-tree -r <head>" gives the file. Exit 0 after a complete run, with or without
+findings. Otherwise exit 2 and "did not run",
 with no count. Runs local git only; allow.tsv beside this file is the one list
 of allowed forms.
 """
@@ -24,6 +26,13 @@ EMAIL = re.compile(
     r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
 )
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# Wider than the patterns above on purpose (A144 addendum 1): whatever they can
+# match, this matches too. Keep it so when one of them changes.
+SUSPECT_PATH = re.compile(
+    r"/(?:Users|home)/\w|-(?:Users|home)-\w"
+    r"|[A-Za-z0-9._%+-]@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+)
+INDEX = re.compile(rb"index [0-9a-f]+\.\.([0-9a-f]{40}(?:[0-9a-f]{24})?)(?: [0-7]+)?")
 HUNK = re.compile(rb"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -91,7 +100,7 @@ def read_patch(base, head):
             "-c", "diff.noprefix=false",
             "-c", "diff.mnemonicPrefix=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
-            "--find-renames", "-l0", "--unified=0", "--inter-hunk-context=0",
+            "--find-renames", "-l0", "--unified=0", "--inter-hunk-context=0", "--full-index",
             "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/",
             fork, head, "--",
         ]
@@ -99,18 +108,18 @@ def read_patch(base, head):
 
 
 def added_lines(patch):
-    """Yields (path header, new line number, text); None for a binary file.
+    """Yields (path header, blob id, new line number, text); None for a binary file.
 
     The hunk's line counts decide what is content, so an added line that looks
     like a diff header is still read as a line.
     """
     old_left = new_left = number = 0
-    path, deleted = None, False
+    path, blob, deleted = None, None, False
     for line in patch.split(b"\n"):
         if old_left or new_left:
             marker = line[:1]
             if marker == b"+" and path is not None:
-                yield path, number, line[1:].decode("utf-8", "replace")
+                yield path, blob, number, line[1:].decode("utf-8", "replace")
                 number += 1
                 new_left -= 1
             elif marker == b"-":
@@ -122,9 +131,12 @@ def added_lines(patch):
             elif marker != b"\\":
                 raise DidNotRun("the diff cannot be read")
         elif line.startswith(b"diff --git "):
-            path, deleted = None, False
+            path, blob, deleted = None, None, False
         elif line.startswith(b"deleted file mode "):
             deleted = True
+        elif line.startswith(b"index "):
+            index = INDEX.fullmatch(line)
+            blob = index.group(1).decode("ascii") if index else None
         elif line.startswith(b"+++ "):
             path = line[4:].decode("utf-8", "replace")
         elif line.startswith(b"Binary files ") and line.endswith(b" differ"):
@@ -132,7 +144,7 @@ def added_lines(patch):
                 yield None
         elif line.startswith(b"@@ "):
             hunk = HUNK.match(line)
-            if hunk is None:
+            if hunk is None or blob is None:
                 raise DidNotRun("the diff cannot be read")
             old_left = int(hunk.group(1) or 1)
             number = int(hunk.group(2))
@@ -141,27 +153,26 @@ def added_lines(patch):
         raise DidNotRun("the diff cannot be read")
 
 
-def shown_path(header, allowed):
-    """The path as git quotes it, with every data-bearing component masked.
+def shown_path(header, blob):
+    """The path as git quotes it, or <masked:blob> for all of a suspect one.
 
     header is what follows "+++ ": the path behind "b/", in double quotes with
     C escapes when git needs them, and with a tab after a name with a space.
+    The allow list is not consulted.
     """
     if header.endswith("\t"):
         header = header[:-1]
     quoted = header.startswith('"')
+    printed = header[1:-1][2:] if quoted else header[2:]
+    name = printed
     if quoted:
-        header = header[1:-1]
-    shown = []
-    for part in header[2:].split("/"):
-        name = part
-        if quoted:
-            # Match on the real name: an escape such as \n would hide a match.
-            name = part.encode("ascii").decode("unicode_escape")
-            name = name.encode("latin-1").decode("utf-8", "replace")
-        shown.append("<masked>" if any(kinds_in(name, allowed)) else part)
-    path = "/".join(shown)
-    return '"%s"' % path if quoted else path
+        # The real name too: an escape such as \303 would hide a match.
+        name = printed.encode("ascii").decode("unicode_escape")
+        name = name.encode("latin-1").decode("utf-8", "replace")
+    # The slash lets a home tree at the repository root match.
+    if any(SUSPECT_PATH.search("/" + text) for text in (name, printed)):
+        return "<masked:%s>" % blob
+    return '"%s"' % printed if quoted else printed
 
 
 def scan(args):
@@ -175,11 +186,11 @@ def scan(args):
         if entry is None:
             binary += 1
             continue
-        header, number, text = entry
+        header, blob, number, text = entry
         for kind in kinds_in(text, allowed):
             counts[kind] += 1
             findings.append(
-                "finding file=%s line=%d kind=%s" % (shown_path(header, allowed), number, kind)
+                "finding file=%s line=%d kind=%s" % (shown_path(header, blob), number, kind)
             )
     totals = " ".join("%s=%d" % (kind, counts[kind]) for kind in KINDS)
     return findings, "done %s binary-files-not-read=%d" % (totals, binary)
