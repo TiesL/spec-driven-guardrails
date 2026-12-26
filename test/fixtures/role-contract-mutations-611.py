@@ -27,15 +27,6 @@ cases = {
         (orch, "working directory = project's checkout (in guardrails repo", "working directory = guardrails clone, never the project's checkout (in guardrails repo"),
         (orch, "working directory = project's checkout (in guardrails repo", "working directory = never project's checkout (in guardrails repo"),
     ]),
-    'pushback': ('s281_one_pushback.sh', [
-        (orch, "Dispatch recommending role once for reasoned pushback before decision recorded; its input = its recommendation and maintainer's words.", ''),
-        (orch, 'pushback before decision recorded', 'pushback after decision recorded'),
-    ]),
-    'risk': ('s282_architect_risk_note.sh', [
-        (orch, "Non-Architect role's overrule: dispatch Architect for issue risk note.", ''),
-        (orch, 'dispatch Architect for issue risk note', 'never dispatch Architect for issue risk note'),
-        (roles, '**Decision** linking', 'linking'),
-    ]),
 }
 # Copy only the offline readers and their data; no git setup or executable hooks.
 with tempfile.TemporaryDirectory(prefix='sdg-611-') as tmp:

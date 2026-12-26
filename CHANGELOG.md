@@ -13,6 +13,7 @@ point.
 
 ## Unreleased
 
+<<<<<<< HEAD
 - #1160: A suite run now removes its own temporary files. Everything a run makes
   lies in one `sdg-test.*` directory below `TMPDIR`; a case's part goes when the
   case ends, before its worker starts the next one, and a watcher in its own
@@ -23,6 +24,29 @@ point.
   run names its directory. The harness never works inside a git repository: when
   `TMPDIR` lies in one, a run or case uses the user's temporary directory or
   `/tmp` instead, or stops.
+=======
+- #1156: Stop and grading-repeat fixes before the #1035 controlled first run.
+  Stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to
+  the group, where `<id>` is the number of the printed `process-group id` line
+  (the runner's own pid), and wait for the process to end (its session gets
+  10 s). This replaces the group form that #1148 documented. Only if the process
+  does not end, `kill -KILL -- -<id>`, which is no stop and sweeps nothing. Do
+  not stop with Ctrl-C or by closing the terminal. `run` now keeps its handler
+  until it ends, so a second TERM no longer kills it in its exit sweep. `grade`
+  records `grading-start` only when its first grader is admitted, so a stop
+  before that leaves the ledger unchanged, and `run` and a direct `grade` still
+  work. A `grade` that announced a credential hit is closed (`credential-hit`),
+  also when a login copy or a process was left.
+- #1022: Two role contracts change, and `write-spec` gains the section they
+  point to, "Which criteria get a test". The section sorts each acceptance
+  criterion into behavior or structure (tested) or text only, and a text-only
+  criterion into group A, B or C by its effect and its guard. The QA contract
+  now has a paragraph that sends QA to that section before writing a case:
+  QA records the group and the guard in the scenario, and for group C adds the
+  rule-check row, or the test of the enforcing gate, in its own commit. The
+  Reviewer contract now has a paragraph that makes a wrong group, or a guard
+  that does not cover the effect, a `test` finding.
+>>>>>>> fad9c768395e69d8937d8bf81a13d687856ca8c3
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 

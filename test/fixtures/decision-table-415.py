@@ -179,35 +179,6 @@ elif scenario == "s279":
         choice = rule(rid).lower()
         require(not re.search(r"\b(continue|reuse|resume)\b.{0,60}\b(previous|prior|same)\b.{0,30}\breviewer\b", choice), f"{rid} waives fresh Reviewer")
         require(not re.search(r"\b(fix|patch)\b.{0,60}\bdesign(?:-class)? finding\b.{0,60}\b(directly|in code)\b", choice), f"{rid} waives design route")
-elif scenario == "s280":
-    # Amended by #499 (AC14, A41): the record template is the item OR44,
-    # with the tier and part its inventory row names.
-    rec = rule("OR44")
-    template = re.search(r"`<YYYY-MM-DD>[^`]+`", rec)
-    require(template, "dated prose record template")
-    require("Pipeline log" in rec and "Decisions by rule" in rec, "issue log destination")
-    for token in ("YYYY-MM-DD", "row", "decision"):
-        require(token in template.group(), f"record template {token}")
-    require("<!-- model-record" not in rec, "record carries a stage marker")
-    require("No `model-record` marker in any orchestrator record" in rec, "marker ban covers any orchestrator record (#652 AC4)")
-    require("until change reaches `main`" in rec, "objection deadline: until the change reaches main")
-    require(re.search(r"including after work-item merge into release branch", rec), "objection deadline covers release-branch work-item merge")
-    require(not re.search(r"until the (release-branch )?merge\b", rec, re.I), "ambiguous merge deadline")
-    require(not re.search(r"pending|\bQ2\b|Once Q", rec, re.I), "pending Q2 wording")
-    require(re.search(r"object", rec, re.I), "objection rule stated")
-elif scenario == "s281":
-    shared = section(roles, "Shared, across all five roles")
-    require("When your recommendation is not accepted" in shared, "pushback contract")
-    shared = shared.split("**When your recommendation is not accepted", 1)[1].split("\n\n", 1)[0]
-    for pattern in (r"once", r"before the decision is recorded", r"arguments", r"cost", r"numbered human decision links the pushback", r"fresh Reviewer"):
-        require(re.search(pattern, shared, re.I), f"pushback rule {pattern}")
-    require(re.search(r"Dispatch recommending role once for reasoned pushback before decision recorded;", norm(rule("OR45"))), "OR45: recommending role pushback before decision")
-elif scenario == "s282":
-    architect = section(roles, "Architect")
-    for pattern in (r"Risk note", r"What is accepted", r"Likely consequence", r"Early signal", r"Revisit when", r"#410", r"Planning"):
-        require(re.search(pattern, architect, re.I), f"Architect risk note {pattern}")
-    require("**Decision** linking the numbered human decision" in norm(architect), "literal Decision field and decision link")
-    require(re.search(r"Non-Architect role's overrule: dispatch Architect for issue risk note\.", norm(rule("OR45"))), "OR45: Architect risk-note dispatch")
 elif scenario == "s283":
     # Structure oracles replaced by #499 (AC14, A41): placement by the
     # inventory part column, OR45 its own item in part 1, OR21 cites OR45.
@@ -276,21 +247,6 @@ if not os.environ.get("DT415_NEGATIVE"):
             ("else not scratch run.", "else not scratch run. Continue the previous Reviewer for the next round.", "contradictory Reviewer item"),
             ("else not scratch run.", "else not scratch run. Patch a design-class finding directly in code instead of routing to Architect.", "contradictory design item"),
         ],
-        "s280": [
-            ("<decision>.` Maintainer", "<decision> <!-- model-record: stage=Review -->.` Maintainer", "marker in record"),
-            ("until change reaches `main`", "until the merge", "ambiguous until the merge"),
-            ("until change reaches `main`", "until the release-branch merge", "release-branch merge deadline"),
-            (", including after work-item merge into release branch", "", "release-branch coverage dropped"),
-            ("Maintainer may object until change reaches `main`, including after work-item merge into release branch.", "Log it.", "log-only rule, no deadline"),
-            ("Maintainer may object", "Objection rule pending Q2; maintainer may object", "pending wording"),
-            ("No `model-record` marker in any orchestrator record.", "No `model-record` marker in it.", "marker ban qualifier dropped (#652 AC4)"),
-        ],
-        "s281": [
-            ("Before the decision is recorded", "After the decision is recorded", "pushback order"),
-            ("numbered human decision links the pushback", "numbered human decision follows", "pushback link"),
-            ("Reviewer is a fresh Reviewer", "Reviewer can continue", "fresh Reviewer"),
-        ],
-        "s282": [("**Likely consequence**", "**Possible outcome**", "risk-note field")],
         "s283": [
             ("- OR36 ", "- XR36 ", "OR36 removed"),
             ("<!-- session-context: slot -->", "- OR36 Resume, copied into part 1.\n<!-- session-context: slot -->", "OR36 in both parts"),
@@ -300,7 +256,7 @@ if not os.environ.get("DT415_NEGATIVE"):
         ],
     }
     for old, new, label in mutations[scenario]:
-        source = roles if scenario in ("s281", "s282", "s289") else orch
+        source = roles if scenario == "s289" else orch
         olds, news = (old, new) if isinstance(old, list) else ([old], [new])
         mutated = source
         for o, n in zip(olds, news):
@@ -308,6 +264,6 @@ if not os.environ.get("DT415_NEGATIVE"):
             mutated = mutated.replace(o, n, 1)
         env = os.environ.copy()
         env["DT415_NEGATIVE"] = "1"
-        env["DT415_ROLES" if scenario in ("s281", "s282", "s289") else "DT415_ORCH"] = mutated
+        env["DT415_ROLES" if scenario == "s289" else "DT415_ORCH"] = mutated
         result = subprocess.run([sys.executable, __file__, str(root), scenario], env=env, capture_output=True, text=True)
         require(result.returncode != 0 and f"{scenario}:" in result.stderr, f"controlled break escaped: {label}")

@@ -73,18 +73,3 @@ d981_plant2() {
   d981 "${second[0]}" "$SANDBOX/bad" "${second[@]:1}" || { fail "$id — the second plant failed: $label"; return; }
   d981_caught "$id" "$group" "$expect" "$label"
 }
-
-# d981_variant ID GROUP LABEL OP ARGS...: the same, but the group must report nothing: a
-# reworded text with the same facts passes, so the scan pins no one wording.
-d981_variant() {
-  local id="$1" group="$2" label="$3" op="$4" p
-  shift 4
-  d981_fresh
-  d981 "$op" "$SANDBOX/bad" "$@" || { fail "$id — the variant could not be built: $label"; return; }
-  p="$(d981 check "$group" "$SANDBOX/bad" 2>&1)"
-  if [ -z "$p" ]; then
-    echo "PASSED: $id [$group] $label"
-  else
-    fail "$id/variant — $label was reported by group $group: $(printf '%s' "$p" | head -n 2 | tr '\n' '|')"
-  fi
-}

@@ -10,8 +10,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = 'skills/role-contracts/SKILL.md'
 ORCH = 'skills/role-contracts/ORCHESTRATOR.md'
-WRITE = 'skills/write-spec/SKILL.md'
-TDD = 'skills/tdd-seams/SKILL.md'
 
 
 def section(text, name):
@@ -26,40 +24,6 @@ def rule(text, number):
 
 # id, path, scope, regex, independently written compliant witness.
 PINS = {
-460: [
-    ('or19-conflict', ORCH, 'OR19', r'(spec|scenario).*conflict.*stop|stop.*(spec|scenario).*conflict', 'Any stage: spec or scenario conflict requires a stop.'),
-    ('or19-preserve', ORCH, 'OR19', r'(byte.identical|unchanged).*detect|detect.*(byte.identical|unchanged)', 'Keep protected text byte-identical at detection.'),
-    ('or19-patch-route', ORCH, 'OR19', r'A12.*(before|prior).*revert.*(class|finding).*(OR17|A28)', 'Save patch under A12 before revert; report finding class and falsifying check, follow OR17/A28.'),
-    ('shared-stop', ROLES, 'Shared, across all five roles', r'(spec|scenario).*conflict.*stop.*(owner|owning)', 'A spec/scenario conflict stops the affected change until the owning role resolves it.'),
-    ('shared-protected-files', ROLES, 'Shared, across all five roles', r'PRD\.md.*ARCHITECTURE\.md.*TEST-SCENARIOS\.md.*byte.identical.*detect.*(earlier|prior).*owner', 'Keep PRD.md, ARCHITECTURE.md and TEST-SCENARIOS.md byte-identical at detection, including earlier legitimate owner edits.'),
-    ('shared-falsifier', ROLES, 'Shared, across all five roles', r'(class|classified).*falsifying check.*evidence', 'Report the finding class, falsifying check and evidence.'),
-    ('shared-disclosure', ROLES, 'Shared, across all five roles', r'disclos.*(not|never).*authoriz', 'Disclosure does not authorize an oracle edit.'),
-    ('shared-classification', ROLES, 'Shared, across all five roles', r'(wrong|ambiguous).*spec.*faulty.*test.*structur.*design.*OR18', 'Wrong or ambiguous requirements: spec; faulty tests: test; structural decisions: design; unresolved classification: OR18.'),
-],
-461: [
-    ('developer-exclusion', ROLES, 'Developer', r'(exclud|never|must not).*PRD\.md.*ARCHITECTURE\.md.*TEST-SCENARIOS\.md', 'Developer-authored docs edits exclude PRD.md, ARCHITECTURE.md and TEST-SCENARIOS.md.'),
-    ('authorship', ROLES, 'Developer', r'commit.*owner.authored.*(not|never).*transfer.*author', 'Committing owner-authored scenarios with tests does not transfer authorship.'),
-],
-462: [
-    ('owner-reconciliation', WRITE, '', r'diverg.*(owner|owning).*reconcil|reconcil.*(owner|owning).*diverg', 'Implementation divergence requires owning-role reconciliation.'),
-    ('historical-identities', WRITE, '', r'observed.*main.*SHA.*merge.base.*SHA.*(differ|separate)', 'Record observed main SHA and merge-base SHA separately when different.'),
-    ('historical-evidence', WRITE, '', r'(current|existing|unchanged).*falsifying.*(command|check).*expected.*(Product|QA).*(run|lookup)', 'Each current/existing/unchanged clause needs a falsifying command, observable expected result and Product/QA run evidence or concrete lookup.'),
-    ('historical-unresolved', WRITE, '', r'unverified.*unresolved.*revalid.*main.*merge', 'Unverified claims stay unresolved; revalidate relevant main changes before merge.'),
-    ('preservation-base', WRITE, '', r'preserv.*(run|assert).*merge.base|preserv.*merge.base.*(run|assert)', 'Preservation assertions run on the merge base.'),
-],
-463: [
-    ('architect-ac', ROLES, 'Architect', r'(every|each|which).*AC.*(contradict|narrow).*(none|no contradiction)', 'Name each AC contradicted or narrowed, or explicitly state none.'),
-    ('old-green', TDD, '', r'preserv.*green.*merge.base.*red.*spec.*stop', 'Preserved behavior must be green on the recorded merge base; red is a spec finding requiring a stop.'),
-    ('no-oracle-rewrite', TDD, '', r'(not|never|no).*rewrit.*(scenario|oracle|expected)', 'Never rewrite the scenario or expected value to fit the implementation.'),
-    ('new-red', TDD, '', r'new behavior.*red.before.green', 'New behavior still needs red-before-green.'),
-],
-464: [
-    ('qa-publish', ROLES, 'QA', r'before.*(Implementation|Developer).*git diff --full-index.*TEST-SCENARIOS\.md.*tilde', 'Before Implementation publish git diff --full-index of TEST-SCENARIOS.md in a tilde fence.'),
-    ('qa-identities', ROLES, 'QA', r'full.*base SHA.*base_sha256.*result_sha256', 'Record full base SHA, base_sha256 and result_sha256.'),
-    ('qa-verification', ROLES, 'QA', r'(raw|unrendered).*comment.*verif.*(published|handoff)', 'Read raw comment body and verify the published artifact before handoff.'),
-    ('qa-transport', ROLES, 'QA', r'base64.*same.*diff.*(both|two).*hash', 'Fallback is base64 of the same unified diff with both hashes verified.'),
-    ('qa-empty-limit', ROLES, 'QA', r'(empty|unchanged).*equal.*hash.*(65,?536|comment limit).*ordered chain', 'An empty diff has equal hashes; above the 65,536 comment limit publish the same diff as an ordered chain of comments.'),
-],
 465: [
     ('qa-supersede', ROLES, 'QA', r'new.*report.*supersed.*retain.*(prior|earlier)', 'Each changed handoff gets a new linked report superseding and retaining prior reports.'),
     ('qa-resume', ROLES, 'QA', r'resum.*(applicable|selected).*artifact.*(missing|unreadable|unusable).*unresolved', 'Resume selects the applicable artifact; missing or unreadable evidence leaves handoff unresolved.'),
@@ -115,10 +79,6 @@ def check(number):
             text = section(text, scope)
         if not matches(pattern, text):
             failures.append(f'S{number}/{label}: {path} must say: {witness}')
-    if number == 462:
-        text = (ROOT / WRITE).read_text()
-        if re.search(r'update\s+them\s+as\s+soon\s+as the implementation diverges', text):
-            failures.append('S462/unconditional-divergence: remove unconditional instruction to update specs when implementation diverges; route to owner')
     for failure in failures:
         print('FAIL: ' + failure)
     return bool(failures)

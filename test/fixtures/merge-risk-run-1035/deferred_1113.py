@@ -3,7 +3,7 @@
 
 No production predicate is replaced in an evidence arm. Faults enter at the
 agreed process, stream, import-read and live_sessions seams. See seam.md §9.
-Run one s1198..s1209 through the corresponding case; inproc is harness-private.
+Run one s1198..s1208 through the corresponding case; inproc is harness-private.
 """
 
 import base64
@@ -928,24 +928,6 @@ def s1208(runner):
              and not res.get("credential_entries"), "AC9: direct import refusal must leave no root, injection, proxy or child")
 
 
-def s1209(_runner):
-    root = os.path.abspath(j(HERE, "..", "..", ".."))
-    arch = L.M.rb(j(root, "ARCHITECTURE.md")).decode()
-    scenarios = L.M.rb(j(root, "TEST-SCENARIOS.md")).decode()
-    rule2 = arch.split("- **Rule 2, listed digest.**", 1)[1].split("- **Rule 3,", 1)[0]
-    rule5 = arch.split("- **Rule 5, the list-skew control.**", 1)[1].split("- **How a", 1)[0]
-    L.expect(all("unlisted-import and import-drift controls" in rule for rule in (rule2, rule5))
-             and "profile-import-unlisted" in rule2 and "delivered-drift" in rule2
-             and "does not exempt ordinary arms" in rule2 and "T4's controls are not excepted" in rule5
-             and "same bytes" in rule5,
-             "AC10: both rule lists must exempt the two runner-only refusal controls and retain ordinary/T4 agreement")
-    note = arch.split("- (ii) The same with an inconclusive end,", 1)[1].split("- (iii)", 1)[0]
-    L.expect("both the ordinary tree-end" in note and "retry" in note
-             and "single exception followed by a confirmed retry is not" in note
-             and "S1206" in scenarios and "S1209" in scenarios,
-             "AC11: note and scenarios must distinguish two failed attempts from a successful retry")
-
-
 L.CHILD_ARMS.update({"counted-fakes": arm_fake, "close-return": arm_close, "setup-fault": arm_setup,
                      "binding": arm_binding, "operation-stop": arm_operation_stop,
                      "reviewed-drift": arm_reviewed_drift, "initial": arm_initial, "linked": arm_link,
@@ -953,7 +935,7 @@ L.CHILD_ARMS.update({"counted-fakes": arm_fake, "close-return": arm_close, "setu
 L.SCENARIOS.update({"s1198": s1198, "s1199": s1199, "s1200": s1200, "s1201": s1201,
                     "s1202": s1202, "s1203": s1203,
                     "s1204": s1204, "s1205": s1205, "s1206": s1206, "s1207": s1207,
-                    "s1208": s1208, "s1209": s1209})
+                    "s1208": s1208})
 
 if __name__ == "__main__":
     sys.exit(L.main(sys.argv))

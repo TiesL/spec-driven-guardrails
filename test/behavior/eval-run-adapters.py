@@ -100,6 +100,8 @@ class Attempt(object):
         self.report = None
         self.tool_results = {}
         self.probe = None
+        # #1156 A136 D14: what `Runner.run` calls when it admits the child, before the process exists; empty: nothing.
+        self.admit = None
 
 
 class Capture(object):
@@ -267,7 +269,9 @@ class Runner(object):
 
     `run` returns whether the deadline ended the child. A launch the stop
     came before is not started: `attempt.started` stays None, and nothing
-    else of the attempt is set.
+    else of the attempt is set. When `attempt.admit` is set, `run` calls it at
+    the admission, under the start lock, after the stop test and before the
+    process exists; when it raises, there is no child (#1156 A136 D14).
 
     A child is unconfirmed ended (`attempt.processes["left"]` above 0) from
     before `Popen` until a tree end replaces that (A118 D2, #1148 A136 D10);
@@ -301,6 +305,8 @@ class Runner(object):
             with self.lock:
                 if self.stop_time is not None:
                     return False
+                if attempt.admit:
+                    attempt.admit()  # #1156 A136 D14: under the start lock, so a start and a stop exclude each other
                 attempt.started = time.time()
                 # A child is unconfirmed ended from before it exists until a tree end says otherwise (D2 rule 2,
                 # A136 D10): the initial zero is not a confirmation, and no interrupt can leave it standing.

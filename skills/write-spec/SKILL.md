@@ -40,6 +40,21 @@ from the structural decisions in `ARCHITECTURE.md`)? Update it as soon as a
 new term arises or an existing one changes meaning — don't try to make it
 complete in one pass.
 
+## Which criteria get a test
+
+- **Behavior or structure:** what a script, hook or gate does, or a rule about the whole tree that holds across releases. Test it; in a mixed scenario, test only this part.
+- **Text only:** everything else.
+  - **Instruction:** text any agent acts on, an adopter's included. **Information:** any other text, and steps only a person applies.
+  - **Effect:** what an agent would do differently if this sentence alone were lost or reversed. An extra question or a harder read is no effect.
+  - **High effect:** an effect that Review would not see, on the scenario artifact, test provenance, the test oracle, or a review-only scenario's group and guard.
+  - **Guard:** a script, hook or gate that refuses or reports the action before the merge, or an existing test of that sentence, its meaning or behavior. Copy parity alone is no guard. A whole-file freeze is a guard only for an effect that is not high.
+  - In doubt about the effect, whether it is high, or whether a guard covers it, treat the sentence as important: count an effect, count it high, count it unguarded.
+- **A**, information, an instruction without effect, or a test of another wording test: no test.
+- **B**, an effect and a guard: no test; name the guard.
+- **C**, an effect and no guard: prefer a script or gate that enforces it, and test that. Otherwise test the meaning, not the exact words, so that it fails on the reversed sentence: a row in the shared rule check (here S1298) or, with none, one test.
+
+QA proposes the group. Where the sync check accepts a marker, the line after the scenario's heading is `**Review-only:** no test case (#<issue>)` for A, and `**Review-only:** no test case; guarded by <ID>[, <ID>]... (#<issue>)` for B, and for C with a shared-check row; elsewhere QA records the group and guard in its Test report. Each `<ID>` is a scenario with a test case; the sync check refuses one without. The Reviewer checks the group, that the guard covers the effect, and the text against the accepted words.
+
 ## Recording coverage with `Covers:`
 
 Every test scenario carries a `**Covers:**` field under its heading, with

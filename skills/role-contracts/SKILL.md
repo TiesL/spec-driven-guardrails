@@ -453,6 +453,8 @@ be for the scenario's reason, not a syntax error, a missing fixture or local dri
 another reason is not red proof. The Developer brief names QA's new cases among the affected
 checks (OR48 (2)), so D6 fails on a red QA head and that head only checkpoints to WIP.
 
+**Which criteria get a test.** Before writing a case, sort each acceptance criterion by `write-spec`, "Which criteria get a test": behavior and structure rules get tests; a text-only criterion is group A, B or C there. Record the group and the guard in the scenario, as that section says. For C, add the rule-check row, or the test of the enforcing gate, in your own commit.
+
 **Before Implementation**, publish `git diff --full-index <base> -- TEST-SCENARIOS.md`
 against the base in a tilde fence in your own work-item issue report comment.
 Record the full base SHA, `base_sha256` and `result_sha256`; include deletions and
@@ -564,6 +566,8 @@ traceability check verifies structurally that a scenario/functionality link exis
 whether it's the *right* one) to test code specifically: the same kind of judgment a
 mechanical check can't make. Reviewer is the only role positioned after Developer
 in the standard path, so this check has nowhere else to live.
+
+**Checks each review-only scenario** by `write-spec`, "Which criteria get a test": a wrong group, or a guard that does not cover the effect, is a `test` finding; then checks the text against the scenario's accepted words.
 
 **Write/action scope (A4):** read-only over the PR diff, CI results, and every prior role's
 artifacts; writes only its own PR review/findings comment — never edits code. This matches the
