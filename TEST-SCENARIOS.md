@@ -20766,6 +20766,7 @@ Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-
 - Not asserted: a line added and removed again within the range (A144: not seen).
 - Seam: `test/cases/s1346_personal_data_added_lines_only.sh`.
 - Red-before-green: red because the script does not exist.
+- Amendment (#748 AC12): Given also scratch files named `ARCHITECTURE.md` and `docs/completion-live-evidence.json` whose base holds home path samples, and a change that adds other lines to both and leaves those unchanged. Then only the added samples are reported, none of the existing ones. The real files and their line numbers are not read.
 
 ### S1347 — A run ends with counts, or says it did not run and shows none; on GitHub the last line is an annotation (#748 AC4, AC5; A144 D2)
 **Covers:** F17
@@ -20793,6 +20794,7 @@ Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-
 - Not asserted: the wording beyond these phrases; whether every "check in place" sentence is true (Review reads that).
 - Seam: `test/cases/s1349_threat_model_document.sh`.
 - Red-before-green: red because the document does not exist.
+- Amendment (#748 AC11): Then also one section names both `ARCHITECTURE.md` and `docs/completion-live-evidence.json` as known and accepted, with line 12512 and line 29, and the reason (recorded evidence is not edited; the public history keeps the name anyway). No line of the document holds home path text, plain or dash-encoded. Counterexamples: a location or the reason left out; a path quoted. Not asserted: that the two real files still hold paths at those lines.
 
 ### S1350 — The check's own files, the security document and this item's cases add no finding (#748 AC10; A144 D5)
 **Covers:** F17

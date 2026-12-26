@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S1346 — The check reads exactly the lines the change adds, since the merge
-# base, at their line numbers in the new file (#748 AC2, AC6; A144).
+# base, at their line numbers in the new file (#748 AC2, AC6, AC12; A144).
 # Covers: F17
 
 set -uo pipefail
@@ -43,6 +43,22 @@ pd_expect "S1346 base at the fork" "$(pd_done 2 0 1 0)" \
   "$(pd_finding kept.txt 3 home-path)" \
   "$(pd_finding kept.txt 13 home-path)" \
   "$(pd_finding renamed.txt 6 email)"
+
+# --- Existing lines stay silent when their file gets another line (AC12) -----------
+# Scratch files under the names of the two accepted locations; neither the real
+# files nor their line numbers are read.
+pd_new_repo accepted
+pd_write "ARCHITECTURE.md" one two "$PD_MAC" three four five six seven eight nine
+pd_write "docs/completion-live-evidence.json" "{" "$PD_MAC" "$PD_ENCODED" "}"
+pd_commit
+base="$PD_SHA"
+pd_write "ARCHITECTURE.md" added one two "$PD_MAC" three four five six seven eight nine "$PD_LINUX"
+pd_write "docs/completion-live-evidence.json" "{" "$PD_MAC" "$PD_ENCODED" "$PD_MAIL" "}"
+pd_commit
+pd_run "$base" "$PD_SHA"
+pd_expect "S1346 existing lines in a changed file" "$(pd_done 1 0 1 0)" \
+  "$(pd_finding ARCHITECTURE.md 12 home-path)" \
+  "$(pd_finding docs/completion-live-evidence.json 4 email)"
 
 # --- Added lines that look like diff headers are content ---------------------------
 pd_new_repo headers

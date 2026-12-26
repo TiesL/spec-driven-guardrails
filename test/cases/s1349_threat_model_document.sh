@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S1349 — docs/threat-model.md lists T1-T7 with check, place and gap, the D219
-# limits, the Gitleaks dependency risk, this check's limits and the rule for
-# blocking (#748 AC1, AC9; A144).
+# limits, the Gitleaks dependency risk, this check's limits, the rule for
+# blocking and the accepted existing home paths (#748 AC1, AC9, AC11; A144).
 # Covers: F17
 
 set -uo pipefail
@@ -118,6 +118,29 @@ need(r"at most (1|one) false alarm", "AC9: at most 1 false alarm")
 need(r"planted samples", "AC9: the planted samples still caught")
 need(r"own work item", "AC9: recorded and built as its own work item")
 need(r"maintainer[^.]{0,40}(decide|decision)", "AC9: the maintainer decides")
+
+# AC11: one section names both accepted locations, with the reason
+files = ("architecture.md", "docs/completion-live-evidence.json")
+chunks = [flat(c) for c in re.split(r"(?m)^#+\s", text)]
+both = [c for c in chunks if all(f in c for f in files)]
+if not both:
+    print("AC11: no section names both ARCHITECTURE.md and docs/completion-live-evidence.json")
+else:
+    accepted = " ".join(both)
+    for f in files:
+        accepted = accepted.replace(f, " ")
+    for pattern, what in ((r"\bknown\b", "that they are known"), (r"\baccepted\b", "that they are accepted"),
+                          (r"\b12512\b", "the ARCHITECTURE.md line"), (r"\b29\b", "the line the JSON paths start at"),
+                          (r"\bevidence\b", "the reason: recorded evidence is not edited"),
+                          (r"\bhistory\b", "the reason: the public history keeps the name anyway")):
+        if not re.search(pattern, accepted):
+            print("AC11: the section on the two locations does not say " + what)
+# AC11: no home path text, plain or dash-encoded. The roots are joined here so
+# that this file holds no path.
+roots = "(?:%s|%s)" % ("Us" "ers", "ho" "me")
+for n, l in enumerate(lines, 1):
+    if re.search(r"/%s/\w|(?<![\w.-])-%s-\w" % (roots, roots), l):
+        print("AC11: line %d holds home path text" % n)
 
 # AC1: nothing planned is shown as in place
 for b in blocks:
