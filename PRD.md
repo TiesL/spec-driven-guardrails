@@ -4191,10 +4191,11 @@ judgment, but a role writes its own report.
 **Covered by:** pending (#1028)
 
 **Serves:** #1028; Human decision 10 on #1004 (option A, "L5 A"; card L5).
-**Status: PROPOSED, not built.**
+**Status: decided (Human decision 10 on #1004: option A; D220 and D221, 2026-12-26), not built.**
+The words of item 5 are the maintainer's to accept and are still open.
 
 The exact-bytes freeze on contract text compares each frozen file with a historical base plus a
-chain of approved changes. Every approved edit adds one link, so the chain only grows: 21 links
+chain of approved changes. Every approved edit adds one link, so the chain only grows: 22 links
 today over one base, and every edit and every long branch has to reconcile all of them. The
 protection stays; the growth stops.
 
@@ -4216,10 +4217,16 @@ protection stays; the growth stops.
    not dropped: they stay as an invariant, so that no frozen path is loosened.
 5. **Where it is written.** One step in `skills/release-branch-workflow/SKILL.md`, in
    spec-driven-guardrails only (adopted projects have no such freeze). The wording is the
-   maintainer's to accept.
+   maintainer's to accept. The release notes say it in one line (a `CHANGELOG.md` bullet); no
+   `CHANGES.md` row and no version bump, because adopted projects have nothing to do (decided
+   2026-12-26).
 6. **What a later link adds.** A change merged after a reset adds a pair file, a loader line and
    a chain entry, and nothing else: no scenario, seam fixture or pin on its presence or place.
    Its registration is tested once, as a property, so the next reset retires no per-link case.
+   A kept in-process check refuses a case or fixture that names a link's pair file or loader
+   variable (the loader itself and the pair files are not scanned), so the rule does not rest on
+   a reviewer reading a deletion diff. A registration pin that this refusal does not catch is a
+   `design` finding against F115.
 
 **Out of scope for F115:** removing the freeze (card L5 option B) or keeping the growing chain
 (option C), any change to a frozen file's text, a gate that refuses a release without a reset,
