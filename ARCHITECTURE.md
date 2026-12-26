@@ -43879,3 +43879,261 @@ kind, and not the matched text"; for a suspect path the file is given by its id.
 has no blob id.
 
 **Effort:** Developer small, about 20 lines. QA small.
+
+### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
+
+[V] is read in the tree at 4a763c13; (recalled) is platform knowledge not run here.
+
+**Modules and Interface.** `test/run.sh` measures, and gains one input,
+`TEST_TIMINGS_OUT`. `test/shard-report.sh` owns everything about reading timings:
+completeness, sums, drift, candidate and median. The one Interface between them is
+the timing file. The workflows are thin callers. Without the report script, those
+rules would live in workflow YAML and in the maintainer's head.
+
+**Decision 1: who writes.** The runner writes only when `TEST_TIMINGS_OUT` is not
+empty. It moves the value into a shell variable that is not exported and unsets
+`TEST_TIMINGS_OUT` before it starts anything, as it does `TEST_SHARD` [V], so no case
+and no suite inside a case sees it. In CI only the three macOS shard jobs set it. The
+local evidence run starts the suite with `env -i` [V], so it writes none. The writer
+stays inside `test/run.sh`: fixtures copy `run.sh` alone (`runner829.sh`, S168,
+S375, S840, S1236) [V], and a second sourced file would break them.
+
+**Decision 2: the timing file.** ASCII, LF:
+
+    sdg.test-timings/1
+    shard=<0|1|2|all>
+    filter=<name fragment, empty when none>
+    selected=<number of cases selected to run>
+    run=<GITHUB_RUN_ID|absent>
+    attempt=<GITHUB_RUN_ATTEMPT|absent>
+    commit=<GITHUB_SHA|absent>
+    started_utc=<YYYY-MM-DDTHH:MM:SSZ|absent>
+    case<TAB><name><TAB><shard><TAB><wall_s><TAB><cpu_s><TAB><exit_code><TAB><weighted: yes|no>
+    complete=<yes|no>
+
+- A character of the fragment outside `a-zA-Z0-9._-` is written as `?`.
+- One `case` row for each selected case that has a timing and a status, in selection
+  order. Its shard is the case's assigned shard, in an unsharded run too. `weighted`
+  says whether this run had a weights row for the case.
+- `wall_s` and `cpu_s` have three decimals or read `absent`, never 0 for unmeasured.
+  The printed report drops a case without a wall time [V]; the file keeps it.
+- `run`, `attempt` and `commit` come from the environment and read `absent` unless
+  they have the expected form. The runner calls no `git` for them.
+- `complete=yes` means as many rows as `selected`. It is the last line.
+
+**Two writes.** Header only (no `complete` line) once the selection is known, before
+any case starts: a killed run then leaves a file that reads as incomplete, and an
+older complete file at that path cannot pass for this run. The whole file after the
+printed summary. Each write goes to a temporary file beside the target and is moved
+into place. A target that is a directory counts as a failure (`mv` would put a file
+inside it), and no parent directory is made. A failed write prints
+`test/run.sh: the timing file <path> could not be written` on stderr and changes
+nothing else. A run refused before the selection leaves the path as it was. With
+A143 (#1160, not merged) nothing changes: the file is the caller's, outside the run
+directory, and is written before the runner releases the watcher.
+
+**Decision 3: `macos.yml`.** The suite step gains one `env` line and one step follows
+it. These are the exact lines of the new S219 pin:
+
+```yaml
+      - name: Full test suite (bash 3.2)
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
+          TEST_TIMINGS_OUT: ${{ runner.temp }}/macos-timings-shard-${{ matrix.shard }}.tsv
+        run: /bin/bash test/run.sh
+      - name: Upload case timings
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-timings-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/macos-timings-shard-${{ matrix.shard }}.tsv
+          retention-days: 30
+          overwrite: true
+```
+
+`!cancelled()` runs the step after a red suite; `overwrite` lets a re-run of one
+shard replace its file (both recalled). Retention stays at 30 days: [V] `main` took
+at least 25 commits from 2026-12-16 to 2026-12-26, so three runs lie days apart. How
+many of them are complete was not checked. The header comment's "never
+continue-on-error" is corrected to name the identity and suite steps.
+
+**Decision 4: the report has its own workflow**,
+`.github/workflows/macos-shard-report.yml`, triggered only by `workflow_run` of
+`CI macOS`, type `completed`. The reason is AC8. [V] `verify` counts every entry of
+`gh pr checks` that is not one of the three shard jobs as a non-macOS check: pending
+gives `checks.pending`, any other result but pass or skipping gives `checks.red`. A
+`workflow_run` workflow runs on the default branch's commit, so it adds no check to
+a pull request's head (recalled, and the claim this decision rests on). AC8 then
+holds by construction, not by timing, and `local-macos-evidence.sh` is unchanged.
+
+One job, `shard-report`, on `ubuntu-latest`:
+
+- `run-name` gives the triggering run's event, branch and id, so the `main` runs can
+  be found.
+- The job and every step have `continue-on-error: true`; steps have
+  `timeout-minutes: 5`.
+- Permissions are exactly `contents: read` and `actions: read` (needed to fetch
+  another run's artifacts, recalled).
+- Checkout with no `ref`: the default branch, never the triggering run's head.
+- `actions/download-artifact@v4` with `run-id` of the triggering run,
+  `github-token: ${{ github.token }}`, `pattern: macos-timings-shard-*`, into a
+  directory under `${{ runner.temp }}`, outside the checkout. A fork's run can put
+  anything in these files; they are data only.
+- One step runs `bash test/shard-report.sh report <timings> <out>`, followed by
+  `|| echo '::warning::shard report did not run'`, then appends `<out>/summary.md`,
+  when it exists, to `$GITHUB_STEP_SUMMARY`. Paths come through `env:`; no `${{ }}`
+  in `run:` text.
+- The candidate, when there is one, is uploaded as `macos-case-times-candidate`,
+  30 days.
+
+**Decision 5: `test/shard-report.sh`.**
+
+    test/shard-report.sh report <timings-dir> <out-dir>
+    test/shard-report.sh weights <out-file> <run-dir> <run-dir> <run-dir>
+
+A shell entry over a `python3 -I` body. It reads only the files it is given: no
+`gh`, `git`, network, clock or environment, so the same input gives the same output
+locally and in CI.
+
+- **Reading.** Every `*.tsv` under a directory, at any depth; a directory that does
+  not exist (nothing was downloaded) is read as empty. A wrong version line, header
+  key or field form makes the file unreadable. Only validated values and fixed texts
+  are printed, because stdout is read for workflow commands.
+- **Complete run.** One readable file for each of shards 0, 1 and 2, each with an
+  empty filter, `complete=yes` and `selected` rows; the same `run` and `commit`; no
+  case in two files. Otherwise each problem is named with its shard: missing,
+  unreadable, incomplete, filtered, two files, mixed run.
+- **`report`** writes `<out-dir>/summary.md`, and `<out-dir>/macos-case-times.tsv`
+  for a complete run only (an old one is removed first). The summary has run, commit
+  and date; `balanced`, `drift` (with shard, ratio and threshold) or `no verdict`
+  with the problems; per shard the
+  cases, wall sum, CPU sum, CPU sum over the mean, cases without a CPU time, and the
+  number and CPU sum of cases without a weight; and the 75 slowest cases by CPU
+  time, ties by name. With no verdict there is no ratio, and the figures of readable
+  shards are marked partial. It exits 0 whenever the summary is written, 2 on usage
+  or an internal fault.
+- **Threshold.** One constant in this script, 5/4. In integer milliseconds, drift is
+  `12 * largest > 5 * total`, so exactly 1.25 gives no warning. A ratio is printed
+  with three decimals, rounded up. A total of 0 is no verdict. The one warning:
+  `::warning::macOS shard drift: shard <n> CPU sum is <ratio> times the mean of the three (threshold 1.25)`,
+  for the largest shard (a tie: the lowest number).
+- **Weights**, for the candidate and for `weights` alike: rows `name<TAB>cpu_ms`,
+  sorted by time, largest first, then name; the median over the runs of the values
+  present (of two: their mean, half rounded up); no row without a value. `#` lines
+  name each run, its commit and date (from `started_utc`), and the unit. A one-run
+  candidate says that it is not a rebalance source.
+- **`weights`** takes three directories, each one complete run, with three different
+  run ids, none `absent`. Otherwise it exits 1, names the run or directory and why,
+  and leaves `<out-file>` as it was. The output is an argument, not stdout, so a
+  refusal cannot empty the weights file.
+
+**Decision 6: the rules (AC10)** are in `docs/macos-shard-balance.md`: rebalance by
+hand only when the drift warning fired on two `main` runs in a row; take the median
+CPU time per case over the last three complete `main` runs; use a reviewed pull
+request; no CI job writes the file. Commands (`gh` flags recalled):
+
+    gh run list --workflow macos.yml --branch main --event push --limit 10
+    gh run download <id> --pattern 'macos-timings-shard-*' --dir <dir>/<id>
+    test/shard-report.sh weights test/macos-case-times.tsv <dir>/<id1> <dir>/<id2> <dir>/<id3>
+
+*Load-sensitive cases together* (A86's revision): no new mechanism. The refresh pull
+request's own `CI macOS` run runs every case in the new assignment; all three shards
+must be green, and its report shows the new balance. A case that fails only there
+has a `test` defect (a wall-clock bound, A89), and the refresh waits for its fix. One
+green run is not proof that none is left.
+
+**What supersedes A86.** Its source for the weights (the three top-25 lists of one
+complete hosted run, and "no ... local timing file is an input") is replaced: the
+source is the median CPU time per case in the timing files of three complete `main`
+runs, written by `weights` and merged through a reviewed pull request. Its
+assignment rule, file format, refusals, stale-row tolerance, three shards and "no CI
+self-modification" stay. This item leaves the tracked file as it is; #1175 makes the
+first refresh.
+
+**Seams for QA.** Three, no new test hook.
+
+1. The runner, on a copy with fixture cases (`runner829.sh`): rows for pass and
+   fail, unsharded and each shard, a fragment and a fragment with no match; `absent`
+   (a mutated copy, as S841 does); unset gives the same output and no file; a
+   directory and a missing parent are reported with the same verdict; a suite inside
+   a case leaves the file alone; the header-only file during a run; `complete=no`
+   when the worker pipeline ends early (S1052's setup).
+2. The script, on synthetic files: every figure; exactly 1.25 and just above; each
+   AC7 problem; hostile text is not echoed; the candidate, fed back to a runner
+   copy, is accepted; the median with three, two and no values; each refusal with
+   the output file untouched; no call of `gh`, `git` or `curl` (failing stubs).
+3. Workflow text, as S219 and S1348 read it: the pin; for the report workflow the
+   one trigger, `continue-on-error` on job and steps, the two permissions, no `ref`,
+   the download's place and `run-id`, and its `run:` text executed with a temporary
+   summary file, green with a warning when the script fails.
+
+**Existing scenarios that must change (QA).**
+
+- **S219**: the pin, and the text on the suite step's `env` and the number of steps.
+- **S928** [V]: "`macos.yml` ... sets no `continue-on-error`" (also the assertion
+  "macos.yml sets continue-on-error" in `test/fixtures/lme-858.py`) becomes: none on
+  the job, the identity step or the suite step.
+
+To stay green unedited: S168, S222, S375, S520, S838 to S841, S1052 to S1055, S1068,
+S1069, S1096, S1236, S1348.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests`; the new cases;
+the cases of S168, S219/S222, S375, S520, S838 to S841, S928, S1052 to S1055, S1068,
+S1069, S1236 and S1348; S284, S286 and S1191 for the `CHANGELOG.md` entry. S1096
+(it only looks for `test/run.sh` in `macos.yml`) is left to CI.
+
+**Live, not suite cases.** Before the merge: the pull request's `CI macOS` run holds
+three artifacts, and `report` runs locally on them. The `workflow_run` wiring cannot
+run until the file is on the default branch (recalled): after the merge the first
+`main` report shows a summary, and the next pull request's `gh pr checks` lists no
+report check. The orchestrator records both on #885. If the second fails, disable
+the report workflow and route it as `design`.
+
+**#842.** The report adds no job to `CI macOS`, and the helper selects runs by
+workflow [V]. The upload step is one more step in each shard job.
+
+**Rejected.** (a) A job with `needs: macos` in `macos.yml`: a check on the pull
+request's head, so `verify` reads it as pending while it runs and as red when its
+runner or an action is not fetched, which no step setting covers. (b) Making
+`verify` ignore that check by name: changes A83/A84, adds a name exemption to a
+merge guard, and the pull request can still show red. (c) A summary in each shard
+job: no ratio across shards. (d) Reading the job logs: they hold 25 cases, and
+printing all changes the output (AC2). (e) Each worker appending its row: the path
+enters the workers, and no verdict or candidate uses a killed run's rows. (f) JSON: the
+rows match the runner's own records and the weights file. (g) A composite action so
+that `macos.yml` holds no `continue-on-error` text: passes S928 as written while
+doing what it forbids. (h) The threshold as a variable or input: a second place with
+no second use. (i) A comment or check run from the report: needs a write permission.
+
+**Limits.** An infrastructure failure of the report job itself (no runner, an action
+not fetched) can show a failed check on `main`'s head commit: job-level
+`continue-on-error` keeps the run green, not the job (recalled). The upload action is
+fetched before the first step, so a failed fetch fails the shard job, as for checkout
+(recalled). Drift does not show on a pull request's page. A pull request run is
+reported with `main`'s script, so a new file version reads unreadable until merged.
+
+**AC consistency (Product decides).**
+
+- **AC4 and AC6** say "the run's job summary", and that the run offers the candidate.
+  This design puts summary, warning and candidate on the report run for that
+  `CI macOS` run, not on the run itself. *Recommendation:* read the clause as "the
+  job summary of the run's report run". The literal reading needs rejected (a), and
+  then AC8 cannot be met without changing the verifier.
+- **AC8**: met, except an infrastructure failure of the report job on `main`'s head
+  commit (Limits). *Recommendation:* accept it.
+- **AC3**, and AC8's "on the same grounds as before": met, except that a failed
+  fetch of the upload action is a new way for a shard job to fail (Limits).
+- **AC11**: met. `actions: read` is new, in the report workflow only, and read-only.
+- No other AC is contradicted or narrowed. F80's "non-`continue-on-error`" hosted
+  job stays true: the setting is on the upload step, not on the job.
+
+**Violated when:** `macos.yml` gets a second job, or the report a `pull_request` or
+`push` trigger; the report workflow checks out the triggering head, downloads into
+the checkout or holds a write permission; a case sees `TEST_TIMINGS_OUT`; an
+unmeasured value is written as 0; a drift verdict or candidate comes from incomplete
+data; or a CI job writes the weights file.
+
+**Effort:** design done here. Developer medium (about 70 lines in the runner, 200 in
+the script, 60 in the workflow, plus the document). QA medium.
