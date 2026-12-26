@@ -30,6 +30,22 @@ fi
 . "$TEST_REPO_ROOT/lib/git-env.sh"
 git_local_env_clear
 
+# remove_tree, the one removal rule of the harness (#1160, A143 E5).
+if [ ! -r "$TEST_REPO_ROOT/test/remove-tree.sh" ]; then
+  echo "ABORTED: test/remove-tree.sh is missing — a sandbox could not be removed safely." >&2
+  exit 1
+fi
+# shellcheck source=test/remove-tree.sh
+. "$TEST_REPO_ROOT/test/remove-tree.sh"
+
+# The sandbox this shell made and the process id of that shell (#1160, A143 E2). Neither is exported: SANDBOX is, and
+# a nested case that makes no sandbox must not remove its parent's.
+_sandbox_made=""
+_sandbox_shell=""
+# A case removes its sandbox when its process ends. A case that sets its own EXIT trap later replaces this one and
+# calls sandbox_destroy there.
+trap sandbox_destroy EXIT
+
 # The four frozen baseline projects, in the fixed order they're named
 # throughout this test suite (R9, S4, S66, S67) — one place instead of
 # retyping the list per test.
@@ -67,10 +83,23 @@ sandbox_guard() {
   return 0
 }
 
-# Creates a sandbox and points HOME and SPEC_DRIVEN_GUARDRAILS_DIR at it.
+# The process id of the calling shell, a subshell's own included (bash 3.2 has no BASHPID). Call it in $( ).
+_test_shell_pid() {
+  exec /bin/sh -c 'echo "$PPID"'
+}
+
+# Creates a sandbox below TMPDIR and points HOME and SPEC_DRIVEN_GUARDRAILS_DIR at it.
 # Sets SANDBOX.
 sandbox_create() {
-  SANDBOX="$(mktemp -d)"
+  # A second sandbox in the same shell replaces the first (#1160 AC6).
+  sandbox_destroy
+  local base="${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || echo /tmp)}"
+  SANDBOX="$(mktemp -d "${base%/}/tmp.XXXXXXXXXX")" || {
+    echo "ABORTED: no sandbox could be made in $base." >&2
+    exit 1
+  }
+  _sandbox_made="$SANDBOX"
+  _sandbox_shell="$(_test_shell_pid)"
   export SANDBOX
   export HOME="$SANDBOX/home"
   mkdir -p "$HOME"
@@ -98,10 +127,11 @@ sandbox_create() {
   fi
 }
 
+# Removes the sandbox that this shell made, and no other (#1160, A143 E2). TEST_KEEP_SANDBOX=1 or MRR_KEEP keeps it.
 sandbox_destroy() {
-  if [ -n "${SANDBOX:-}" ] && [ -d "$SANDBOX" ]; then
-    rm -rf "$SANDBOX"
-  fi
+  if [ "${TEST_KEEP_SANDBOX:-}" = 1 ] || [ -n "${MRR_KEEP:-}" ]; then return 0; fi
+  if [ -z "$_sandbox_made" ] || [ "$_sandbox_shell" != "$(_test_shell_pid)" ]; then return 0; fi
+  remove_tree "$_sandbox_made"
 }
 
 # Copies this repo into the sandbox, so a test may break files without
