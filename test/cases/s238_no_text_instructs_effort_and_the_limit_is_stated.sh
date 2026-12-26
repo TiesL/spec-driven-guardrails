@@ -143,7 +143,7 @@ flag_record() {
 p="$(flag_record "$root/PRD.md")"
 [ -z "$p" ] || fail "S238/#1023 — $p"
 # controls: a planted copy of the right shape passes; a restored row, a missing amendment and a reworded one do not
-ctl="$(mktemp -d)"
+ctl="$(mktemp -d "${TMPDIR:-/tmp}/s238.XXXXXX")"
 trap 'rm -rf "$ctl"' EXIT
 plant() { # <file> <F40 text> <register row>
   printf '### F40 — x\n\n%s\n\n### F41 — y\n\n## Technical debt\n\n| What | Why |\n|---|---|\n%s\n' "$2" "$3" >"$ctl/$1"

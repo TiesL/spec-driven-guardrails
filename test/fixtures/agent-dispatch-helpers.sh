@@ -50,7 +50,7 @@ ad_core_line() {
 # ad_run_core <json> [orch] [tsv] : runs the core; sets ad_out, ad_err, ad_st.
 ad_run_core() {
   local e
-  e="$(mktemp)"
+  e="$(mktemp "${TMPDIR:-/tmp}/ad-err.XXXXXX")"
   ad_out="$(printf '%s' "$1" | python3 -I "$AD_CORE" "${2:-$AD_ORCH}" "${3:-$AD_TSV}" 2>"$e")"
   ad_st=$?
   ad_err="$(cat "$e")"

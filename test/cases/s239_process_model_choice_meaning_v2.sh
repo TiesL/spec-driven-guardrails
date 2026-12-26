@@ -50,8 +50,8 @@ entry="$(awk -v id="process-model-choice" '
   inside { print }
 ' "$changes")"
 [ -n "$entry" ] || { fail "S239 — no CHANGES.md entry for process-model-choice"; test_done; }
-tmp_entry="$(mktemp)"
-tmp_yes="$(mktemp)"
+tmp_entry="$(mktemp "${TMPDIR:-/tmp}/s239.XXXXXX")"
+tmp_yes="$(mktemp "${TMPDIR:-/tmp}/s239.XXXXXX")"
 trap 'rm -f "$tmp_entry" "$tmp_yes"; sandbox_destroy' EXIT
 printf '%s\n' "$entry" > "$tmp_entry"
 awk '/^- \*\*Yes means:\*\*/ { f = 1 } f && /^- \*\*/ && !/^- \*\*Yes means:\*\*/ { exit } f { print }' "$tmp_entry" | LC_ALL=C tr '\n' ' ' | LC_ALL=C tr -s ' ' > "$tmp_yes"

@@ -50,7 +50,7 @@ scan() {
 
 # Paired controls cross the same document scan Seam, including a live use
 # outside any scenario section. An unrelated falsifier cannot excuse it.
-control="$(mktemp)"
+control="$(mktemp "${TMPDIR:-/tmp}/s192.XXXXXX")"
 trap 'rm -f "$control"' EXIT
 printf '%s\n' 'Falsifiers: honour a same-model-exception' > "$control"
 [ -z "$(scan "$control")" ] || fail "S192 — negative falsifier is not a live use"
