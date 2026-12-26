@@ -44140,6 +44140,108 @@ AC1, AC2, AC3, AC4, AC6 and AC8 are not contradicted; AC1 has the risk above.
 
 **Effort:** Developer medium (about 70 lines and the record); QA medium (S1109, S274, the comparison).
 
+#### Amendment 8, 2026-12-26 — Judged per part after D227: C1 with a stand-in that records instead of redirects, C2 with a fuller red `check` call, K4 at the `check` calls only, C4 dropped (#1165; D225, D227; supersedes amendment 7 where it differs)
+
+Read at `b360b25e1cfc12fadab63ef14f2ab9d04782a50a`. [V] is read there or in `out/1165-data/`; (recalled) is platform knowledge not run here. Nothing was built or run, and my own timing was refused, so every saving is an estimate on measured case times.
+
+[D227](https://github.com/TiesL/spec-driven-guardrails/issues/1165#issuecomment-8096486169): 5 to 10% faster is welcome, 10% is not required, and test quality comes first. D225 stays the outer limit. The question per part is which kind of fault nothing would catch any more.
+
+| Part | Verdict | Kind of fault no longer caught | Case time saved, of 19141 s |
+|---|---|---|---|
+| C1 | keep, stand-in changed | none found; amendment 7's stand-in would have hidden one | about 800 s |
+| C2, milder | keep, red `check` call made fuller | none found | about 290-320 s |
+| K4 | keep, moved to the `check` calls | none | about 154-237 s |
+| C4 | **drop** | none if it is right; a silent wrong green if it is not | about 90-135 s, given up |
+
+**Total: about 1250-1360 s, 6.5-7.1%.** That is about 5 minutes of the local 80, at 4 workers. The cost of the stand-in and the listing is not in it and not measured.
+
+**C1: the stand-in records and does not redirect.** Amendment 7 made a bare `mktemp` follow `TMPDIR` in every case. On macOS it does not do so by itself (recalled; stated in S1109 and `role-resources.sh:72`). Hosted Linux follows `TMPDIR` anyway (recalled), so the macOS runs are the only place where the suite meets that difference. With the redirect in all cases, a script that is right only if a bare `mktemp` follows `TMPDIR` would pass everywhere and fail on the maintainer's Mac. `role-resources.sh` names its template for exactly this reason [V], and hooks, gates and `check` call `mktemp` bare [V]. D225 did not accept that loss, and neither the card nor amendment 7 named it. In S1109 the redirect was harmless, because each scenario also ran without it.
+
+So the stand-in keeps its job, a bare `mktemp` leak on macOS turns the case red, and changes nothing a script can see:
+
+- It runs the real `mktemp` with the same arguments, passes on its output, error output and status, and adds each path it printed to a record of that case. A relative path is recorded with the working directory before it. It never sets or reads `TMPDIR`.
+- Each case has its own stand-in and record in its part of the run directory, outside its `TMPDIR` and `HOME`. The paths of the real `mktemp` and of the record are written into the script, because cases clear their environment, and not derived from `$0`, because cases link tools into directories of their own [V]. Beyond the real `mktemp` it uses only shell builtins, because cases restrict `PATH`.
+- If the record cannot be written, the answer to the caller stays the same.
+- A leftover is an entry in the case's `TMPDIR`, as in amendment 7, **or** a recorded path outside it that still exists when the case ends. Both go in the one `FAIL:` line. The runner names a path outside its run directory and does not remove it, as today.
+- Before the selection of cases, the runner makes one stand-in as for a case and checks that `mktemp` resolves to it and that a directory made through it is recorded; it removes that directory. If not, it exits non-zero and starts no case.
+
+Amendment 7's points on the `TMPDIR` test in the stand-in and its S736 exception fall away. Its other C1 points stay: the report before any removal, status 0 becomes 1, one look, kept runs not judged, the switch and its one user, no exempted case, one discovery run first.
+
+**C1: what S1109 gives up, checked one by one.**
+
+| Given up | Does something still catch it? |
+|---|---|
+| A leak in the fifteen scenarios | Yes, the report, in their own run and in every other case |
+| The fifteen running four at a time | Yes, the suite runs four cases at a time by default |
+| `S1109` alone judging the set | Yes, by `test/run.sh s11`; not by S1109 alone |
+| A missing or renamed scenario | Yes, the count of fifteen stays |
+
+*S1109's controls* change in two ways. A planted bare `mktemp` now leaks where the platform puts it, on macOS outside the sandbox, so each control writes its path to a file and S1109 removes it after its assertions. The nested run no longer needs a `PATH` cleaned of outer stand-ins: an outer one only records, so it cannot make a blind nested runner look right. One control is added: under the runner, a bare `mktemp -d` answers with the same parent directory as the real one called directly with the same `TMPDIR`. A redirecting stand-in turns that red on macOS.
+
+*The cost that remains is false reds.* A case whose background process is still cleaning up at its end is red in some runs, and a red costs a rerun. Do not add a wait or an exemption. Fix it in the case, and show the report green in the PR's hosted run on both platforms and in P5. If the discovery run shows more than about ten red cases, or any cause in a production script, stop and report before fixing: that is more work than this item was judged on.
+
+**C2: S274.** Per check that goes:
+
+| Dropped | Kind of fault | Still caught by |
+|---|---|---|
+| Each of ten faults alone through `check` | the lint misses a form | the lint call on that fault alone |
+| | `check` does not run the lint, or ignores its status | S274's red `check` call |
+| | `check` runs the lint in a narrower way, or shows only part of its output | the red call below; S895, which plants each arm and the extensionless file |
+| `check` green after each removal | a fault stays behind | the lint green after each removal; `check` green at the end |
+
+`check` treats the lint as closed: it runs it on the whole tree and passes on its status and all output (`check:104-108`, `:405-411`) [V]. So `check` cannot treat one of the ten faults unlike another today. The third row is about a later change to `check`. Amendment 7 planted one fault in the red call and left that row to S895 alone, which compares with a fixed old `check` and may be retired.
+
+**Change: the red `check` call plants five faults at once, in five files:** one per arm and the extensionless helper. It asserts a non-zero status, exactly one diagnostic for each category and path, and `check: 1 error(s) found.`, so the lint alone made it red. That count is new and not run. If another validator objects to a planted file, change the file, not the assertion. The number of `check` calls stays three, so this costs no time. Then the lint is green on the restored tree, and the ten faults follow one by one through the lint, green after each, as amendment 7 says.
+
+I would not keep more of the 18 calls. Each costs about 25 s in a run and could only repeat a row above. Full C2 stays out: it loses which fault made the lint red.
+
+**K4.** Amendment 7 changed `Lab.env()`, which is also the environment of the runner under test in every matrix case [V]. Instead, S1096's three call sites use one small helper that runs `check --no-tests` in the lab with `lab.env()` plus `CHECK_SKIP_SHELLCHECK` when the suite has set it. The runner under test then keeps exactly today's environment, and a case run by hand behaves as today. No kind of fault is lost: shellcheck only warns in `check`; S1096 asserts exit status and `results.md`; S895 tests the step with a stand-in; `./check` outside the suite runs the real one [V].
+
+**C4: dropped.** `check-scenario-file-sync.sh` stays as it is, and the comparison script and its record are not made.
+
+- *What it saves is small.* Measured under `heavy.lock` (Pipeline log): `check` with the validator 14.75 s, without it 13.96 s (medians of five). It runs beside the others, and another step sets the pace. That is 0.8 s for each of about 57 remaining calls, plus S147's seven direct runs: about 90-135 s in a run, 0.5-0.7%.
+- *What it risks is the wrong kind of fault.* This validator is what notices that a scenario lost its test case. If it goes wrong, it goes green in silence. C4 would give it two ways to read each item, and the comparison is made once, so nothing would guard the second way later except S147, S1296 and S1297.
+
+**With #885 (A150 and its amendment 1), which changes `test/run.sh` first.** Start from `main` after it merges. The points to keep:
+
+- Take and unset `TEST_LEAK_REPORT` beside `TEST_TIMINGS_OUT`, before anything starts, and export neither.
+- The check of the stand-in lies before the selection, so a refused run leaves the timing file's path alone, as A150 says.
+- The verdict is set before `.timing` and `.status` are written, so the timing file's `exit_code` carries it. The order around the watcher does not change.
+- S1364-S1368 and the fixture cases inside copied runners come under the report too; they are part of the discovery run.
+- `test/macos-case-times.tsv` holds S274 at 728 CPU seconds [V], far too high after this item. This item leaves the file alone. The first refresh (#1175) should use `main` runs from after #1165.
+
+**Measuring.** One pair, P1 and P5 as amendment 7 describes, on the same day, with `TEST_TIMINGS_OUT` set in both so that S1109, S274 and S1096 can be compared one by one. No pass mark and no repeated pairs. Full runs have differed by 3.6% in summed time [V], so the per-case times say more than the total. A saving below 5% is reported, not forced up. AC2 stays as it is.
+
+**Per AC, where amendment 7 changes.** AC1: the pair is reported. AC5: S1109's controls, then a green full run. AC6: S274's diff; red with the lint unwired from `check`, with its status ignored there, and with the lint made to exit 0. AC7: nothing to show. AC8: as before, and the diff leaves `Lab.env()` alone.
+
+**What the Reviewer judges.** For each row of the two tables above: does the named check catch that kind of fault, or only look like it? Try to name a fault the old case catches and the new set does not. Then:
+
+- the stand-in changes nothing a script can see, on either platform;
+- no case is exempted, `TEST_LEAK_REPORT` has one user, and no workflow sets it;
+- S274's ten faults, their categories and the exactly-one count are all still there;
+- each red from the discovery run was fixed at its cause, with no assertion weakened;
+- no production script changed.
+
+**Rejected.** The redirect only for the S1109 set (a name list in the runner, and AC5 is every case); a wait before the listing (hides a late cleanup that S1109 sees today); one fault in the red `check` call (above); C4 with only its two simplest replacements (the validator does not set the pace, so it saves no more); K2 and K3 in this item (not needed under D227, and K2 shares set-up between labs).
+
+**For a new card only, beyond D225.** `check` itself sets the pace: about 14 s without the sync validator and shellcheck, while each other validator takes at most 3.5 s alone [V]. By reading, the time is in its own steps, which start one `bash -n` per shell script (979), one Python per `*.py` file (99) and a `head` per other file [V counts, not timed]. One Python process for all `*.py` files, with the same messages, would keep every verdict and also shorten each `check` by hand and each commit. Time the steps first. C4 is worth another look only after that. It changes `check`, a production script, so it needs the maintainer.
+
+**Work split.** *QA:* S1109, S274, the line in `run1160.sh`, K4's helper. *Developer:* `test/run.sh` (about 50 lines) and the CHANGELOG bullet. *Affected cases:* amendment 7's list; S147, S1296 and S1297 no longer need a run for C4.
+
+**AC consistency (Product decides).**
+
+1. **AC1:** the 90% is withdrawn by D227.
+2. **AC5:** "in its own `TMPDIR`" is widened to what the case made through `mktemp` elsewhere. Kept and switched-off runs are still not judged (amendment 7, point 1). Blind spots: `/usr/bin/mktemp`, a case that resets `PATH`, a record that cannot be written, and any other tool that writes outside `TMPDIR`. `mktemp -t` is no longer one.
+3. **AC7:** falls away with C4, and so does the exception for one production script in Limits.
+4. **AC8:** the variable reaches the `check` calls, not the lab's whole environment.
+5. **F117:** its limit on a bare `mktemp` in a production script stays true, unlike amendment 7's point 4. No PRD text says yet that a leftover turns a case red.
+
+AC2, AC3, AC4 and AC6 are not contradicted.
+
+**Violated when**, in place of amendment 7's list: a case that leaves something in its `TMPDIR`, or a path it made through `mktemp`, is green in a run without keep and the switch; a case or file name is exempted; the stand-in changes an argument, an answer or a location; a case inherits the switch; S1109's controls are judged by a copy of the report; S274 has other than three `check` calls, or one of its ten faults is not judged alone by the lint; `Lab.env()` or a production script changes.
+
+**Effort:** Developer small to medium; QA medium (S1109, S274).
+
 ### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
 
 [V] is read at 0ada4de; (recalled) is platform knowledge not run here.
