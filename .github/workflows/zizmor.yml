@@ -1,0 +1,27 @@
+name: zizmor-trial
+# Report-only trial of zizmor, offline, on this repository's workflows (#1170,
+# A148). It blocks nothing and must not become a required check. No step gets a
+# credential, and the checkout leaves no token on disk.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor-trial:
+    runs-on: ubuntu-latest
+    # Above the steps' limits, so that a step limit always comes first.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - name: zizmor trial (report only)
+        continue-on-error: true
+        timeout-minutes: 5
+        # The echo covers a missing script or interpreter.
+        run: |
+          python3 -I .github/zizmor/trial.py || echo "::warning::zizmor-trial: did not run"
