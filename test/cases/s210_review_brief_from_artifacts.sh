@@ -42,7 +42,7 @@ sentence_has_all "$FR_ORCH" 'brief' '(never|not|no)' 'reviewer' \
 # against the new head, not memory; checked inside the carry-forward section.
 sec="$(section_of "$FR_PMR" '^## What happens with it')"
 [ -n "$sec" ] || fail "S210/AC4 — pre-merge-review has no '## What happens with it' section"
-tmp="$(mktemp)"
+tmp="$(mktemp "${TMPDIR:-/tmp}/s210.XXXXXX")"
 printf '%s\n' "$sec" > "$tmp"
 sentence_has_all "$tmp" 'finding' 'input' '(not|never|rather than|instead of)[^.]*memory' \
   || fail "S210/AC4 — the carry-forward text of pre-merge-review does not say the previous round's findings are inputs, not memory"

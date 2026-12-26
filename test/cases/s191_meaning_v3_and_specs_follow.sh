@@ -52,8 +52,8 @@ entry="$(awk -v id="$id" '
 ' "$changes")"
 [ -n "$entry" ] || { fail "S191 — no CHANGES.md entry for $id"; test_done; }
 
-tmp_entry="$(mktemp)"
-tmp_yes="$(mktemp)"
+tmp_entry="$(mktemp "${TMPDIR:-/tmp}/s191.XXXXXX")"
+tmp_yes="$(mktemp "${TMPDIR:-/tmp}/s191.XXXXXX")"
 trap 'rm -f "$tmp_entry" "$tmp_yes"' EXIT
 printf '%s\n' "$entry" > "$tmp_entry"
 # the "Yes means" field alone (to the next "- **" field), as one paragraph
