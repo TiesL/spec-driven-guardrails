@@ -44240,7 +44240,9 @@ of A141 D9).** [A] Every step has an output that the PR shows.
    old freeze reads fetched and no fixture edit: the freeze family exits 0. The family is
    derived by grep at `R`'s own tree, never from `main`'s list: cases that #1022 retired still
    exist at `R` and belong to it. Every hunk of `git diff <that path's old base> R -- <frozen
-   path>` belongs to a row of AC7's list. A red case, or a hunk that belongs to no row, stops
+   path>` belongs to a row of AC7's list. [A142 addendum 3 narrows this sentence to the paths
+   that the old freeze compared byte for byte; the three kinds it leaves out are named there,
+   with their covers.] A red case, or a hunk that belongs to no row, stops
    the reset (OR19); nothing is re-pinned to make it pass. The orchestrator logs the commands,
    `R`'s full SHA and the results (OR46 (a)).
 2. **QA's commits** C1-C3b (commit order below), on the WIP branch merged with `main`.
@@ -44750,6 +44752,40 @@ QA's C3 report (sections "OR19 stop" and "AC10"), `test/cases/s593_temporary_pan
 (Text 2 only), and two `git diff --stat` runs (above). I did not open the decision record
 `#issuecomment-8088120447` on its own: D220 and D221 are taken from A142's Status. Nothing else
 was run: no case, no `./check`.
+
+### A142 addendum 3 — D9 step 1's hunk rule covers the frozen paths that the old freeze compared byte for byte, and names the three kinds it leaves out with their covers, as AC3 does (#1028; F115; QA's spec finding on AC3's hunk rule, Test run 83, routed by Product in run 84; amends A142 D9 step 1 and corrects the set in A141 F2; AC3 unchanged) — Planning 2026-12-26
+
+**Status.** QA's Test report of run 83 filed AC3's hunk rule as a `spec` finding (severity medium, verdict PLAUSIBLE; the hunks were not read): https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8096670329. Product's run 84 (https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8096746629, section "Route to the Architect") fixed the scope in AC3's last two bullets and asked for this addendum. D9's order, its other steps and AC6 stand. [V5] means read at `2e0512b` (C5); nothing was run: no case and no `./check`.
+
+**Where A141 went wrong.** A141 F2 names S593's byte-pinned set by `PINNED_DIRS` alone. The candidate list also holds `pipeline-override.sh` and `skills/role-contracts/orchestrator-rules.tsv` (`temporary-panel-645.py:1692` at `fad9c76`). `pipeline-override.sh` is pinned through the inline group `PO759` (:1557), which AC7 lists among the S593 groups. AC3's words ("its candidates") were right; the Facts were not. This is the Architect's slip, and the ruling below reads the candidate list.
+
+**Ruling.** [A] D9 step 1's sentence, "Every hunk of `git diff <that path's old base> R -- <frozen path>` belongs to a row of AC7's list", covers exactly the paths that the old freeze compared byte for byte against a base plus pairs:
+
+1. **TABLE's whole-file keys**, against the table base `255040e`: `hooks/rules.sh`, `hooks/pre-commit`, `skills/role-contracts/SKILL.md`, `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` and `test/fixtures/orchestrator-core-pins.tsv`. The eighth key, `hooks/git-guardrails`, is pair-only and is not in this set.
+2. **S593's candidates except `RELEASED`**, against its base `b22b476`: `pipeline-override.sh`, `skills/role-contracts/orchestrator-rules.tsv` and every file under `hooks/` and `skills/pre-merge-review/`, minus the four `RELEASED` paths.
+
+`hooks/rules.sh`, `hooks/pre-commit` and `skills/role-contracts/orchestrator-rules.tsv` are in both sets. For each of them, every hunk of each freeze's diff must belong to a row.
+
+Three kinds of path are outside the rule. The PR names each one with its cover, as AC3 requires:
+- **`hooks/git-guardrails`, pair-only.** Covered by S725's pair checks; its pairs stay as AC6's invariant.
+- **The four `RELEASED` paths:** `hooks/git-guardrails` (named above), `skills/pre-merge-review/scenario-gate.sh`, `hooks/read-command.py` and `skills/pre-merge-review/issue-structure-gate.sh`. Covered by S593's `RELEASED` set and its controls; no byte pin before or after the reset.
+- **`test/behavior/orchestrator-diff.stamp`**, which is not a frozen path. Covered by its digest check (`stamp-check`, cases S323 and S335) and AC2's empty diff.
+
+The old freeze never compared these kinds whole, and the reset pins no new byte of them (AC4), so it blesses none of their bytes. Both lists are read from QA's AC6 output on the PR base, not typed, so no path joins or leaves through this rule. The digests of `lib/markdown.sh` and `lib/model-record.sh` are not frozen paths and are outside it.
+
+**Falsifying check.**
+- A hunk on a path of either list that no row of AC7 holds stops the reset (OR19), in whichever freeze's diff it appears. In a scratch repository with a base commit, an `R` commit and one such hunk on `hooks/pre-commit`, the step reports that hunk and stops. The same hunk on `hooks/git-guardrails` is listed with its cover and does not stop.
+- The paths outside the rule are exactly AC6's pair-only set and `RELEASED` set, plus the stamp: five paths in all. A path of the pair-only or `RELEASED` set that the rule covers, or any other path it leaves out, fails the check.
+
+**AC consistency.** [A] None. This adds no criterion and narrows none; it puts D9 step 1 on AC3's words as Product wrote them on 2026-12-26. Product asked whether the exclusion changes D9's other evidence. It does not: step 4 still reads the pair-only and `RELEASED` sets, step 5 still flips `hooks/git-guardrails` inside a pair's new text with no added-byte arm, and step 7 still reads the PR diff of every frozen path.
+
+**Violated when:** the rule covers a path outside its two lists, or leaves one out (`pipeline-override.sh` among them); a path in both lists is checked against one base only; a hunk on a listed path that belongs to no row does not stop the reset; an excluded path reaches the PR without its cover; or AC3's words differ from Product's text of 2026-12-26.
+
+**Revisit when:** the maintainer decides to pin `hooks/git-guardrails`, the `RELEASED` paths or the stamp again (a reserved-protection decision, outside this item); or a hunk on an excluded path carries bytes that no row explains (a `spec` finding, OR17).
+
+**Effort:** Architect small (this addendum and one pointer). QA: no evidence beyond D9 step 1 and AC6's. Developer: none.
+
+**Read.** QA's run 83 report and Product's run 84 route (both above); #1028's live body (AC2 to AC7 and the "What changed" paragraphs); A142 D9 and addenda 1 and 2 (for the form); A141 F2. Read-only, at `fad9c76`: the table record (`base` and its keys), `temporary-panel-645.py` (`PRESERVATION_BASE`, the `PO759` line, the candidate list), the chain files that name `orchestrator-core-pins.tsv`, and `git diff --stat b22b476 fad9c76 -- pipeline-override.sh`. At `2e0512b`: the record's keys and `pair_only`, `temporary-panel-645.py` lines 1055 to 1189 (`RELEASED`, `PINNED_DIRS`, `candidates`, `byte_problems`), S725's `PAIR_ONLY`, and the stamp cases S323 and S335. Nothing was run: no case, no `./check`.
 
 ### A143 — Every file a suite run makes lies in one run directory; each case's part goes when the case ends, and a watcher outside the run's process group removes the rest when the run ends, also by a kill (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
 
