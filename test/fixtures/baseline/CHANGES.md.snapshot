@@ -560,15 +560,20 @@ the shared parser warns if it has no `Applies if`.
 - **Question:** Does this project carry a change through the five separately dispatched roles (Product, Architect, QA, Developer, Reviewer) instead of one agent session doing every stage?
 - **Default:** question
 - **Applies if:** always
-- **Meaning version:** 4 — #645/PR #677 adds bounded temporary-decision and
+- **Meaning version:** 5 — #1169 adds a security checklist to the Reviewer
+  contract: in every Review round the Reviewer answers its three questions and
+  reports the answers as one line in the Review report. It adds no gate and
+  does not change when `security-review` runs. Projects that answered under an
+  older version re-confirm (#254). The v4 obligations remain in force:
+  #645/PR #677 adds bounded temporary-decision and
   record/disclosure obligations to the role contract; #646 adds the sole route
   for a separately accepted and enabled `merge-risk-panel` delegation to allow
   an opted-in orchestrator to merge into `main` without per-PR approval. The
   shipped configuration is inert (`enabled:false`, `acceptance:null`);
-  installation or a `yes` answer grants no merge authority. Projects answered
-  under v3 re-confirm these obligations (#254). The v3 #647 stage-selection and
+  installation or a `yes` answer grants no merge authority. The v3 #647
+  stage-selection and
   #651 epic stage-inheritance obligations (#663), and v2 #427 strict whole-line
-  records and override-value requirements, remain in force.
+  records and override-value requirements, also remain in force.
 - **Yes means:** each work item's stages are dispatched to the roles in the
   `role-contracts` skill, in its fixed order, using `ROLE SESSION: Developer` for Implementation, each with its own write/action
   scope and input scope, by the orchestrating Claude Code session.

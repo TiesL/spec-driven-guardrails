@@ -295,11 +295,12 @@ def s746():
         check(fact in flat, 'S757/D1/fact-unchanged: ' + fact[:48])
     # AC9 / D2: no #685 CHANGES entry; snapshot repinned for #953's adopter guidance, #995's wrapped-question header and #1047's model-choice entry.
     # Re-pinned for #1052 step 8 (D108/D12 v3); prior SHA-256: 1e2261d34eef72d53eaf18a0de863f4666a07847d5a72f9e63963c0ae8f1b0a5.
+    # Re-pinned for #1169 (A146 addendum 2, Decision 226: process-multi-agent-roles v5); prior SHA-256: f15fc9affbb403d7408d00768dc98ea4098e9607b2abbdd5c2e449cffa56968c.
     changes = (ROOT / 'CHANGES.md').read_text()
     check('#685' not in changes and 'old-role-name' not in changes and 'old role name' not in changes.lower(),
           'S757/AC9/no-CHANGES-entry')
     check(hashlib.sha256((ROOT / SNAPSHOT).read_bytes()).hexdigest() ==
-          'f15fc9affbb403d7408d00768dc98ea4098e9607b2abbdd5c2e449cffa56968c',
+          'fe85b8bb40834d2908de76c5d7a0002da3525c4959bbf7fac66e82820ac2d78d',
           'S757/AC9/snapshot-unchanged')
     # ./check wiring on a scratch project (static checks only): the guard runs with the allow file
     # present, and still fails the check when the allow file is removed
