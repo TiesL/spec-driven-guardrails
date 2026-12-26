@@ -35218,7 +35218,7 @@ v5.1 unless marked.
 | --- | --- |
 | The runner change is merged; the run clone's bound files equal main | `plan`, `run`: `delivered-drift` |
 | §3's live network check has passed on the installed Codex | orchestrator |
-| Private clone, its hook and its remote are ready | `push`: `push-precondition`; the orchestrator checks the `runs/**` ruleset (reserved item 2) |
+| Private clone, its hook and its remote are ready | `push`: `push-precondition`; the orchestrator checks the `runs/**` ruleset (reserved item 2) *(the ruleset clause: amendment 3, O4: before the first `push`)* |
 | "provisioned" is recorded | orchestrator |
 | Fallback only: the maintainer was told, and that is logged with its time, before `fetch` | orchestrator; `fetch`, `approve`: `fallback-not-allowed`; the approver's V2 |
 | Codex answers again (its limit runs to 2026-12-27 21:51) | `preflight` needs both runtimes |
@@ -35808,6 +35808,309 @@ profile or provider argument.
 
 **Effort.** Design share: medium. Developer: medium, mostly the moved reader.
 QA: medium.
+
+#### A107 addendum 6, amendment 3 — Run-day operation: a detached start for the long operations, a pinned Claude binary, where the live Codex check is recorded, and a private log repository without a ruleset (#1035; open points 1, 2, 4 and 6 of the run-day checklist; amends §5's pre-check table and A107 reserved item 2 for this run) — Proposed 2026-12-26
+
+Status: **Proposed**, Architect, Planning, 2026-12-26. [V] means read at 0da3d95:
+`R:n` is line n of `test/behavior/merge-risk-run`, `C:n` of `eval-run-core.py`,
+`K:n` of `eval-run-containment.py`, `P:n` of `eval-run-adapters.py`. [M] is a fact
+the manager supplied; [U] as in A107. Nothing was run. **No code and no bound file
+changes.** The manager's answers on the other checklist points stand.
+
+Names: `CLONE`, `D`, `PRIVATE` and `RUN` as in the checklist. `T` is a new
+directory, mode 0700, outside those three and outside every git repository, with no
+`package.json` in any directory above it. Type literal paths.
+
+**O1 — `preflight`, `author`, `run` and `grade` start detached, through one small
+script.** [A] The proposal holds, with one change: `caffeinate` stands beside the
+runner and does not wrap it.
+
+`T/keep.sh`:
+
+```sh
+#!/bin/sh
+# keep.sh LOG COMMAND...: one operation, its closed lines and its exit status in LOG
+log=$1; shift
+old=$(umask); umask 077; set -C; : > "$log" || exit 1; set +C; umask "$old"
+/usr/bin/caffeinate -i -w $$ </dev/null >/dev/null 2>&1 &
+"$@" </dev/null >>"$log" 2>&1
+echo "keep-exit status=$?" >>"$log"
+```
+
+The command, from the top of `CLONE`, with a new log name for each call:
+
+```sh
+PATH=T/bin:<the logged PATH> /usr/bin/screen -c /dev/null -dmS sdg1035 /bin/sh T/keep.sh T/run-1.log RUN run --run-dir D --approved-sha256 M
+```
+
+- **Process group: holds.** `sh` without job control leaves the runner in its own
+  group (recalled). The runner then does not lead a group, so it calls
+  `setpgid(0, 0)` and prints its own pid [V C:229-231, C:270]. No relay is forked;
+  limit L2's relay case does not arise. `sh`, `caffeinate` and `screen` stay
+  outside the runner's group.
+- **Sweep: holds.** It takes the runner's descendants and the strays of the
+  runner's own group, by pid [V P:152-166, P:217-222]. `keep.sh` and `caffeinate`
+  are neither.
+- **Stop form: unchanged.** `kill -TERM <id>`, with `<id>` from the
+  `process-group id` line in the log. SIGTERM is recorded and becomes the stop
+  [V R:390-404, R:2921-2936]. The end is `stopped`, then `keep-exit status=4`.
+  Never `screen -X quit`, never a signal to `screen`, `sh` or `caffeinate`: that is
+  "closing the terminal". Without the relay nothing handles SIGHUP [V C:122-138].
+- **No `keep-exit` line while the runner is gone** is an unplanned end: stop-form
+  item 5 first, before anything else starts.
+- **Store: read as designed.** The reader needs `HOME`, the user id and file modes
+  only; no Keychain, terminal or login session [V K:199-319]. `screen` passes its
+  environment on (recalled), and a session's environment is built from an allowlist,
+  so `screen`'s own variables do not reach it [V K:128-149].
+- **What the offline trial cannot show** [U]: macOS's `screen` may move its children
+  to another per-user service namespace (recalled), and live sessions need Seatbelt,
+  the denial log and the network. **So both preflights go through this same
+  command.** They then show every containment item, P12 (a) included, in the place
+  where `run` works. A preflight shown elsewhere does not count for a detached `run`.
+- **The log** holds the trial's results from the trial stop on. It stays in `T`; only
+  codes and hashes go to the Pipeline log (§5).
+- **What it does not survive:** a restart, a logout, a closed lid, an empty battery.
+  `caffeinate -i` prevents only idle sleep (recalled). So: mains power, lid open, no
+  logout. No macOS update either: a changed `system.sb` import refuses the resume
+  [V K:666-673, R:615-618]. An automatic restart is a user setting, so it is the
+  maintainer's to postpone.
+
+*The trial, before the run day.* Offline, on a lab with its own `HOME` and made-up
+logins; no login, model session or credential. `T/keep-trial.py`:
+
+```python
+import importlib.util, json, os, signal, subprocess, sys, time
+sys.dont_write_bytecode = True
+what, clone, top = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("matrix", clone + "/test/fixtures/merge-risk-run-1035/matrix.py")
+M = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(M)
+note, log, bad = top + "/trial.json", top + "/trial.log", []
+
+
+def lines():
+    return open(log).read().splitlines() if os.path.exists(log) else []
+
+
+def table():
+    out = subprocess.run(["/bin/ps", "-A", "-o", "pid=,ppid=,pgid=,command="], stdout=subprocess.PIPE).stdout
+    rows = [line.split(None, 3) for line in out.decode("utf-8", "replace").splitlines()]
+    return {int(r[0]): (int(r[1]), int(r[2]), r[3]) for r in rows if len(r) == 4}
+
+
+def until(test, seconds):
+    end = time.time() + seconds
+    while not test() and time.time() < end:
+        time.sleep(0.2)
+    return bool(test())
+
+
+def say(name, ok):
+    print("%s %s" % (name, "yes" if ok else "NO"))
+    if not ok:
+        bad.append(name)
+
+
+if what == "start":
+    lab = M.Lab("keep", M.RUNNER, deadline=1800)
+    lab.setup()
+    lab.prepare()
+    lab.script["reviewer"]["default"] = {rt: {"outcome": "approve", "sleep_seconds": 1500} for rt in M.RUNTIMES}
+    lab.write_script()
+    run = [lab.runner, "run", "--run-dir", lab.run_dir, "--approved-sha256", lab.manifest_sha] + lab.adapter
+    env = ["%s=%s" % pair for pair in sorted(lab.env().items())]
+    subprocess.run(["/usr/bin/screen", "-c", "/dev/null", "-dmS", "sdg1035-trial", "/usr/bin/env", "-i"] + env
+                   + ["/bin/sh", top + "/keep.sh", log] + run, cwd=lab.base, stdin=subprocess.DEVNULL, check=True)
+    say("two-sessions-started", until(lambda: len(lab.obs("reviewer")) == 2, 120))
+    pids = [o["pid"] for o in lab.obs("reviewer")]
+    M.wj(note, {"base": lab.base, "run_dir": lab.run_dir, "sessions": pids})
+elif what == "stop":
+    seen = json.load(open(note))
+    number = int(lines()[0].split("id=")[1])
+    now = table()
+    say("runner-alive", number in now and "merge-risk-run" in now[number][2])
+    if bad:
+        sys.exit("FAIL: nothing was signalled")
+    keep = now[number][0]
+    awake = [p for p, r in now.items() if r[2] == "/usr/bin/caffeinate -i -w %d" % keep]
+    held = subprocess.run(["/usr/bin/pmset", "-g", "assertions"], stdout=subprocess.PIPE).stdout.decode()
+    say("runner-leads-its-group", now[number][1] == number)
+    say("wrapper-outside-that-group", "keep.sh" in now[keep][2] and now[keep][1] != number)
+    say("sessions-in-that-group", all(p in now and now[p][1] == number for p in seen["sessions"]))
+    say("caffeinate-holds", len(awake) == 1 and "pid %d(caffeinate)" % awake[0] in held)
+    os.kill(number, signal.SIGTERM)
+    say("ended", until(lambda: lines()[-1].startswith("keep-exit"), 60))
+    say("stopped-with-4", lines()[-2:] == ["stopped", "keep-exit status=4"])
+    say("no-fault-line", not [x for x in lines() if x.split()[0] in (
+        "refused", "internal-error", "sweep-error", "exit-sweep-failed", "exit-sweep-left", "credential-file-left")])
+    time.sleep(2)
+    now = table()
+    say("group-empty", not [p for p, r in now.items() if r[1] == number])
+    say("wrapper-and-caffeinate-gone", keep not in now and not set(awake) & set(now))
+    names = [n for _d, _s, files in os.walk(seen["run_dir"] + "/sessions") for n in files]
+    say("no-login-copy", "auth.json" not in names and ".credentials.json" not in names)
+    last = json.loads(open(seen["run_dir"] + "/evidence/ledger.jsonl").read().splitlines()[-1])
+    say("ledger-ends-stopped", [last.get(k) for k in ("kind", "reason", "operation")] == ["stop", "stopped", "run"])
+elif what == "drop":
+    M.remove_tree(json.load(open(note))["base"])
+print("FAIL" if bad else "PASS")
+sys.exit(1 if bad else 0)
+```
+
+The orchestrator runs three separate calls, with `CLONE` at 0da3d95:
+
+```sh
+TMPDIR=T python3 -I T/keep-trial.py start CLONE T
+TMPDIR=T python3 -I T/keep-trial.py stop CLONE T
+TMPDIR=T python3 -I T/keep-trial.py drop CLONE T
+```
+
+- Wait at least 2 and at most 15 minutes between `start` and `stop`: the first
+  call's shell must be gone, and the sessions sleep 25 minutes.
+- **Expected:** `start` prints `two-sessions-started yes` and `PASS`. `stop` prints
+  its twelve lines, each `yes`, then `PASS`, exit 0. `trial.log` begins with
+  `process-group id=<n>` and ends with `stopped` and `keep-exit status=4`. `drop`,
+  only after a PASS, prints `PASS`.
+- A `NO`, a `FAIL` or a traceback: no live operation is started this way. Keep `T`
+  and return it to the Architect. If the runner is still alive, stop it with the
+  stop form.
+- It proves the wrapper, the group, one stop and its sweep for the offline Adapter.
+  It does not prove days of life or the live sessions.
+
+**O2 — The Claude binary is pinned by a copy in `T/bin`.** [A]
+- The locator accepts it. It takes the first executable `claude` on the runner's own
+  `PATH`, resolves it, and for a file that is no script and has no `package.json`
+  above it uses that one file as read root [V K:647-655, K:724-748, R:486]. `T/bin`
+  comes first in `PATH`.
+- **A copy, not a link.** Both are accepted. But a link leads to a version file that
+  Claude's own updater owns, and the updater may delete old versions (recalled).
+  Then the run would end as `delivered-drift`. No other session writes `T/bin`.
+- Made once, before the first preflight, from the version the link then points to:
+
+  ```sh
+  readlink ~/.local/bin/claude
+  mkdir -m 700 T/bin
+  cp -p <the version file> T/bin/claude
+  chmod 555 T/bin/claude
+  shasum -a 256 <the version file> T/bin/claude
+  DISABLE_AUTOUPDATER=1 T/bin/claude --version
+  ```
+
+  Log the version and the hash; the two hashes must be equal. `T/bin` holds nothing
+  else.
+- **From the first preflight to the end of `grade`** every runner call uses that
+  `PATH`. The digest covers the file's name as well as its bytes [V K:774-782], so
+  going from the link to the copy, or back, is itself a drift, `delivered-drift`.
+- That the copied binary works in containment is shown by the first preflight (P10
+  and the live sessions) [U]. If it is not shown, `author` has not run yet: make a new
+  pin, then a new preflight.
+- No user setting changes, and other Claude sessions may update freely. The pin
+  covers Claude only; the checklist's "nobody changes Codex" stays the rule there.
+
+**O3 — The live Codex check is recorded in the Pipeline log; the tracked file
+follows.** [A] Confirmed.
+- The protocol asks for a result in the file, linked from the Pipeline log, and lets
+  the approver start once the check *has passed*, not once main shows it
+  [V `codex-role-commit-live.md`:31-36]. The file is not in `BOUND_SET`
+  [V R:100-116], and no runner operation reads it [V: not named in the four files].
+- The log entry holds **every field of the file's Record section**, in its spelling,
+  and the evidence link. A line that only says "PASS" does not open the approver.
+- The first normal PR afterwards sets the status and all fields together: S914
+  refuses `UNRUN` beside filled fields [V `s914_…sh`:82]. Until then main says
+  `UNRUN`; that is late, not wrong, and the log entry is the evidence.
+- The file names the head the check ran on. That is 0da3d95, not the later PR's head.
+
+**O4 — The private log repository without a ruleset.**
+
+*Facts* [M]: private; one collaborator, the owner; no open invitation; a ruleset is
+refused by GitHub's plan.
+
+*What is lost.* GitHub no longer refuses a deletion of, or a force-push to,
+`runs/**`. The owner's account, and any session or tool that holds its token, can
+remove or replace the pushed evidence, by mistake or on purpose. A ruleset would stop
+the mistake. It would not stop intent: the same account administers the repository and
+could lift the ruleset first (recalled). A107 L7 already accepts that the shared login
+can forge.
+
+*What still covers it.*
+
+| Cover | What it does | What it does not do |
+| --- | --- | --- |
+| The runner's own push | plain, no force flag, one named commit [V C:911-919] | bind any other tool |
+| `pushed commit=<sha>` [V R:3373], published on #1035 | shows any later replacement | bring the bytes back; the same account can edit the comment |
+| `grade` and `report` | refuse `seal-not-on-remote` when the remote ledger differs from the local one [V R:3316-3319, R:3658, R:4209] | notice a change after `report` |
+| `verify` | mismatch when the published commit is not on the remote branch, or a file differs from its ledger digest [V R:4245-4262] | run by itself |
+| The ledger's hash chain | shows an edit inside it [V C:735-745] | show a ledger rewritten whole; for that, the published commit |
+| `D/evidence` and `PRIVATE`'s own branch | two local copies, from which the branch can be pushed again | survive the loss of this Mac, or a session that deletes them too |
+
+So a change stays detectable while the SHA stands on the issue; **prevention is gone,
+and recovery rests on the local copies.**
+
+*Options, for the maintainer.*
+- **A. Go on without a ruleset, with three rules** (recommended): (1) after every
+  `push` the orchestrator puts the printed commit SHA in the Pipeline log at once;
+  (2) before `grade`, before `report` and before the result PR's merge, it checks that
+  the remote branch head is the last logged SHA, or descends from it after a
+  calibration commit; (3) `D` and `PRIVATE` stay until the maintainer has read the
+  evidence and the result PR is merged. Accepted: anyone with the owner's token can
+  destroy evidence, and that is seen, not stopped.
+- **B. GitHub Pro, then the ruleset.** Stops accidents at GitHub. Costs money and
+  leaves the intent case open.
+- **C. Make the repository public.** Not advised: AC9 keeps raw returns and
+  transcripts private.
+
+*Why A:* the loss is of an accident guard, for one short run, with two further copies
+and a published hash. B is the better choice if the repository is to hold evidence
+for the later qualification as well.
+
+*When.* Due **before the first `push`, not before `run`**, as reserved item 2 says.
+[V] `run` sends nothing to `PRIVATE`'s remote; only `seal`, `push`, `grade`, `report`
+and `verify` contact it. §5's table listed the ruleset among the checks before the
+start; that clause moves to the first `push`. A "stop" or "restart" at the trial leads
+straight to `push`, so the answer is best in hand by then.
+
+*The hook link stays a check before `run`.* The link is
+`PRIVATE/.git/hooks/pre-push`, where `PRIVATE` is the clone of `TiesL/sdg-eval-logs`
+given to `plan --private`. It must resolve to **`CLONE/hooks/pre-push`, the run
+clone's file**, and not to the hook of the main SDG checkout or of a worktree: the
+runner compares with the clone given to `fetch --repo` [V R:3351, C:902-908]. A link
+to another checkout refuses `push-precondition`, even with equal bytes. The check,
+read-only:
+
+```sh
+readlink PRIVATE/.git/hooks/pre-push
+test -f CLONE/hooks/pre-push -a -x CLONE/hooks/pre-push; echo "hook=$?"
+git -C CLONE hash-object --no-filters hooks/pre-push hooks/rules.sh
+git -C PRIVATE config --get core.hooksPath; echo "hooksPath=$?"
+git -C PRIVATE config --get remote.origin.mirror; echo "mirror=$?"
+command -v gitleaks
+printenv CLAUDE_WORKFLOW_GUARDRAILS_OFF; echo "off=$?"
+```
+
+Expected: `CLONE/hooks/pre-push` as a literal path; `hook=0`; the two blobs of the
+checklist's table; `hooksPath=1`, `mirror=1` and `off=1`, each with no value above it;
+a path for `gitleaks`. Run it with the runner's `PATH`.
+
+**Rejected.** `caffeinate` around the runner: the exit status would depend on
+`caffeinate` passing it on. An agent's background command or `nohup`: it stays the
+harness's child, with the harness's time limit. A `launchd` job: another environment,
+and a file in the user's own configuration. A link in `T/bin`: O2. Turning updates off
+in the user's settings: not needed. Updating the protocol file on main that evening: a
+merge between the check and the run, for nothing the runner reads.
+
+**AC consistency:** no criterion of #1035 is contradicted or narrowed. AC8's "stop"
+keeps its form. No criterion names the ruleset.
+
+**Reserved for the maintainer (OR43):** O4's option.
+
+**Violated when** (added): a detached `run` follows a preflight that was not started
+through the same command; the wrapper, not the runner, is signalled; a live runner call
+resolves `claude` outside `T/bin` after the first preflight; the approver starts on a
+log entry that lacks a Record field; or a first `push` happens before the maintainer's
+answer on O4, or without its SHA in the Pipeline log.
+
+**Effort.** Design share: small. Developer and QA: none. Orchestrator: the trial, the
+pin and the checks.
 
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
