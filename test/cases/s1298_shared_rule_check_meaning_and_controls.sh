@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1298 — the shared rule check: 39 table rows hold the meaning of the rules that no other test guards, each row fails on its own reversal, and no row passes vacuously (#1022 AC1, AC3, AC11; A134 D7b, D14)
+# S1298 — the shared rule check: 40 table rows hold the meaning of the rules that no other test guards, each row fails on its own reversal, and no row passes vacuously (#1022 AC1, AC3, AC11; A134 D7b, D14)
 # Covers: F32
 #
 # Seam: test/fixtures/critical-rules.py check | controls | list (exit status, stdout, stderr) on the real
@@ -54,7 +54,7 @@ once() { python3 -I "$ONCE" "$@"; }
 
 # --- Live arms: the real table on the real tree ---------------------------------------------------
 
-EXPECTED_ROWS=39
+EXPECTED_ROWS=40
 HEADER=$'id\tfile\tanchor\tpattern\tflip_term\tflip_to\teffect'
 [ "$(head -n 1 "$TABLE")" = "$HEADER" ] || fail "S1298/table — the header line is not: id, file, anchor, pattern, flip_term, flip_to, effect (tab-separated)"
 cr "$CR" check
