@@ -276,6 +276,10 @@ def check(orch, tsv, scen, repo, list_checks, pins=None):
         for o in ors:
             if o not in by_id or by_id[o]["tier"] == "retired":
                 errs.append(("ob-unknown-id", "%s cites %s, which is not a live rule" % (ob, o)))
+    # #1022 D13: an S<n> entry names a scenario heading of TEST-SCENARIOS.md
+    # (the sync gate's own token: `### S<n>` at line start, the whole number).
+    # Whether that scenario is tested or review-only is that gate's decision.
+    s_heads = set(re.findall(r"^### (S\d+)", read(os.path.join(repo, "TEST-SCENARIOS.md")), re.M))
     for r in rows:
         cov = [c for c in r["covered_by"].split(",") if c]
         for c in cov:
@@ -285,9 +289,8 @@ def check(orch, tsv, scen, repo, list_checks, pins=None):
                 errs.append(("covered-unknown-ob", "%s names %s, which does not exist" % (r["id"], c)))
             elif c.startswith("OB") and r["id"] not in obs[c]:
                 errs.append(("covered-ob-mismatch", "%s names %s, whose heading does not cite it" % (r["id"], c)))
-            elif c.startswith("S") and not any(
-                    re.match(r"^s%s_" % c[1:], f) for f in os.listdir(os.path.join(repo, "test/cases"))):
-                errs.append(("covered-unknown-s", "%s names %s, which has no test" % (r["id"], c)))
+            elif c.startswith("S") and c not in s_heads:
+                errs.append(("covered-unknown-s", "%s names %s, which is not a scenario heading" % (r["id"], c)))
         if r["tier"] == "judgment" and not any(c.startswith("OB") and c in obs for c in cov):
             errs.append(("judgment-no-ob", "%s is judgment but covered_by names no existing OB" % r["id"]))
     for rel in SESSION_FILES + sorted(

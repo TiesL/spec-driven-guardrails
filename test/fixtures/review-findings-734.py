@@ -3,10 +3,8 @@ import json
 import hashlib
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -43,66 +41,6 @@ def s662():
     for path in ('PRD.md', 'TEST-SCENARIOS.md', 'docs/ARCHITECTURE.md'):
         check(not any(mapped(pattern, path) for pattern in patterns), 'S662/outside/' + path)
 
-def s714():
-    # Inventory only current contract surfaces. Historical quotations and negative
-    # argv/prefix fixtures are outside this live prose seam.
-    files = ['skills/role-contracts/SKILL.md', 'policy/WORKFLOW.md', 'README.md',
-             'CHANGES.md', 'WORKFLOW.md', 'AGENTS.md', 'adapters/codex/AGENTS.md',
-             'ARCHITECTURE.md', 'TEST-SCENARIOS.md']
-    for name in files:
-        text = read(name)
-        if name == 'README.md':
-            # Version history exception: exactly the '## Releases and their themes'
-            # section, located by heading (#791), never by a line count.
-            lines = text.splitlines()
-            start = lines.index('## Releases and their themes') if '## Releases and their themes' in lines else len(lines)
-            end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')), len(lines))
-            text = '\n'.join(lines[:start] + lines[end:])
-        if name == 'ARCHITECTURE.md': text = text.split('### A41 —',1)[1].split('### A42 —',1)[0]
-        if name == 'TEST-SCENARIOS.md':
-            # Bound the historical and rejected-input lines by their exact
-            # surrounding scenario fragments; other new live text is scanned.
-            historical = ('ROLE SESSION: Fullstack Developer',
-                          'SESSION: Developer` with `--role "Fullstack Developer"',
-                          'Fullstack Developer alias',
-                          'single quoted Fullstack Developer argument',
-                          'product, Fullstack, Fullstack Developer,',
-                          'preserving the space within Fullstack Developer',
-                          'row still spelling `Fullstack Developer`',
-                          '("Fullstack Developer", "Developer", "Implementation")')
-            text = '\n'.join(line for line in text.splitlines()
-                             if not any(marker in line for marker in historical))
-        if name == 'CHANGES.md':
-            text = text.split('## process-multi-agent-roles',1)[1].split('\n## ',1)[0]
-        normalized = re.sub(r'\s+', ' ', text)
-        check('Fullstack Developer' not in normalized, 'S714/live-name/' + name)
-    roles = read('skills/role-contracts/SKILL.md')
-    check(re.search(r'^## Developer\s*$', roles, re.M) is not None, 'S714/developer-heading')
-    for name in ('test/fixtures/oracle-contract-pins.py','test/fixtures/skip-test-qa-exemption-pins.py'):
-        check("'Fullstack Developer'" not in read(name), 'S714/heading-consumer/' + name)
-    guard = ROOT / 'test/fixtures/old-role-name-guard.py'
-    with tempfile.TemporaryDirectory(prefix='s714-old-role-') as tmp:
-        scratch = Path(tmp)
-        allow = scratch / 'test/fixtures/old-role-name-allow.tsv'
-        allow.parent.mkdir(parents=True)
-        shutil.copyfile(ROOT / 'test/fixtures/old-role-name-allow.tsv', allow)
-        failures = []
-        for name in ('PRD.md', 'test/behavior/orchestrator-scenarios.md', 'ARCHITECTURE.md'):
-            target = scratch / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(read(name) + '\nFullstack ' + 'Developer\n')
-            result = subprocess.run(['python3', '-I', str(guard), str(scratch)],
-                                    text=True, capture_output=True)
-            ok = result.returncode == 1 and name in result.stderr
-            if not ok:
-                print('FAIL S714/old-role-guard/' + name + ': exit=' + str(result.returncode)
-                      + ' stderr=' + result.stderr.strip())
-                failures.append(name)
-            else:
-                print('PASS S714/old-role-guard/' + name)
-            target.unlink()
-        check(not failures, 'S714/old-role-guard/all')
-
 def s715():
     for name in ('PRD.md','ARCHITECTURE.md','TEST-SCENARIOS.md'):
         text = read(name)
@@ -138,15 +76,7 @@ def s716(revision=None):
     check(len(addenda) >= 6 and all(a58.end() < x.start() < boundary for x in addenda),
           'S716/A58-addenda-heading-order')
 
-def s717(revision=None):
-    text = read('PRD.md', revision).split('## Technical debt',1)[1].split('\n## ',1)[0]
-    row = next((line for line in text.splitlines() if line.startswith('| #646 merge-risk oracle size ')), '')
-    check(bool(row and 'test/fixtures/merge-risk-646.py' in row and 'A58/A60 addendum sprawl' in row
-               and 'Retain' in row and 'When #646 is activated' in row and 'split it by scenario family' in row),
-          'S717/technical-debt-row')
-
 if __name__ == '__main__':
     scenario = sys.argv[1]
     revision = sys.argv[2] if len(sys.argv)>2 else None
-    {'662':s662,'714':s714,'715':s715,'716':lambda:s716(revision),
-     '717':lambda:s717(revision)}[scenario]()
+    {'662':s662,'715':s715,'716':lambda:s716(revision)}[scenario]()

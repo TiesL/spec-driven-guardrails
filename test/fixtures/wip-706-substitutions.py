@@ -50,6 +50,11 @@ AMENDMENTS_762 = json.loads(Path(__file__).with_name('backlog-762-substitutions.
 # line, four literal pairs on SKILL.md only; directly after #762 and before #1076, #1065 and #981 (rule C1 of A108 addendum 10
 # amendment 2: after #684, whose `new` holds the command's `old`; before #1076, #1065 and #981, which stays last).
 AMENDMENTS_1010 = json.loads(Path(__file__).with_name('backlog-1010-substitutions.json').read_text())['changes']
+# #1022 (A134 D9, D10; AC10): the QA and the Reviewer pointers to write-spec's "Which criteria get a test", two literal pairs on
+# SKILL.md only; directly after #1010 and before #1047, #1131, #1076, #1065 and #981, which stays last. The QA pair's `old` lies in
+# #684's `new` and folds into it; the Reviewer pair's `old` is in the baseline text; the regions are disjoint from every later link's,
+# so the composed bytes are the same with the link directly before #1076 (S849's place control).
+AMENDMENTS_1022 = json.loads(Path(__file__).with_name('backlog-1022-substitutions.json').read_text())['changes']
 # #981 (A93 addendum 1): the Shared D6 sentence, OR46(e) and OR48(2) carry D6's condition and exception,
 # the OR46 and OR48 covered_by cells name OB105 and OB106, and the scenario file gains both. Literal JSON.
 AMENDMENTS_981 = json.loads(Path(__file__).with_name('backlog-981-substitutions.json').read_text())['changes']
@@ -75,6 +80,7 @@ AMENDMENT_CHAIN = ((724, AMENDMENTS_724), (726, AMENDMENTS_726),
                    (988, AMENDMENTS_988),
                    (762, AMENDMENTS_762),
                    (1010, AMENDMENTS_1010),
+                   (1022, AMENDMENTS_1022),
                    (1047, AMENDMENTS_1047),
                    (1131, AMENDMENTS_1131),
                    (1076, AMENDMENTS_1076),

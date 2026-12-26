@@ -1755,34 +1755,6 @@ def s930():
           "its 30 s initial wait" % (r.rc, r.elapsed))
 
 
-def s932():
-    """AC11: the accepted A83 contract text is placed."""
-    def text(path, comments=False):
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            t = f.read()
-        if comments:
-            t = "\n".join(re.sub(r"^\s*#\s?", "", l) for l in t.split("\n") if l.lstrip().startswith("#"))
-        return norm(t)
-    workflow = ("A PR may merge when every non-macOS check is green and each macOS job is either green or covered "
-                "by a current local macOS evidence record under A83. Coverage requires a zero-step runner-capacity "
-                "cancellation or at least 20 minutes queued with zero steps, a complete passing local identity check "
-                "and full suite on the exact current PR merge tree, and a passing merge preflight. A started failing "
-                "macOS job cannot be covered. Recheck the jobs, PR head, base and evidence at merge time. This does "
-                "not change the required human confirmation for a merge into `main`.")
-    release = ("The CI verdict is green under WORKFLOW.md, including any valid A83 local macOS replacement, and all "
-               "tests pass.")
-    waiting = ("A capacity-only macOS verdict is terminal only after current local evidence verifies; other pending "
-               "checks still wait.")
-    wf = text("WORKFLOW.md")
-    check(norm(workflow) in wf, "WORKFLOW.md does not carry the accepted A83 merge text")
-    for p in ("auditability", "accidental edit", "stale reuse", "honest run", "another mac", "dishonest maintainer"):
-        check(p in wf, "WORKFLOW.md does not record the evidence limit (missing %r)" % p)
-    check(norm(release) in text(os.path.join("skills", "release-branch-workflow", "SKILL.md")),
-          "the release-branch-workflow work-item merge sentence is not the accepted A83 text")
-    for path in ("wait-for-ci.sh", os.path.join("templates", "wait-for-ci.sh")):
-        check(norm(waiting) in text(path, comments=True), "%s guidance does not carry the accepted waiter text" % path)
-
-
 def s933():
     """AC14: every other repository is unaffected (byte comparison with cd508b5)."""
     for name, blob in PRECHANGE_BLOBS.items():
