@@ -2660,8 +2660,12 @@ def stop_launch_race(runner):
 # Review round 5 finding 3 (S1095 (e)): the test's hook in the runner's process. The runner's interpreter imports
 # `usercustomize` from PYTHONUSERBASE when it starts (Python's site module). Only while MRR_QA_HOLD_SIGNAL names a FIFO,
 # the hook writes `<FIFO>.loaded`, delivers the process's first SIGTERM to another process (the stop's signal to a
-# child) and then holds the signalling thread on a read of the FIFO, which the test ends. Every other signal, and every
-# later SIGTERM, passes unchanged. Session children run with -I and an environment the runner builds, so none loads it.
+# child) and then holds the signalling thread on a read of the FIFO, which the test ends (`let_go`). Every other signal,
+# and every later SIGTERM, passes unchanged. Session children run with -I and an environment the runner builds, so none
+# loads it. The hold survives a signal to the runner (#1156): the hook opens the FIFO for reading and writing, which
+# never waits, and reads one byte that the test writes, which stays in the pipe until it is read. An open for reading
+# only waits for the writer, and on macOS a signal that comes with the writer interrupts that open; when Python opened
+# it again only after the test had closed its end, the runner waited for a writer that never came.
 # S1095 (f) (Review round 6 finding 2) also sets MRR_QA_SIGNAL_LOG: then the hook makes a pipe the interpreter's signal
 # wakeup fd and appends every byte read from it to that file, so each signal the runner receives is recorded when its C
 # handler runs, before its Python handler can run, by a thread that needs no lock of the runner's.
@@ -2692,8 +2696,9 @@ if _FIFO:
             if _taken:
                 return
             _taken.append(True)
-        with open(_FIFO, "rb") as stream:
-            stream.read()
+        fd = os.open(_FIFO, os.O_RDWR)
+        os.read(fd, 1)
+        os.close(fd)
 
     def _held_kill(pid, sig):
         _kill(pid, sig)
@@ -2790,6 +2795,16 @@ if _SEEN:
 
     subprocess.Popen.__init__ = _noted_init
 '''
+
+
+def let_go(hold):
+    """Ends HOLD_HOOK's hold through the test's write end of its FIFO: the one byte the hook reads, then the close."""
+    try:
+        os.write(hold, b"g")
+    except OSError:
+        pass  # the runner is gone, and its hold with it
+    finally:
+        os.close(hold)
 
 
 def pair_stop_reason_race(runner, delay=0):
@@ -2924,7 +2939,7 @@ def pair_stop_reason_race(runner, delay=0):
             ctl["error"] = exc
         finally:
             if hold[0] is not None:
-                os.close(hold[0])
+                let_go(hold[0])
                 hold[0] = None
 
     lines = []
@@ -2947,7 +2962,7 @@ def pair_stop_reason_race(runner, delay=0):
     finally:
         controller.join(30)
         if hold[0] is not None:
-            os.close(hold[0])
+            let_go(hold[0])
             hold[0] = None
         if os.path.lexists(fifo):
             os.remove(fifo)
@@ -3127,7 +3142,7 @@ def repeated_term_stop(runner):
                     time.sleep(0.02)
                 ctl["terms"] = terms()
             if hold is not None:
-                os.close(hold)
+                let_go(hold)
                 hold = None
             try:
                 proc.wait(timeout=120)
@@ -3150,7 +3165,7 @@ def repeated_term_stop(runner):
                             pass
     finally:
         if hold is not None:
-            os.close(hold)
+            let_go(hold)
         if proc.poll() is None:
             end_run()
         if os.path.lexists(fifo):
