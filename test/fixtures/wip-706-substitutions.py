@@ -20,7 +20,11 @@ BASE_TABLE = BASE_RECORD['changes']
 # pairs on SKILL.md only; the first link after the v0.14.0 restart. Each `old` text occurs once in the base commit's
 # SKILL.md, so neither folds into another pair.
 AMENDMENTS_1022 = json.loads(Path(__file__).with_name('backlog-1022-substitutions.json').read_text())['changes']
-AMENDMENT_CHAIN = ((1022, AMENDMENTS_1022),)
+# #1169 (A146 Decision 1, addendum 1; A142 addendum 4): the Reviewer security checklist, one literal pair on SKILL.md
+# only; the second link after the v0.14.0 restart, registered after #1022 because both carry SKILL.md. Its `old` text
+# occurs once in the base commit's SKILL.md and in no other pair, so it enters as a pair of its own.
+AMENDMENTS_1169 = json.loads(Path(__file__).with_name('backlog-1169-substitutions.json').read_text())['changes']
+AMENDMENT_CHAIN = ((1022, AMENDMENTS_1022), (1169, AMENDMENTS_1169))
 
 
 def compose(path):
