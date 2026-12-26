@@ -43879,3 +43879,181 @@ kind, and not the matched text"; for a suspect path the file is given by its id.
 has no blob id.
 
 **Effort:** Developer small, about 20 lines. QA small.
+
+### A148 — Report-only zizmor trial: a workflow of its own, pinned and offline, on GitHub's runner only (#1170; F17; Decision 218; follows A144) — Planning 2026-12-26
+
+[V] is read at 4a763c1; (recalled) is knowledge nobody here has run or looked up.
+Every fact about zizmor itself is unverified until the pin record below holds it.
+
+**Decision 1: where it runs.** A new file, `.github/workflows/zizmor.yml`, with the
+`pull_request` trigger only, no `paths:` filter and no `workflow_call`. One job on
+`ubuntu-latest`, `permissions: contents: read` and nothing else, two steps:
+
+1. `actions/checkout@v4` with `persist-credentials: false`;
+2. `python3 -I .github/zizmor/trial.py`, followed by `|| echo` of a
+   `::warning::zizmor-trial: did not run` line, for a missing script or interpreter.
+
+Both steps have `continue-on-error: true` and `timeout-minutes: 5`; the job has
+`timeout-minutes: 15`, so that a step limit always comes first (a job limit would
+cancel the job). No `env:`, `secrets.`, `github.token` or `${{` in the file.
+
+Not a step in `ci.yml`, unlike A144: that job's checkout leaves its token on disk
+[V], its other steps get a token, and a downloaded program there could change what
+`./check` sees. Not a second job in `ci.yml`: S222 allows one Ubuntu job there. Not
+in `secret-scan.yml`: the private repository runs that. `ci.yml`, `secret-scan.yml`,
+`templates/ci.yml` and `adopt.sh` stay byte-identical. The cost is one more runner:
+if GitHub loses it, or the job never starts, the check can show red. It must not
+become a required check.
+
+**Decision 2: the Module.** `.github/zizmor/` holds three files, and removing the
+trial is removing this directory, the workflow, its tests and its document lines.
+
+- `trial.py`, Python standard library only. The Interface is one call without
+  arguments, from the repository root. Behind it: guard, pin, download, hash,
+  unpacking, sample, scan, output.
+- `pin.tsv`, the only place with the pin: one row each for `version`, `url`,
+  `sha256` and `member` (the program's name inside the archive). A missing, doubled,
+  unknown or empty row, or a hash that is not 64 hexadecimal digits, stops the run
+  before any download. Nothing updates it automatically; a new version is a reviewed
+  change with a new pin record.
+- `sample.yml`, the planted workflow. GitHub runs only files directly in
+  `.github/workflows/` (recalled), so it never runs. It puts an issue title straight
+  into a `run:` line, has `permissions: {}`, and holds no key-shaped text.
+
+**Order inside `trial.py`.** Any failure ends in `did not run`:
+
+1. *Guard.* Without `GITHUB_ACTIONS=true` it stops, before reading the pin or
+   starting anything. So a local call downloads nothing. `./check`, `hooks/` and the
+   tests never call it with the committed pin.
+2. *Install.* `curl` fetches the pinned URL into a new temporary directory. The
+   SHA-256 of the bytes is compared with the pin **before** the archive is opened.
+   Only the one named member is written out, to a path the script chooses. No
+   package manager is used, so nothing else is installed.
+3. *Sample first.* The scan of `sample.yml` must give a template-injection finding
+   on the line where the title is used. This also proves, on every run, that the
+   output is read correctly, line numbers included.
+4. *The real files.* Every `.yml` and `.yaml` file directly in `.github/workflows/`,
+   **one call per file**. So a file the tool cannot read fails its own call, instead
+   of disappearing in a total. No file at all is a failure.
+
+Each call uses the tool's offline and machine-readable modes, ignores any
+configuration file, and gets an emptied environment (`PATH`, and a temporary `HOME`).
+Only an exit code that the pin record lists as "scan completed", with or without
+findings, together with output of the expected shape, counts as a scan. An unknown
+code or shape is a failure, never "no findings". One deadline of 240 seconds covers
+all child processes, so a hang still ends in a printed line inside the step's limit.
+
+**Output.** Fixed forms, on stdout:
+
+    zizmor-trial: sample ok kind=<kind> line=<n>
+    zizmor-trial: finding file=<path> line=<n> kind=<kind> severity=<word>
+    zizmor-trial: done version=<v> files=<n> findings=<n> seconds=<n>
+    zizmor-trial: did not run: <fixed reason>
+
+- `finding` and `done` lines are held back until every file is scanned, so
+  `did not run` never stands beside a finding or a count. The sample is in neither.
+- `file=` is the script's own name for the file it passed, with unusual characters
+  escaped. `kind` and `severity` must be plain words. The tool's own text is not
+  printed: it can quote a pull request's lines, which the runner could read as
+  commands. A reason may add the file name or the exit code.
+- `seconds` includes the install. The last line is repeated as an annotation:
+  `::notice::` for `done`, `::warning::` for `did not run`. Both exit 0.
+
+**Decision 3: the pin record.** No role reads the web, and nothing is fetched or run
+on the Mac. Before Test, the orchestrating session (or the manager) reads the
+project's GitHub release data and its documentation **at that release's tag**, as text
+only, and posts the values with their source links as one comment on #1170:
+
+- P1: the newest full release that is at least 14 days old; its exact version;
+- P2: its Linux x86-64 archive: the URL, the program's name in it, and that it needs
+  nothing else installed;
+- P3: the SHA-256 that GitHub or the project **publishes** for that archive;
+- P4: the options for offline, for machine-readable output and for ignoring
+  configuration, and the output's fields for kind, severity and line (and whether
+  lines count from 0 or 1);
+- P5: the exit codes for clean, findings and failure, and what happens with one
+  explicit file that cannot be parsed or is outside `.github/workflows/`.
+
+Reading release data is not an install, and the manager read the same project's pages
+before, so no D218 boundary is touched and no card is needed now. The Developer copies
+P1-P3 into `pin.tsv`. The first run on the pull request is the second observation: the
+runner hashes what it downloads, and a value copied wrongly gives `did not run`.
+
+*Stop conditions.* No published hash (P3): a maintainer card; never pin a hash taken
+only from our own download. No single-file program (P2), or P4 or P5 that contradicts
+Decision 2: back to the Architect. The limit of this route: the hash and the archive
+come from the same project, so it protects against a later change, not against a
+release that was already bad.
+
+**Decision 4: the count (AC6).** Before the merge the orchestrator opens an issue,
+"zizmor trial: count and decision", which this pull request does not close, and the
+document names it. A merged pull request counts if its last run ended in `done`. The
+issue gets the counts, real and false alarms, and `seconds`, in batches while the logs
+still exist (GitHub deletes old logs; recalled). At 20 it goes to the maintainer.
+
+**Decision 5: `docs/threat-model.md` (AC7).** T6's "Check", "Where it runs" and "Not
+covered" name the trial as in place and report-only: this repository's workflow files
+only, in CI on pull requests, so after the push. Not covered: `templates/ci.yml`,
+adopters, checks that need the network, anything inside the actions themselves; a pull
+request can change the trial itself; T6 stays open. One sentence says whether it
+reported our `actions/checkout@v4` lines as pinned by tag only, **as seen in the first
+CI run**. So that sentence is a second commit, after that run.
+
+`templates/ci.yml` stays unread. That point remains Product's and the maintainer's.
+
+**Seams for QA.** Two; no new test hook or variable.
+
+1. The call of `trial.py` in a scratch tree: a copy of the script and sample, a
+   scratch `pin.tsv` with a `file://` URL, and an archive holding a small **stand-in
+   program** written by the test. Never the committed pin, never the real tool. Cases:
+   a wrong, missing and malformed hash, each with proof that the stand-in did not
+   start; a failed download; a missing member; an unknown exit code; output of another
+   shape; a sample missed, or found on another line; no workflow file; one file that
+   fails after another had findings; findings and no findings, with exact lines and
+   counts; the arguments and environment the stand-in received (offline option
+   present; a planted token variable absent); a hang (a stand-in that sleeps, with
+   the deadline changed in the scratch copy); and, without `GITHUB_ACTIONS`, no
+   `curl` started. Always exit 0, and no `done` beside `did not run`.
+2. The workflow text, comments dropped: Decision 1's keys and absences; no
+   workflow with `workflow_call`, and not `hooks/`, `templates/`, `adopt.sh` or
+   `check`, names the trial; the committed pin is well formed, its URL starts with
+   `https://github.com/` and contains the version; the sample is outside
+   `.github/workflows/`.
+
+The document's sentences and the count issue are information (#1163, group A): no
+test, a **Review-only** marker. Byte-identity of the four files is evidence for this
+pull request, recorded by QA and the Reviewer, not a suite test.
+
+**Existing scenarios.** One must change (QA): **S1349** requires the word "planned"
+in every block that names zizmor or #1170; those two names leave its pattern, the
+other planned items stay. To stay green unedited: S1348 and S742 (they read every
+workflow file), S1350 (it reads the document), S146, S219-S222 and S1096.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests`; this item's new
+cases; S146, S219-S222, S742, S1096, S1348, S1349, S1350; for the `CHANGELOG.md`
+entry, S284, S286 and S1191. Then one real run on the pull request: `sample ok`, a
+`done` line with `files=` equal to the number of workflow files, the annotation, and a
+green job. No `CHANGES.md` entry: adopters get nothing.
+
+**Rejected.** (a) `pip` with hashes, or a ready-made action: more parts to pin, and an
+action wants a token. (b) Hashing on a first CI run and pinning that: trusts one
+unchecked download. (c) One call for the whole directory: an unread file is
+invisible. (d) An option that always exits 0 on findings: it hides the difference this
+trial must show. (e) Cutting the network off on the runner: stronger than the offline
+option, but needs root there; reconsider before any blocking step.
+
+**Risks.** That a failed or timed-out step with `continue-on-error` leaves the job
+green is recalled, not shown by a good run. The stand-in copies P4 and P5, so tests
+alone cannot prove the real output is read correctly; the sample in the real run does.
+"Sends nothing" rests on the tool's offline option.
+
+**AC consistency.** None contradicted or narrowed. AC5 "does not fail the pull
+request" covers what the job does, not a runner that GitHub loses.
+
+**Violated when:** the program starts before its hash matched; a token reaches the
+job's disk or the scan; a count appears after an incomplete run; the sample is
+counted; a second place holds the pin; an ignore comment or configuration file for
+the tool is added during the trial without a decision; or the trial blocks.
+
+**Effort:** Architect small (this entry, and a check of the pin record). Developer
+small to medium, about 200 lines. QA medium.
