@@ -51,6 +51,16 @@ point.
   rule-check row, or the test of the enforcing gate, in its own commit. The
   Reviewer contract now has a paragraph that makes a wrong group, or a guard
   that does not cover the effect, a `test` finding.
+- #1160: A suite run now removes its own temporary files. Everything a run makes
+  lies in one `sdg-test.*` directory below `TMPDIR`; a case's part goes when the
+  case ends, before its worker starts the next one, and a watcher in its own
+  process group removes the rest when the run ends, also after `KILL`. A second
+  `sandbox_create` in one shell removes the first sandbox, and each merge-risk
+  lab removes the earlier one. A directory that another run left is named and
+  never removed. `TEST_KEEP_SANDBOX=1` or `MRR_KEEP` keeps everything, and the
+  run names its directory. The harness never works inside a git repository: when
+  `TMPDIR` lies in one, a run or case uses the user's temporary directory or
+  `/tmp` instead, or stops.
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 

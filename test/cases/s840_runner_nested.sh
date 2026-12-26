@@ -9,6 +9,8 @@ trap sandbox_destroy EXIT
 runner829_fixture
 mkdir -p "$RUNNER829_DIR/nested/test/cases"
 cp "$TEST_REPO_ROOT/test/run.sh" "$RUNNER829_DIR/nested/test/run.sh"
+# run.sh sources this file (A143 amendment 4); guarded so the copy holds before the file exists.
+[ ! -f "$TEST_REPO_ROOT/test/remove-tree.sh" ] || cp "$TEST_REPO_ROOT/test/remove-tree.sh" "$RUNNER829_DIR/nested/test/remove-tree.sh"
 printf '#!/usr/bin/env bash\necho NESTED:one\n' > "$RUNNER829_DIR/nested/test/cases/one.sh"
 printf '#!/usr/bin/env bash\necho NESTED:two\n' > "$RUNNER829_DIR/nested/test/cases/two.sh"
 runner829_case aa "[ -z \"\${TEST_SHARD+x}\" ] || exit 9; /bin/bash '$RUNNER829_DIR/nested/test/run.sh'"

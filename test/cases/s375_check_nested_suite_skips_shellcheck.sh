@@ -25,6 +25,8 @@ proj="$SANDBOX/proj"
 mkdir -p "$proj/test/cases" "$proj/settings" "$SANDBOX/bin"
 cp "$TEST_REPO_ROOT/check" "$proj/check"
 cp "$TEST_REPO_ROOT/test/run.sh" "$proj/test/run.sh"
+# run.sh sources this file (A143 amendment 4); guarded so the copy holds before the file exists.
+[ ! -f "$TEST_REPO_ROOT/test/remove-tree.sh" ] || cp "$TEST_REPO_ROOT/test/remove-tree.sh" "$proj/test/remove-tree.sh"
 echo '{}' > "$proj/settings/session-hooks.json"
 
 # Each case records what the suite's environment says about the skip.

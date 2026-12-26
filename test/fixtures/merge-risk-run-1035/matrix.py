@@ -413,10 +413,66 @@ class Out(object):
         return "; ".join(seen[:12]) or "no output"
 
 
+# ------------------------------------------------------------------- removal
+
+def keeping():
+    """TEST_KEEP_SANDBOX=1 or MRR_KEEP: no lab is removed (#1160; A143 E7)."""
+    return bool(os.environ.get("MRR_KEEP")) or os.environ.get("TEST_KEEP_SANDBOX") == "1"
+
+
+def remove_tree(path):
+    """Removes path, also when directories in it lack u+rwx. Only real directories get a mode change, never a link
+    or a file: a link may lead out of the tree, and a file may be a hard link to one outside it (#1160 AC9; A143
+    E5). What cannot be removed is named on stderr and changes no verdict."""
+    def open_up(directory):
+        try:
+            info = os.lstat(directory)
+            if stat.S_ISDIR(info.st_mode):
+                os.chmod(directory, stat.S_IMODE(info.st_mode) | stat.S_IRWXU)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, ignore_errors=True)
+    if not os.path.lexists(path):
+        return
+    if not os.path.islink(path):
+        open_up(path)
+        # Top down: os.walk lists a directory only after its parent was yielded, so it is open by then.
+        for folder, dirs, _names in os.walk(path):
+            for name in dirs:
+                open_up(j(folder, name))
+        shutil.rmtree(path, ignore_errors=True)
+    if os.path.lexists(path):
+        sys.stderr.write("matrix: could not remove %s\n" % path)
+
+
+def drop_labs(alongside=()):
+    """One lab at a time (#1160 AC6; A143 E6): removes every earlier lab and its snapshot, except those named in
+    alongside, before the next one is built. A removed lab keeps only all_canaries, which redact() reads, so an arm
+    that still reads it stops with an error instead of finding its files absent."""
+    if keeping():
+        return
+    kept = [getattr(lab, "base", None) for lab in alongside]
+    for lab in list(LABS):
+        base = getattr(lab, "base", None)
+        if base is None or base in kept:
+            continue
+        remove_tree(base)
+        remove_tree(base + "-snapshot")
+        if "base" in vars(lab):
+            for name in list(vars(lab)):
+                if name != "all_canaries":
+                    delattr(lab, name)
+        else:
+            LABS.remove(lab)  # a fixture's stand-in: a base and no canaries
+
+
 # ------------------------------------------------------------------- the lab
 
 class Lab(object):
-    def __init__(self, tag, runner, deadline=300, horizon=3600):
+    def __init__(self, tag, runner, deadline=300, horizon=3600, alongside=()):
+        # alongside: the earlier labs that are read beside this one; a comment at each use says why.
+        drop_labs(alongside)
         self.tag = tag
         self.runner = runner
         self.deadline = deadline
@@ -3216,6 +3272,7 @@ def on_remote(base, name, env):
 
 def hook_mode():
     """A56 addendum 9 §2: the required-scan mode of hooks/pre-push, through real pushes."""
+    drop_labs()  # a lab-like base of its own: one at a time, as for Lab (#1160; A143 E6)
     base = os.path.realpath(tempfile.mkdtemp(prefix="mrr-hook-"))
     LABS.append(type("L", (), {"base": base})())
     home, stub = j(base, "home"), j(base, "stub")
@@ -6194,7 +6251,7 @@ def s1099(runner):
                "AC27: %s after a credential hit in author was refused revoke-due, or launched no session: %s"
                % (args[0], r.brief()))
 
-    g = Lab("s1099g", runner)
+    g = Lab("s1099g", runner, alongside=[c])  # c's run directory and store are read after d, below
     g.setup()
     g.prepare()
     g.plant_at(1, "claude", {"raw": g.canary["claude"]})
@@ -6207,7 +6264,7 @@ def s1099(runner):
     expect(not r.has("refused", reason="revoke-due") and len(g.obs()) > before,
            "AC27: grade after a credential hit in run was refused revoke-due, or launched no grader: %s" % r.brief())
 
-    d = Lab("s1099d", runner)
+    d = Lab("s1099d", runner, alongside=[c])  # c's run directory and store are read below, beside d's
     d.setup()
     d.fetch()
     pre = d.preflight_ok()
@@ -8980,16 +9037,13 @@ REPORTED_AS = {"s1152c": "s1152"}
 
 
 def cleanup():
-    if os.environ.get("MRR_KEEP"):
+    if keeping():
         return
     for lab in LABS:
-        for folder, dirs, names in os.walk(lab.base):
-            for d in dirs:
-                try:
-                    os.chmod(j(folder, d), 0o700)
-                except OSError:
-                    pass
-        shutil.rmtree(lab.base, ignore_errors=True)
+        base = getattr(lab, "base", None)  # None: removed when a later lab was built
+        if base is not None:
+            remove_tree(base)
+            remove_tree(base + "-snapshot")
 
 
 def main(argv):

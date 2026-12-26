@@ -10,6 +10,10 @@
 # sentinel directory. That's now one sentinel per test (AC2, issue #216).
 #
 # Usage: ./test/run.sh [name fragment]
+# Every file a run makes lies in one directory, sdg-test.*, below TMPDIR. A case's part of it goes when the case ends,
+# and a watcher removes the rest when the run ends, however it ends (#1160, A143). TEST_KEEP_SANDBOX=1 or MRR_KEEP
+# keeps everything, and the run names the directory. When TMPDIR lies in a git repository, the run works below the
+# user's temporary directory or /tmp instead, and names it.
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
 # TEST_SHARD=0, 1 or 2 selects one of three cost-balanced parts of the complete
@@ -25,6 +29,14 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# remove_tree and tmp_outside_repos, the rules for temporary files (#1160, A143): sourced before the runner makes any
+# file.
+if [ ! -r "$here/remove-tree.sh" ]; then
+  echo "test/run.sh: $here/remove-tree.sh is missing, so the run's files could not be removed safely" >&2
+  exit 1
+fi
+# shellcheck source=test/remove-tree.sh
+. "$here/remove-tree.sh"
 filter="${1:-}"
 suite_start="$(date +%s 2>/dev/null || echo absent)"
 shard="${TEST_SHARD:-}"
@@ -65,8 +77,52 @@ case "$jobs" in
 esac
 
 real_home="$HOME"
-results_dir="$(mktemp -d)"
-trap 'rm -rf "$results_dir"' EXIT
+
+# Every file this run makes lies in one directory (#1160, A143 E1): the results, and one directory per case for its
+# HOME sentinel and its TMPDIR. Keep removes nothing (E7).
+run_keep=""
+if [ "${TEST_KEEP_SANDBOX:-}" = 1 ] || [ -n "${MRR_KEEP:-}" ]; then run_keep=1; fi
+# Never inside a git repository (A143 amendment 5): TMPDIR moves out of one before the runner makes anything.
+given_tmp="${TMPDIR:-}"
+tmp_outside_repos || exit 1
+base="${TMPDIR%/}"
+if [ -n "$given_tmp" ] && [ "$TMPDIR" != "$given_tmp" ]; then
+  echo "test/run.sh: TMPDIR lies in a git repository, so this run works below $base" >&2
+fi
+# Another run's directory is named and never removed: a name proves nothing about whose files they are (E4).
+for other in "$base"/sdg-test.*; do
+  [ ! -d "$other" ] || echo "test/run.sh: $other: another run's directory, live or left by a reboot; not removed" >&2
+done
+run_root="$(mktemp -d "$base/sdg-test.XXXXXX")" \
+  || { echo "test/run.sh: no run directory could be made in $base" >&2; exit 1; }
+if [ -n "$run_keep" ]; then
+  echo "test/run.sh: keep is set, so this run's files stay in $run_root" >&2
+else
+  # The watcher removes the run directory when the run has ended, however it ended (E3). It has its own process group,
+  # so a signal to the run's group does not reach it. Its `cat` ends when the last holder of descriptor 8 is gone: the
+  # runner, xargs and the workers. Cases run with that descriptor closed.
+  if ! mkfifo "$run_root/alive" || ! exec 8<>"$run_root/alive"; then
+    remove_tree "$run_root"
+    echo "test/run.sh: no watcher pipe could be made in $run_root" >&2
+    exit 1
+  fi
+  set -m
+  {
+    trap '' INT TERM HUP
+    cat
+    remove_tree "$run_root"
+    # A process that a case put in its own session may still write there: try again, three times at most.
+    for _ in 1 2 3; do
+      [ -e "$run_root" ] || break
+      sleep 1
+      remove_tree "$run_root"
+    done
+  } <"$run_root/alive" 8>&- >/dev/null 2>&1 &
+  watcher=$!
+  set +m
+fi
+results_dir="$run_root/results"
+mkdir "$results_dir"
 
 # Collected up front, in the same glob order test/run.sh always used, so
 # the final summary prints in a stable, predictable order regardless of
@@ -190,26 +246,28 @@ unset TEST_SHARD
 export CHECK_SKIP_SHELLCHECK=1
 
 # Runs one test case into $results_dir/<name>.log (its full stdout/stderr,
-# AC3) and $results_dir/<name>.status (its exit code). Own HOME-leak
-# sentinel per call (AC2) — safe to run many of these at once, unlike the
-# single shared sentinel this replaces. The trap (not just the explicit
-# rm -rf below) covers an interrupted run: without it, Ctrl-C during a
-# parallel batch leaks up to $jobs sentinel directories instead of zero.
+# AC3) and $results_dir/<name>.status (its exit code). Each case gets its own
+# part of the run directory, with its HOME-leak sentinel (AC2) and its TMPDIR
+# (#1160, A143 E2) — safe to run many of these at once. That part is removed
+# when the case ends, before this worker's process ends and xargs starts the
+# next case, and by the EXIT trap on any other end of the worker.
 run_one() {
-  local name="$1" case_file="$here/cases/$1.sh" sentinel status start end wall user system cpu
+  local name="$1" case_file="$here/cases/$1.sh" status start end wall user system cpu
   # Start marker. The runner reads it after the pipeline to tell a never-started
   # case from a started one. It does not wait on it: the pipeline below returns
   # only after every forked worker has exited, so a missing marker there means
   # that no worker ran this case.
   : > "$results_dir/$name.started"
-  sentinel="$(mktemp -d)"
-  trap 'rm -rf "$sentinel"' EXIT
+  # Not local, so that the trap still sees it.
+  case_dir="$(mktemp -d "$run_root/c.XXXXXX")" || return 1
+  trap '[ -n "$run_keep" ] || remove_tree "$case_dir"' EXIT
+  mkdir "$case_dir/home" "$case_dir/tmp" || return 1
   start="$(date +%s 2>/dev/null || echo absent)"
   # The keyword's stderr goes to a private file; the case's streams retain
   # their old log destination. Bash 3.2 supplies fractional R/U/S values. The
-  # case runs with fd 9 closed (see the pipeline below), so a process it leaves
-  # running is not waited for.
-  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$sentinel" bash "$case_file" >"$results_dir/$name.log" 2>&1 9>&-; } 2>"$results_dir/$name.time-raw"; then
+  # case runs with fd 9 (see the pipeline below) and fd 8 (the watcher) closed,
+  # so a process it leaves running is not waited for.
+  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$case_dir/home" TMPDIR="$case_dir/tmp" bash "$case_file" >"$results_dir/$name.log" 2>&1 8>&- 9>&-; } 2>"$results_dir/$name.time-raw"; then
     status=0
   else
     status=$?
@@ -224,7 +282,7 @@ run_one() {
   fi
   printf 'start_s=%s\nend_s=%s\nexit_code=%s\nwall_s=%s\ncpu_s=%s\n' \
     "$start" "$end" "$status" "$wall" "$cpu" > "$results_dir/$name.timing"
-  if [ -n "$(ls -A "$sentinel" 2>/dev/null)" ]; then
+  if [ -n "$(ls -A "$case_dir/home" 2>/dev/null)" ]; then
     echo "    warning: $name wrote into HOME without sandbox_create" >>"$results_dir/$name.log"
   fi
   echo "$status" >"$results_dir/$name.status"
@@ -238,9 +296,11 @@ run_one() {
   else
     echo "  FAIL  $name"
   fi
+  # A removal that fails leaves the worker's status as it was; the runner names what is left at its end.
+  [ -n "$run_keep" ] || remove_tree "$case_dir" || :
 }
-export -f run_one
-export here results_dir real_home
+export -f run_one remove_tree
+export here results_dir real_home run_root run_keep
 
 # The runner knows its workers by a descriptor they inherit, not by a marker or
 # a name (A100). xargs gets the write end of the pipe to the last stage as fd 9;
@@ -353,4 +413,14 @@ fi
 echo "Cases run: $((passed + failed))"
 echo "Sum of case wall time: ${case_wall_sum}s"
 echo "Suite wall time: ${suite_wall}s"
-if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ] || [ "$never_started" -gt 0 ]; then exit 1; fi
+status=0
+if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ] || [ "$never_started" -gt 0 ]; then status=1; fi
+# At its normal end the runner closes its descriptor and waits for the watcher (#1160, A143 E3). On any other end it
+# does not wait, so a signal to the runner alone still ends it at once. A directory that stays is named, and the
+# verdict is unchanged.
+if [ -z "$run_keep" ]; then
+  exec 8>&-
+  wait "$watcher"
+  [ ! -e "$run_root" ] || echo "test/run.sh: $run_root could not be removed; remove it by hand" >&2
+fi
+exit "$status"

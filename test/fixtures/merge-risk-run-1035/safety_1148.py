@@ -779,11 +779,7 @@ def scratch(tag):
     try:
         yield base
     finally:
-        for folder, directories, _names in os.walk(base):
-            for name in directories:
-                with contextlib.suppress(OSError):
-                    os.chmod(j(folder, name), 0o700)
-        shutil.rmtree(base, ignore_errors=True)
+        M.remove_tree(base)
 
 
 # ======================================================================= S1309
@@ -1445,11 +1441,7 @@ class Snapshot(object):
 
     @staticmethod
     def remove(path):
-        for folder, directories, _names in os.walk(path):
-            for name in directories:
-                with contextlib.suppress(OSError):
-                    os.chmod(j(folder, name), 0o700)
-        shutil.rmtree(path, ignore_errors=True)
+        M.remove_tree(path)
 
     def restore(self):
         self.remove(self.lab.base)
