@@ -5,7 +5,8 @@ that check runs and what it does not cover (#748). It is about this repository
 and, where said, about projects that adopt it. Nothing here is a guarantee.
 
 The checks named as in place were read from the repository at commit
-`0ada4de`, plus the check that #748 adds. The GitHub settings and the
+`0ada4de`, plus the check that #748 adds and the report-only trial that #1170
+adds. The GitHub settings and the
 maintainer's own settings were recorded on 2026-12-26 and were not re-read for
 this document.
 
@@ -94,11 +95,18 @@ A broad token, a moving action version, or event text in a script.
 
 - **Who is hurt:** this repository, and adopters who copy the CI template.
 - **Check:** explicit narrow permissions, a Gitleaks download pinned by
-  checksum, and no `pull_request_target` trigger.
-- **Where it runs:** per Review; no automated check reads the workflows for
-  this.
-- **Not covered:** actions are pinned by tag only. Planned, not in place: the
-  report-only zizmor trial (#1170).
+  checksum, and no `pull_request_target` trigger. Besides these, the zizmor
+  trial (#1170), described below, reads this repository's workflow files and
+  reports what it finds. It is report-only and does not close this threat, which
+  stays open.
+- **Where it runs:** per Review; the trial runs in CI, on pull requests only, so
+  after the push.
+- **Not covered:** actions are pinned by tag only. The trial blocks nothing. It
+  reads the files in `.github/workflows/` only, not `templates/ci.yml`, and
+  adopters do not have it. It runs offline, so it makes no check that needs the
+  network. It does not look inside the actions a workflow uses. It scans each
+  file on its own, so a check that would read neighbouring files sees none. A
+  pull request can change the trial itself; Review has to catch that.
 
 ### T7: Code run during tests or agent work reaches the maintainer's own keys and files
 
@@ -148,6 +156,27 @@ Its limits:
 - It helps against accidents, not against someone who hides data.
 - A pull request can change the script or the list itself; Review has to catch
   that.
+
+## The zizmor trial
+
+`.github/workflows/zizmor.yml` runs `.github/zizmor/trial.py` on GitHub's runner,
+in a job that may only read the repository and gets no token. The script fetches
+the one release pinned in `.github/zizmor/pin.tsv`, checks its hash before
+opening the archive, and runs it offline. Nothing is installed on the
+maintainer's machine. The hash comes from the same project as the program, so it
+protects against a later change, not against a release that was already bad.
+
+Each run first scans a planted sample, `.github/zizmor/sample.yml`, which must be
+reported on its line, and two texts the tool must refuse. A run ends in a `done`
+line with counts, or says `did not run` and shows no count. A run that did not
+run has checked nothing, and the pull request is not blocked either way.
+
+The issue "zizmor trial: count and decision" keeps the count. A merged pull
+request counts when its last run ended in `done`. After 20 of them the
+maintainer gets the findings, split into real and false alarms, and the run
+time, and decides: keep, remove, or make it blocking later as its own work item.
+Nothing turns blocking on by itself. Removing the trial means removing
+`.github/zizmor/`, its workflow file, its tests and these lines.
 
 ## When the report may block
 
