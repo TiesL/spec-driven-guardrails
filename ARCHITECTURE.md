@@ -44242,6 +44242,30 @@ AC2, AC3, AC4 and AC6 are not contradicted.
 
 **Effort:** Developer small to medium; QA medium (S1109, S274).
 
+**Addition, 2026-12-26, after QA's round 1.** Read at `43faa1d5a923360324902fe083b5f7e364d1b9d6`; nothing was run.
+
+*1. The fifteen running four at a time: S1109's `side` arm stays.* The answer in the table above rests on the suite's default worker count, and no case asserted that count. The arm asserts what the answer needs: by default cases run beside each other, and each is judged on its own.
+
+- It does not assert the number four, nor run the fifteen together. In an unsharded run the set still lies together in the case list; a shard splits it. AC5 already names the second run of the set, four at a time, as no longer checked.
+- This changes amendment 7: S1109's nested runs use `TEST_JOBS=1`, except this one, which runs two cases at the default. The one worker was there for AC2, not for the meaning of a control. AC2 still holds: the old S1109 ran four side by side, and these two mostly wait. One worker could not show either assertion.
+- Skipping it on a one-core machine is right, because the default there is one.
+- *One change:* the leaking case of the pair makes its path with a template outside the run directory. On Linux a bare `mktemp -d` lands in the case's own `TMPDIR`, which goes when that case ends. A report with one record for all cases could then find the path gone and pass, depending on which case ends first.
+
+*2. "If the stand-in cannot be installed, no case starts": an arm, `blind`.* If this fails, every run is green without a witness, which is the fault this part must not have, and since S1109 no longer runs the set there is no second one.
+
+- *Seam:* the environment of the copied runner. `BASH_ENV` names a file that defines a shell function `mktemp`, which calls the system one by path. Bash finds a function before anything on `PATH`, so the runner can make its files but no case reaches the stand-in. This depends on nothing inside the runner.
+- *Asserts,* for a run of one leaking planted case: the runner exits non-zero, that case did not start (it left no mark), and stderr names `mktemp`. The arm then waits, with a limit, until the run directory is gone, because a refused run does not wait for its watcher.
+- *For the runner:* the check is made the way a case finds `mktemp`, so by bash's own lookup, functions included, and not by a search of `PATH` alone. The refusal is one line on stderr that names `mktemp`. The runner does not remove the function and go on.
+
+*3. "If the record cannot be written, the answer to the caller stays the same": no arm; the Reviewer reads it.* If this fails, a case sees an error or an extra message, on a full disk for example. That can make a case red, but not hide a leak: a leak that is not recorded is missed either way, and that is a named blind spot. A test would need a file-size limit inside a case, a state the suite does not reach. The Reviewer reads the stand-in as the runner writes it, for four things:
+
+- the status of the real `mktemp` is kept directly after the call, and every path through the script exits with it;
+- a failed write to the record changes neither that status nor whether the output is passed on, and nothing such as `set -e` ends the script early;
+- the shell's own message is silenced also when the record cannot be *opened*: stderr is redirected before the record is, or around the whole command (`>> record 2>/dev/null` still prints it);
+- a call that printed nothing passes on nothing, not an empty line.
+
+*Work.* QA: the changed line in `side`, the `blind` arm (red first: today the case starts and the run is green), and S1109's text and "Not asserted" list. Developer: the check and its message as in 2. No AC is contradicted or narrowed. *Violated when* a run whose cases do not reach the stand-in starts a case.
+
 ### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
 
 [V] is read at 0ada4de; (recalled) is platform knowledge not run here.
