@@ -30,7 +30,7 @@ fi
 . "$TEST_REPO_ROOT/lib/git-env.sh"
 git_local_env_clear
 
-# remove_tree, the one removal rule of the harness (#1160, A143 E5).
+# remove_tree and tmp_outside_repos, the harness's rules for temporary files (#1160, A143).
 if [ ! -r "$TEST_REPO_ROOT/test/remove-tree.sh" ]; then
   echo "ABORTED: test/remove-tree.sh is missing — a sandbox could not be removed safely." >&2
   exit 1
@@ -89,13 +89,14 @@ _test_shell_pid() {
 }
 
 # Creates a sandbox below TMPDIR and points HOME and SPEC_DRIVEN_GUARDRAILS_DIR at it.
-# Sets SANDBOX.
+# Sets SANDBOX. A TMPDIR inside a git repository is moved out of it first.
 sandbox_create() {
   # A second sandbox in the same shell replaces the first (#1160 AC6).
   sandbox_destroy
-  local base="${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || echo /tmp)}"
-  SANDBOX="$(mktemp -d "${base%/}/tmp.XXXXXXXXXX")" || {
-    echo "ABORTED: no sandbox could be made in $base." >&2
+  # Never inside a git repository (A143 amendment 5).
+  tmp_outside_repos || exit 1
+  SANDBOX="$(mktemp -d "${TMPDIR%/}/tmp.XXXXXXXXXX")" || {
+    echo "ABORTED: no sandbox could be made in $TMPDIR." >&2
     exit 1
   }
   _sandbox_made="$SANDBOX"

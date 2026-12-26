@@ -12,7 +12,8 @@
 # Usage: ./test/run.sh [name fragment]
 # Every file a run makes lies in one directory, sdg-test.*, below TMPDIR. A case's part of it goes when the case ends,
 # and a watcher removes the rest when the run ends, however it ends (#1160, A143). TEST_KEEP_SANDBOX=1 or MRR_KEEP
-# keeps everything, and the run names the directory.
+# keeps everything, and the run names the directory. When TMPDIR lies in a git repository, the run works below the
+# user's temporary directory or /tmp instead, and names it.
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
 # TEST_SHARD=0, 1 or 2 selects one of three cost-balanced parts of the complete
@@ -28,7 +29,8 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# remove_tree, the one removal rule (#1160, A143 E5): sourced before the runner makes any file.
+# remove_tree and tmp_outside_repos, the rules for temporary files (#1160, A143): sourced before the runner makes any
+# file.
 if [ ! -r "$here/remove-tree.sh" ]; then
   echo "test/run.sh: $here/remove-tree.sh is missing, so the run's files could not be removed safely" >&2
   exit 1
@@ -80,8 +82,13 @@ real_home="$HOME"
 # HOME sentinel and its TMPDIR. Keep removes nothing (E7).
 run_keep=""
 if [ "${TEST_KEEP_SANDBOX:-}" = 1 ] || [ -n "${MRR_KEEP:-}" ]; then run_keep=1; fi
-base="${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || echo /tmp)}"
-base="${base%/}"
+# Never inside a git repository (A143 amendment 5): TMPDIR moves out of one before the runner makes anything.
+given_tmp="${TMPDIR:-}"
+tmp_outside_repos || exit 1
+base="${TMPDIR%/}"
+if [ -n "$given_tmp" ] && [ "$TMPDIR" != "$given_tmp" ]; then
+  echo "test/run.sh: TMPDIR lies in a git repository, so this run works below $base" >&2
+fi
 # Another run's directory is named and never removed: a name proves nothing about whose files they are (E4).
 for other in "$base"/sdg-test.*; do
   [ ! -d "$other" ] || echo "test/run.sh: $other: another run's directory, live or left by a reboot; not removed" >&2

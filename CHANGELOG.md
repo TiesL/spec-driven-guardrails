@@ -20,7 +20,9 @@ point.
   `sandbox_create` in one shell removes the first sandbox, and each merge-risk
   lab removes the earlier one. A directory that another run left is named and
   never removed. `TEST_KEEP_SANDBOX=1` or `MRR_KEEP` keeps everything, and the
-  run names its directory.
+  run names its directory. The harness never works inside a git repository: when
+  `TMPDIR` lies in one, a run or case uses the user's temporary directory or
+  `/tmp` instead, or stops.
 - #1148: Trial-run safety before the #1035 controlled first run. A changed
   stored corpus starts no session (`corpus-drift`). Every operation that reads
   the planned manifest compares it first (`approval-mismatch`), and `report`
