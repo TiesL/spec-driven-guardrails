@@ -49,16 +49,86 @@ pd_expect "S1344 surroundings" "$(pd_done 3 1 1 0)" \
   "$(pd_finding surroundings.txt 5 email)"
 pd_expect_no_data "S1344 surroundings"
 
-# --- A file name can hold the data too: that part is masked ------------------
+# --- A file name can hold the data too: then none of it is shown ------------
+# A144 addendum 1. Each layout is its own change, with its own content, so that
+# the blob id in the finding belongs to that file alone.
+pd_new_repo names
+pd_second="zzqa""surname"
+# masked <label> <path> <sample line> <kind> <done counts...>
+masked() {
+  local label="$1" path="$2" sample="$3" kind="$4" base blob
+  base="$PD_SHA"
+  pd_write "$path" "case: $label" "see $sample here"
+  pd_commit
+  blob="$(git -C "$PD_REPO" rev-parse "$PD_SHA:$path")"
+  pd_run "$base" "$PD_SHA"
+  pd_expect "S1344 $label" "$(pd_done "$5" "$6" "$7" 0)" "$(pd_finding "<masked:$blob>" 2 "$kind")"
+  pd_expect_no_data "S1344 $label"
+}
+masked "macOS tree nested" "backup/$pd_u/$pd_name/notes.txt" "$PD_MAC" home-path 1 0 0
+masked "macOS tree at the root" "$pd_u/$pd_name/notes.txt" "$PD_MAC" home-path 1 0 0
+masked "Linux tree at the root" "$pd_h/$pd_name/notes.txt" "$PD_LINUX" home-path 1 0 0
+masked "Linux tree nested" "backup/$pd_h/$pd_name/notes.txt" "$PD_LINUX" home-path 1 0 0
+masked "encoded at the start of a name" "a/-$pd_u-$pd_name-x/note.txt" "$PD_MAIL" email 0 0 1
+masked "encoded after a letter" "logs/agent-$pd_u-$pd_name-x/out.txt" "$PD_ENCODED" home-path-encoded 0 1 0
+masked "address as a file name" "b/$PD_MAIL.txt" "$PD_LINUX" home-path 1 0 0
+masked "address as a directory" "mail/$PD_MAIL/notes.txt" "$PD_MAIL" email 0 0 1
+masked "address in a quoted name" "quo\"ted/$PD_MAIL.txt" "$PD_MAIL" email 0 0 1
+
+# The folder name goes on after a space: the second word is not shown either.
+masked "name with a space" "backup/$pd_u/$pd_name $pd_second/notes.txt" "$PD_MAC" home-path 1 0 0
+case "$PD_OUT$PD_ERR" in
+  *"$pd_second"*) fail "S1344 name with a space — a part of the folder name is shown" ;;
+esac
+
+# An allowed home name does not keep its path: the list is not consulted.
+masked "tree of an allowed name" "backup/$pd_u/runner/notes.txt" "$PD_MAC" home-path 1 0 0
+case "$PD_OUT$PD_ERR" in
+  *runner*) fail "S1344 tree of an allowed name — the path is shown" ;;
+esac
+
+# Only the real name shows this one: git quotes the accented first letter as
+# digits behind a backslash.
+masked "name git escapes" "backup/$pd_u/"$'\xc3\xa9'"$pd_name/notes.txt" "$PD_MAC" home-path 1 0 0
+# Only the quoted name shows this one: the escaped tab puts a letter before @.
+masked "match made by the quoting" "docs/tab"$'\t'"$pd_at$pd_domain.txt" "$PD_MAIL" email 0 0 1
+
+# Not too much: these paths hold nothing suspect and are shown as they are.
+# shown <path>
+shown() {
+  local path="$1" base
+  base="$PD_SHA"
+  pd_write "$path" "case: $path" "$PD_MAIL"
+  pd_commit
+  pd_run "$base" "$PD_SHA"
+  pd_expect "S1344 shown $path" "$(pd_done 0 0 1 0)" "$(pd_finding "$path" 2 email)"
+}
+shown "docs/guide/plain.txt"
+shown "my folder/notes.txt"
+shown "site/$pd_h/.cache/notes.txt"
+shown "$pd_h/.config/notes.txt"
+
+# Without the diff's index line there is no id: the run says it did not run,
+# and shows neither the path nor a mask. The stand-in git drops those lines
+# only and keeps git's exit status.
 base="$PD_SHA"
-pd_write "a/-$pd_u-$pd_name-x/note.txt" "$PD_MAIL"
-pd_write "b/$PD_MAIL.txt" "$PD_LINUX"
+pd_write "backup/$pd_u/$pd_name/no-index.txt" "$PD_MAIL"
 pd_commit
+mkdir "$SANDBOX/noindex"
+printf '%s\n' '#!/usr/bin/env bash' 'set -o pipefail' \
+  "\"$(command -v git)\" \"\$@\" | LC_ALL=C sed '/^index /d'" > "$SANDBOX/noindex/git"
+chmod +x "$SANDBOX/noindex/git"
+saved_path="$PATH"
+PATH="$SANDBOX/noindex:$PATH"
 pd_run "$base" "$PD_SHA"
-pd_expect "S1344 masked names" "$(pd_done 1 0 1 0)" \
-  "$(pd_finding 'a/<masked>/note.txt' 1 email)" \
-  "$(pd_finding 'b/<masked>' 1 home-path)"
-pd_expect_no_data "S1344 masked names"
+PATH="$saved_path"
+[ "$PD_STATUS" -eq 2 ] || fail "S1344 no index line — exit $PD_STATUS, expected 2; output: $PD_OUT $PD_ERR"
+case "$PD_OUT" in
+  *$'\n'*) fail "S1344 no index line — more than the one line: $PD_OUT" ;;
+  "personal-data: did not run: "*) ;;
+  *) fail "S1344 no index line — not a did-not-run line: $PD_OUT" ;;
+esac
+pd_expect_no_data "S1344 no index line"
 
 # --- A space in a name stays as it is; a line break never breaks the output ---
 base="$PD_SHA"
