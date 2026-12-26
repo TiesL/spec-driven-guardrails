@@ -4186,6 +4186,23 @@ judgment, but a role writes its own report.
 (`sha256sum`, `openssl`, `python3`), and QA's comparison script, which uses
 `gh api` (every profile denies it) and stays an orchestrator step (OR46 (c)).
 
+### F117 — A suite run removes its own temporary files, also after it is stopped (#1160)
+
+**Covered by:** pending (#1160)
+
+**Serves:** #1160 AC5, AC6, AC8 and AC9; maintainer decision D222 (2026-12-26).
+**Status: decided (D222), built.**
+
+A case removes its sandbox when it ends, whether it passed or failed. Inside a suite run, the case's other temporary files are removed right after it, before the next case of that worker starts. A case that uses several sandboxes or labs removes each one when it is done with it, before it builds the next. An explicit opt-in keep, for debugging, is the only exception.
+
+A run stopped by `INT`, `TERM`, `HUP` or `KILL` to its process group removes what it made, shortly after its processes have exited. What remains after a reboot, the next full or filtered run of `test/run.sh` with the same temporary base directory names and does not remove. A run with keep set leaves its files, also when it is stopped, and no later run removes them.
+
+A run removes only what it made itself, never on a name pattern, age or location alone. Cleanup does not follow symbolic links, stops no process by name or pattern, and reports a removal that fails without changing a red result to green.
+
+A suite run and a case's sandbox are never made inside a git repository: when `TMPDIR` lies in one, the harness uses a temporary directory outside it, or stops.
+
+**Out of scope for F117:** leftovers from before this behaviour; removing what remains after a reboot, after a kill of the process that does the cleanup for a stopped run, or because a process outside the run's process group keeps writing; the sandbox of a single case run by hand and then ended by `KILL` or a reboot; files that a production script under test creates with a bare `mktemp` on macOS; a background sweeper.
+
 ## Non-functional characteristics
 
 ### Security
