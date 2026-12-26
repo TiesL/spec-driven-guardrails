@@ -10,7 +10,8 @@
 # sentinel directory. That's now one sentinel per test (AC2, issue #216).
 #
 # Usage: ./test/run.sh [name fragment]
-# Every file a run makes lies in one directory, sdg-test.*, below TMPDIR. A case's part of it goes when the case ends,
+# Every file a run makes lies in one directory, sdg-test.*, below TMPDIR, except the timing file that
+# TEST_TIMINGS_OUT names (below). A case's part of it goes when the case ends,
 # and a watcher removes the rest when the run ends, however it ends (#1160, A143). TEST_KEEP_SANDBOX=1 or MRR_KEEP
 # keeps everything, and the run names the directory. When TMPDIR lies in a git repository, the run works below the
 # user's temporary directory or /tmp instead, and names it.
@@ -20,6 +21,9 @@
 # case list. Measured cases (test/macos-case-times.tsv, CPU ms) are assigned heaviest
 # first to the least-loaded shard; all other cases are dealt out round robin.
 # The weights file is only a cost hint: a case without a row still runs.
+# TEST_TIMINGS_OUT names a file that receives each case's shard, wall time, CPU time and exit code (A150;
+# test/shard-report.sh reads it). It holds a header alone while the cases run and ends in complete=yes or no after
+# them. It is the caller's file: the run never removes it, and a write that fails is reported and changes nothing else.
 # If the worker pipeline (xargs) ends before every selected case ran, for
 # example because another process signalled it, the run waits for every worker
 # it forked (it looks up no process by name or pid and signals none), prints one
@@ -40,6 +44,9 @@ fi
 filter="${1:-}"
 suite_start="$(date +%s 2>/dev/null || echo absent)"
 shard="${TEST_SHARD:-}"
+# Taken and unset before anything starts, and never exported, so no case and no suite inside a case sees it (A150).
+timings_out="${TEST_TIMINGS_OUT:-}"
+unset TEST_TIMINGS_OUT
 if [ "${TEST_SHARD+x}" ]; then
   case "$shard" in
     0|1|2) ;;
@@ -245,6 +252,69 @@ unset TEST_SHARD
 # (#1130, A123).
 export CHECK_SKIP_SHELLCHECK=1
 
+# write_timings <header|final>: the timing file (A150 decision 2). Each write is staged in the run directory and
+# moved onto the target, so a kill in between leaves nothing beside the target. The runner sets no trap for it: a
+# run that is stopped leaves the header alone, which reads as incomplete.
+write_timings() {
+  local staged="$results_dir/timings.staged" rows="$results_dir/timings.rows"
+  local name line wall cpu code complete=no count=0
+  : > "$rows"
+  if [ "$1" = final ]; then
+    for name in "${names[@]+"${names[@]}"}"; do
+      if [ ! -e "$results_dir/$name.timing" ] || [ ! -e "$results_dir/$name.status" ]; then continue; fi
+      wall=absent cpu=absent code=""
+      while IFS= read -r line; do
+        case "$line" in
+          wall_s=*) wall="${line#wall_s=}" ;;
+          cpu_s=*) cpu="${line#cpu_s=}" ;;
+        esac
+      done < "$results_dir/$name.timing"
+      IFS= read -r code < "$results_dir/$name.status" || :
+      [ -n "$code" ] || continue
+      printf '%s\t%s\t%s\t%s\n' "$name" "${wall:-absent}" "${cpu:-absent}" "$code" >> "$rows"
+      count=$((count + 1))
+    done
+    if [ "$count" -eq "${#names[@]}" ]; then complete=yes; fi
+  fi
+  # A directory as the target is a failure: mv would put the file inside it.
+  if ! {
+    {
+      printf 'sdg.test-timings/1\nshard=%s\nfilter=%s\nselected=%s\n' \
+        "${shard:-all}" "$(printf '%s' "$filter" | LC_ALL=C tr -c 'a-zA-Z0-9._-' '?')" "${#names[@]}" &&
+      printf 'run=%s\nattempt=%s\ncommit=%s\nstarted_utc=%s\n' \
+        "$timings_run" "$timings_attempt" "$timings_commit" "$timings_started" &&
+      if [ "$1" = final ]; then
+        awk -F '\t' -v OFS='\t' '
+          FILENAME == ARGV[1] { assigned[$1] = $2; next }
+          FILENAME == ARGV[2] { weighted[$2] = 1; next }
+          { print "case", $1, assigned[$1], $2, $3, $4, (($1 in weighted) ? "yes" : "no") }
+        ' "$assignment" "$known" "$rows" &&
+        printf 'complete=%s\n' "$complete"
+      fi
+    } > "$staged" && [ ! -d "$timings_out" ] && mv -f -- "$staged" "$timings_out" 2>/dev/null
+  }; then
+    echo "test/run.sh: the timing file $timings_out could not be written" >&2
+  fi
+}
+
+# The header is written once the selection is known, before any case starts, so an older complete file at that path
+# cannot pass for this run. The run's identity comes from the environment, in its expected form only.
+if [ -n "$timings_out" ]; then
+  timings_run="${GITHUB_RUN_ID:-}"
+  timings_attempt="${GITHUB_RUN_ATTEMPT:-}"
+  timings_commit="${GITHUB_SHA:-}"
+  case "$timings_run" in ''|*[!0123456789]*) timings_run=absent ;; esac
+  case "$timings_attempt" in ''|*[!0123456789]*) timings_attempt=absent ;; esac
+  case "$timings_commit" in *[!0123456789abcdef]*) timings_commit=absent ;; esac
+  [ "${#timings_commit}" -eq 40 ] || timings_commit=absent
+  timings_started="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)"
+  case "$timings_started" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+    *) timings_started=absent ;;
+  esac
+  write_timings header
+fi
+
 # Runs one test case into $results_dir/<name>.log (its full stdout/stderr,
 # AC3) and $results_dir/<name>.status (its exit code). Each case gets its own
 # part of the run directory, with its HOME-leak sentinel (AC2) and its TMPDIR
@@ -413,6 +483,8 @@ fi
 echo "Cases run: $((passed + failed))"
 echo "Sum of case wall time: ${case_wall_sum}s"
 echo "Suite wall time: ${suite_wall}s"
+# Before the watcher is released: the rows come from the run directory (A150 amendment 1).
+if [ -n "$timings_out" ]; then write_timings final; fi
 status=0
 if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ] || [ "$never_started" -gt 0 ]; then status=1; fi
 # At its normal end the runner closes its descriptor and waits for the watcher (#1160, A143 E3). On any other end it

@@ -13,6 +13,27 @@ point.
 
 ## Unreleased
 
+- #885: The macOS CI of this repository now keeps every case's timing. With
+  `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
+  shard, wall time, CPU time and exit code there. Each macOS shard uploads that
+  file (30 days), and a separate workflow, `CI macOS shard report`, reports the
+  balance of the three shards after the run: a warning above 1.25 times the
+  mean, the 75 slowest cases and a candidate weights file. It is never a check
+  on a pull request and fails nothing. `test/shard-report.sh weights` builds
+  `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
+  `docs/macos-shard-balance.md`. Shard assignment does not change. Nothing
+  changes for adopters.
+- #1169: The Reviewer contract gains a security checklist of three questions
+  under "Security review triggers". A Claude or a Codex Reviewer answers it in
+  every Review round, whether or not a trigger category is touched, and reports
+  it as one line in the Review report. It adds no gate and does not change when
+  `security-review` runs. `docs/threat-model.md` now lists it as in place, with
+  what it does not cover. A project that links that skill gets the new text when
+  its guardrails checkout is updated. `process-multi-agent-roles` goes to
+  meaning version 5: a project that answered that question, yes or no, sees a
+  notice at session start until it checks its answer and adds `(meaning v5)` to
+  its row. The notice blocks nothing. Projects that only use `pre-merge-review`
+  get no checklist and no notice about it.
 - #748: This repository's CI now reports home folder paths and e-mail addresses
   on the lines a change adds. It names file, line and kind, never the text, and
   is report-only: it blocks nothing and runs after the push. The allowed forms
