@@ -8,14 +8,15 @@
 # that also fails, a template outside the run directory, a relative template, and a mktemp reached through a link with a
 # cleared environment. A clean case stays green. A bare mktemp -d and a failing call answer as the real mktemp does. A
 # kept run and a run with TEST_LEAK_REPORT=off pass and say that the report is not judging. Two cases that run side by
-# side are judged each on its own. On macOS a bare mktemp writes outside TMPDIR, so every planted leak records its
-# path, and this case removes the ones outside its sandbox.
+# side are judged each on its own. A run whose cases would not reach the stand-in, because BASH_ENV defines a shell
+# function mktemp, starts no case, exits non-zero and names mktemp. On macOS a bare mktemp writes outside TMPDIR, so
+# every planted leak records its path, and this case removes the ones outside its sandbox.
 #
 # Not asserted: a leak through /usr/bin/mktemp by path, a PATH that no longer reaches the stand-in, another tool that
-# writes outside TMPDIR, a record that cannot be written, a run whose stand-in cannot be installed, and any wording
-# beyond the FAIL line and "not judging".
+# writes outside TMPDIR, a record that cannot be written, and any wording beyond the FAIL line, "not judging" and
+# "mktemp" in the refusal.
 #
-# Arms, any number, all when none is given: count leaks kept off side
+# Arms, any number, all when none is given: count leaks kept off side blind
 set -uo pipefail
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -50,9 +51,9 @@ SYS_MKTEMP=/usr/bin/mktemp
 [ -x "$SYS_MKTEMP" ] || SYS_MKTEMP=/bin/mktemp
 ln -s "$SYS_MKTEMP" "$REAL/mktemp"
 
-arms="${*:-count leaks kept off side}"
+arms="${*:-count leaks kept off side blind}"
 for a in $arms; do
-  case "$a" in count | leaks | kept | off | side) ;; *) fail "S1109 — unknown arm $a" ;; esac
+  case "$a" in count | leaks | kept | off | side | blind) ;; *) fail "S1109 — unknown arm $a" ;; esac
 done
 want() {
   case " $arms " in *" $1 "*) return 0 ;; esac
@@ -260,8 +261,9 @@ if want side; then
     echo "    S1109 — side arm not run: the runner's default is one worker on this machine"
   else
     # Each waits, at most a minute, for the other to have made its path.
+    # The leak lies outside the run directory, so it outlives its case whichever of the two ends first.
     planted side_leaks <<'SH'
-d="$(mktemp -d)" || exit 9
+d="$(mktemp -d "$OUT/t1109side.XXXXXX")" || exit 9
 note "$d"
 : > "$OUT/leaks.here"
 i=0
@@ -280,6 +282,37 @@ SH
     is_red side side_leaks && exit_code_is side side_leaks 1 && [ "$(leftover_lines side side_leaks)" = 1 ] \
       || fail "S1109 — side by side: the leaking case is not red with its own leftover line: $(grep -F ' side_leaks wall_s=' "$SANDBOX/side.out") $(log_of side side_leaks)"
   fi
+fi
+
+# --- a run whose cases would not reach the stand-in starts no case ---------------------------------------------------
+# BASH_ENV defines a shell function mktemp in every bash of the run. Bash finds a function before anything on PATH, so
+# the runner can still make its files, but no case can reach a stand-in.
+run_dirs_left() {
+  local d
+  for d in "$SANDBOX"/base-blind/sdg-test.*; do
+    [ ! -e "$d" ] || return 0
+  done
+  return 1
+}
+if want blind; then
+  printf 'mktemp() { %q "$@"; }\n' "$SYS_MKTEMP" > "$SANDBOX/blind-env"
+  [ "$(BASH_ENV="$SANDBOX/blind-env" PATH="$REAL:$PATH" /bin/bash -c 'type -t mktemp')" = function ] \
+    || fail "S1109 — fixture: BASH_ENV does not put a function mktemp in front of PATH"
+  mkdir "$SANDBOX/base-blind"
+  : > "$REC/switch-seen"
+  nested blind s1150 TMPDIR="$SANDBOX/base-blind" BASH_ENV="$SANDBOX/blind-env"
+  [ "$(cat "$SANDBOX/blind.rc")" != 0 ] \
+    || fail "S1109 — a run whose cases cannot reach the stand-in exited 0: $(grep -F 'Cases run' "$SANDBOX/blind.out")"
+  [ ! -s "$REC/switch-seen" ] || fail "S1109 — a run whose cases cannot reach the stand-in started a case"
+  grep -qF mktemp "$SANDBOX/blind.err" \
+    || fail "S1109 — a run whose cases cannot reach the stand-in does not name mktemp on stderr: '$(tr '\n' ' ' < "$SANDBOX/blind.err")'"
+  # A refused run does not wait for its watcher, so wait here, at most 30 seconds, until the run directory is gone.
+  i=0
+  while run_dirs_left && [ "$i" -lt 300 ]; do
+    i=$((i + 1))
+    sleep 0.1
+  done
+  ! run_dirs_left || fail "S1109 — the run directory of the refused run is still there after 30 seconds"
 fi
 
 test_done
