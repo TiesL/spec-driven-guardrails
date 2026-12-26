@@ -84,6 +84,11 @@ neg header-removed part-header "$d/o-header.md" "$TSV" "$SCEN"
 awk -F'\t' -v OFS='\t' '$1=="OR20"{$5=""} {print}' "$TSV" > "$d/t-cov.tsv"
 neg judgment-uncovered judgment-no-ob "$ORCH" "$d/t-cov.tsv" "$SCEN"
 
+# #1022 D13: an S<n> entry of a covered_by cell must name a scenario heading of
+# TEST-SCENARIOS.md. The real-tree run above is the accepting twin.
+awk -F'\t' -v OFS='\t' '$1=="OR6"{$5=$5 ",S99999"} {print}' "$TSV" > "$d/t-s99999.tsv"
+neg covered-not-a-heading covered-unknown-s "$ORCH" "$d/t-s99999.tsv" "$SCEN" "" "OR6 S99999"
+
 sed 's/^### OB21 · OR20$/### OB21 · OR20, OR99/' "$SCEN" > "$d/s-or99.md"
 neg ob-cites-or99 ob-unknown-id "$ORCH" "$TSV" "$d/s-or99.md"
 
@@ -164,7 +169,7 @@ neg pin-hash-edited pin-mismatch "$ORCH" "$TSV" "$SCEN" "$d/p-hash.tsv" OR24
 grep -q 'No design-class finding fixed without Architect step' <<<"$out" \
   || fail "S311/neg-pin-hash-edited — the error does not print the current item text: $out"
 # 8. the rules' own tests stay (the pins do not replace them)
-for t in s203 s218 s238 s240 s280; do
+for t in s203 s218 s238; do
   ls "$R"/test/cases/${t}_*.sh >/dev/null 2>&1 || fail "S311/pins-own-tests — no test case $t"
 done
 

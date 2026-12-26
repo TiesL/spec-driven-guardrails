@@ -57,7 +57,6 @@ s737_resource_git_checks	37017
 s702_route_codex_child	35483
 s257_gate_near_miss_presence	35250
 s366_codex_merge_hook	34288
-s480_release_note_oracle_mutations	34117
 s606_merge_risk_votes_expire_on_head_change	33737
 s395_repo_policy_failures	33583
 s679_meaning_v4_pending_changes	33488
@@ -77,4 +76,3 @@ s150_compliance_evidence	18105
 s174_commit_check_budget_validated	17615
 s582_release_review	16458
 s565_legacy_bytes	16236
-s187_orchestrator_stage_floor	9306

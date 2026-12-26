@@ -1334,7 +1334,23 @@ S30 — ...`) — not the filename, which is a human mnemonic only (a
 range's filename typically names just its two endpoints). Reports, and
 fails, on: a file claiming an ID with no matching heading; a heading
 with no file claiming it; the same ID claimed by more than one file; the
-same heading appearing more than once. A curated `pending_excluded` list
+same heading appearing more than once. A heading whose very next line is
+exactly `**Review-only:** no test case (#<issue>)`, or `**Review-only:** no
+test case; guarded by <ID>[, <ID>]... (#<issue>)`, is a review-only
+scenario and needs no claiming file; each `<ID>` names a tested scenario
+that guards the rule instead, and the check still reports, and fails on, a
+marked heading that a file still claims, a named `<ID>` that is not a
+heading some file claims, an `<ID>` named twice in one marker, a marker
+anywhere but the line right after a heading, and a malformed near-miss of
+the marker line. Which scenarios may carry the marker follows the rule
+"Which criteria get a test" in the `write-spec` skill: a criterion that
+only fixes text gets no case file when it is information, when losing it
+would change nothing an agent does, or when a named guard covers it (a
+whole-file freeze alone is no guard for a high effect, one that Review
+would not see); an instruction with an effect that nothing guards is
+enforced by a script or gate, or gets a row in the one shared rule check,
+S1298, which tests its meaning, not its exact words. In doubt, a sentence
+counts as important (#1022). A curated `pending_excluded` list
 (same two-tier pattern as `check-no-dutch.sh`) exempts genuinely
 pre-existing orphan headings found while building this check but out of
 its own scope to resolve — tracked in #272, shrinking as each is
@@ -3917,10 +3933,15 @@ silently widen the profile the maintainer approved item by item (#716 D4).
    must follow has to be in its brief or the project's own files. This is
    disclosed in the same place; no mechanism carries it (accepted in Decision
    87: accept and disclose, no follow-up item, no `project,user`).
-   The same flag also keeps an `env` value set only in the user's or
-   `.claude/settings.local.json` `env` from reaching a role child (for example an
-   API key, a provider switch, a proxy or an extra `PATH` entry); such a value
-   belongs in the shell profile or the project's `.claude/settings.json`.
+   A variable that the user settings file or `.claude/settings.local.json`
+   names under `env` does not reach a role child either, even when the launching
+   session already holds it (for example an API key, a provider switch, a proxy
+   or an extra `PATH` entry). To give it to a role, remove its name from `env`
+   in those files and set it in the environment that starts `role-process.sh`
+   (for example in the shell profile), before the session that launches roles
+   starts. Do not add it to an adopted project's `.claude/settings.json`: that
+   path is a git-ignored link to `settings/session-hooks.json` of the shared
+   checkout, so an edit changes every project that links it.
 4. **Version.** The flag needs a Claude Code version that accepts
    `--setting-sources`; verified on 2.1.334 through 2.1.346, the version the
    role processes run on 2026-12-13. A version that rejects the flag ends the

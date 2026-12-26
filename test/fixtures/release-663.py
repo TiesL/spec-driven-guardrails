@@ -27,25 +27,6 @@ def bundle(e):
     return d
 
 
-def exercise_problems(text):
-    section = text.split('### S548 ', 1)[-1].split('\n## ', 1)[0].lower()
-    flat = re.sub(r'\s+', ' ', section)
-    clauses = {
-        'structural waiver authority': r'structural.{0,40}waiver.authority',
-        'eight retained hashes': r'(?:eight|8).{0,35}(?:retained|non.gate).{0,25}hash',
-        # A90 addendum 1 D1 (#759): seven scopes, defined once in the lib, two whole and five skip.
-        'seven scopes defined once in lib/model-record.sh':
-            r'(?:seven|7).{0,25}(?:override )?scopes.{0,30}defined once.{0,30}lib/model-record\.sh',
-        'two whole, five skip': r'(?:two|2) whole.{0,20}(?:five|5) skip',
-        'nonblank authority': r'non.blank.{0,50}decided.by.{0,30}reason',
-        'no panel authority': r'no.{0,20}panel.{0,20}authority',
-    }
-    problems = [name for name, pattern in clauses.items() if not re.search(pattern, flat)]
-    if re.search(r'hashes.{0,90}(?:script, gate|gate and)', flat):
-        problems.append('obsolete gate hash')
-    return problems
-
-
 def release_meaning_problems(text):
     # #1052 (D108; A113 D12) moved the entry from Meaning version 2 to 3. The field carries the v3 reason; the
     # #663/#651 obligations that v2 announced (late Epic-field children are members, the ledger is evidenced from
@@ -113,18 +94,6 @@ def release_pending(t, workflow, text, label, now):
                 or not want and lines):
             t.failures.append(f'{label}/{version}: expected resurfaced={want}'
                               + (f' as v{old} to v{now}' if want else '') + f', got {lines!r}')
-
-
-def deadline_problems(text):
-    flat = re.sub(r'\s+', ' ', text.lower())
-    clauses = {
-        'recognition outside both deadlines': r'(?:recognition|compatibility).{0,100}(?:outside|exclud|not subject).{0,80}(?:10|ten).{0,40}(?:120|whole.evaluation)',
-        'inheritance budget starts after recognition': r'(?:120.second|inheritance|evaluation).{0,60}(?:budget|deadline|limit).{0,50}(?:starts?|begins?).{0,30}after.{0,30}recognition',
-        'no whole-gate wall-clock guarantee': r'(?:whole gate|entire gate).{0,50}no.{0,30}wall.clock.{0,30}(?:guarantee|limit|bound)',
-        'cached inputs count toward caps not time': r'cached recognition inputs.{0,40}(?:byte|object).{0,40}caps.{0,30}not.{0,20}(?:elapsed|time)',
-        'missing dependency fallback exception': r'(?:python|helper).{0,40}unavailable.{0,80}(?:initial|fallback).{0,60}(?:10|ten).{0,50}(?:2|two).second.{0,20}(?:grace|cleanup)',
-    }
-    return [name for name, pattern in clauses.items() if not re.search(pattern, flat)]
 
 
 def dependency_hang(t, e, missing, early_exit=False):
@@ -278,41 +247,6 @@ def scenario(n, t, e):
     elif n in (583, 584):
         for early_exit in (False, True):
             dependency_hang(t, e, 'helper' if n == 583 else 'python', early_exit)
-    elif n == 585:
-        # A52's phase boundaries, independently phrased. Each deletion must
-        # fail the same oracle used on the published skill, even while RED.
-        clauses = (
-            'Healthy compatibility recognition is outside the 10-second read and 120-second evaluation limits.',
-            'The inheritance budget starts after recognition.',
-            'The whole gate has no wall-clock guarantee.',
-            'Cached recognition inputs count toward byte/object caps, not elapsed time.',
-            'If Python or helper is unavailable, the initial fallback has 10 seconds plus 2-second cleanup grace.',
-        )
-        control = ' '.join(clauses)
-        assert not deadline_problems(control), deadline_problems(control)
-        for clause in clauses:
-            assert deadline_problems(control.replace(clause, '')), clause
-        # The old unconditional promise must not satisfy the boundary oracle.
-        assert deadline_problems('Each subprocess/read has 10 seconds; the whole evaluation, including shell scans, has 120 seconds.')
-        t.failures += ['published deadlines: ' + x for x in deadline_problems(
-            (t.root / 'skills/pre-merge-review/SKILL.md').read_text())]
-    elif n == 587:
-        good = ('### S548 — authority\nStructural waiver-authority oracle; eight retained hashes. '
-                'Exactly seven override scopes defined once in `lib/model-record.sh` (two whole, five skip), '
-                'non-blank decided-by and reason guards, no panel authority.\n')
-        assert not exercise_problems(good)
-        for clause in ('Structural waiver-authority oracle;', 'eight retained hashes.', 'seven override scopes',
-                       'defined once in `lib/model-record.sh`', '(two whole, five skip)',
-                       'non-blank decided-by and reason guards,', 'no panel authority.'):
-            assert exercise_problems(good.replace(clause, ''))
-        # The pre-#759 count no longer satisfies the oracle.
-        assert exercise_problems(good.replace('seven override scopes', 'six override scopes'))
-        assert exercise_problems(good + ' Retain hashes: core, script, gate and readers.')
-        text = (t.root / 'test/behavior/stage-selection-scenarios.md').read_text()
-        t.failures += ['S548 exercise: ' + x for x in exercise_problems(text)]
-        # Existing S548 executes the structural oracle and all eight hashes/controls.
-        p = subprocess.run(['bash', str(t.root / 'test/cases/s548_stage_selection.sh')], capture_output=True, text=True)
-        if p.returncode: t.failures.append('S548 mechanical oracle failed: ' + p.stdout + p.stderr)
     elif n == 588:
         baseline = (t.root / 'test/fixtures/baseline/CHANGES.md.snapshot').read_text()
         current = (t.root / 'CHANGES.md').read_text()

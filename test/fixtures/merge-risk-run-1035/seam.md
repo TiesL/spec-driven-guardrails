@@ -1582,27 +1582,47 @@ The launch's Codex home (A136 amendment 3; S946, S1310):
   (`record_file` in `matrix.py`, which takes the home when the call sets
   `CODEX_HOME`).
 
-An operator's stop (A136 D12; S1318), for `grade`, `author` and `preflight`:
+An operator's stop (A136 D12 and D15; S1318, S1321), for `run`, `grade`,
+`author` and `preflight`:
 
-- SIGTERM to the operation's process group, or to its pid, ends the session in
-  flight through the sweep and its `credential-file` entries, then the output
-  line `stopped` and `EXIT_STOPPED` (4). A second SIGTERM does not cut that
-  short. A wait for capacity ends the same way, never as `capacity`.
-- no `grading`, `author-attempt`, `preflight` or `stop` entry is appended for
-  it, and nothing of the cut session's return or stream is stored.
+- the documented form is `kill -TERM <id>`, not to the group, where `<id>` is
+  the number of the printed `process-group id` line, which is the runner's own
+  pid. A second one, also while the exit sweep lists processes, cuts nothing
+  short. A process that does not end is killed with `kill -KILL -- -<id>`; that
+  is not a stop.
+- for `grade`, `author` and `preflight` the stop ends the session in flight
+  through the sweep and its `credential-file` entries, then the output line
+  `stopped` and `EXIT_STOPPED` (4). A wait for capacity ends the same way, never
+  as `capacity`. No `grading`, `author-attempt`, `preflight` or `stop` entry is
+  appended for it, and nothing of the cut session's return or stream is stored.
+  `run` ends `stopped` with its own `stop` entry, `reason=stopped`.
 - the labs stall one offline session in `safety_1148.py`: a session stand-in
   that writes or keeps a synthetic login copy and sleeps, run by a driver that
   loads the runner, points its Adapter's `OFFLINE_SESSION` at the stand-in and
-  calls its `main`. The live arm uses section 8's stand-in runtime.
+  calls its `main`. The live arm uses section 8's stand-in runtime. S1318 also
+  signals the group, which is not the documented form.
+- `stop_1156.py`'s driver also points the Adapter's `PS` at a stand-in that
+  holds one listing, and wraps `end_strays` to hold the exit sweep's (S1321).
 
-A repeated grading (A136 D13; S1319):
+A repeated grading (A136 D13, D14 and D16; S1319, S1320, S1322):
 
-- `grade` appends `grading-start` with `n` (1, 2, ...) after its last opening
-  check and before its first store or launch. A refused check leaves none.
-- a `grading` entry makes the next `grade` `already-graded`. Without one,
-  `grade` may start again, after `seal` and `push`, and launches every control
-  and unit grader afresh. Only `grade` and `control-grade` entries after the
-  latest `grading-start` count for a judgment; the grader session count keeps
-  them all.
+- `grade` appends `grading-start` with `n` (1, 2, ...) when the Runner admits
+  the call's first grader, before that process exists. A refused check, or a
+  stop before that moment, leaves none: the ledger's bytes are unchanged and a
+  direct `grade` needs no new `seal` or `push`. A stop recorded by the end of
+  the opening checks also uses no pool parent. Until the call has recorded its
+  start, its first projection store may overwrite the file a stopped call left.
+- S1320 holds a `grade` at the first call of the runner module's
+  `check_corpora` (in the opening checks) or `copy_corpus` (after the first
+  projection is stored); the harness follows a rename.
+- a `grading` entry makes the next `grade` `already-graded`. An announced
+  credential hit writes one with status `credential-hit`, however the call
+  ended, a left copy or process included. Without one, `grade` may start again,
+  after `seal` and `push`, and launches every control and unit grader afresh.
+  Only `grade` and `control-grade` entries after the latest `grading-start`
+  count for a judgment; the grader session count keeps them all.
+- S1322 announces the hit as the live proxy's `on_hit` does (`announce_hit`,
+  then the Runner's `stop_all`) after the first grader, and leaves the copy by
+  a refused `_remove_session_file` or by `left` from the Runner's `_end`.
 - start 1 keeps today's evidence paths; start `n` above 1 puts the same layout
   under `evidence/repeats/r<n>/`. Nothing is overwritten.

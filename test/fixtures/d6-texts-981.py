@@ -10,10 +10,8 @@ Usage:
   d6-texts-981.py put ROOT UNIT TEXT     replace the one sentence of a contract unit by TEXT
   d6-texts-981.py edit ROOT UNIT KEY NEW replace KEY (once, in the unit's raw text) by NEW
   d6-texts-981.py after ROOT UNIT TEXT   add TEXT as a new sentence right after the unit
-  d6-texts-981.py append ROOT FILE TEXT  add TEXT as a last paragraph of FILE
 GROUP: states | phrase | flag | limit
 UNIT: policy | shared | or46 | or48 (edit also takes d6: any sentence of the D6 paragraph)
-FILE: policy | shared | orch
 
 ROOT is any directory that holds the three files at their repository paths:
 policy/WORKFLOW.md, skills/role-contracts/SKILL.md, skills/role-contracts/ORCHESTRATOR.md.
@@ -395,14 +393,6 @@ def op_after(root, unit, text):
     write(root, FILES[key], replace_raw(u.text[key], last, last + " " + text))
 
 
-def op_append(root, name, text):
-    if name not in FILES:
-        print("unknown file " + name, file=sys.stderr)
-        sys.exit(2)
-    t = read(root, FILES[name])
-    write(root, FILES[name], t.rstrip("\n") + "\n\n" + text + "\n")
-
-
 def op_sample(src, dst):
     for rel in FILES.values():
         os.makedirs(os.path.join(dst, os.path.dirname(rel)), exist_ok=True)
@@ -436,8 +426,6 @@ def main(a):
         op_edit(a[1], a[2], a[3], a[4])
     elif len(a) == 4 and a[0] == "after":
         op_after(a[1], a[2], a[3])
-    elif len(a) == 4 and a[0] == "append":
-        op_append(a[1], a[2], a[3])
     else:
         print(__doc__, file=sys.stderr)
         sys.exit(2)

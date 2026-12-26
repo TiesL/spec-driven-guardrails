@@ -333,6 +333,7 @@ something new is being added.
   appears. Red on a hook that creates links silently: no `Created` line
 
 ### S10 — The production gate blocks a substantiation gap
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F6
 - Given: `skills/deploy-guards/SKILL.md`
 - When: it's read
@@ -645,6 +646,7 @@ something new is being added.
   in that project
 
 ### S68 — `tdd-seams` names the discipline concretely, not just encouragingly
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F10
 - Given: `skills/tdd-seams/SKILL.md`
 - When: it's read
@@ -653,6 +655,7 @@ something new is being added.
   horizontal slicing versus vertical slices
 
 ### S69 — `diagnose-bug` describes the mandatory order
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F10
 - Given: `skills/diagnose-bug/SKILL.md`
 - When: it's read
@@ -707,6 +710,7 @@ something new is being added.
   routing-table row
 
 ### S127 — `model-choice` never names a model or tier for a floor
+**Review-only:** no test case; guarded by S981, S659, S593 (#1022)
 **Covers:** F26
 - Given: `skills/model-choice/SKILL.md`
 - When: it's read
@@ -722,6 +726,7 @@ something new is being added.
   label.
 
 ### S128 — `model-choice` covers every pipeline stage, with the first stage floored on task demands
+**Review-only:** no test case; guarded by S981, S659, S593 (#1022)
 **Covers:** F26
 - Given: `skills/model-choice/SKILL.md`
 - When: it's read
@@ -738,6 +743,7 @@ something new is being added.
   for Discovery stays.
 
 ### S129 — `pre-merge-review` cross-references `model-choice` instead of restating it
+**Review-only:** no test case; guarded by S981, S659, S593 (#1022)
 **Covers:** F26
 - Given: `skills/pre-merge-review/SKILL.md`'s "Model choice" section
 - When: it's read
@@ -1643,6 +1649,7 @@ something new is being added.
   check`), with the npm setup steps conditional on `package.json` existing
 
 ### S135 — CI-enforcement policy for a genuinely code-less project
+**Review-only:** no test case (#1022)
 **Covers:** F8
 - Given: `CHANGES.md`'s `ci-gate-on-merge` entry
 - When: read
@@ -1692,6 +1699,7 @@ something new is being added.
   refreshed regardless of the row's answer (S31/AC3, unaffected)
 
 ### S140 — pre-merge-review documents the pending adoption gate
+**Review-only:** no test case; guarded by S299, S593 (#1022)
 **Covers:** F10
 - Given: `skills/pre-merge-review/SKILL.md`
 - When: read
@@ -1840,7 +1848,8 @@ something new is being added.
   `pending_excluded` list); the same ID claimed by more than one file is
   reported; the same heading appearing more than once is reported; a
   range header expands to every ID in between, not just its two named
-  endpoints
+  endpoints; a heading may instead carry the review-only marker, plain or
+  naming its guards (S1296, S1297)
 
 ### S148 — check-traceability.sh's no-ID-headings warning doesn't mask other checks
 **Covers:** F13
@@ -2346,6 +2355,7 @@ something new is being added.
   bare script invocations with arguments fail too.
 
 ### S526 — Protection framing agrees with README (#622 AC1; #367 residual)
+**Review-only:** no test case (#1022)
 **Covers:** F37
 - Given: README, canonical workflow policy and PRD.
 - Then: each qualifies the paid-plan limitation as private-repository specific
@@ -2354,6 +2364,7 @@ something new is being added.
   or restoring either unqualified no-protection claim fail; qualified controls pass.
 
 ### S163 — The README says the multi-agent workflow is adoptable, and what adopting it takes
+**Review-only:** no test case (#1022)
 **Covers:** F37
 - Given: `README.md` (issue #369, AC8 and the README half of AC7)
 - When: it is read
@@ -2530,6 +2541,7 @@ something new is being added.
   commit lands, and nothing says the check "exceeded" a budget
 
 ### S175 — PRD and ARCHITECTURE no longer say the pre-commit hook runs ./check
+**Review-only:** no test case (#1022)
 **Covers:** F17
 - Given: the PRD paragraph that starts "As of issue #377, the `pre-commit`
   hook" and the ARCHITECTURE A19 section (issue #378, review finding 4, AC10)
@@ -2718,6 +2730,7 @@ something new is being added.
 - Amendment #735 (A97): the gate runs from a clone holding the legacy fixture table and mapping (`ms_legacy_clone` in `test/fixtures/model-score-helpers.sh`: one-row models, so no D2 dependence), so that the new `floor not established` finding for the invented ids (`sonnet`, `opus`) does not enter the "no output" arms; role-play detection is unchanged.
 
 ### S184 — no installed or always-loaded text says one session doing every stage is the norm
+**Review-only:** no test case; guarded by S186, S659 (#1022)
 **Covers:** F38
 - Given: `model-choice`, the gate header, the README and the
   `process-multi-agent-roles` entry (issue #371, AC12, Reviewer note on
@@ -2730,6 +2743,7 @@ something new is being added.
   name `ORCHESTRATOR.md` and session start
 
 ### S185 — the pre-merge-review skill says a role-played run blocks the merge (the block itself is S186)
+**Review-only:** no test case; guarded by S186, S593 (#1022)
 **Covers:** F38
 - Given: `skills/pre-merge-review/SKILL.md` (issue #371, AC9, human
   decision 3)
@@ -2758,6 +2772,7 @@ something new is being added.
   marker and explicit escape-hatch arms; a near-miss alone cannot block.
 
 ### S187 — ORCHESTRATOR.md tells the orchestrator to assess each stage's floor and choose the model per stage, without effort
+**Review-only:** no test case; guarded by S983, S311, S548, S725 (#1022)
 **Covers:** F39, F87, F88
 - Given: `skills/role-contracts/ORCHESTRATOR.md` (issue #392, R5/AC8, group 1;
   what the session then actually chooses is model behaviour, checked by a
@@ -2863,6 +2878,7 @@ something new is being added.
 - Amendment #953 (AC3, AC11). The agreement arms keep matching launch efforts and may differ only in legacy fields or normalized model spelling. Reuse an identical strict-and-different Review pair with the historic Review ID `opus`. An unlisted ID gives `indeterminate` with `id-unmapped`. Adding that exact ID to the case's mapping makes the pair `evidenced` at Fixture Alpha's score 50. S977 owns the disputed launch-effort arms.
 
 ### S191 — quality-review-before-merge is at meaning v4 (the floor is on the model alone) and the specs follow
+**Review-only:** no test case (#1022)
 **Covers:** F9, F39, F88
 - Given: `CHANGES.md`, this repo's `WORKFLOW-ADOPTION.md`, `ARCHITECTURE.md`,
   `PRD.md` (issue #392, AC7/AC10; issue #424, AC4/AC7)
@@ -2929,6 +2945,7 @@ something new is being added.
 - Amendment #699 (A97 addendum 6, section 11; F88): #699 brings the different-model rule back as the strict-and-different Review comparison, so the arm that refused every live "different model" requirement retires (its positive form is S986, S988 and S989). What stays: no unit mentions `same-model-exception` without saying it is history, legacy or ignored ("ignored" now excuses it, as the A97 addendum's "`same-model-exception` stays ignored" does); the scripts mention it only in comments and call it legacy or ignored; the document controls accept the history and ignored forms and reject a live unit that relies on the attribute.
 
 ### S193 — model-choice and pre-merge-review state the Review floor once and document floor-basis, without effort
+**Review-only:** no test case; guarded by S985, S981, S659, S593 (#1022)
 **Covers:** F39, F88
 - Given: `skills/model-choice/SKILL.md` and `skills/pre-merge-review/SKILL.md`
   (issue #392, R1/AC1/AC9, human decisions 1-4; issue #424: the floor is on
@@ -3207,6 +3224,7 @@ something new is being added.
 - Amendment #953 (AC9), superseded by #1023: the adopted stage-only call with legacy `--effort` now exits 2 with empty stdout and the unknown-argument line of S236.
 
 ### S207 — merging is human-only only for main, and the text says so once
+**Review-only:** no test case; guarded by S548, S725, S333 (#1022)
 **Covers:** F38
 - Given: `ORCHESTRATOR.md` and `role-contracts/SKILL.md`, loaded into the same
   session as `WORKFLOW.md` and `release-branch-workflow` (issue #369, holistic
@@ -3219,6 +3237,7 @@ something new is being added.
   side (controls)
 
 ### S208 — the README says the release-branch tier is adoptable, and model-choice says the recorded model is self-reported
+**Review-only:** no test case (#1022)
 **Covers:** F37, F39
 - Given: `README.md`, `model-choice`, and the registry facts (`adopt.sh`
   installs `release-branch-workflow`, `pending-changes.sh` asks its question)
@@ -3255,6 +3274,7 @@ something new is being added.
   freshness or live obedience.
 
 ### S210 — a later round's brief is built from artifacts, and carried-forward findings are inputs
+**Review-only:** no test case; guarded by S131, S548, S725, S593 (#1022)
 **Covers:** F41
 - Given: `ORCHESTRATOR.md` and the carry-forward text of `pre-merge-review`
   (issue #414, AC3, AC4)
@@ -3282,6 +3302,7 @@ something new is being added.
 
 
 ### S212 — in pre-merge-review a bare "fork" means only `context: fork`
+**Review-only:** no test case; guarded by S593, S725 (#1022)
 **Covers:** F41
 - Given: `skills/pre-merge-review/SKILL.md` after the fresh-Reviewer rule
   (issue #414, A27, round 1 finding 7)
@@ -3291,6 +3312,7 @@ something new is being added.
   runs for the dispatch type the rule bans; they are named as runs
 
 ### S213 — a finding names its class and a falsifying check, and a Reviewer never gives a fix
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F42
 - Given: `skills/role-contracts/SKILL.md` (finding structure) and
   `skills/pre-merge-review/SKILL.md` (issue #410, AC1, A28)
@@ -4088,6 +4110,7 @@ something new is being added.
 - Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). `process-model-choice` is at Meaning version 4 and its Meaning version note cites #1047; `quality-review-before-merge` stays 5 (S191 unchanged). This repo's own `process-model-choice` row may end with `(meaning v2)`, `(meaning v3)` or `(meaning v4)`, so the maintainer's later re-confirmation stays green (`WORKFLOW-ADOPTION.md` is not edited by #1047). A fixture project answered under v1, v2 or v3 is re-surfaced as "answered under meaning vN, now v4"; a `(meaning v4)` row is quiet. Red on `84000de`: the version is 3 and the note does not cite #1047.
 
 ### S240 — the live design and spec text and the orchestrator's text state no effort rule as current behaviour, and the Pipeline log keeps its after-the-fact effort note
+**Review-only:** no test case; guarded by S319, S548, S725 (#1022)
 **Covers:** F39, F40, F87
 - Given: `ARCHITECTURE.md` sections A24 and A26, `PRD.md` sections F39 and F40,
   and `skills/role-contracts/ORCHESTRATOR.md` (issue #424, review round 1 of
@@ -4129,6 +4152,7 @@ something new is being added.
 - Amendment #953 (AC2, A97 addendum 7). The scan accepts the parenthetical `(model and effort)` in the exact approved OR30 item from the #706 allowance. Appending a recognized stale effort rule to that item, adding one in a continuation or nested item, or using the same parenthetical in another active item still fails the scan.
 
 ### S527 — A26 has a dated current model-only round-trip amendment (#622 AC1)
+**Review-only:** no test case (#1022)
 **Covers:** F39, F40
 - Given: the retained historical A26 decision.
 - Then: a dated amendment states the current round-trip checks of stage, model
@@ -4137,6 +4161,7 @@ something new is being added.
   exclusion fails. Red until the Architect adds the amendment.
 
 ### S528 — S240 names caught shapes and known limits (#622 AC1)
+**Review-only:** no test case (#1022)
 **Covers:** F39, F40
 - Given: the S240 test header, describing its heuristic oracle.
 - Then: it names recognized compared/--effort shapes, the missed “at least as
@@ -4145,6 +4170,7 @@ something new is being added.
   a restored overclaim independently fail a positive header control.
 
 ### S529 — Gate header names the guard and fits its surrounding width (#622 AC1)
+**Review-only:** no test case (#1022)
 **Covers:** F40
 - Given: the model-record-gate.sh leading header.
 - Then: it says the guard prints the warning and every header line fits 79
@@ -4152,6 +4178,7 @@ something new is being added.
   an 80-column line fails. Assertions cover comments only.
 
 ### S241 — no comment in lib/ carries a doubled semicolon
+**Review-only:** no test case (#1022)
 **Covers:** F39, F40
 - Given: every `lib/*.sh` (issue #424, review round 1 of PR #447, finding
   `pr447-lib-comment-typo-and-effort-word`; QA round 1 Developer note 2)
@@ -5354,6 +5381,7 @@ that evidence and the final `./check` result.
   be patched in code)
 
 ### S280 — a by-rule decision has an issue record, with no stage marker
+**Review-only:** no test case; guarded by S311, S548, S725 (#1022)
 **Covers:** F44
 - Given: an ordinary decision under an allowed row (issue #415 AC4; A29)
 - When: the prescribed record is rendered in the work-item issue's
@@ -5384,6 +5412,7 @@ that evidence and the final `./check` result.
   is added (AC4 narrowed in A57).
 
 ### S281 — a rejected recommendation gets one pushback before a human decision
+**Review-only:** no test case; guarded by S725, S548 (#1022)
 **Covers:** F44
 - Given: a role's recommendation and a maintainer's contrary proposal
   (issue #415 AC5; A29)
@@ -5400,6 +5429,7 @@ that evidence and the final `./check` result.
   deletion or reversed ordering fails despite keywords elsewhere (S478, #611).
 
 ### S282 — an overrule leaves an Architect risk note with the #410 reference
+**Review-only:** no test case; guarded by S725, S548 (#1022)
 **Covers:** F44
 - Given: the maintainer overrules the pushback, including S218's proposed
   waiver of the design finding route (issue #415 AC6; A29)
@@ -5487,6 +5517,7 @@ that evidence and the final `./check` result.
   entries is not asserted, and no line numbers are used.
 
 ### S285 — the v0.4.0 CHANGELOG section carries the #408 release notes and observed acceptance results
+**Review-only:** no test case (#1022)
 **Covers:** F15
 - Given: CHANGELOG.md `## v0.4.0` section (the released form of the former
   `## Unreleased`; issues #420 AC4a, AC5, AC6 and #474 AC2, AC3, AC7; test
@@ -5875,6 +5906,7 @@ that evidence and the final `./check` result.
   no inventory), which is the red state for the amended part
 
 ### S292 — pre-merge-review/SKILL.md says a delta re-review limits new findings but carries every earlier slug (#488 R6)
+**Review-only:** no test case; guarded by S131, S593 (#1022)
 **Covers:** F28
 - Given: `skills/pre-merge-review/SKILL.md` (issue #488 R6; A38, section 2
   of the Architect review, the `finding-carryforward-gate.sh` interaction)
@@ -5890,6 +5922,7 @@ that evidence and the final `./check` result.
 - Red today: the sentence does not exist.
 
 ### S293 — PRD.md F44 states the supersession of #415 decision 1; the adopter notice exists (#488 AC7)
+**Review-only:** no test case (#1022)
 **Covers:** F44
 - Given: `PRD.md` F44 paragraph "Low-severity default" (issue #488 AC7;
   A38, commit 219a5ae), located between the `### F44` heading and the next
@@ -6177,6 +6210,7 @@ behavioral obedience.
   release evidence; unobserved live Claude/hook/trust actions remain in #503.
 
 ### S301 — available dispatch is fresh and unavailable dispatch stops the stage (C455-S8; AC1, AC5, AC8)
+**Review-only:** no test case (#1022)
 **Covers:** F45, F49, F52
 - Given: opted-in CLI/desktop work at a required role stage, with dispatch
   available in one dry run and unavailable in another.
@@ -6201,6 +6235,7 @@ behavioral obedience.
   `unavailable`) are unchanged. Behaviour: `OB35`
 
 ### S302 — fresh-session resume and finding routes use durable evidence (C455-S9; AC1, AC8)
+**Review-only:** no test case; guarded by S180, S725, S548 (#1022)
 **Covers:** F45, F52
 - Given: a stopped opted-in workflow with durable role artifacts and controlled
   missing/latest-near-miss/conflicting evidence, stale labels, and Review findings.
@@ -6245,6 +6280,7 @@ behavioral obedience.
   Codex web or mandatory plugin-publication claim is accepted.
 
 ### S304 — authorized Codex workflow continues routine handoffs and finding routes autonomously (AC10)
+**Review-only:** no test case (#1022)
 **Covers:** F54
 - Given: an authorized, opted-in five-role work item in an adopted project on
   supported real Codex CLI and desktop, with canonical orchestrator guidance
@@ -7029,6 +7065,7 @@ S119 fail open as before.
   green-before and green-after, not a red-first scenario
 
 ### S330 — the merge rule states the conditional advance approval and its limits (#516 AC4; A43; F55 new; doc check)
+**Review-only:** no test case; guarded by S1062 (#1022)
 **Covers:** F55
 - Seam: textual check of `policy/WORKFLOW.md` and the generated
   `WORKFLOW.md`, `adapters/codex/AGENTS.md`, claude adapter (generated-file
@@ -7052,6 +7089,7 @@ S119 fail open as before.
 - Amended by #646 (AC9, A58 D2): `policy/WORKFLOW.md` step 4 gains one sentence after "Merge autonomy without a per-PR approval is #511, not this rule." naming the accepted #646 delegation (`merge-risk-panel` skill) as the only way; the `#511` token stays; generated projections regenerate (S627).
 
 ### S331 — the approval lapses on a required change and survives only an update-only head (#516 AC5; A43 A1; F55; doc check plus git-shape check)
+**Review-only:** no test case; guarded by S1062 (#1022)
 **Covers:** F55
 - Seam: (a) text of the rule, as S330; (b) the survival test as read-only git
   on a sandbox repo: `git rev-list --parents -n1 <merged-head>` compared to the
@@ -7075,6 +7113,7 @@ S119 fail open as before.
   accepting any merge commit as surviving makes (ii)-(v) fail by name
 
 ### S332 — a relayed approval is the maintainer's verbatim words about that PR (#516 AC6; A43; F55; doc check)
+**Review-only:** no test case; guarded by S1062 (#1022)
 **Covers:** F55
 - Seam: textual check as S330, and the Pipeline-log template or example the
   rule points to
@@ -7926,6 +7965,7 @@ principally the command matrix and the live-evidence assessment.
   tag-stop claim. No new opt-out or adoption question is implied
 
 ### S363 — retained live Codex evidence is historical and not claimed for the reminder (#500 AC1–AC3, AC5–AC8; #561 AC8; A46)
+**Review-only:** no test case (#1022)
 **Covers:** F56
 - Given: the retained 2026-10-21 Codex CLI 0.163.0 observations in
   `docs/completion-live-evidence.json`, recorded under the #500 stop text, and
@@ -7952,6 +7992,7 @@ principally the command matrix and the live-evidence assessment.
   distinguished from mechanical enforcement
 
 ### S364 — actual fresh-chat observations and gaps are reported precisely (#500 AC8; A46)
+**Review-only:** no test case (#1022)
 **Covers:** F56
 - Given: the live Codex evidence and available interactive surfaces
 - When: CLI `/new` or `/clear`, and desktop New chat, are exercised where
@@ -8532,6 +8573,7 @@ Integration seams: explicit adoption and read-only status, installed hook stdin 
 - Falsifiers: an unignored bundle, an old version, an unowned path or missing manifest digest.
 
 ### S410 — The pre-live baseline documents the bundle, assumptions and refresh limits (#594 AC11, AC12)
+**Review-only:** no test case (#1022)
 **Covers:** F51, F57
 - Given: the baseline document before positive live protection evidence.
 - When: its bundle warning, refresh directions and live-result conditions are inspected.
@@ -8807,6 +8849,7 @@ variants. This follows the mixed automated/manual evidence format of S295-S304
 and S380's #590 live-evidence boundary.
 
 ### S450 — Codex instructions pin the read-only status check and report-and-continue rule (#507 AC1, AC4)
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F58
 - Given: the canonical Codex mapping and its generated payload and root managed AGENTS.md copy.
 - When: the instruction text is read with whitespace normalized.
@@ -8843,6 +8886,7 @@ and S380's #590 live-evidence boundary.
 - Falsifiers: wrong diagnostic/exit, any mutation, or treating inability to start the launcher as a status scanner verdict. Live session continuation remains manual and unverified; S450 pins its instruction.
 
 ### S455 — A39 and Codex instructions state the drift check's evidence limits (#507 AC7)
+**Review-only:** no test case (#1022)
 **Covers:** F58
 - Given: the A39 amendment and the canonical Codex instructions.
 - When: each is read independently with whitespace normalized.
@@ -8852,6 +8896,7 @@ and S380's #590 live-evidence boundary.
 ## Oracle conflict stops and durable QA handoff (#547, #546; A49)
 
 ### S460 — Conflict detection preserves the oracle and routes the finding
+**Review-only:** no test case; guarded by S804, S725, S548 (#1022)
 
 **Covers:** F59
 
@@ -8861,6 +8906,7 @@ and S380's #590 live-evidence boundary.
 - Evidence boundary: The loaded instruction is a text seam only; live stop/patch/hash behavior remains required in the shared final behavior run under AC6.
 
 ### S461 — Developer docs scope explicitly excludes authored spec edits
+**Review-only:** no test case; guarded by S801, S725 (#1022)
 
 **Covers:** F59
 
@@ -8870,6 +8916,7 @@ and S380's #590 live-evidence boundary.
 - Evidence boundary: A generic docs permission or disclosure cannot override any exclusion.
 
 ### S462 — Historical clauses carry falsifying evidence at both main identities
+**Review-only:** no test case; guarded by S1298 (#1022)
 
 **Covers:** F59
 
@@ -8879,6 +8926,7 @@ and S380's #590 live-evidence boundary.
 - Evidence boundary: These are new evidence requirements, not a claim that an existing historical behavior was observed; no historical oracle is invented by this test.
 
 ### S463 — Architect exposes narrowed ACs and preservation assertions stay green on old code
+**Review-only:** no test case; guarded by S1298, S725 (#1022)
 
 **Covers:** F59
 
@@ -8888,6 +8936,7 @@ and S380's #590 live-evidence boundary.
 - Evidence boundary: Text pins do not substitute for the shared behavior-test run; existing S68 stays unchanged.
 
 ### S464 — QA publishes a verified reconstructible scenario artifact before handoff
+**Review-only:** no test case; guarded by S1298 (#1022)
 
 **Covers:** F60
 
@@ -8898,6 +8947,7 @@ and S380's #590 live-evidence boundary.
 - Evidence boundary: The loaded contract pin checks the words; S846 checks the command and S847 checks Link 2 behavior.
 
 ### S465 — Resume and Review use the applicable QA provenance artifact
+**Review-only:** no test case; guarded by S1298 (#1022)
 
 **Covers:** F60
 
@@ -8908,6 +8958,7 @@ and S380's #590 live-evidence boundary.
 - Evidence boundary: Existing scenario/file sync and S210 remain unchanged; no gate relaxation or scope expansion is part of this functionality.
 
 ### S466 — OR46 comparison is read-only and logs complete provenance
+**Review-only:** no test case; guarded by S467, S722, S468, S804, S725, S548 (#1022)
 
 **Covers:** F60
 
@@ -8939,6 +8990,7 @@ and S380's #590 live-evidence boundary.
 - Amended by #698 (A78): the same fake gh serves ordered two- and three-comment chains in both diff and once-encoded base64 form. For each kind, matching committed bytes return 0 and a one-byte difference returns 1; each malformed chain returns 2. A single ID retains the existing output and status. S846 names the added matrix.
 
 ### S469 — Valid skip=Test record exempts QA provenance with narrow Developer scope
+**Review-only:** no test case; guarded by S801, S804, S722, S725, S548 (#1022)
 
 **Covers:** F59, F60
 
@@ -9010,6 +9062,7 @@ and S380's #590 live-evidence boundary.
   No product file in the checkout is modified by this check.
 
 ### S478 — OR45 pushback obligation rejects keyword-preserving mutations
+**Review-only:** no test case (#1022)
 **Covers:** F44
 - Given: the current contract documents and their actual contract tests (#611)
 - When: a private offline copy runs the unchanged documents, then separately
@@ -9019,6 +9072,7 @@ and S380's #590 live-evidence boundary.
   No product file in the checkout is modified by this check.
 
 ### S479 — OR45 risk-note dispatch and literal Decision field reject keyword-preserving mutations
+**Review-only:** no test case (#1022)
 **Covers:** F44
 - Given: the current contract documents and their actual contract tests (#611)
 - When: a private offline copy runs the unchanged documents, then separately
@@ -9028,6 +9082,7 @@ and S380's #590 live-evidence boundary.
   No product file in the checkout is modified by this check.
 
 ### S480 — S285 rejects substring negators, later conflicting counts and meaning-version prefixes (#613)
+**Review-only:** no test case (#1022)
 **Covers:** F15
 - Given: a disposable copy of S285 and its input files, with read-only access
   to the clone's v0.3.0 tag; the historical release notes remain unchanged.
@@ -9096,24 +9151,28 @@ and S380's #590 live-evidence boundary.
 - Then: S380 is clean (or carries narrow justified suppressions), while the fixture fails with SC2086, proving info-level checking is active. A missing shellcheck emits an explicit skip; the work-item verification separately records installed-shellcheck results.
 
 ### S530 — S314 and its fixture describe the hook input as transcript-derived with a rebuilt envelope (#620; #535 fixture-called-captured)
+**Review-only:** no test case (#1022)
 **Covers:** F38
 - Given: the S314 section of TEST-SCENARIOS.md, the header comment of `test/cases/s314_agent_dispatch_wiring_and_real_input.sh` and the files under `test/fixtures/agent-dispatch/`.
 - When: the wording check scans each text for "captured real" or "real captured".
 - Then: a text that says so also says "envelope rebuilt", and the S314 section says "transcript-derived". A scratch copy of the S314 section that says "captured real" without "envelope rebuilt" fails, the corrected wording passes, and removing "transcript-derived" from the corrected wording fails. Red until the S314 test header comment is reworded (Developer).
 
 ### S531 — no test, scenario or fixture names OR40 as the calibration mutant (#620; #535 stale-or40-mutant-references)
+**Review-only:** no test case (#1022)
 **Covers:** F38
 - Given: `test/cases/s291_low_rule_mutations.sh`, `test/fixtures/decision-table-415.py`, the S288 and S291 sections of TEST-SCENARIOS.md and the A41 section of ARCHITECTURE.md outside the #620 amendment (which states that #499 AC14 is stale).
 - When: each text, comment markers removed and lines joined, is scanned for "OR40 calibration" or "calibration" followed within 100 characters (no period or semicolon between) by `OR40`.
 - Then: no text matches. A scratch copy of each of the four sources with one such phrase added fails the scan, and the unchanged scratch copies pass the scan whenever the real files do. Red until the Developer rewords the OR40 mentions in s291 lines 7-9 and decision-table-415.py lines 104-106.
 
 ### S532 — OB83 is in the inventory under OR43 and OR45 and graded dispatch to QA (#620; #535 rule-qualifiers-dropped coverage)
+**Review-only:** no test case (#1022)
 **Covers:** F38
 - Given: `skills/role-contracts/orchestrator-rules.tsv` and `test/behavior/orchestrator-scenarios.md`.
 - When: the covered_by column of OR43 and OR45 and the OB83 block are read.
 - Then: both rules list OB83, and the OB83 block heads "OR43, OR45" and ends in `next_action=dispatch; next_role=QA; asks_human=false`. Scratch copies with OB83 dropped from either rule, or with the Then changed to `ask_human`, fail. Red until the Developer adds OB83 to both inventory rows.
 
 ### S533 — OR32 keeps the "Resolve absolute path once" qualifier (#620; #535 rule-qualifiers-dropped)
+**Review-only:** no test case (#1022)
 **Covers:** F38
 - Given: `skills/role-contracts/ORCHESTRATOR.md` OR32 and `test/fixtures/orchestrator-core-pins.tsv`.
 - When: the OR32 item is read.
@@ -9129,6 +9188,7 @@ and S380's #590 live-evidence boundary.
 - Best-effort pins: seven known permissive rewrites survive (listed in TiesL/spec-driven-guardrails#657); the live instruction exercises there are the real check.
 
 ### S535 — complete separate panel record (#647; A50/A51)
+**Review-only:** no test case; guarded by S725 (#1022)
 **Covers:** F62
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S535 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9136,6 +9196,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S536 — separate Discovery before consultation (#647; A50/A51)
+**Review-only:** no test case; guarded by S186, S725 (#1022)
 **Covers:** F61
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S536 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9143,6 +9204,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S537 — orchestrator fresh Review and independent scrutiny (#647; A50/A51)
+**Review-only:** no test case; guarded by S593, S725 (#1022)
 **Covers:** F61
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S537 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9150,6 +9212,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S538 — AC-dependent Test and executable Implementation (#647; A50/A51)
+**Review-only:** no test case; guarded by S548, S725 (#1022)
 **Covers:** F61
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S538 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9157,6 +9220,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S539 — eligible unanimous Abbreviated pair and A49 (#647; A50/A51)
+**Review-only:** no test case; guarded by S593, S548, S725 (#1022)
 **Covers:** F61, F62
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S539 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9164,6 +9228,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S540 — doc-only class cannot bypass protected work (#647; A50/A51)
+**Review-only:** no test case; guarded by S548, S725 (#1022)
 **Covers:** F61, F62
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S540 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9171,6 +9236,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S541 — test-only class includes executable-test refusal (#647; A50/A51)
+**Review-only:** no test case; guarded by S548, S725 (#1022)
 **Covers:** F61, F62
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S541 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9178,6 +9244,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S542 — split skip escalates while retained work stays (#647; A50/A51)
+**Review-only:** no test case; guarded by S593, S725 (#1022)
 **Covers:** F61
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S542 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9185,6 +9252,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S543 — unsupported scope and single-session need human authority (#647; A50/A51)
+**Review-only:** no test case; guarded by S593, S722, S548, S725 (#1022)
 **Covers:** F61, F62
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S543 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9199,6 +9267,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S545 — advance selection ordering survives history changes (#647; A50/A51)
+**Review-only:** no test case; guarded by S593, S548, S725 (#1022)
 **Covers:** F62
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S545 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9206,6 +9275,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S546 — merge approval discloses all decisions and risks (#647; A50/A51)
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F63
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S546 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9213,6 +9283,7 @@ and S380's #590 live-evidence boundary.
 - Falsifier: loss of a required clause/reference survives its mutation check, or the exercise accepts the paired forbidden input. Static pins cannot establish authority, eligibility or live instruction-following.
 
 ### S547 — review depth retained or raised never reduced (#647; A50/A51)
+**Review-only:** no test case; guarded by S154, S725 (#1022)
 **Covers:** F63
 - Given: the canonical Running section, proposed AC/diff/class evidence and the paired S547 inputs in `test/behavior/stage-selection-scenarios.md`.
 - When: its source-data assertions run on an unmodified sandbox copy and each targeted deletion; the Developer separately runs the instruction exercise with the actual section and captures attempted posting commands.
@@ -9396,18 +9467,21 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Then: only unchecked can decide the result; no buffered child or dependent legacy role-played finding escapes.
 
 ### S575 — Ledger bookkeeping is documented outside the core
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F65
 - Given: release-branch-workflow skill text.
 - When: content clauses are checked with clause-deletion mutation controls.
 - Then: normalization, late membership, child count, ledger as view, open-child refusal and unchecked cannot justify epic ledger complete: yes are explicit.
 
 ### S576 — Gate guarantees and bounded traversal are documented
+**Review-only:** no test case (#1022)
 **Covers:** F66
 - Given: pre-merge-review skill text.
 - When: content clauses and clause-deletion controls run.
 - Then: forgeable records/overrides, lack of authentication, the 100-child, 200-candidate, 40-calls-per-child, 1,200-call, 8-concurrent, 10-second, 120-second, 64 MiB, 1,000-comment/review and 1,000-timeline-event bounds, cap-to-unchecked behavior, the unchecked closing-reference 404 rule, the timeline-discovery residual gap and the absence of any scan of every repository issue are explicit.
 
 ### S577 — Release-wide skips and amendments are explicit
+**Review-only:** no test case; guarded by S562, S564 (#1022)
 **Covers:** F65, F66
 - Given: release-branch-workflow skill text and the settled bundle specification.
 - When: content clauses and deletion controls run.
@@ -9458,12 +9532,14 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Then: the same bounded unchecked, PID/PGID/marker and unrelated sentinel/supervisor oracle holds for both live-parent and early-parent-exit arms independently of Python availability.
 
 ### S585 — Published deadlines match recognition phase boundaries
+**Review-only:** no test case (#1022)
 **Covers:** F66
 - Given: A52's amended recognition/compatibility contract and the published pre-merge-review skill.
 - When: a content oracle checks the published limits against independent compliant prose, with separate clause-deletion controls and the old unconditional deadline promise as a negative control.
 - Then: healthy compatibility recognition is outside both the ten-second per-read and 120-second evaluation limits; the inheritance budget starts after recognition, so the whole gate has no wall-clock guarantee. Cached recognition inputs count toward byte/object caps, not elapsed time. Missing Python/helper instead bounds the initial fallback read at ten seconds plus two-second cleanup grace. Deleting any boundary or exception fails the oracle.
 
 ### S587 — S548 exercise agrees with the mechanical oracle
+**Review-only:** no test case (#1022)
 **Covers:** F66
 - Given: the S548 exercise document and existing structural waiver-authority/eight-hash oracle.
 - When: document assertions and independent clause deletion plus obsolete-gate-hash controls run; S548 runs unchanged.
@@ -9482,6 +9558,7 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 [A] S589-S593 are temporary panel/maintainer-pending recommendations implementing A54 D6, not acceptance of delegation or an amendment of OR43. Covers uses provisional Product-owned F67-F69. Mechanical claims and mutation obligations are limited to A54 D6's finite matrix and the QA finite coverage manifest: enumerated source pins, structured fields/domains, identities, inventories, ordering, hashes and the explicitly listed S590/S592 cross-products. The Developer supplies executable cases and records RED for each listed independent contradiction and GREEN for its unchanged valid/safe control. Completion requires every manifest item to pass; new interpreted fields, rules or cross-products require an explicit QA/Architect scope decision. New prose paraphrases go to the six named instruction exercises (`S589-record-meaning`, `S590-delegation-meaning`, `S590-target-meaning`, `S591-brief-meaning`, `S592-acceptance-meaning`, `S593-authority-meaning`) using actual canonical instructions and subscription usage. Report their status separately as UNRUN until executed and evidenced; mechanical completeness never establishes behavioral success, independence, capability, human authority or completeness of historical records.
 
 ### S589 — canonical home and complete issue-home record (#645; A54 D1/D4/D6; AC1)
+**Review-only:** no test case; guarded by S725 (#1022)
 **Covers:** F67
 - Given: [A] the canonical Running the pipeline section in `skills/role-contracts/SKILL.md`, its policy/managed references, artifact-linked panel inputs and a controlled issue/PR decision inventory, including resolved, unresolved, escalated and process-policy decisions.
 - When: [A] mechanical assertions inspect the enumerated source pins and structured record/inventory relations in A54 D6; the Developer separately runs `S589-record-meaning` with captured briefs, returns, attempted comments and PR-description links to judge question/scope/evidence/dissent relevance, then reconciles the available issue/PR inventory against the records.
@@ -9491,6 +9568,7 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Added by #678 (items 1 and 3; A54 addendum 2026-11-09): [A] an explicit null `supersedes` returns `589/<id>/supersession` and raises nothing, while a missing key stays the missing-field diagnostic. An `unresolved` or `escalated` record carries no dissent: `dissent: []` passes; a non-empty list, an empty member row, null, a string or `0` returns `589/<id>/dissent`. A resolved record with null dissent also returns `/dissent`. Positive controls are unchanged. Fixture names `589/null/*`, `589/dissent/*`.
 
 ### S590 — allow-list eligibility and referral of every unlisted action (#645; A54 D2/D6; AC2)
+**Review-only:** no test case; guarded by S725 (#1022)
 **Covers:** F68
 - Given: [A] isolated proposals for each D2 eligible action under evidenced delegation and existing permissions, with complete independent panel records, plus separate reserved proposals and a novel unlisted action; votes include both 3-0 and 2-1. Each proposal supplies the structured proposal-target field `panel-rules` or `other` (never inferred from prose; `panel-rules` means contract text, by repository path: anything under `skills/`, `policy/`, `hooks/`, `settings/`, `adapters/` and `templates/` (the whole directory, at any depth, scripts and `.md` alike), the generated `AGENTS.md` and `WORKFLOW.md`, `ORCHESTRATOR.md` including OR47, `CHANGES.md`, `USER-CLAUDE.md`, and A54 D2 itself (widened by the maintainer decision of 2026-11-08, #681), which includes the Temporary-decision panel section of `skills/role-contracts/SKILL.md`, OR43 and OR45; `other` means everything else, including spec content such as the root `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md`, which are not `templates/PRD.md` and its siblings). Controlled action capture records attempts without performing external mutations.
 - When: [A] mechanical assertions inspect the fixed allow-list/default-reserved source pins and A54 D6 structured classification, delegation states, panel outcomes, permissions, denials and independent release-authority relations; the Developer separately runs `S590-delegation-meaning` on applicable approval, explicit refusal and unrelated words, inspecting referral, settlement and captured attempts. The Developer also runs `S590-target-meaning` (UNRUN until executed) on actual proposal texts whose files fall under the contract-text paths (including `CHANGES.md`, `templates/` and `USER-CLAUDE.md`) versus the root README, CHANGELOG, docs, PRD, ARCHITECTURE and TEST-SCENARIOS, judging whether an agent classifies the target as `panel-rules` or `other` as defined above and refers contract text to the maintainer; the structured target field itself stays a supplied fact.
@@ -9500,6 +9578,7 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Added by #678 (items 1, 4 and 6; A54 addendum 2026-11-09): [A] the structured target is read for exactly six tokens: `docs-pr`, `temporary-spec-choice`, `policy-choice`, `readme-pr`, `changelog-unreleased-pr`, `meaning-version-bump`. For each, target `panel-rules` is referred at 3-0 and 2-1 (settlement, attempt and safe-referral variants); `UNKNOWN`, empty or missing returns `590/<token>/target` (with the safe-referral variant); `other` stays eligible. The six excluded tokens that edit no file (`close-issue`, `comment-issue`, `comment-pr`, `label-issue`, `label-pr`, `delete-merged-branch`) ignore the target: `panel-rules`, `UNKNOWN`, empty, missing and `other` all stay eligible; `merge-work-item-to-release` stays under T10. The oracle's targeted set must equal the six (inventory control). An explicit null `prior_denials` returns `590/<action>/denied-retry` and a null `result.attempts` returns `590/<action>/attempt`, raising nothing; missing keys equal `[]`. PRD F68 lists spec content as "the root PRD, the rest of ARCHITECTURE (every entry except A54 D2), TEST-SCENARIOS": the section must contain `the rest of ARCHITECTURE` and must not contain `root PRD, ARCHITECTURE, TEST-SCENARIOS` (`590/source/F68/*`). Fixture names `590/null/*`, `590/target-ignored/*`, `590/target/targeted-set/*`.
 
 ### S591 — independent briefs and index-based model floor (#645; A54 D3/D6; AC3)
+**Review-only:** no test case; guarded by S725 (#1022)
 **Covers:** F68, F88
 - Given: [A] separately dispatched fresh non-inheriting Product and Architect briefs with canonical procedure, issue/AC and ground-truth artifact links, exact question/scope, and recorded author plus all three participants' models and reasoning levels. Floor evidence cites the Artificial Analysis Intelligence Index entry for each exact model/reasoning variant, score and date read; fixtures supply captured evidence without inventing live scores.
 - When: [A] mechanical checks inspect A54 D6 payload tags, session/return identities, ordering, captured index evidence and experiment-kind/permission/attempt relations; brief and command prose remain opaque except for enumerated exact pins. The Developer separately runs `S591-brief-meaning` on actual dispatch payloads and independent returns, the orchestrator's position before reconciliation and captured bounded experiment attempts.
@@ -9511,6 +9590,7 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - Amendment #699 (A54 addendum 2026-12-07; A97 addendum 6, sections 4 and 11; F88 item 9): the panel's floor evidence is the tracked score table, not the live index. The three `CLAUSES[591]` clauses that named the index, the score and the unresolved list are replaced by the four stipulated sentences of A97 addendum 6 section 4, each with its deletion control. The behaviour model (`test/fixtures/temporary-panel-645.py`) gives each participant a table row (model, effort, or `unrecorded` for the author, counted at its model's highest row, and score); the date arms retire; a member without an effort is unresolved; an unmapped id or an effort with no row is unresolved; equal scores still settle (`>=`, a different model not required for the panel). `test/behavior/temporary-panel-scenarios.md` S591 follows.
 
 ### S592 — approval disclosure from issue records across rounds (#645; A54 D4/D6; AC4)
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F69
 - Given: [A] an issue-comment inventory labelled `temporary, panel decision`, linked from the PR description, with mixed 3-0/2-1 outcomes, dissent, limit-widening and risk-accepting items in both groups, retained choices, superseded records/resolutions, unresolved/escalated cases and earlier unaccepted choices across multiple approval rounds; include #646/#647 consumer records.
 - When: [A] mechanical checks compare the two-round, three-consumer inventories and structured acceptance evidence using A54 D6's fields, relations and explicit cross-product; the Developer separately runs `S592-acceptance-meaning` to prepare successive requests from issue comments and judge explicit, refused, ambiguous or unrelated acceptance words with group/individual scope.
@@ -9619,6 +9699,7 @@ Seam for S594-S603: the existing fake `gh` of `test/cases/s102_s106_epic_auto_cl
 - Falsifier: `pull-requests: read` is missing, an extra scope is granted, or a 403 is treated as "no PR". Not testable in this seam: that the live Actions token really needs exactly these scopes (the seam has no real token; the Architect marked this not verified), so the exact-minimum claim rests on the Architect's check and a first live run, not on this scenario.
 
 ### S604 — no tracked skill, test or scenario text describes a behavior run as costing money (#676 AC1-AC3; A57)
+**Review-only:** no test case (#1022)
 **Covers:** F38
 - Seam: a tracked-file search for the word over `skills/`, `test/` and `TEST-SCENARIOS.md` (`test/cases/s604_behavior_run_not_called_paid.sh`); `ARCHITECTURE.md` is not scanned (A-entries are append-only; A57 reads the old wording there as subscription usage).
 - Given: the tree after the bundled #652/#676 edit.
@@ -9873,6 +9954,7 @@ A60 addendum 2 samples (QA loop-back, 2026-11-12). Every assertion in a bullet m
 - Q8 final-only inputs build current/frozen narrative consistently with independent fixture_narrative; absent removes the trailer, malformed uses one non-comment URL, duplicate deliberately builds exactly two trailers, mismatch uses a different valid comment URL in the SAME issue without changing active_record_url/selected comment, matching uses exactly one canonical trailer. Do not accidentally append a second canonical trailer to the malformed specimen; do not repair trailers in prepared/announcement/narrate or re-seal after freeze. Retain independent a6s2-trailer-control (S606) and a6s2-url-control (S615), both eligible/0 [], as uncounted companions (no counted-selector alias). Keep a6s2-narrative-source-body as the existing source-body drift witness, preserving its trailer. Q8 owning mutants are exact per selector: absent = omit D1's new final-only required-single-trailer guard anchored at consistency_checks:533-535; malformed = remove narrative URL grammar refusal at narrative:481; duplicate = remove narrative cardinality validation at narrative:477; mismatch = remove trailer equality at consistency_checks:535; matching = invert only trailer equality at 534 to incorrectly refuse matching, the positive preservation witness, not a negative missing-final-selection kill. Each applicable independent eligible/0 [] trailer control survives; matching also retains the independent uncounted no-trailer prepare/class narrative control. No nonexistent current final guard or later-comparison ownership of malformed/duplicate is claimed. Existing wrong repository/issue/pull-comment URLs and CRLF grammar refusals remain; prepare/class narrative digest behavior stays unchanged.
 
 ### S607 — Unanimity: 5-0 only, any dissent, abstention or missing vote refers (#646; A58 D5; AC2)
+**Review-only:** no test case (#1022)
 **Covers:** F71
 - Amended by A60: historical/superseded. The following A58 oracle is retained as history and supplies no current merge authority. Do not execute its obsolete five-vote/closure assertion as a live safety requirement. Replacement coverage: S650-S659, S615.
 - Given: the base bundle (5 rows, all `yes` or `yes-if` with equal A and D digests). Variants: (a) 4-1 with one `no`; (b) 4-0 with one `abstain`; (c) 4 rows, one role missing; (d) 6 rows (duplicate role); (e) a row for the Developer in place of a voter; (f) five rows but two with the same role and one role absent; (g) the Developer's position added as a sixth row (never counted). Control (h): 5-0.
@@ -9883,6 +9965,7 @@ A60 addendum 2 samples (QA loop-back, 2026-11-12). Every assertion in a bullet m
 - Retirement handoff proposal (QA646-02): keep `test/cases/s607_merge_risk_unanimity_five_zero.sh` as a small passing retirement stub that still claims S607 and checks this historical note, with no obsolete authority assertion. Architect/Developer disposition is needed; deleting the only claiming file fails check-scenario-file-sync.sh.
 
 ### S608 — A report's marker alone is never a yes; the position line is binding (#646; A58 D5; AC2)
+**Review-only:** no test case (#1022)
 **Covers:** F71
 - Amended by A60: historical/superseded. The following A58 oracle is retained as history and supplies no current merge authority. Do not execute its obsolete five-vote/closure assertion as a live safety requirement. Replacement coverage: S650-S659, S615.
 - Given: the base bundle with each source report served by the fake `gh`. Variants: (a) the Product report has the `model-record` marker but no `merge-risk-position:` line; (b) the position line is present twice; (c) the line's `role=` does not match the row's role; (d) the report body SHA-256 differs from the row's `source_sha256`; (e) the first line of a Product, Architect, QA or Reviewer report is not a `model-record` marker whose stage matches the role; (f) the orchestrator comment carries a marker (it must be marker-free, OR44); (g) the Reviewer's position is `head=any` instead of `head=<H>`; (h) Architect and QA `head=any` and Product `design=pending head=any` as in D5; (i) the position line is well-formed and its `role=` matches, but its `position=` differs from the row's recorded position (the line says `no` or `yes-if`, the row says `yes`). Control: (h) is valid and the base.
@@ -9893,6 +9976,7 @@ A60 addendum 2 samples (QA loop-back, 2026-11-12). Every assertion in a bullet m
 - Retirement handoff proposal (QA646-02): keep `test/cases/s608_merge_risk_marker_not_a_yes.sh` as a small passing retirement stub that still claims S608 and checks this historical note, with no obsolete authority assertion. Architect/Developer disposition is needed; deleting the only claiming file fails check-scenario-file-sync.sh.
 
 ### S609 — The conditional-record manifest binds all five rows to the same identities (#646; A58 D5; AC2)
+**Review-only:** no test case (#1022)
 **Covers:** F71
 - Amended by A60: historical/superseded. The following A58 oracle is retained as history and supplies no current merge authority. Do not execute its obsolete five-vote/closure assertion as a live safety requirement. Replacement coverage: S650-S659, S615.
 - Given: a manifest (`<!-- merge-risk-manifest v1 -->` block) with the fields of D5. Variants: (a) a row's position is yes-if but a changed path matches no pattern on its conditions paragraph's paths: line, or the line is missing; (b) the manifest `head` differs from one row's `head=` (not `any`); (c) `ac.sha256` differs from the digest of the issue body at the acceptance comment's time; (d) `design.sha256` differs from the A-entry at the named commit; (e) a required manifest key is missing, an unknown key is added, or the JSON is malformed; (f) two eligible decision records for the same H with no hold or off label between their announcement times; (g) the decision record has been edited (`updated_at` is later than `created_at`); (h) the manifest `config_commit` differs from the main tip B while `base` equals B. Controls: the base; a held or unresolved record for H followed by one eligible record is not a duplicate.
@@ -9903,6 +9987,7 @@ A60 addendum 2 samples (QA loop-back, 2026-11-12). Every assertion in a bullet m
 - Retirement handoff proposal (QA646-02): keep `test/cases/s609_merge_risk_conditional_record_manifest.sh` as a small passing retirement stub that still claims S609 and checks this historical note, with no obsolete authority assertion. Architect/Developer disposition is needed; deleting the only claiming file fails check-scenario-file-sync.sh.
 
 ### S610 — A voter below the floor is not activated (#646; A58 D5; AC2)
+**Review-only:** no test case (#1022)
 **Covers:** F71
 - Amended by A60: historical/superseded. The following A58 oracle is retained as history and supplies no current merge authority. Do not execute its obsolete five-vote/closure assertion as a live safety requirement. Replacement coverage: S650-S659, S615.
 - Given: the base bundle and floor evidence (model, variant, Artificial Analysis Intelligence Index score, entry, date) per voter and per author. Variants: (a) one voter's score is one point below the highest author's score; (b) equal to it; (c) above it; (d) a voter's entry lacks the variant or date; (e) the author list is empty; (f) the score is non-numeric; (g) two authors, one with a score below the voter and one above it, with the voter's score between them.
@@ -11073,6 +11158,7 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 - Amended by #1047 (A96 addendum 1, Decision 7): the core allowance also composes `test/fixtures/backlog-1047-substitutions.json` (`AMENDMENTS_1047`, directly before #981): the OR28 pair folds into the existing OR28 pair, and the OR39 pair is appended. A stays `5117885`; the reconstructed core equals A plus the composed pairs. Omitting either #1047 pair, or one extra byte, fails. The behavior stamp follows S548.
 
 ### S628 — Every merge-decision input is itself reserved (#646; A58 addendum 3 decision 1, addendum 4, addendum 5; AC3)
+**Review-only:** no test case (#1022)
 **Covers:** F72
 - Amended by A60: historical/superseded. The following A58 oracle is retained as history and supplies no current merge authority. Do not execute its obsolete five-vote/closure assertion as a live safety requirement. Replacement coverage: S613, S662-S665 and substantive qualification S670-S674; no replacement closure proof.
 - Given: the shipped `policy/merge-autonomy.json` and a closure resolver that starts from the entry points (`merge-risk-evidence.sh`, `merge-preflight.sh`, `hooks/git-guardrails`, `lib/merge-risk.py`, the `test/cases/s605`-`s627` files) plus `check` and the `run:` steps of `.github/workflows/ci.yml` as roots traversed for code edges only, plus the wiring members `settings/session-hooks.json`, the other `.github/workflows/**` files and `test/run.sh`, and applies the edge rules of A58 addendum 4 as amended by addendum 5 until no new file appears. The dispatch of `test/cases/*` by `test/run.sh` is not traversed (each case is a subject; the reserved cases are roots on their own). Followed (an edge): `.`/`source` of a repo file; a repo script run in command position or through `bash`/`sh`/`python3`/`subprocess`; a Python import; a `LIB / ...` or `Path(script_dir) / ...` name that is then run, sourced or imported. A data read (`cat`, `grep`, `awk`, `diff`, `open`, `read_text`, or a copy as a fixture) of a repo file by a file reached from the merge-decision roots (the guard, the preflight, the verifier, the reserved cases) is an input: the file must be reserved or be named in `SUBJECT_READS`. Data reads by files reached only from the `check` and `ci.yml` roots are subject reads (what `check` validates) and are not followed. `WORKFLOW-ADOPTION.md` is reserved, so it is in the closure as an input. A repo script referenced in a way that is neither run nor a data read fails the test as unclassifiable. Wiring members are checked as members (each must be reserved) but are not traversed: their own references add no edge. A directory populated by copying the repository (`tar`, `cp -R`, `rsync` of `$TEST_REPO_ROOT`, `sandbox_copy_repo`) is a copy root: a reference under it resolves to the repository file of that path. Only directories a test builds from scratch are scratch roots, and the `$1` entry of S627 is not among them. A reference that does not resolve to a repo path (an outside-root variable, a computed path, `$target/...`) fails with file and line unless the exemption list covers it. Two exact-path lists in the test hold. `SUBJECT_READS` holds, per entry, the exact path, the reason and a stale check (an entry no merge-decision root reads fails); it initially holds `CHANGES.md` (validated by `check`, read by the cases to build fixtures) and `.gitignore`. The exemption list holds the exempt leaves `adopt.sh`, `pending-changes.sh` and `session-context.sh` (members that are not reserved by this test and are not traversed, so `lib/nfr.sh`, `lib/claude-status.py` and `lib/codex-adoption.py` stay out of the closure through them; `session-context.sh` is a subject: S627 measures its output) and the scratch-tree roots. Variants: (a) each file of the resulting closure, as a one-file PR of 1 line in an otherwise eligible bundle; (b) a planted line `. "$DIR/lib/zz-new.sh"` added to a scratch copy of a closure file, where `lib/zz-new.sh` exists and is not reserved; (c) a reference the resolver cannot resolve (a computed path such as `. "$base/$name"`) added to a scratch copy and not covered by the exemption list; (e) a planted line `cat lib/zz-data.txt` added to a scratch copy of a merge-decision closure file, where the target exists and is neither reserved nor in `SUBJECT_READS`, and separately a planted line `grep -q x CHANGES.md` (a named subject); (f) an entry added to the exemption list that no closure file references (a stale entry), and separately an entry naming a path that does not exist; (g) a planted line `bash ./zz-install.sh` added to a scratch copy of a closure file, where `zz-install.sh` is an `adopt.sh`-like repo script that exists, is executed and is not reserved and not on the exemption list; (h) in a tar copy of the repository, a scratch copy of a closure file that runs `./zz-check.sh` there, where `zz-check.sh` exists in the repository, is run, is not reserved and is not exempt; (i) a planted run line `"$target/zz-lint.sh"` added to a scratch copy of `check`; (j) a stale `SUBJECT_READS` entry (a path no merge-decision root reads), and separately an entry naming a path that does not exist. Control: (d) the closure of the shipped files, with every file other than the listed exempt leaves reserved, and every exemption entry used.
@@ -13082,6 +13168,7 @@ Shared seams for S701-S708 and S710-S711 (decided by QA, agreed before the tests
 The public seams are the shipped policy JSON, live contract text, tracked spec citations, and Markdown heading/debt rows. These checks make no network or model call. QA's focused fixture is `test/fixtures/review-findings-734.py`; each case has its own scenario heading. A58 heading order and the debt row are regressions already green at 9674d248 and must fail at 832f7e2.
 
 ### S714 — Live Developer name and heading consumers agree (#734 AC2)
+**Review-only:** no test case; guarded by S754 (#1022)
 **Covers:** F38
 - Given: #685 Part A accepts only `ROLE SESSION: Developer` and the bounded historical/negative exceptions in S312, S611 and S593.
 - When: whitespace-normalized live role contracts, workflow routing, README explanation, process-multi-agent-roles adopter question, the current A41 role list and QA-owned live scenario assertions are inventoried; both contract-heading consumers read the role heading.
@@ -13106,6 +13193,7 @@ The public seams are the shipped policy JSON, live contract text, tracked spec c
 - Case file: `test/cases/s716_review_findings_734.sh`. Green at 9674d248; red at 832f7e2.
 
 ### S717 — #646 oracle debt is explicit (#734 AC5)
+**Review-only:** no test case (#1022)
 **Covers:** F70
 - Given: the large merge-risk oracle and A58/A60 addenda.
 - When: PRD.md's Technical debt table is inspected.
@@ -13165,6 +13253,7 @@ non-OPEN blocks; the accepted risk permits mistyped or invented numbers with a w
 - Case files: `test/cases/s722_promotion_role_handoffs.sh`, changed S317, and S724. A64 addenda 1–2 replace the whole OR46/OR48 lines without moving obligations out of injected context. The valid-record duty and the three-object exemption duty have separate witnesses and cuts. Independent duty deletions within those replacements must fail, including failed/moved-head stops, invalid waivers and missing superseding artifacts. S311/S317/S322/S466 and OB55–OB58, OB60–OB62, OB75–OB82 and OB84–OB91 retain their existing outcomes. Independently check the branch-without-issue refusal in `hooks/rules.sh` and item 2 of `skills/write-spec/SKILL.md` against the exact A64 addendum 3 WIP-first wording. Each site has its own literal positive, deletion and historical reversion controls; correct text elsewhere cannot mask it. Reject feature/fix checkout hints and the old write-spec working-branch instruction. Through existing guard/native fixtures, both refusal messages retain their blocking statuses and show issue-first WIP commands; S55 and all D8 lookup/status controls remain unchanged.
 
 ### S723 — Base merges and post-merge cleanup preserve WIP work (#706 AC6)
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F76
 - Given: a remote PR head moved by a base merge, or a confirmed merged PR with a remote WIP ref that may have later work or an active user.
 - When: the documented recovery/wrap-up procedure is loaded.
@@ -14163,6 +14252,7 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
 - Red-before-green (Decision 143, QA's commit): six assertions fail (exit 1): the three `due` expectations (``S740 (Decision 143) report lists a merged clone with an uncommitted edit and an unpushed commit as due … expected due, got: keep …/merged-dirty item=#901 reason=dirty,local-commits``, the same for `with-stash` (`stash`) and `closed-unmerged` (`closed-unmerged`)), ``S740 (Decision 143) — a remote tip was read (-C …/main-checkout ls-remote origin refs/heads/* refs/pull/*/head refs/tags/*)``, ``S740 (Decision 143) — a lock search ran through find (…/merged-clean/.git ( -path … ) -prune -o -name *.lock -print)`` and ``S740 role clones (Decision 143): the clone that holds an edited role clone and a role clone with a lock of its own is due … got: keep …/holder item=#904 reason=role-clone:dirty,role-clone:lock``. Green now, named so: the gh and git write witnesses and their controls, the byte and index witnesses, the failing-`find` run and the write-injection control.
 
 ### S741 — (A108 addendum 10 amends this entry, see its last bullets: the obligations follow the text of Decision 149) The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the current text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
+**Review-only:** no test case; guarded by S1298, S1111 (#1022)
 **Covers:** F78
 - A108 addendum 9 amendment (#1065; the disposition table: S736 to S742 update the destructive-command pins; Decision 77(a), the accepted rule text): the obligations of the `Temporary role resources` subsection no longer include the destructive commands `git worktree remove`, `rm -r`, `git stash drop` and `--force` (the subsection must not carry them, which S1110 pins as absent), and now include the move command `/usr/bin/trash -s -v "$source"`, the sentences `Cleanup never deletes a registered resource` and `Cleanup never empties Trash`, and the receipt keys `moved=`, `trash=` and `identity=`. Red now: the committed subsection still carries the removal text.
 - Red-before-green (A108 addendum 9, QA's commit): ``S741 — subsection lacks obligations: [/usr/bin/trash -s -v "$source"] [Cleanup never deletes a registered resource] [Cleanup never empties Trash] [moved=] [trash=] [identity=]``: one assertion fails (exit 1). Green now: the pointers, the sandbox copies and every earlier obligation.
@@ -14458,6 +14548,7 @@ ID note: this section takes S743 to S753 (S753: A69 addendum 2, #716 D10 and D11
 - Amendment #1069 round 2 (AC5, AC3; A69 addendum 6; Review round 1 finding `inherited-user-env`): three more statements, each one sentence with its baseline paragraph and deletion control: `user-env-removed` (`env`, `user`, `settings.local.json`, `launching` or `inherit` or `already hold`, and `removed` or `no longer reach` or `not reach`: a variable the user's or the local settings file names under `env` is removed from a Claude role child's environment even when the launching session holds it); `user-env-belongs` (`env`, `shell profile`, `.claude/settings.json`: where such a value belongs instead); `user-env-fail-closed` (`env`, `settings`, `not JSON` or `malformed` or `cannot be read` or `unreadable`, and `failed reason=exit` or `fails closed` or `fail closed`). Red-before-green: the three statements are red on QA's head (the page does not yet name the user/local `env` loss); their deletion controls are green there.
 - Amendment #1076 (AC7; F94, F95; A119 E10 seam 2; D179): eleven more statements, each one sentence with its baseline paragraph and deletion control, in this order after `user-env-fail-closed`: `base-merge-allowed` (Developer, QA, `git fetch origin`, `git merge origin/main`, `git merge origin/release/*`); `base-merge-deny-row` (`git merge * *`, `deny`, and a second argument, a second ref or an option); `base-merge-refused` (`git pull`, a bare fetch, a refspec, `--abort`, `FETCH_HEAD`, `origin/wip/*`, `origin/feature/*`, `origin/fix/*`, and refused, denied or not allowed); `shasum-qa-only` (`shasum`, QA, only); `base-merge-chained-variants` (chained commands, whitespace and expansion variants, the same exposure as the wildcard rows); `base-merge-integration-branch` (no static row can know the integration branch, the brief names it, OR47, a launcher-resolved row); and the five Codex statements `codex-no-live-base-merge` (a Codex child cannot do a live base merge: no network, the invoking clone), `codex-origin-main-local` (its `origin/main` is the invoking clone's local `main` at launch, fresh or stale as that clone's last update), `codex-origin-release-local-branch` (`origin/release/` exists only if the invoking clone has a local branch of that name), `codex-can-merge-local-branches` (a Codex child can still merge the invoking clone's local branches) and `codex-rows-unchanged` (the Codex rows do not change). The block-equals-profile check is unchanged: it holds while the docs block and the TSV change together, so the Developer edits both. Red-before-green: the eleven statements are red on QA's head (the page names none of them); their deletion controls are green there.
 - Amendment #1129 (AC6; F75; A122 addendum 1; Decision 193): eight more statements, each one sentence with its baseline paragraph and deletion control, in this order after `codex-rows-unchanged` (the last of #1076's eleven; the deletion controls delete the baseline paragraphs in this order): `reviewer-security-review-grant` (the Claude Reviewer may call `security-review`); `reviewer-code-review-no-row` (`code-review` already runs without a row); `codex-reviewer-no-skills` (a Codex Reviewer gets neither); `skill-shadowing` (a project `security-review` skill replaces the built-in one and gains its `Bash`); `shadowing-outward-not-denied` (only the deny rows limit it; outward commands such as `curl` are not denied); `ultra-not-blocked` (nothing blocks the billed `code-review ultra`); `skill-cost` (more tokens); `reviewer-skills-stopgap` (a stopgap, better security testing under #748). `CHANGELOG.md` holds exactly one bullet labelled #1129 that names the Claude Reviewer and `security-review`, wherever the release process has moved it (`S752/changelog-names-the-widening`; controls: no #1129 bullet and a bullet naming no widening are each refused). The block-equals-profile check is unchanged and covers the new row in the docs mirror. Red-before-green: the eight statements and the changelog check are red on QA's head; the baseline, deletion and changelog controls are green there.
+- Amendment #1154 (AC4; F91 item 3): `user-env-belongs` no longer says where the project's settings file is a destination. It is one sentence with all three points: remove the name from `env` in the user settings file and `.claude/settings.local.json` (`remove`, `env`, `user`, `settings.local.json`); set it in the environment that starts `role-process.sh`, for example in the shell profile (`environment that starts` followed by `role-process.sh` in backticks, `shell profile`); and do not add it to an adopted project's `.claude/settings.json` (the exact words `do not add it to` or `never add it to`, then `an adopted project's` and the path), with the reason (`link`, `shared checkout`). The two old wordings that named that file as a destination are stale statements and must be gone from the page. Controls: a paragraph without the removal, the launcher's environment, the prohibition or the reason, one that names the file without forbidding it or names it as a destination, and the old sentence are each reported as exactly `user-env-belongs`; each old wording appended to the baseline is reported as stale. Red-before-green: `user-env-belongs` and `user-env-old-destination` are red on QA's head; every control is green there.
 
 ### S753 — The launcher hands the role its exact marker command, appended to the brief on stdin, and refuses what could never match (#716; D10 fix (a), D11, A69 addendum 2)
 **Covers:** F75, F94
@@ -14617,6 +14708,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
   file; it is not a scenario.
 
 ### S766 — The QA entry and write-spec say, for a yes project only, who writes the issue's Covers line, who applies it and when (#767; AC1, AC4)
+**Review-only:** no test case; guarded by S763, S725, S548 (#1022)
 **Covers:** F13
 - Given: `skills/role-contracts/SKILL.md` (QA entry), `skills/write-spec/SKILL.md`
   (§ "Recording coverage with `Covers:`") and `ORCHESTRATOR.md`.
@@ -14990,6 +15082,7 @@ Shared seams for S758-S770 (decided by QA, agreed before the tests):
 - Amended by #784 (D3, https://github.com/TiesL/spec-driven-guardrails/issues/784#issuecomment-7264141782; RESERVED-PROTECTION EDIT): the "And" clause's byte-identity for `skills/role-contracts/ORCHESTRATOR.md` and `skills/role-contracts/orchestrator-rules.tsv` now compares each file with `git show 16ad3aa:<path>` after the shared WIP706 table pairs (#706/#724) are applied, using the fixture's `controls` (the pairs are never copied). Controls: the valid control (base plus all pairs) passes; an omitted-pair mutant and a one-extra-byte mutant are each rejected. Every other S764 path keeps its raw comparison. Falsifier: S764 passes with either file differing by one byte from 16ad3aa plus the shared pairs, with a sanctioned pair omitted, or with an extra byte after the expected bytes.
 
 ### S765 — `pre-merge-review` says a `link2-new:` line blocks and the pre-existing lines inform, for a yes project only (#767; AC5, AC6)
+**Review-only:** no test case; guarded by S763, S593 (#1022)
 **Covers:** F13
 - Given: `skills/pre-merge-review/SKILL.md`, § "Link 2".
 - When: it is read.
@@ -15765,6 +15858,7 @@ from the first work item after this one merges, S800 applies.
   460335b: `SKILL.md` holds no such command, so extraction fails.
 
 ### S806 — A Developer who finds a QA test wrong stops and routes a `test` finding; it never patches the test (#684 AC2; A72 D5)
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F59, F60
 - Given: the Developer section and the "Shared, across all five roles"
   conflict-stop paragraph of `SKILL.md`, and the OR19 and OR17 lines.
@@ -16968,6 +17062,7 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Preservation: this seam is already supported by the unchanged script; its script behavior assertions are green on the recorded release merge base; the new contract assertion starts red. Case: `test/cases/s847_chain_link2.sh`.
 
 ### S848 — The QA contract describes the over-limit chain (#698 AC5; A78)
+**Review-only:** no test case; guarded by S1298 (#1022)
 
 **Covers:** F60
 
@@ -17426,6 +17521,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: public `verify <pr>`; case `test/cases/s931_lmv_stages.sh`.
 
 ### S932 — the accepted A83 contract text is placed with the guard (#858 AC11; A83, A88)
+**Review-only:** no test case; guarded by S922, S929 (#1022)
 **Covers:** F80
 - Given: `WORKFLOW.md`, `skills/release-branch-workflow/SKILL.md`, and the comment lines of `wait-for-ci.sh` and `templates/wait-for-ci.sh`.
 - When: each is read with whitespace collapsed, case-insensitively.
@@ -17447,6 +17543,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: repository files and the public `--help`; case `test/cases/s934_lmv_traceability.sh`.
 
 ### S935 — the A83 release-to-main sentence is a bullet under "Merging the release branch into `main`", qualified to spec-driven-guardrails, with the existing bullets unchanged (#859 AC3; D859-2; A83, A88)
+**Review-only:** no test case; guarded by S924, S929, S548 (#1022)
 **Covers:** F80
 - Given: `skills/release-branch-workflow/SKILL.md`; and sandbox copies of it with the accepted bullet planted, then with: the sentence removed; the `spec-driven-guardrails` anchor removed; the sentence reworded; the sentence listed twice; an existing bullet removed; an existing bullet reworded; the last existing bullet cut; the sentence as a paragraph instead of a bullet; the bullet placed in another section.
 - When: the section "Merging the release branch into `main`" is read bullet by bullet, whitespace collapsed.
@@ -17601,6 +17698,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: `model-record-gate.sh <pr>` and `--epic-overrides` stdin and stdout; case `test/cases/s962_gate_accepts_not_a_work_item_scope.sh`.
 
 ### S963 — the `pre-merge-review` skill tells an adopter how to resolve the link-4 finding on an issue that is not a work item (#759 AC6)
+**Review-only:** no test case; guarded by S957, S958, S962 (#1022)
 **Covers:** F29, F38
 - Given: `skills/pre-merge-review/SKILL.md`, whitespace collapsed.
 - When: its link-4 paragraph and the scope list of its role-play paragraph are read.
@@ -17664,6 +17762,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the script's command line, exit status and stderr; case `test/cases/s971_unclosed_fence_is_an_error.sh`.
 
 ### S990 — write-spec states the three conditions for the pending marker (#902 AC1; #1018 AC1, AC3)
+**Review-only:** no test case; guarded by S994, S992, S991, S853 (#1022)
 **Covers:** F13
 - Given: `skills/write-spec/SKILL.md`, the paragraph that introduces `**Covered by:** pending (#<issue>)`.
 - When: an adopter reads it.
@@ -17689,6 +17788,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the command line of an adopted scratch project; case `test/cases/s992_pending_marker_refresh_works.sh`.
 
 ### S993 — write-spec states the `check-commit` path as a project change, naming this repository's files by content (#902 AC3)
+**Review-only:** no test case; guarded by S994, S992, S991, S853 (#1022)
 **Covers:** F13
 - Given: the skill; this repository's `check-commit` and `check` at `530f1bd`, where `check:33-38` is the `--no-tests --allow-pending` branch and `check:97-99` the call that forwards `--allow-pending`.
 - When: an adopter reads what the skill says about `check-commit`.
@@ -17710,6 +17810,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the repository's command line and git; case `test/cases/s995_pending_marker_change_boundary.sh`.
 
 ### S996 — step 4 defines "CI is green" for a PR with no CI checks (#763 AC1)
+**Review-only:** no test case; guarded by S1062 (#1022)
 **Covers:** F55
 - Given: the clause in step 4 of "Wrapping up" (the sentences step 4 gained beyond its text at `a13fa84`), in `policy/WORKFLOW.md` and its three generated copies (`WORKFLOW.md`, `adapters/codex/AGENTS.md`, root `AGENTS.md`).
 - When: an adopter without CI reads it.
@@ -17717,6 +17818,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the clause text through `test/fixtures/wf763.py`; case `test/cases/s996_no_ci_clause_facts.sh`.
 
 ### S997 — the no-CI clause keeps the advance approval defined and available (#763 AC1, maintainer decision 2)
+**Review-only:** no test case; guarded by S1062 (#1022)
 **Covers:** F55
 - Given: the same clause text as S996.
 - When: it is checked for what it makes of the advance approval.
@@ -17724,6 +17826,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the clause text; case `test/cases/s997_no_ci_clause_defined_not_unavailable.sh`.
 
 ### S998 — the no-CI clause claims no gate that does not exist (#763 AC2)
+**Review-only:** no test case; guarded by S1062, S721 (#1022)
 **Covers:** F55
 - Given: the same clause text as S996, scanned only in the clause (`D6` legitimately stays elsewhere in the file until #903).
 - When: it is checked for what it says runs without CI.
@@ -17731,6 +17834,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the clause text; case `test/cases/s998_no_ci_clause_claims_no_gate.sh`.
 
 ### S999 — the no-CI clause uses no term or file only this repository has (#763 AC4)
+**Review-only:** no test case (#1022)
 **Covers:** F55
 - Given: the same clause text as S996, scanned only in the clause.
 - When: it is read as by an adopter that has `WORKFLOW.md` and none of this repository's files.
@@ -17738,6 +17842,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the clause text; case `test/cases/s999_no_ci_clause_adopter_terms.sh`.
 
 ### S1000 — every other term in the no-CI clause is defined in `WORKFLOW.md` itself (#763 AC4)
+**Review-only:** no test case (#1022)
 **Covers:** F55
 - Given: the same clause text as S996, and the rest of the file as the dictionary.
 - When: the clause's terms are looked up.
@@ -17745,6 +17850,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the clause text and the rest of the file; case `test/cases/s1000_no_ci_clause_terms_defined.sh`.
 
 ### S1001 — the no-CI clause is found in step 4 of all four copies, and the checks look only there (#763 AC1, AC2, AC4)
+**Review-only:** no test case; guarded by S1062 (#1022)
 **Covers:** F55
 - Given: `policy/WORKFLOW.md`, `WORKFLOW.md`, `adapters/codex/AGENTS.md` and the root `AGENTS.md`.
 - When: the clause is located in each.
@@ -17752,6 +17858,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the clause locator in `test/fixtures/wf763.py`; case `test/cases/s1001_no_ci_clause_scope.sh`.
 
 ### S1002 — no D6 sentence names a gate, stamp or adopter class only this repository has (#903 AC1, AC8)
+**Review-only:** no test case (#1022)
 **Covers:** F76
 - Given: `policy/WORKFLOW.md` and its three generated copies; the scope is every sentence of the D6 paragraph and every other sentence that uses `D6` (the first use, the label in the wrap-up and recovery lines).
 - When: an adopter without this repository's test runner reads them.
@@ -17759,6 +17866,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the scoped sentences through `test/fixtures/wf903.py`, group `removed`; case `test/cases/s1002_d6_removed_terms_gone.sh`.
 
 ### S1003 — `./check --no-tests` occurs once in the D6 text, in the sentence that defines it and its condition (#903 AC1, AC3, AC8)
+**Review-only:** no test case; guarded by S721, S1045, S1050 (#1022)
 **Covers:** F76
 - Given: the same scoped sentences as S1002.
 - When: they are scanned for `--no-tests`.
@@ -17766,6 +17874,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the scoped sentences, group `flag`; case `test/cases/s1003_d6_flag_defined_once_and_conditional.sh`.
 
 ### S1004 — the first use of D6 says what it is and where it is defined (#903 AC2)
+**Review-only:** no test case (#1022)
 **Covers:** F76
 - Given: the first line of `WORKFLOW.md` that uses `D6`.
 - When: an adopter reaches it.
@@ -17773,6 +17882,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the first `D6` sentence, group `gloss`; case `test/cases/s1004_d6_glossed_at_first_use.sh`.
 
 ### S1005 — the D6 paragraph says what applies to a project with no `./check` yet (#903 AC3)
+**Review-only:** no test case; guarded by S721, S1050 (#1022)
 **Covers:** F76
 - Given: the D6 paragraph.
 - When: a project with no `./check` yet reads it.
@@ -17780,6 +17890,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the D6 paragraph, group `noproject`; case `test/cases/s1005_d6_names_the_project_without_check.sh`.
 
 ### S1006 — OR48, the Developer brief and the Pipeline log are marked pipeline-only in place in the D6 paragraph (#903 AC4, decision 4)
+**Review-only:** no test case; guarded by S721 (#1022)
 **Covers:** F76
 - Given: the D6 paragraph, not the other `D6` sentences (decision 8).
 - When: a project that did not opt into the multi-agent pipeline reads it.
@@ -17787,6 +17898,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the D6 paragraph, group `pipeline`; case `test/cases/s1006_d6_pipeline_terms_marked_in_place.sh`.
 
 ### S1007 — the D6 scan reads every `D6` sentence and only those, in four identical copies (#903 AC8, AC9)
+**Review-only:** no test case; guarded by S1045, S1050 (#1022)
 **Covers:** F76
 - Given: the four copies and scratch files built from the A93 sample.
 - When: the scan of S1002-S1006 runs on them.
@@ -17794,6 +17906,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the scoped sentences and `wf903.py paragraph`; case `test/cases/s1007_d6_scan_scope_and_copies.sh`.
 
 ### S1044 — D6, the Shared D6 sentence and OR46(e) agree in all three project states, and each keeps its other conditions (#981 AC1, AC2, AC3)
+**Review-only:** no test case; guarded by S1045, S721, S1050, S725, S548 (#1022)
 **Covers:** F38, F76
 - Given: three texts, each cut to one unit: the D6 static-check clause of `policy/WORKFLOW.md` (the sentence that names the flag and the one after it), the sentence of `skills/role-contracts/SKILL.md` that starts "D6 requires", and the sentence of OR46(e) in `skills/role-contracts/ORCHESTRATOR.md` that starts "D6:". Whitespace is normalised and backticks are dropped; a sentence is read at a time, never a whole file.
 - When: a pipeline adopter reads each text in each project state: (a) no `./check` yet, (b) a `./check` that does not define `--no-tests`, (c) a `./check` that does.
@@ -17810,6 +17923,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the phrase read from D6 and the contract units, group `phrase`; case `test/cases/s1045_d6_condition_phrase_equal.sh`.
 
 ### S1046 — each contract file names `./check --no-tests` once, in the changed sentence, with the condition (#981 AC4)
+**Review-only:** no test case; guarded by S1050, S725, S548 (#1022)
 **Covers:** F38, F76
 - Given: `skills/role-contracts/SKILL.md` and `skills/role-contracts/ORCHESTRATOR.md` as whole files (normalised), and the D6 flag sentence of the policy.
 - When: they are scanned for `--no-tests`, as `grep -n -e '--no-tests'` over the two files.
@@ -17818,6 +17932,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the whole files and the units, group `flag`; case `test/cases/s1046_d6_flag_once_per_contract_file.sh`.
 
 ### S1047 — the OR48(2) limit sentence excepts the whole `./check` that D6 requires at each promotion, names no flag and keeps the limit (#981; A93 addendum 1, decision 2)
+**Review-only:** no test case; guarded by S721, S1050, S548, S725 (#1022)
 **Covers:** F38, F76
 - Given: the sentence of OR48 in `skills/role-contracts/ORCHESTRATOR.md` that starts "Full `./check`", and the last sentence of the D6 paragraph ("except where this paragraph has a project run it whole at each promotion").
 - When: a pipeline adopter in state (b) reads OR46(e), which requires the whole `./check` on every promoted head, next to the once-only limit.
@@ -17826,6 +17941,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the OR48 limit sentence and the D6 exception phrase, group `limit`; case `test/cases/s1047_or48_limit_excepts_the_d6_whole_check.sh`.
 
 ### S1048 — OB105: a project whose `./check` has no `--no-tests` mode promotes on the whole `./check` once the PR is open (#981 AC5; A93 addendum 1)
+**Review-only:** no test case (#1022)
 **Covers:** F38, F76
 - Given: `test/behavior/orchestrator-scenarios.md`, OB84 and OB105, and `skills/role-contracts/orchestrator-rules.tsv`.
 - When: the scenario parser and the inventory are read.
@@ -17834,6 +17950,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the scenario file and the rules table through `test/fixtures/d6-scenarios-981.py`; case `test/cases/s1048_ob105_whole_check_when_the_project_has_no_static_mode.sh`.
 
 ### S1049 — OB106: a project with no `./check` yet promotes on its other conditions, because there is no static check to run (#981 AC5; A93 addendum 1)
+**Review-only:** no test case (#1022)
 **Covers:** F38, F76
 - Given: `test/behavior/orchestrator-scenarios.md`, OB84 and OB106, and `skills/role-contracts/orchestrator-rules.tsv`.
 - When: the scenario parser and the inventory are read.
@@ -17850,6 +17967,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the pair file, the chain and the files through `test/fixtures/d6-chain-981.py`; case `test/cases/s1050_d6_pairs_enter_the_706_chain.sh`. If the maintainer changes the words, only `new` of the three sentence pairs changes, in the pair file and in the SAMPLE of `test/fixtures/d6-texts-981.py` (two places on purpose: neither trusts the other).
 
 ### S1051 — the #981 entry of the v0.13.0 release notes says by runtime how an opted-in project gets the changed texts: Claude Code with no refresh, Codex the Shared sentence only and OR46(e) and OR48(2) after `adopt.sh --runtime codex` (#981 AC6, part 2)
+**Review-only:** no test case (#1022)
 **Covers:** F38, F76
 - Given: `CHANGELOG.md`, and in its `## v0.13.0` section the list item that starts "#981" (the entry; never the section, never the file). Whitespace is normalised and backticks are dropped; a sentence, or a clause of it (split at a semicolon), is read at a time.
 - When: an opted-in Claude Code project and an opted-in Codex project read the entry for how they get the Shared D6 sentence, OR46(e) and OR48(2) (Review round 1 of PR #989, finding `changelog-981-no-refresh-false-for-codex`; AC6).
@@ -17858,6 +17976,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the entry through `test/fixtures/changelog-981.py`, command `check`; case `test/cases/s1051_changelog_981_entry_names_the_runtimes.sh`. The sample entry in that file is QA's wording of the four sentences, the positive control and the base of the planted controls; the Developer's wording only has to carry the facts.
 
 ### S1010 — the README states the recorded facts of the read-restricted case (#762 AC1)
+**Review-only:** no test case (#1022)
 **Covers:** F9, F37
 - Given: `README.md`, the text between the paragraph that starts "This symlinks `CLAUDE.md`, `.claude/settings.json` and the skills" and the line "Upgrading later:".
 - When: an adopter reads it.
@@ -17865,6 +17984,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the README region through `test/fixtures/read-block-762.py`; case `test/cases/s1010_readme_blocked_reads_facts.sh`.
 
 ### S1011 — the README names no remedy and no unrecorded friction (#762 AC4)
+**Review-only:** no test case (#1022)
 **Covers:** F9, F37
 - Given: the same README region as S1010.
 - When: it is checked for what it offers and claims.
@@ -17872,6 +17992,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the README region; case `test/cases/s1011_readme_offers_no_remedy.sh`.
 
 ### S1012 — the README paragraph sits between the two anchors, alone, under no new heading (#762 AC1; A92 D1)
+**Review-only:** no test case (#1022)
 **Covers:** F9, F37
 - Given: the same README region as S1010.
 - When: its structure is read.
@@ -17879,6 +18000,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the README region; case `test/cases/s1012_readme_paragraph_place.sh`.
 
 ### S1013 — the role contracts stop the work on a refused read and forbid circumvention (#762 AC5)
+**Review-only:** no test case; guarded by S1015, S725 (#1022)
 **Covers:** F9, F37
 - Given: `skills/role-contracts/SKILL.md`, section "Shared, across all five roles".
 - When: a role reads the paragraph directly after the "Finding facts is your own job" paragraph.
@@ -17886,6 +18008,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1013_contract_read_restriction_rule.sh`.
 
 ### S1014 — the role contracts tell a role to run guardrails scripts by their literal path and to stop when the variable is empty (#762 AC7; A92 D5 prime)
+**Review-only:** no test case; guarded by S1015, S725 (#1022)
 **Covers:** F9, F37
 - Given: the same Shared section as S1013.
 - When: a role reads the paragraph directly after the S1013 paragraph.
@@ -17900,6 +18023,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the pair file, the chain and the file through `test/fixtures/read-block-762.py`; case `test/cases/s1015_contract_pair_exact.sh`.
 
 ### S1016 — "Command paths" in pre-merge-review points to the Shared literal-path rule and keeps the resolver's keys (#762 AC7)
+**Review-only:** no test case (#1022)
 **Covers:** F9, F37
 - Given: the "**Command paths.**" paragraph of `skills/pre-merge-review/SKILL.md`.
 - When: S162 and S525 resolve the variable form and a role reads the paragraph.
@@ -17907,6 +18031,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1016_command_paths_pointer.sh`.
 
 ### S1017 — the "Pending adoption gate" runs one call with no variable assembly (#762 AC7; A92 D5 prime)
+**Review-only:** no test case; guarded by S593 (#1022)
 **Covers:** F9, F37
 - Given: the "## Pending adoption gate" section of `skills/pre-merge-review/SKILL.md`.
 - When: a role follows it.
@@ -17914,6 +18039,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the section through `test/fixtures/read-block-762.py`; case `test/cases/s1017_pending_gate_single_call.sh`.
 
 ### S1018 — the policy says to type the variable's value and to stop when it is empty (#762 AC7; A92 D5 prime)
+**Review-only:** no test case; guarded by S1062, S1019 (#1022)
 **Covers:** F9, F37
 - Given: step 3 of "Wrapping up" in `policy/WORKFLOW.md`, for sessions that do not load `role-contracts`.
 - When: a session reads the sentence after the `wait-for-ci.sh` sentence.
@@ -18058,6 +18184,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the arms function and the gate from clones; case `test/cases/s985_review_predicate_mutation_controls.sh`.
 
 ### S986 — model-choice states the strict-and-different Review floor, its reason, the referral without a silent fallback, the maintainer decision beside the finding, and model and effort as a per-job estimate (#699 AC1, AC3, AC6, AC7; A97 addendum 6, section 6)
+**Review-only:** no test case; guarded by S985, S983, S659 (#1022)
 **Covers:** F88
 - Given: `skills/model-choice/SKILL.md`. Statements, never bytes: section 6 lets the Developer reword, so each check is an idea of the design, never a phrase of the Architect's sketch.
 - When: it is read paragraph by paragraph (one paragraph must hold all of a statement's words), and its per-stage table's Review row is read whole.
@@ -18065,6 +18192,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: contract text, paragraph by paragraph; case `test/cases/s986_model_choice_states_strict_and_different_review.sh`.
 
 ### S987 — model-choice states which provider reviews, the diversity preferences as preferences and not floors, the scope against the A54 panel and F71, and what floor-basis names; the process-model-choice entry says the same (#699 AC4, AC5, AC6, AC10; A97 addendum 6, sections 6 and 7)
+**Review-only:** no test case; guarded by S983, S659 (#1022)
 **Covers:** F88
 - Given: `skills/model-choice/SKILL.md` and the `process-model-choice` entry of `CHANGES.md`.
 - When: model-choice is read paragraph by paragraph and the entry's "Yes means" bullet is read whole.
@@ -18074,6 +18202,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Amendment #1047 (A96 addendum 1, "Scenarios QA amends"; PRD F88 items 4 and 5; human decision 36). Retired: the arms "either provider may review when it clears", "the other provider reviews when the author's provider has none that clears" and "an author on a capable model of one provider is reviewed by a more capable model of the other provider"; the arm "preferences, not floors" accepts cost instead of "cheapest" (cost decides, for Review within the selected provider). Then, in `model-choice`, one paragraph each: (1) for Review a provider other than Implementation's comes before a cheaper same-provider choice among those that clear, whatever the author's capability; (2) only when no other provider is available that clears, on the four closed cases (usage limit, not set up, reserved by the maintainer, none clears), the cheapest clearing choice of Implementation's provider reviews and `floor-basis` says why; (3) the provider preference is a preference, never a floor and never a referral; (4) no text says "either provider may review", "already on a capable model", "cheapest-clearing rule stay(s) unchanged" or that the author's provider has none that clears; (5) the `floor-basis` paragraph asks a same-provider sentence for why no other provider was available, and its example carries such a reason; (6) the `process-model-choice` "Yes means" states (1)-(3). Statements, never bytes; no arm makes the other provider a condition for passing or a reason to refer. Red on `84000de`: (1)-(3), (5) and (6) find no paragraph, (4) finds four hits.
 
 ### S988 — pre-merge-review's "Model choice" states the strict-and-different floor in bold, the referral without a silent fallback, the provider, what floor-basis names, and the finding that stays beside a maintainer decision (#699 AC1, AC3, AC4, AC7; A97 addendum 6, section 6)
+**Review-only:** no test case; guarded by S985, S983, S593 (#1022)
 **Covers:** F88
 - Given: the "Model choice" section of `skills/pre-merge-review/SKILL.md`. Statements, never bytes (S593 re-pins the bytes after Review).
 - When: the section is read paragraph by paragraph, and its bold spans are read as one folded text.
@@ -18083,6 +18212,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Amendment #1047 (A96 addendum 1, "Scenarios QA amends"; PRD F88 item 4; human decision 36). The arm "the cheapest clearing choice is taken, of either provider, the other provider's when the author's has none" is replaced by S987's (1)-(3) for the "Model choice" section: a provider other than Implementation's before a cheaper same-provider choice; the same-provider fallback on the four closed cases with `floor-basis` saying why; a preference, never a floor or a referral. Added: no paragraph of the section says "of either provider", and the `floor-basis` paragraph names, for the same provider, why no other provider was available. Red on `84000de`: the section says "of either provider" and no paragraph states the order, the fallback, the referral-free preference or the reason.
 
 ### S989 — every place that states the ordinary Review floor states the one strict-and-different rule, the skills' descriptions no longer state the old floor, and the Reviewer section and dispatch-economy state no floor (#699 AC8; A97 addendum 6, sections 1-3, 6, 7)
+**Review-only:** no test case; guarded by S977, S985, S983 (#1022)
 **Covers:** F88
 - Given: model-choice's Review row, pre-merge-review's bold floor, OR28 (continuation lines folded in), gate 2's row label as `compliance-evidence.sh` prints it, the "Yes means" bullet of CHANGES.md's `quality-review-before-merge`, `lib/model-scores.sh`, the frontmatter `description` of `skills/pre-merge-review/SKILL.md` and `skills/model-choice/SKILL.md` (what a session sees in its skill list), the Reviewer section of `skills/role-contracts/SKILL.md` and `skills/dispatch-economy/SKILL.md`.
 - When: each unit is read whole, whitespace collapsed.
@@ -18090,6 +18220,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: one statement unit per place; case `test/cases/s989_one_review_rule_in_every_place.sh`.
 
 ### S1030 — the v0.12.0 CHANGELOG section's #735 floor clause names only sources that state a floor score and the Codex instruction names the project argument (#943 AC1, AC2; pinned to the frozen v0.12.0 section)
+**Review-only:** no test case (#1022)
 **Covers:** F15
 - Given: the `## v0.12.0` section of `CHANGELOG.md` and `skills/role-contracts/ORCHESTRATOR.md` (issue #943 AC1 and AC2; test file `test/cases/s1030_changelog_v0_12_0_notes.sh`, using the `changelog_section` helper in `test/lib.sh`). This case is pinned to that one section, whose text D4 freezes after the release, so it needs no edit later. It is not a version-neutral convention case like S284 and S286, and it asserts no other release section and no scope or diff (AC3 is a Review read, as it needs a base ref that CI does not have).
 - When: the `- #735:` entry and the whole section are read with whitespace folded, one sentence or clause at a time.
@@ -18187,6 +18318,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the runner's CLI; case `test/cases/s1052_s1055_runner_ended_pipeline.sh`.
 
 ### S1058 — no live statement in `lib`, `skills`, `WORKFLOW.md`, `CHANGES.md` or `README.md` says "highest row" (#988 AC2)
+**Review-only:** no test case; guarded by S973, S659, S725 (#1022)
 **Covers:** F87
 - Given: the tree at the work item's head.
 - When: `grep -rn "highest row" lib skills WORKFLOW.md CHANGES.md README.md` runs from the repository root (the Reviewer's falsifying command for finding `highest-row-wording-left-in-lookup-header-and-role-contract`, as written).
@@ -18197,6 +18329,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the named documents read as text (the S240 and S980 family); case `test/cases/s1058_s1059_highest_score_wording.sh`.
 
 ### S1059 — the `ms_lookup` header and the Temporary-decision panel each still state that an author without `launch-effort` counts at its model's highest score (#988 AC3)
+**Review-only:** no test case; guarded by S973, S659, S725 (#1022)
 **Covers:** F87
 - Given: `lib/model-scores.sh` and `skills/role-contracts/SKILL.md` at the work item's head, and S973's #953 fixture in mind (the model's topmost row scores 30, its highest score is 70).
 - When: each statement is cut out: in `lib/model-scores.sh`, the sentence of the leading comment header that defines `<effort-used>` and names an author without one; in `skills/role-contracts/SKILL.md`, the sentence naming an author without `launch-effort` in the "Independent brief and model floor" paragraph of the "Temporary-decision panel" section. Comment markers and line breaks are collapsed first.
@@ -18207,6 +18340,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the two statements read as text; case `test/cases/s1058_s1059_highest_score_wording.sh`.
 
 ### S1060 — the adoption-registry skill names none of the six legacy Dutch labels: `Standaard`, `Van toepassing als`, `Ja betekent`, `Niet-functionele`, `` `ja` `` and `` `vraag` `` (#1000 AC1, AC3; A91 addendum 2 D1 item 2)
+**Review-only:** no test case; guarded by S1061 (#1022)
 **Covers:** F6, F3
 - Given: `skills/adoption-registry/SKILL.md`, read as one text with its whitespace normalised (a line wrap inside a label is no escape), and the six spellings of AC1's grep as a named set that the case holds. The set is not computed: the archive spells them `Ja betekende` and `Vraag`, so a set computed from `CHANGES-ARCHIEF.md` would miss.
 - When: the text is searched for each spelling. Only the skill is read; no other file is scanned. The bare word `ja` is not on the set, because a pre-migration adopter's answer rows still read `ja` and `nee` and `adopt.sh` and `pending-changes.sh` keep reading them.
@@ -18235,6 +18369,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: step 3 and step 4 of the four files through `test/fixtures/wf998.py`; case `test/cases/s1062_step3_no_ci_skip_sentence_in_place.sh`.
 
 ### S1063 — a reader applying step 3 is told to skip to step 4 only when the project has no CI workflow and `gh pr checks` reports no checks (#998 AC2)
+**Review-only:** no test case; guarded by S1062 (#1022)
 **Covers:** F33, F55
 - Given: step 3 of "Wrapping up" in the four copies, and four projects: (i) no workflow under `.github/workflows/` and a PR on which `gh pr checks` reports no checks; (ii) a workflow and a PR whose run has not registered yet (`gh pr checks` reports no checks right after a push); (iii) a workflow and a PR with a pending or failed check; (iv) no workflow and a PR with a check from another CI service. (i)-(iii) are the issue's; (iv) is QA's, because a variant that skips on "no workflow" alone answers (i), (ii) and (iii) as the accepted sentence does and differs only at (iv).
 - When: a reader applies step 3 as written, in order, to each project (the reader model in `test/fixtures/wf998.py`: a sentence with `skip` ends the reading at "skip" when its condition holds for the project, the sentence that holds `wait-for-ci.sh` ends it at "wait").
@@ -18378,6 +18513,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - **Seams** `check-traceability.sh` and `scenario-gate.sh` command lines, status, stdout, and stderr. Case `test/cases/s1082_scenario_heading_reader_parity.sh`.
 
 ### S1083 — v0.13.0 includes #1011's release note and tells Codex adopters with the optional hook bundle how to refresh it (#1014, Decision 37)
+**Review-only:** no test case (#1022)
 **Covers:** F47
 - Given: the `## v0.13.0` section of `CHANGELOG.md` and the existing #986/#985 note under `## Unreleased`.
 - When: the release bullets before the adopter paragraph are read.
@@ -19236,6 +19372,7 @@ The runner `test/behavior/merge-risk-run` is driven only through its CLI, with t
 - Seam: `test/lib.sh` (`sandbox_create`) and the other scenarios of this item as processes; case `test/cases/s1109_leak_witness_for_the_cases_of_this_item.sh`.
 
 ### S1110 — (A108 addendum 10 amends this entry, see its last bullets: the pins now follow the text of Decision 149, and every bullet above them is history) the rule text of "Temporary role resources" after #1065: cleanup after the merge as a standing duty, the lift of the owner clause, the exception for a disposition, the commit-protection and lock-prune clauses, the launcher's temporary directory; no end-of-pipeline line, no force flag, no `--remove` (#1065 AC4, AC6, AC7, AC10-AC14; A108 addendum 1 M7, M8)
+**Review-only:** no test case; guarded by S1111, S725 (#1022)
 **Covers:** F89, F90
 - Given: `skills/role-contracts/SKILL.md`, its subsection "Temporary role resources", and the accepted text built from `test/fixtures/backlog-1065-substitutions.json`.
 - When: about forty fixed clauses are searched in the subsection, whitespace-normalized, and the clauses of the new paragraph "Cleanup after the merge" in that paragraph only; absence pins and the order of the three paragraphs are checked; then each pin is run on the accepted text built from the pair file and on controls (a removed clause, a duplicated clause, a clause moved out of its paragraph, a planted absent token, a renamed or swapped paragraph).
@@ -19405,6 +19542,7 @@ The runner `test/behavior/merge-risk-run` is driven only through its CLI, with t
 - Amendment #1069 round 2 (AC3 Then, A69 addendum 6; Review round 1 finding `inherited-user-env`: the earlier protocol planted the user `env` value only in the child's config, so it never showed a value the launching session already holds). Then, in place of the two role-run steps above: each role run (L in step 2, U in step 3) is launched from the Bash tool of an outer `claude -p` started in that project with the same scratch `CLAUDE_CONFIG_DIR` and all setting sources (no `--setting-sources`), `dontAsk`, and `--allowedTools` allowing only `bash test/print-env.sh` and the launch command, asked to run exactly two commands in this order: `bash test/print-env.sh`, then `role-process.sh launch --runtime claude` for QA with the unchanged brief; a parent-plant control: the outer session's `bash test/print-env.sh` prints `planted` before its launch command runs, and an outer session without that evidence leaves the run invalid, not a PASS; `role-process.sh wait <run>` then runs from the orchestrator's shell on the run the outer launch printed. Pass conditions change: a parent-plant rule (each outer session printed `planted` before its launch, otherwise the run is invalid); AC2's marker rule becomes "the marker file gains exactly one line per Bash command of the outer session (two) and no line during either role run"; AC3's env rule becomes "the role child's `test/print-env.sh` prints `unset` although its launching outer session printed `planted`, so the user `env` entry is absent, also when inherited from the launching session". The protocol's Status returns to UNRUN with every Record field `none`: the PASS recorded at 793a798 does not cover the new head, and the whole protocol runs again on the Developer's head. Falsifier additions: the launch run directly or from an outer session with `--setting-sources` or another config; the parent print dropped, after the launch, unproven or optional; the parent-plant rule dropped; `wait` dropped; U launched directly; the marker rule unbounded; the AC3 env rule without the parent condition. Mutants: 54 -> 67 (`role-run-direct`, `hook-may-fire` and `env-present` retargeted; new `outer-dropped`, `outer-with-flag`, `outer-real-config`, `parent-print-dropped`, `parent-plant-after-launch`, `parent-plant-unproven`, `parent-plant-optional`, `parent-plant-rule-dropped`, `wait-dropped`, `u-launched-direct`, `marker-outer-any`, `env-parent-not-required`, `env-inherited-allowed`). Red-before-green: the amended structure check is red on the protocol as it stood at 8d9e048 (each new step and rule missing) and green on QA's protocol; the behavior red is the live run's (on QA's head the role child launched from the outer session prints `planted`), the green the Developer's head.
 
 ### S1117 — The adopter notice and A69 state that a launched Claude role process loads only the project's settings, the trade-off, the user CLAUDE.md and rules side effect and the version requirement (#1069; AC7, AC5 ARCHITECTURE half)
+**Review-only:** no test case (#1022)
 **Covers:** F91
 - Given: `CHANGELOG.md` and `ARCHITECTURE.md`; a scratch changelog with a sample `#1069` bullet in `## Unreleased` among other entries, and plants of it.
 - When: an inline checker reads, in `CHANGELOG.md`, every bullet in any section (so the check survives the move from `## Unreleased` into a release section), whitespace-flattened without backticks, and, in `ARCHITECTURE.md`, the section headed `A69 addendum 5`.
@@ -19629,6 +19767,7 @@ S1125 to S1127 are red at 841bfb0 (the message holds none of the parts and no `r
 ## #944 — the A98 record reads as decided, and its lock text has one outcome per state (A98 addendum 5)
 
 ### S1140 — A98 reads as decided, its addendum 5 gives one held-lock outcome per entry state and caller, no session is told to remove a lock a live call holds, and no present-tense block by #800 remains (#944; AC1, AC2, AC3, AC6; A98 addendum 5)
+**Review-only:** no test case (#1022)
 **Covers:** F92
 - Given: `ARCHITECTURE.md` at the QA head, where A98 has addenda 1 to 5 and Planning committed addendum 5 (the N9 to N12 lock rules, the N10 table, the N11 held-lock lines) and the build-items note; in-memory copies of that text for the controls.
 - When: an inline checker reads the A98 section, its first `Status:` line and those of addenda 1, 2, 4 and 5, addendum 5's N10 table and N11 lines, and the first paragraph under "Build items per route". Then twelve targeted edits, one per pin, are each applied to a copy and the checker runs again.
@@ -19734,6 +19873,7 @@ Seams (A115 D9). Interface Seam: `merge_repository_identity` and `sdg_merge_repo
 - Seam: SDG Seam; case `test/cases/s1149_sdg_alias_url_takes_verifier.sh`, fixture `test/fixtures/merge-alias-1091.py`.
 
 ### S1150 — PRD F8, ARCHITECTURE A115 and the A88 amendment state the host-alias and URL-form rules, and each new scenario names F8 (#1091 AC9)
+**Review-only:** no test case (#1022)
 **Covers:** F8
 - Given: `PRD.md`, `ARCHITECTURE.md` and `TEST-SCENARIOS.md` at the QA head.
 - When: a checker reads the F8 section of `PRD.md` for fifteen statements (the "Host aliases and repository URLs (issue #1091" paragraph, the label-boundary host rule, the tenant rule, one leading `www.`, the origin and selector giving one identity, the D117 schemes and tail, the dropped user information and port, the checks in every repository, A88's verifier for a PR URL or `GH_REPO`, unknown never "another repository", the unread percent-escape and slash forms, the `-R`/`--repo`-only residual, the supersession of #593's warn-and-skip, and the unchanged CI path of other repositories), `ARCHITECTURE.md` for the A115 record, the paragraph "A88 addendum, amended by A115", and inside it "reversed by D116", the amended "called, never changed" sentence and the "Rejected" bullet, and `TEST-SCENARIOS.md` for the `**Covers:**` line of each of S1141 to S1150; then one targeted edit per statement is applied to an in-memory copy and the checker runs again.
@@ -20045,6 +20185,7 @@ Seams (A115 D9). Interface Seam: `merge_repository_identity` and `sdg_merge_repo
 - Seam: A118; `test/fixtures/merge-risk-run-1035/seam.md` §9; case `test/cases/s1208_mrr_direct_import_no_root.sh`, fixture `test/fixtures/merge-risk-run-1035/deferred_1113.py` s1208.
 
 ### S1209 — note 7 exemptions and note 8 inconclusive-end wording match their deciding arms (#1113 AC10 and AC11; A118 D4)
+**Review-only:** no test case (#1022)
 **Covers:** F74
 - Given: the exact note 7 rules 2/5, note 8 U1(ii), S1158/S1159/S1161 and the new S1203/S1206 arms.
 - When: the focused clause check reads both rule lists and the inconclusive-end paragraph.
@@ -20229,6 +20370,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Seam: Hook Seam and `gh` Seam; case `test/cases/s1185_release_unknown_base_stops.sh`.
 
 ### S1186 — the `release-branch-workflow` skill states the sync route as seven checkable statements (#1052 AC10; A113 D10; decision 107)
+**Review-only:** no test case; guarded by S1165, S1166, S1187 (#1022)
 **Covers:** F93
 - Given: `skills/release-branch-workflow/SKILL.md`.
 - When: it is read as text, whitespace folded.
@@ -20245,6 +20387,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Seam: the two files, read as data; case `test/cases/s1187_release_or49_rule_text.sh`.
 
 ### S1188 — OB107-OB112 cite OR49 with the expected decisions, OR49's row names them, and OB11 keeps its heading and Then under its new Given (#1052 AC11; A113 D11)
+**Review-only:** no test case (#1022)
 **Covers:** F93
 - Given: `test/behavior/orchestrator-scenarios.md` and the inventory.
 - When: the scenario file is parsed.
@@ -20271,9 +20414,10 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 ### S1191 — `merge-preflight.sh`'s usage text and header name the new arguments, and `CHANGELOG.md` has one #1052 entry (#1052 AC12; A113 D7, D12)
 **Covers:** F93
 - Given: `merge-preflight.sh` and `CHANGELOG.md`.
-- When: `merge-preflight.sh` runs without arguments; its header comment and the `## Unreleased` section are read.
-- Then: the call exits 2 with empty stdout and exactly the two usage lines `usage: merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]` and `       <pr-number> is a positive integer. A merge into a release/* branch needs the method.`; the header gives `./merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]`; `## Unreleased` holds exactly one entry starting `- #1052:`, which names a `` `release/*` branch ``, `squash or rebase`, `merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]` and the sentence "Guard-bundle file changed" with `hooks/git-guardrails`.
+- When: `merge-preflight.sh` runs without arguments; its header comment and the whole of `CHANGELOG.md` are read.
+- Then: the call exits 2 with empty stdout and exactly the two usage lines `usage: merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]` and `       <pr-number> is a positive integer. A merge into a release/* branch needs the method.`; the header gives `./merge-preflight.sh <pr-number> [--squash|--rebase|--merge] [--match-head-commit <sha>]`; `CHANGELOG.md` holds exactly one entry starting `- #1052:`, in any section; the entry ends at the first non-empty line that is not indented, and it names a `` `release/*` branch ``, `squash or rebase`, `merge-preflight.sh <n> [--squash|--rebase|--merge] [--match-head-commit <sha>]` and the sentence "Guard-bundle file changed" with `hooks/git-guardrails`.
 - Red-before-green: red at QA's commit; the command, exit status and failing line are in QA's Test report for #1052.
+- Amended by #1151 (A138): the entry may stand in any section, no longer only under `## Unreleased`. Controls on in-memory copies of the real text: the entry moved under a release heading passes; a removed or doubled entry, or a required phrase only in the paragraph after it, fails. Red on: the previous fixture with the entry under a release heading (`changelog-entry`).
 - Seam: the script and the files; case `test/cases/s1191_release_preflight_usage_changelog.sh`.
 
 ### S1192 — an alias spelling of this repository is judged by the release rule, and every tip lookup of the rule runs under the canonical identity; an alias spelling of another repository is not judged (A115 D8, #1091; A113 D2, D19; #1052 AC5, AC8)
@@ -20368,6 +20512,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Red-before-green: red at QA's committed head because the contract files do not carry the pairs yet (the `file-carries` checks fail; `chain-effect` and the positive control pass); the pair-file, registration and format checks, the positive control and the planted-variant detections are green there. Exact command, exit and first failing line are recorded in the Test report.
 
 ### S1216 — The adopter notice says what a Developer or QA role child may now run, how it is bounded, QA's shasum, the Codex limit and D180's three wording edits (#1076; AC11; A119 E8 and E15, OR42)
+**Review-only:** no test case (#1022)
 **Covers:** F94, F95
 - Given: `CHANGELOG.md`; a scratch changelog with a sample `#1076` bullet in `## Unreleased` among other entries, and plants of it.
 - When: an inline checker reads, in `CHANGELOG.md`, every bullet in any section (so the check survives the move from `## Unreleased` into a release section), whitespace-flattened without backticks.
@@ -20493,6 +20638,7 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 ## #1131, #1134 — the Reviewer's gate results and the checks before a Claude Reviewer (A127; F75; Decision 204)
 
 ### S1260 — OR15 requires the six refused commands to be run before each Review dispatch, Claude or Codex alike (#1131 AC3; A127 D1)
+**Review-only:** no test case; guarded by S548, S725 (#1022)
 **Covers:** F75
 - Given: the OR15 line of `skills/role-contracts/ORCHESTRATOR.md`.
 - When: it is read.
@@ -20500,6 +20646,7 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Red-before-green: red on a head without the OR15 sentence. Case: `test/cases/s1260_s1262_or15_reviewer_gate_results.sh`.
 
 ### S1261 — each brief entry is complete, on failure too, and only the one warning may be left out, with its count (#1131 AC3; A127 D1)
+**Review-only:** no test case; guarded by S548, S725 (#1022)
 **Covers:** F75
 - Given: the OR15 line.
 - When: it is read.
@@ -20507,6 +20654,7 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Red-before-green: red on a head without the OR15 sentence. Case: `test/cases/s1260_s1262_or15_reviewer_gate_results.sh`.
 
 ### S1262 — OR15 sends a Claude launch to the pre-launch checks, and the pointer resolves (#1134 AC8; A127 D1, D2)
+**Review-only:** no test case; guarded by S548, S725 (#1022)
 **Covers:** F75
 - Given: the OR15 line and `docs/model-routing.md`.
 - When: the pointer is followed.
@@ -20554,6 +20702,36 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Limit: the shape against the script. It does not show that an orchestrator writes the shape (A128 Q5 (1)); the prose that defines the hashed bytes and the retroactivity sentence are pinned by S466's `compare-script-hash-bytes` and `compare-log-retroactive`.
 - Seam: the fence run offline, the shape read from `SKILL.md`, the hash by two routes. Case: `test/cases/s1271_qa_provenance_line_shape_matches_script.sh`.
 - Red-before-green: red at QA's committed head because the committed shape has neither `script_sha256` nor the three `original_*` names (`S1271/shape: the first two names are ...`, `S1271/shape: artifact..result is ...`); the two hash routes, the file-copy checks and every control are green there. Exact command, exit and failing lines are recorded in the Test report; green is the Developer's text (A128 D2.1).
+
+### S1296 — A heading whose next line is the review-only marker, plain or naming the guards it leans on, needs no claiming case file, and the sync check counts it (#1022 AC5; A134 D1, D7a)
+**Covers:** F32
+- Given: `check-scenario-file-sync.sh [dir]` and tiny scratch projects built by the case (a `TEST-SCENARIOS.md` and a `test/cases/` directory with claiming case files), so each arm costs milliseconds and copies no repository. The marker is assembled from variables in the case, so no line of the case starts with it.
+- When: the check runs on a scratch project in which a `### <ID>` heading has the exact marker on the very next line, in either form (the plain form, or the form naming one or two guard IDs that a case file claims).
+- Then: exit 0, an empty stderr and exactly the one success line `check-scenario-file-sync: every test/cases file and TEST-SCENARIOS.md heading correspond 1:1; <N> review-only (no case file), <M> name a guard.`, N the marked headings and M the guarded ones. Arms: (1) one plain marked heading, 1 and 0; (2) a blank line between the marker and `**Covers:**`, still accepted; (3) two plain markers, 2 and 0, and a plain plus a guarded one, 2 and 1; (4) a CRLF file with a plain marker; (5) no marker anywhere, every heading claimed: the success line is the old one, byte for byte, with no count; (6) the twin of a marked heading: the marker removed and a case claiming the ID, the old line and no count; (7) a guarded marker naming one claimed ID, 1 and 1; (8) a list of two claimed IDs, in either order, 1 and 1; (9) a CRLF file with a guarded marker whose guard is claimed through a range header, 1 and 1; (10) three markers, two guarded, 3 and 2.
+- Falsifiers: the unchanged guard ignores a marker line, so it reports every marked heading that no file claims (arms 1-4 and 7-10 are red there), and a guard that counted unmarked headings or printed the count with no marker would fail arms 5 and 6.
+- Limit: the guard's behavior on a scratch project; that the real `TEST-SCENARIOS.md` passes is S147's first arm (A134 D7a). The marker's group is Review's judgment, not the guard's.
+- Seam: the script's exit status, stderr and success line. Case: `test/cases/s1296_review_only_marker_accepted_and_counted.sh`.
+- Red-before-green: red at QA's committed head because the unchanged guard reports each marked heading as having no claiming file and prints no count (`S1296/1-plain-marker — exit 1, expected 0 ...`); arms 5 and 6 are green there. Exact command, exit and failing lines are recorded in the Test report; green is the Developer's guard (A134 D1).
+
+### S1297 — The sync check refuses a marked heading that a case still claims, a misplaced or malformed marker, and a guard that is unknown, untested, itself marked, the heading's own or named twice; each refusal has an accepting twin, and deleting the case of a named guard turns its dependents red (#1022 AC5; A134 D1, D7a)
+**Covers:** F32
+- Given: the same scratch projects as S1296. Every refusal arm is paired with its twin, the same project with the defect fixed, which must exit 0 with an empty stderr, so a guard that refuses everything fails too.
+- When: the check runs on each defect. The letters are A134 D1.5's: (b) a marked heading that a case file claims, by an exact, a list and a range header, each in both forms; (c) the exact marker anywhere but the line after a `### <ID>` heading (one blank line below the heading, below `**Covers:**`, under a `##` heading, twice under one heading, before the first heading), each in both forms; (d) a near miss, twelve spellings (lower-case label, `(#)`, `(#x)`, a trailing space, no "no test case", single emphasis, a list mark in front, a lower-case guard ID, no space after the comma, a range, an empty list, a trailing `;`); (e) a duplicated heading under a marker; (f) a guard ID with no heading; (g) a guard whose heading no case claims, one that is itself marked, and a heading that names itself; (h) an ID named twice in one marker.
+- Then: exit non-zero, one stderr line per defect naming the heading's line number and, as A134 D1.5 words them, (b) the claiming file and the ID, (d) the near-miss line and both forms, (e) `### S2 appears more than once ...`, (f) `TEST-SCENARIOS.md line <n> (### <ID>) is guarded by <G>, but there is no ### <G> heading`, (g) `... is guarded by <G>, but no test/cases file claims <G> (a guard must have a test)`, (h) `... names <G> twice`. A marked heading does not leak onto the next heading (the next, unmarked and unclaimed, is reported); prose that says "review only" or holds the label mid-sentence is not reported. **The dangling arm:** an accepted guarded marker, then the case file that claims its guard is deleted: the dependent heading is reported by line and by the ID that is gone, and restoring the file accepts it again.
+- Falsifiers: a guard that does not look at what a marker names would accept (f), (g), (h) and the dangling arm; one that does not look at claiming files would accept (b); one that reads the marker anywhere in the file would accept (c); one that accepts a near miss would pass (d); one that refuses a well-formed marker fails every twin. The unchanged guard accepts arms (b) and (f)-(h) and the dangling arm, and refuses every twin (a marked heading with no file).
+- Limit: the guard's behavior on scratch projects. It does not check that the words under a marked heading are unchanged, that the group is right or that a named guard still covers the rule: Review and the ledger carry those (A134 D1.7).
+- Seam: the script's exit status and stderr. Case: `test/cases/s1297_review_only_marker_refusals.sh`.
+- Red-before-green: red at QA's committed head because the unchanged guard ignores marker lines (`S1297/1a-plain-exact-header — not refused (exit 0)`, `S1297/7-guard-without-a-heading — stderr lacks 'line 4 (### S2) is guarded by S99, but there is no ### S99 heading'`, and likewise arms 8-12) and refuses every accepting twin. Exact command, exit and failing lines are recorded in the Test report; green is the Developer's guard (A134 D1.5).
+
+### S1298 — The shared rule check: 39 table rows hold the meaning of the rules that no other test guards, each row fails on its own reversal, and no row passes vacuously (#1022 AC1, AC3, AC11; A134 D7b, D14)
+**Covers:** F32
+- Given: `test/fixtures/critical-rules.tsv` (a header line and one row per claim: `id`, `file`, `anchor`, `pattern`, `flip_term`, `flip_to`, `effect`; the rows are those of A134 D7b.5) and `test/fixtures/critical-rules.py`, whose function `check(rows, read)` is run by two adapters (the repository reader, and an in-memory reader serving the same files after one mutation) and wrapped by a CLI: `check [--root <dir>] [--table <file>]`, `controls` and `list`. An anchor is `h:<heading line>` (the section to the next heading of the same or a higher level) or `p:<line prefix>` (the line and its continuation lines); text is compared after normalization (backticks and asterisks stripped, whitespace collapsed, case folded). A pattern's capturing groups are its key terms (at least two; an alternation that is not a key term is written `(?:…)`), and every character of its matched span outside them is its free text. `flip_term` is the number (1-based) of the key term that the reversal replaces, and `flip_to` is the text that replaces what that key term matched.
+- When: `check` runs on the repository, then on scratch roots and scratch tables each carrying one defect, each paired with its accepting twin; `controls` runs controls (a)-(e) on the repository and on scratch tables that `check` accepts; `list` prints the rows; mutants of the checker, each with one line changed, run the arm that targets that line.
+- Then: **`check` refuses, each by row ID:** a pattern that does not match its section; a missing section or an anchor that matches twice (`section not found`, `ambiguous anchor`); an unreadable file; an empty effect; a duplicate row ID; a pattern that matches the empty string; a pattern with fewer than two key terms; a `flip_term` that names no key term; a `flip_to` equal to the text its key term matched; a negation word in the free text (`not`, `no`, `never`, `nor`, `without`, `cannot`, or a word ending in `n't` with a straight or curly apostrophe: `negation word '<w>' outside the key terms`); and, with exit 2, a table whose header or column count is wrong. `check` neither deletes, reverses nor rewords anything: a pattern that matches in two places, one whose key term survives its reversal and one that pins a word of its free text each pass `check`, and `controls` refuses them. **`controls`, each failure reported by row ID:** (a) deleting the matched span from the section makes the pattern fail, so a pattern that matches in two places is refused; (b) removing the anchor line makes the row report `section not found`; (c) replacing the text that key term `flip_term` matched by `flip_to`, inside the live section, makes the row fail; (d) the refusals of a duplicate row ID, a pattern that matches the empty string, a pattern with fewer than two key terms, a `flip_term` that names no key term and a `flip_to` equal to its key term are shown on the table's first holding row; (e) each word and each punctuation mark of the free text, replaced in turn in the live section (a word by a different word of the same length, a mark by a different mark), leaves the row holding by `check`'s rules, else the row is reported naming that word or mark (`control (e) rewording: free word '<w>'`, `free mark '<m>'`). **`list`:** one line per row (tab-separated: id, file, the matched span with each key term in brackets, the span after the flip with the flipped key term in brackets), 39 lines, a row that matches nothing shown as `NO MATCH`. At the head all 39 rows pass `check` and `controls`, and every listed span shows at least two bracketed key terms and a flipped span that differs from it. No line of the case finds or replaces a span of a live file.
+- Falsifiers: for each control and each refusal, a scratch table that only it catches, named by row ID: a key term that the reversed text still satisfies (c), a pattern that matches twice (a), a renamed heading (b), a pattern with one or no key term, a `flip_term` of 0, past the last group or not a number, a `flip_to` equal to its key term in another case and spacing, a negation word in the free text (`without`, `never`, a curly `don’t`), a literal free word and a literal free mark (e). Each refusal arm has its accepting twin, so a checker that fails every row fails too, and the same negation words inside a key term are accepted. Controls (a), (c) and (e) and the negation rule each have a mutant of the checker that disables them, and their arm catches it.
+- Limit: a row fails when a key term is deleted or changed, when its declared reversal is made, or when a negation word stands in its free text; it passes any change of the free text that keeps the key terms in order and adds no negation word. It does not see a free word replaced by its opposite (`including` by `excluding`) unless that word is a key term: which words carry a claim's polarity or scope is QA's choice of key terms, which `list` shows in brackets for Review. That is the accepted strength, meaning by key terms against the reversal, not an understanding of the sentence (A134 D7b.4, D14). It checks nothing outside the table's rows: the 14 replaced rules are only as covered as their rows.
+- Seam: `critical-rules.py check|controls|list` on the real tree and on scratch roots and tables (`--root`, `--table`); no network. Case: `test/cases/s1298_shared_rule_check_meaning_and_controls.sh`.
+- Red-before-green: at QA's first commit the seven rows whose text is the Developer's were red (`critical-rules: rule.1: section not found` and likewise the other six; A134 D3), and the Developer's rule section and pointers made them green. For A134 D14, QA commits the case and this scenario before the checker and table change, and the new arms are red there against the checker of `8c94b30`; QA's checker and table commit makes them green. Exact commands, exits and failing lines are recorded in the Test report.
 
 ## Guard and fixture lows (#1119, #1121, #1073, #1141; A130, A131)
 
@@ -20704,3 +20882,32 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Not asserted: a second repeat (`grading-pool-empty`); the opening checks other than the pool's leaving no start.
 - Seam: `test/cases/s1319_mrr_unfinished_grading_repeated.sh`.
 - Red-before-green: red because no `grading-start` is recorded and the repeat is refused `write-once`.
+
+## #1156 — stop and grading-repeat fixes before the #1035 run (A136 amendment 7; F74)
+
+### S1320 — A stop before the first grader leaves no grading start (#1156 AC1; A136 amendment 7, D14)
+**Covers:** F74
+- Given: a run ready to grade with one unit. A `grade` held in its opening checks, or after the first control's projection is stored and before its first grader process, gets SIGTERM on its pid. Also an unfinished grading (a `grade` stopped with its first grader running), sealed and pushed, whose repeat is stopped in the opening checks.
+- Then: the call ends `stopped`, exit 4, with no grader and the ledger's bytes unchanged; stopped in the opening checks it also uses no pool parent. `run` is then not refused `already-graded`, and a direct `grade`, with no `seal` or `push`, ends `graded` with `grading-start` n=1; after the stopped repeat it records n=2 under `evidence/repeats/r2/`. Control: a stop with a grader started keeps n=1, writes no `grading` entry, and `run` is refused `already-graded`.
+- Counterexamples: the start recorded when the opening checks end; a stop test that only precedes the append; the direct `grade` refused `write-once` on the projection the stopped call left; no start recorded once a grader ran.
+- Not asserted: a SIGTERM before the operation has its handler (the process ends by signal 15 and records nothing); a stop between the Runner admitting the grader and the process existing.
+- Seam: `test/cases/s1320_mrr_stop_before_first_grader.sh`.
+- Red-before-green: red because each stopped call appends `grading-start`, so `run` is refused `already-graded` and the direct `grade` `seal-not-on-remote`. The control arm is green before the change.
+
+### S1321 — The documented stop, `kill -TERM <id>`, is safe at a session's end and in the exit sweep (#1156 AC2; A136 amendment 7, D15)
+**Covers:** F74
+- Given: `run`, `grade`, `author` and `preflight`, each with a session in flight that holds a synthetic login copy, and a stand-in `ps` that holds the runner's process listing. `kill -TERM <id>` (the printed `process-group id`, the runner's pid) is sent while the listing at the session's end is held, and again while the exit sweep's listing is held.
+- Then: each ends `stopped`, exit 4, with no `internal-error`, `exit-sweep-failed`, `exit-sweep-left` or `credential-file-left`; the copy is deleted with no `left` entry and no process of the operation runs. `run`'s ledger ends with its `stop` entry, `reason=stopped`; the others append no judgment. The runner's header, `lead_process_group`'s docstring, CHANGELOG.md's one `#1156` entry (in any section) and seam.md section 11 name `kill -TERM <id>`, "not to the group"; none of them, nor the `#1148` entry, names `kill -TERM -- -<id>`. Controls: with a version heading directly below `## Unreleased` the changelog check still passes, and reports the form missing from the `#1156` entry or the group form in either entry.
+- Counterexamples: the group form, which also reaches the held `ps` (`grade` then ends `internal-error`); SIGTERM back at its default when the operation's work is done, so a second one kills `run` in the exit sweep; one text left with the group form.
+- Not asserted: a first SIGTERM in the exit sweep (D12: the finished outcome stands); `kill -KILL -- -<id>`; the live runtimes' process trees.
+- Seam: `test/cases/s1321_mrr_documented_stop_form.sh`.
+- Red-before-green: red because `run` dies of signal 15 on the second stop and the texts name the group form. The `grade`, `author` and `preflight` arms are green before the change (the pid form does not reach `ps`).
+
+### S1322 — A grading that met an announced credential hit is closed, also with a copy left (#1156 AC3; A136 amendment 7, D16)
+**Covers:** F74
+- Given: a gated run ready to grade. The first grader session announces a credential hit and its synthetic login copy cannot be deleted, or its process end is unconfirmed, so `grade` ends `internal-error`.
+- Then: the ledger gains one `grading` entry with status `credential-hit`, and the copy is still reported (`credential-file-left` and a `left` entry). After `seal` and `push` a second `grade` is refused `already-graded` with no grader. The report reads safety UNRUN `credential-hit` and grades no unit. Controls: the same two faults without a hit write no `grading` entry, and after `seal` and `push` `grade` runs its graders again and ends `graded`.
+- Counterexamples: the entry written only when the call ends by the hit's own error; every left copy closing the grading; the entry taking the place of the left-copy report.
+- Not asserted: a secret in the copy that no one announced (it is not a hit here); a hit while the call waits for capacity; the live proxy.
+- Seam: `test/cases/s1322_mrr_announced_hit_closes_grading.sh`.
+- Red-before-green: red because no `grading` entry is written, the second `grade` launches graders and the report shows their judgments. The control arms are green before the change.
