@@ -13,6 +13,14 @@ point.
 
 ## Unreleased
 
+- #1160: A suite run now removes its own temporary files. Everything a run makes
+  lies in one `sdg-test.*` directory below `TMPDIR`; a case's part goes when the
+  case ends, before its worker starts the next one, and a watcher in its own
+  process group removes the rest when the run ends, also after `KILL`. A second
+  `sandbox_create` in one shell removes the first sandbox, and each merge-risk
+  lab removes the earlier one. A directory that another run left is named and
+  never removed. `TEST_KEEP_SANDBOX=1` or `MRR_KEEP` keeps everything, and the
+  run names its directory.
 - #1148: Trial-run safety before the #1035 controlled first run. A changed
   stored corpus starts no session (`corpus-drift`). Every operation that reads
   the planned manifest compares it first (`approval-mismatch`), and `report`
