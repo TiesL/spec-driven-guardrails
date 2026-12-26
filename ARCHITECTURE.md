@@ -43294,3 +43294,92 @@ or the check becomes blocking without its own work item.
 
 **Effort:** design small (this entry; no further share expected). Developer small,
 about 150 lines plus the document. QA small to medium.
+
+### A144 addendum 1 — A file name is shown whole or not at all; a masked one is found by its blob id (#748 AC4; finding `home-path-across-components`, Review round 1 on PR #1172) — Planning 2026-12-26
+
+**Defect (design).** A144 Decision 2 masked each path component in which a kind
+matches. A home path contains slashes, so no single component can match it, and the
+report printed it. Running the same patterns on the whole path is not enough
+either: they skip a match whose first slash follows a letter (a tree under a
+directory) or is missing (a tree at the repository root).
+
+**Decision. Replaces the second sentence on the path in A144 Decision 2, "Output",
+first bullet** ("each path component in which a kind matches is replaced"). The rest
+of Decision 2 stands: the finding patterns, the counts and the other line forms.
+
+1. **Whole or not at all.** If a path is *suspect*, all of it is replaced:
+
+       personal-data: finding file=<masked:<blob>> line=<n> kind=<kind>
+
+   `<blob>` is the full id of the file's new content, from the diff's own `index`
+   line (`--full-index`). Any other path is printed as before.
+2. **Suspect** is one test, wider than the finding patterns on purpose. Put `/`
+   before the path. It is suspect if any of these occurs anywhere in it:
+   - `/Users/` or `/home/`, then a letter, digit or `_`;
+   - `-Users-` or `-home-`, then a letter, digit or `_`;
+   - one character that a local part may hold, `@`, and a dotted domain as in the
+     `email` kind.
+
+   There is no condition on the character before, and **no look at `allow.tsv`**.
+   "Letter" and "digit" mean the same as in the finding patterns.
+3. **Tested on two texts:** the real name (escapes undone) and the text as `git`
+   quotes it, which is what would be printed. Either one makes the path suspect. The
+   first catches data an escape hides; the second, a match an escape creates.
+4. A hunk without a readable `index` line is `did not run`, never a shown path or a
+   mask without an id.
+
+**Why no matched text can get out.** Every text a finding pattern can match holds
+one of the three forms in point 2. So a printed path that contained any matched
+text, from this line or another, would be suspect by the second text in point 3,
+and would not be printed. What replaces it is hexadecimal, and holds no `/`, `-` or
+`@`. The other fields are a number and a fixed word. A later change to a finding
+pattern must keep this: whatever it matches, the suspect test matches too.
+
+**Why the report stays useful.** `git ls-tree -r <head>` and the blob id give the
+file; the line number is unchanged. If two files share the id, they hold the same
+line. [V] At 04259cc no tracked path is suspect, so ordinary reports do not change.
+
+**Limit, accepted.** A person's name alone in a path, with no home form before it,
+is not matched text and is shown. AC4 is about the matched text.
+
+**Seam for QA.** Seam 1 of A144, the script's call on a scratch repository; nothing
+new. Case: `test/cases/s1344_personal_data_kinds_reported.sh`.
+
+*Falsifying check.* Each layout below is a file with a sample on one line. The
+made-up name or address is on stdout or stderr, or the finding lacks its line, its
+kind or a blob id equal to `git rev-parse <head>:<path>`:
+
+- a macOS home tree nested under a directory; the same at the repository root; a
+  Linux home tree at the root (so the path starts with `home/`), and nested;
+- a dash-encoded form directly after a letter inside a component;
+- an address as a component, and one in a name that `git` quotes;
+- a home tree whose folder name goes on after a space: no part of it is shown;
+- a home tree with a name that `allow.tsv` allows: masked as well.
+
+And, against masking too much: an ordinary path, one with a space, and one with a
+directory called `home` that is followed by a name starting with a dot, are shown.
+
+**Existing scenario that must change (QA):** S1344 only. Its "a matching part of a
+file name reads `<masked>`" and the two expected lines of its "masked names" block
+follow the old rule. S1345 to S1350 stay as they are.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests` and the cases
+of S1344 to S1350.
+
+**Rejected.** (a) Masking only the matched span: a name pattern stops at a space or
+a dash, so the rest of a folder name would be shown. (b) Masking the components from
+the home form on: keeps some context, but needs a mapping from the unescaped to the
+quoted text, where the next mistake would be. (c) Comparing each path with the texts
+matched in the run: exact, but says nothing about a name that differs by one
+character, and needs all findings held first. (d) A bare `<masked>`: safe, but the
+reader cannot find the file. (e) The file's position in the diff: depends on the
+rename settings of whoever counts.
+
+**AC consistency.** None contradicted or narrowed. AC4 asks for "file, line and
+kind, and not the matched text"; for a suspect path the file is given by its id.
+
+**Violated when:** part of a suspect path is printed; the suspect test reads
+`allow.tsv` or misses a text that a finding pattern matches; or a masked finding
+has no blob id.
+
+**Effort:** Developer small, about 20 lines. QA small.
