@@ -43593,7 +43593,6 @@ the four operations by signal; or a `grade` that announced a hit ends without a
 
 **Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.
 
-<<<<<<< HEAD
 ### A143 — Every file a suite run makes lies in one run directory; each case's part goes when the case ends, and a watcher outside the run's process group removes the rest when the run ends, also by a kill (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
 
 Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open).
@@ -44010,7 +44009,7 @@ If none qualifies, it says so on stderr and returns 1.
 **AC consistency.** None is contradicted or narrowed. AC8 defines a leftover as something made *outside the repository*, which now holds in a role session too. AC8's "same temporary base directory" means the directory that is used, not the `TMPDIR` that was given.
 
 **Violated when:** the harness makes a run directory or sandbox with a repository at or above it; a `TMPDIR` outside every repository is replaced; the harness goes on inside the repository because the other directory failed; or the harness names a path of `role-process.sh`.
-=======
+
 ### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
 
 [V] is read at 0ada4de; (recalled) is platform knowledge not run here.
@@ -44297,4 +44296,3 @@ kind, and not the matched text"; for a suspect path the file is given by its id.
 has no blob id.
 
 **Effort:** Developer small, about 20 lines. QA small.
->>>>>>> 4a763c13c448f87266b0633147c9ec048e6e9b40
