@@ -35,6 +35,24 @@ cr() {
 }
 has() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 
+# once <old> <new>: stdin to stdout with the first <old> replaced by <new>. Exit 0 when <old> occurs
+# exactly once, 1 when it occurs any other number of times (stdout then holds the text with its first
+# <old>, if any, replaced). Every edit of a text here goes through it and none through bash's
+# ${t/old/new}: macOS bash 3.2 keeps the double quotes of a quoted replacement ("${t/"$old"/"$new"}"
+# yields "new" with its quotes, not new), and its substitution is quadratic in the length of the text
+# (the 70 KB role-contracts SKILL.md ran for minutes).
+ONCE="$SANDBOX/once.py"
+cat > "$ONCE" <<'ONCE_PY'
+import os
+import sys
+
+old, new = os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2])
+text = sys.stdin.buffer.read()
+sys.stdout.buffer.write(text.replace(old, new, 1))
+sys.exit(0 if old and text.count(old) == 1 else 1)
+ONCE_PY
+once() { python3 -I "$ONCE" "$@"; }
+
 # --- Live arms: the real table on the real tree ---------------------------------------------------
 
 EXPECTED_ROWS=39
@@ -179,14 +197,12 @@ while IFS= read -r line; do
     fail "S1298/reworded-$rid — no such row, or the rewording is empty or changes nothing"
     continue
   fi
-  doc="$(cat "$RWD/$rfile"; printf x)"
-  doc="${doc%x}"
-  without="${doc//"$old"/}"
-  if [ $(((${#doc} - ${#without}) / ${#old})) -ne 1 ]; then
+  if once "$old" "$new" < "$RWD/$rfile" > "$RWD/$rfile.once"; then
+    mv "$RWD/$rfile.once" "$RWD/$rfile"
+  else
+    rm -f "$RWD/$rfile.once"
     fail "S1298/reworded-$rid — '$old' does not occur exactly once in $rfile"
-    continue
   fi
-  printf '%s' "${doc/"$old"/"$new"}" > "$RWD/$rfile"
 done < "$SANDBOX/rewordings.txt"
 [ "$(printf '%s' "$reworded_ids")" = "$table_ids" ] || fail "S1298/reworded — the rewordings are not one per table row, in the table's order"
 
@@ -243,12 +259,11 @@ BASE_ROWS=7
 
 # swap <text> <old> <new>: the text with <old> replaced by <new>; <old> must occur exactly once.
 swap() {
-  local t="$1" old="$2" new="$3" rest
-  rest="${t//"$old"/}"
-  if [ $(((${#t} - ${#rest}) / ${#old})) -ne 1 ]; then
-    fail "S1298/harness — '$old' does not occur exactly once in the text it edits"
+  local res
+  if ! res="$(printf '%s' "$1" | once "$2" "$3")"; then
+    fail "S1298/harness — '$2' does not occur exactly once in the text it edits"
   fi
-  printf '%s\n' "${t/"$old"/"$new"}"
+  printf '%s\n' "$res"
 }
 # put <name> <table text>: writes a table; sets T.
 put() { T="$SANDBOX/$1.tsv"; printf '%s\n' "$2" > "$T"; }
@@ -360,16 +375,11 @@ has "$out" '(d) refusals shown' || fail "S1298/c4-controls — the (d) refusals 
 
 # --- Mutants of the checker: one changed line each, and the arm that must catch it ------------------
 
-SRC="$(cat "$CR")"
 # mutant <name> <old> <new>: writes $SANDBOX/mut-<name>.py with <old> replaced once; sets M.
 mutant() {
-  local name="$1" old="$2" new="$3" rest
-  rest="${SRC//"$old"/}"
-  if [ $(((${#SRC} - ${#rest}) / ${#old})) -ne 1 ]; then
-    fail "S1298/mutant-$name — the line to change does not occur exactly once in critical-rules.py"
-  fi
+  local name="$1" old="$2" new="$3"
   M="$SANDBOX/mut-$name.py"
-  printf '%s\n' "${SRC/"$old"/"$new"}" > "$M"
+  once "$old" "$new" < "$CR" > "$M" || fail "S1298/mutant-$name — the line to change does not occur exactly once in critical-rules.py"
 }
 # survives_refused <name> <command> <needle> <table>: the original refuses the table with the needle (the
 # arm above); the mutant must not, else it survives.
