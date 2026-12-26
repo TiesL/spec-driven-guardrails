@@ -43,8 +43,11 @@ SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e383
  # Previous pipeline-override.sh snapshot: a107b7379b33e5f25225a9f8c5bce54fd93727f85f9c496d1e590d7bdb4b4998
  # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
  'pipeline-override.sh': '644be1b06ee5ec51040d3e80803017f63c5697633b65c78f57c31ad803f66132',
- 'skills/role-contracts/ORCHESTRATOR.md': '7f9e938a251c1c8f67dc57d4bb65d6dfff14873c7fa5b7e17fdab0231cadd56e',
- 'skills/role-contracts/orchestrator-rules.tsv': 'a41764d85b4392adcf557389d5d69d84fb8445750cff7bcfe8a1ad4771cd3f99',
+ # Previous ORCHESTRATOR.md snapshot: 7f9e938a251c1c8f67dc57d4bb65d6dfff14873c7fa5b7e17fdab0231cadd56e
+ # #1028 (A141 D3, A142 D3): re-pinned to SHA-256 of `git show bf05422a82c5b402f196a1e4062581be15ab570c:<path>` (the v0.14.0 commit).
+ 'skills/role-contracts/ORCHESTRATOR.md': '852e58030cd1cdaaa30b1758ce56656e5dc8169a261503430ea179f6a601af7f',
+ # Previous orchestrator-rules.tsv snapshot: a41764d85b4392adcf557389d5d69d84fb8445750cff7bcfe8a1ad4771cd3f99
+ 'skills/role-contracts/orchestrator-rules.tsv': 'f18817b978caa1e1cb443d2226ba56dfe257aeece15320e92d5d69fed5d7642e',
  # Previous stamp snapshot: ef833815d861b434a555f19c302a97f52c82dca39ce524bda2b404ce406b4928
  # #706 runner-generated stamp: behavior sha256=e644a58b5917fae06a1a2c205362e78647c08bff5164f9a636621a12684b584e.
  # Previous stamp snapshot: c8bfb965e6fda1835820cff84bc099820c7bc4bbc480232257f4467005242780
@@ -70,8 +73,10 @@ SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e383
  # Previous stamp snapshot: ce6315f386d98f4ba0171b700a9e3b887fc45fafb8dd1074b8121e0bb6bbd4ec
  # Previous stamp snapshot: 41261a8af09637c3cc1fe45b152b3c90edfc79fce3bd924e299a82f12a83d0c8
  'test/behavior/orchestrator-diff.stamp': '35d6f332252f62283e496252b72046a7983e0997464dc6bab7b033951794bdf3',
- 'test/behavior/orchestrator-scenarios.md': '35c9f032e3344764c2a919d25beb68c8169f3076a46a54d49368c6c7237eb638',
- 'test/fixtures/orchestrator-core-pins.tsv': '2e1a30b503bd1c294db97e50111fc2759777592b8fffb8597b1cda3a514228d7'}
+ # Previous orchestrator-scenarios.md snapshot: 35c9f032e3344764c2a919d25beb68c8169f3076a46a54d49368c6c7237eb638
+ 'test/behavior/orchestrator-scenarios.md': '0c18ab51ec69e3ac3eb90718ac5f5b073dcec7f1470bdfef1b879549698ecfbd',
+ # Previous orchestrator-core-pins.tsv snapshot: 2e1a30b503bd1c294db97e50111fc2759777592b8fffb8597b1cda3a514228d7
+ 'test/fixtures/orchestrator-core-pins.tsv': '95327f050e64412cb917cbf7fd5f946ad22f68b288f0683386c160bec46bfa7e'}
 errors = []
 
 # A90 addendum 1 D1 (#759): the closed list lives once in lib/model-record.sh.

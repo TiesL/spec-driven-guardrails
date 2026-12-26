@@ -5,10 +5,8 @@ ARCHITECTURE.md	10
 TEST-SCENARIOS.md	9
 test/fixtures/marker-corpus.jsonl	*
 test/fixtures/agent-dispatch/agent-pretooluse-2.1.301.json	3
-test/fixtures/temporary-panel-645.py	2
 test/fixtures/role-stage-599.py	5
 test/fixtures/role-stage-599-previous.py	1
-test/fixtures/merge-risk-646.py	1
 test/cases/s312_agent_dispatch_denies_with_core_line.sh	1
 test/cases/s744_role_process_brief_check.sh	1
 prep/**	*

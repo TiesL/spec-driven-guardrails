@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # S725, S808 — #706 freeze amendments are exact, omissions and extra bytes refuse.
-# #784 D1/D2: #767's Link 2 role-contracts pair; hooks/git-guardrails pair-only.
+# #784 D2: hooks/git-guardrails pair-only. #1028 (A141, A142): the base is the one record and the chain holds
+# only the links merged after it, so the frozen bytes are the base commit's plus those links.
 # Covers: F19, F38, F60, F76
 set -uo pipefail
 # shellcheck source=../lib.sh
@@ -10,48 +11,34 @@ from pathlib import Path
 import json,runpy,subprocess,sys
 root=Path(sys.argv[1]); a=runpy.run_path(str(root/'test/fixtures/wip-706-substitutions.py'))
 table=json.loads((root/'test/fixtures/wip-706-substitutions.json').read_text())
-table['changes']=a['TABLE']  # literal #706 pairs plus the exact #724 extension
+table['changes']=dict(a['TABLE'])  # the pairs of the links merged after the base; the record's own `changes` holds only the path set
 duties=runpy.run_path(str(root/'test/fixtures/wip-promotion-706.py'))
-duties['core_duty_controls']([new for old,new in table['changes']['skills/role-contracts/ORCHESTRATOR.md']])
-# The historical base must be an ancestor of HEAD, so every full clone can
+# The duty controls take the base commit's own OR46 and OR48 lines: no pair of the chain carries them any more (A142 D6).
+orchestrator=subprocess.check_output(['git','-C',str(root),'show',table['base']+':skills/role-contracts/ORCHESTRATOR.md']).decode()
+duties['core_duty_controls']([line for line in orchestrator.splitlines() if line.startswith(('- OR46 ','- OR48 '))])
+# The base commit must be an ancestor of HEAD, so every full clone can
 # resolve it (#750 QA: the #706 WIP pin 97a3a61 was squashed away).
 if subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',table['base'],'HEAD'],
                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode != 0:
     print('FAIL: S725/base '+table['base']+' is not an ancestor of HEAD (unreachable in a fresh clone)')
     sys.exit(1)
 errors=a['protected_a_checks'](root)
-# #784 D1 (maintainer, reserved protection): #767's Link 2 QA-entry pair for
-# skills/role-contracts/SKILL.md is applied after the shared TABLE pairs. It is
-# imported from main's ROLE_CONTRACTS_SUBSTITUTIONS (one authority), not copied.
-mr=runpy.run_path(str(root/'test/fixtures/merge-risk-646.py'))
-link2=[pair for pair in mr['ROLE_CONTRACTS_SUBSTITUTIONS'] if mr['ROLE_CONTRACTS_LINK2'] in pair[1]]
-assert len(link2)==1, 'S725/D1: exactly one Link 2 pair in ROLE_CONTRACTS_SUBSTITUTIONS'
-# D695-2: the hook stays whole-file pinned. Its single literal arm follows
-# the #706 WIP-branch pair and uses the same omission/wrong/extra controls.
-hook695=json.loads((root/'test/fixtures/backlog-695-substitutions.json').read_text())['changes']['hooks/pre-commit']
-assert len(hook695)==1, 'S725/D8: exactly one hook pair'
-# #979 (A104 decision 3, maintainer decision 32): three more literal count-1 pairs for
-# the hook, applied after the #695 pair; the hook stays whole-file pinned.
-hook979=json.loads((root/'test/fixtures/backlog-979-substitutions.json').read_text())['changes']['hooks/pre-commit']
-assert len(hook979)==3, 'S725/#979: exactly three hook pairs'
-AFTER_TABLE={'skills/role-contracts/SKILL.md': link2,
-             'hooks/pre-commit': [(old.encode(),new.encode()) for old,new in hook695+hook979]}
 # #784 D2 (maintainer, reserved protection; extends A71 addendum 1 Q5 to S725):
 # hooks/git-guardrails is not compared whole-file. Only #706's wip/* pair is
 # asserted: new text exactly once, old text absent. S718 and S758-S764 guard
-# its behaviour. Every other S725 path stays whole-file.
-PAIR_ONLY={'hooks/git-guardrails'}
-assert PAIR_ONLY <= set(table['changes']), 'S725/D2: pair-only path must carry #706 pairs'
+# its behaviour. Every other S725 path stays whole-file. The pair is kept as the
+# record's `pair_only` data, not as a link of the chain: dropping it would make
+# this check accept anything (A141 D4, AC6).
+PAIR_ONLY=set(table['pair_only'])
+assert PAIR_ONLY <= set(table['changes']), 'S725/D2: pair-only path must be a path of the record'
+for path in PAIR_ONLY:
+    assert not table['changes'][path], 'S725/D2: a pair-only path carries no chain pair: '+path
+    assert table['pair_only'][path], 'S725/D2: pair-only path must carry pairs: '+path
+    table['changes'][path]=table['pair_only'][path]
 
 def flip(data):
     pos=len(data)//2
     return data[:pos]+bytes([data[pos]^1])+data[pos+1:]
-
-def apply_after(path,data):
-    for old,new in AFTER_TABLE.get(path,()):
-        assert data.count(old)==1, 'S725/D1 pair source not unique: '+path
-        data=data.replace(old,new,1)
-    return data
 
 def pair_only_oracle(path):
     pairs=[(o.encode(),n.encode()) for o,n in table['changes'][path]]
@@ -59,24 +46,13 @@ def pair_only_oracle(path):
 
 for path in table['changes']:
     before=subprocess.check_output(['git','-C',str(root),'show',table['base']+':'+path])
-    table_only=a['controls'](path,before)
-    expected=apply_after(path,table_only)
+    expected=a['controls'](path,before)
     if path in PAIR_ONLY:
         accepts=pair_only_oracle(path)
-        assert accepts(expected), 'S725/D2 control: base with #706 pair must pass: '+path
+        assert accepts(expected), 'S725/D2 control: the base with the pair-only pair must pass: '+path
         print('PASS: S725/'+path+'/D2 pair-only control')
     else:
         accepts=lambda data, expected=expected: data == expected
-    for old,new in AFTER_TABLE.get(path,()):
-        for label,mutant in (('D1 omitted',table_only),
-                             ('D1 wrong',expected.replace(new,flip(new),1)),
-                             ('D1 extra byte',expected.replace(new,new+b'!',1))):
-            assert mutant != expected and not accepts(mutant), 'S725/'+label+' pair survived: '+path
-            print('KILLED: S725/'+path+'/'+label)
-        # #979: omitting this one pair alone (every other pair kept) is refused too.
-        mutant=expected.replace(new,old,1)
-        assert mutant != expected and not accepts(mutant), 'S725/D1 this pair omitted survived: '+path
-        print('KILLED: S725/'+path+'/D1 this pair omitted')
     for index,(old,new) in enumerate(table['changes'][path]):
         for label,replacement in (('omitted',old.encode()),('wrong',b'UNAUTHORIZED')):
             mutant=expected.replace(new.encode(),replacement,1)
