@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""S1298 (#1022; A134 D7b): the shared rule check.
+"""S1298 (#1022; A134 D7b, D14): the shared rule check.
 
 One table (critical-rules.tsv), one function (check), two adapters. A row is one claim of one rule
 that no other test guards: the file and anchor that hold it, a regex over the normalized section,
-and the one literal reversal (flip_from -> flip_to) that proves the regex reads the meaning.
+and the one reversal (flip_term, flip_to) that proves the regex reads the meaning.
+
+Key terms (D14): the capturing groups of a pattern are its key terms, at least two; an alternation
+that is not a key term is written (?:...). Every character of the matched span outside the groups
+is free text. flip_term is the number (1-based) of the key term the reversal replaces, flip_to the
+text that replaces what that key term matched. Free text holds no negation word.
 
   check    [--root DIR] [--table FILE]   every row holds on the tree under test
   controls [--root DIR] [--table FILE]   each row fails on its own deletion, anchor removal and reversal,
-                                         and the vacuous or duplicate rows are refused
-  list     [--root DIR] [--table FILE]   per row: id, file, the matched span, the span after the flip
+                                         holds when a word or mark of its free text is changed, and the
+                                         vacuous or duplicate rows are refused
+  list     [--root DIR] [--table FILE]   per row: id, file, the span with its key terms in brackets,
+                                         the span after the flip
 
 Exit 0 holds, 1 a row or control failed, 2 the table or the usage is unusable. Run as python3 -I.
 
 check(rows, read): rows is the parsed table, read(path) returns the text of a file. The repository
 reader and an in-memory reader (a mutated copy of one file) are the two adapters, so a check and its
 controls are one function with two inputs. Text is compared normalized: backticks and asterisks
-stripped, whitespace collapsed, case folded; patterns, anchors and flips are read in that form.
+stripped, whitespace collapsed, case folded; patterns, anchors and flip_to are read in that form.
 
 An anchor is h:<heading line> (the section from that heading to the next heading of the same or a
 higher level, fenced blocks never holding a heading) or p:<line prefix> (the line that starts with
@@ -25,7 +32,7 @@ import re
 import sys
 from pathlib import Path
 
-COLUMNS = ['id', 'file', 'anchor', 'pattern', 'flip_from', 'flip_to', 'effect']
+COLUMNS = ['id', 'file', 'anchor', 'pattern', 'flip_term', 'flip_to', 'effect']
 HERE = Path(__file__).resolve().parent
 DEFAULT_ROOT = HERE.parent.parent
 DEFAULT_TABLE = HERE / 'critical-rules.tsv'
@@ -35,6 +42,8 @@ AMBIGUOUS = 'ambiguous anchor'
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 HEADING = re.compile(r'^(#{1,6}) +\S')
 ITEM = re.compile(r'^(?:[-*+]|[0-9]+[.)]) ')
+WORD = re.compile(r"[a-z0-9]+(?:['\u2019][a-z0-9]+)*")
+NEGATIONS = {'not', 'no', 'never', 'nor', 'without', 'cannot'}
 
 
 class TableError(Exception):
@@ -43,6 +52,10 @@ class TableError(Exception):
 
 def norm(text):
     return ' '.join(text.replace('`', '').replace('*', '').split()).lower()
+
+
+def is_negation(word):
+    return word in NEGATIONS or word.endswith("n't") or word.endswith('n\u2019t')
 
 
 def parse_table(text, name='table'):
@@ -111,8 +124,46 @@ def locate(row, text):
     return 'ok', '\n'.join(lines[start:end]), start, end
 
 
-def occurrences(haystack, needle):
-    return len(re.findall('(?=' + re.escape(needle) + ')', haystack))
+def flip_number(row, pattern):
+    """The key term the reversal replaces (1-based), or None when flip_term names no key term."""
+    value = row['flip_term'].strip()
+    if value.isdigit() and 1 <= int(value) <= pattern.groups:
+        return int(value)
+    return None
+
+
+def free_positions(found):
+    """The positions of the matched span that lie outside every key term (the free text)."""
+    keys = set()
+    for number in range(1, found.re.groups + 1):
+        if found.start(number) >= 0:
+            keys.update(range(found.start(number), found.end(number)))
+    return [i for i in range(found.start(), found.end()) if i not in keys]
+
+
+def free_words(section, found):
+    """The words of the section that have a character in the free text of the match."""
+    free = set(free_positions(found))
+    return [w.group(0) for w in WORD.finditer(section) if any(i in free for i in range(w.start(), w.end()))]
+
+
+def section_problems(row, pattern, section, reversed_text=False):
+    """Why the row does not hold on this normalized section (check's row rules); empty when it holds.
+
+    On reversed text (control (c)) the flip rules are left out: there the key term holds flip_to."""
+    found = pattern.search(section)
+    if found is None:
+        return ['pattern does not match the section']
+    problems = []
+    number = None if reversed_text else flip_number(row, pattern)
+    if number is not None and found.group(number) is None:
+        problems.append('flip_term names a key term that takes no part in the match')
+    elif number is not None and norm(row['flip_to']) == found.group(number):
+        problems.append("flip_to equals the key term '%s'" % found.group(number))
+    for word in free_words(section, found):
+        if is_negation(word):
+            problems.append("negation word '%s' outside the key terms" % word)
+    return problems
 
 
 def row_problems(row, read):
@@ -126,12 +177,10 @@ def row_problems(row, read):
         return problems + ['pattern does not compile: %s' % error]
     if pattern.search(''):
         problems.append('pattern matches the empty string')
-    flip_from = norm(row['flip_from'])
-    flip_to = norm(row['flip_to'])
-    if not flip_from:
-        problems.append('empty flip_from')
-    elif flip_from == flip_to:
-        problems.append('flip_to equals flip_from')
+    if pattern.groups < 2:
+        problems.append('fewer than two key terms: the pattern has %d capturing groups' % pattern.groups)
+    if flip_number(row, pattern) is None:
+        problems.append("flip_term names no key term: '%s'" % row['flip_term'])
     try:
         text = read(row['file'])
     except (OSError, ValueError):
@@ -139,14 +188,7 @@ def row_problems(row, read):
     status, section, _, _ = locate(row, text)
     if status != 'ok':
         return problems + [status]
-    section = norm(section)
-    if flip_from:
-        count = occurrences(section, flip_from)
-        if count != 1:
-            problems.append('flip_from occurs %d times in the section, expected exactly once' % count)
-    if not pattern.search(section):
-        problems.append('pattern does not match the section')
-    return problems
+    return problems + section_problems(row, pattern, norm(section))
 
 
 def check(rows, read):
@@ -163,8 +205,30 @@ def check(rows, read):
     return problems
 
 
+def free_units(section, found):
+    """Control (e): each free word (a run of letters and digits) and each free punctuation mark,
+    as (kind, start, end)."""
+    units = []
+    run = None
+    for i in free_positions(found) + [None]:
+        if i is not None and re.match(r'[a-z0-9]', section[i]):
+            if run is not None and run[1] == i:
+                run[1] = i + 1
+            else:
+                if run is not None:
+                    units.append(('word', run[0], run[1]))
+                run = [i, i + 1]
+            continue
+        if run is not None:
+            units.append(('word', run[0], run[1]))
+            run = None
+        if i is not None and not section[i].isspace():
+            units.append(('mark', i, i + 1))
+    return units
+
+
 def row_controls(row, read):
-    """Controls (a), (b) and (c) for one row; [(row id, message)]."""
+    """Controls (a), (b), (c) and (e) for one row; [(row id, message)]."""
     rid = row['id']
     try:
         text = read(row['file'])
@@ -174,7 +238,10 @@ def row_controls(row, read):
     if status != 'ok':
         return [(rid, 'controls cannot run: %s' % status)]
     section = norm(section)
-    pattern = re.compile(row['pattern'], re.I)
+    try:
+        pattern = re.compile(row['pattern'], re.I)
+    except re.error as error:
+        return [(rid, 'controls cannot run: pattern does not compile: %s' % error)]
     found = pattern.search(section)
     if found is None:
         return [(rid, 'controls cannot run: pattern does not match the section')]
@@ -190,13 +257,27 @@ def row_controls(row, read):
     reduced = lambda path: removed if path == row['file'] else read(path)
     if NOT_FOUND not in row_problems(row, reduced):
         problems.append((rid, 'control (b) anchor removal: the row does not report %r once its anchor line is removed' % NOT_FOUND))
-    # (c) reversal in place: flip_from becomes flip_to once, in the live section, the pattern must fail
-    flip_from = norm(row['flip_from'])
-    flip_to = norm(row['flip_to'])
-    if flip_from and occurrences(section, flip_from) == 1:
-        flipped = section.replace(flip_from, flip_to, 1)
-        if pattern.search(flipped):
-            problems.append((rid, 'control (c) reversal: the pattern still matches with %r reversed to %r' % (flip_from, flip_to)))
+    # (c) reversal in place: the text key term flip_term matched becomes flip_to, the row must fail
+    number = flip_number(row, pattern)
+    if number is None or found.start(number) < 0:
+        problems.append((rid, "control (c) cannot run: flip_term names no key term of the match: '%s'" % row['flip_term']))
+    else:
+        flip_to = norm(row['flip_to'])
+        flipped = section[:found.start(number)] + flip_to + section[found.end(number):]
+        if not section_problems(row, pattern, flipped, reversed_text=True):
+            problems.append((rid, 'control (c) reversal: the row still holds with key term %d %r reversed to %r' % (number, found.group(number), flip_to)))
+    # (e) rewording of the free text, generated from the live match: each free word becomes a
+    # different word of the same length, each free mark a different mark; the row must still hold
+    for kind, begin, end in free_units(section, found):
+        old = section[begin:end]
+        if kind == 'word':
+            new = 'x' * len(old) if old != 'x' * len(old) else 'q' * len(old)
+        else:
+            new = ';' if old != ';' else ','
+        changed = section[:begin] + new + section[end:]
+        failed = section_problems(row, pattern, changed)
+        if failed:
+            problems.append((rid, "control (e) rewording: free %s '%s' is pinned outside the key terms (as '%s' the row fails: %s)" % (kind, old, new, '; '.join(failed))))
     return problems
 
 
@@ -206,13 +287,16 @@ def refusal_controls(rows, read):
     if base is None:
         return [('(d)', 'no row holds, so the refusal controls cannot be shown')]
     rid = base['id']
+    pattern = re.compile(base['pattern'], re.I)
+    _, section, _, _ = locate(base, read(base['file']))
+    found = pattern.search(norm(section))
+    key = found.group(flip_number(base, pattern))
     arms = [
         ('a duplicate row id', [base, dict(base)], 'duplicate row id'),
         ('a pattern that matches the empty string', [dict(base, pattern='x*')], 'pattern matches the empty string'),
-        ('an empty flip_from', [dict(base, flip_from='')], 'empty flip_from'),
-        ('a flip_from that does not occur', [dict(base, flip_from='zzqqxx')], 'flip_from occurs 0 times'),
-        ('a flip_from that occurs twice', [dict(base, flip_from='e')], 'expected exactly once'),
-        ('a flip_to equal to flip_from', [dict(base, flip_to=base['flip_from'])], 'flip_to equals flip_from'),
+        ('a pattern with one key term', [dict(base, pattern='(' + re.escape(found.group(0)) + ')', flip_term='1')], 'fewer than two key terms'),
+        ('a flip_term past the last key term', [dict(base, flip_term=str(pattern.groups + 1))], 'flip_term names no key term'),
+        ('a flip_to equal to its key term', [dict(base, flip_to=key)], 'flip_to equals the key term'),
     ]
     problems = []
     if check([base], read):
@@ -231,29 +315,48 @@ def controls(rows, read):
     return problems
 
 
+def bracketed(span, spans):
+    """The span with '[' and ']' around each key term; spans are (start, end) relative to the span."""
+    events = sorted([(e, 0, -s, ']') for s, e in spans] + [(s, 1, -e, '[') for s, e in spans])
+    out, last = [], 0
+    for position, _, _, mark in events:
+        out.append(span[last:position] + mark)
+        last = position
+    return ''.join(out) + span[last:]
+
+
 def listing(rows, read):
-    """One line per row: id, file, the matched span, the span after the flip."""
+    """One line per row: id, file, the span with its key terms in brackets, the span after the flip."""
     lines = []
     for row in rows:
         span = after = 'NO MATCH'
         try:
+            pattern = re.compile(row['pattern'], re.I)
             status, section, _, _ = locate(row, read(row['file']))
-            section = norm(section) if status == 'ok' else ''
-            found = re.search(row['pattern'], section, re.I) if section else None
+            found = pattern.search(norm(section)) if status == 'ok' else None
         except (OSError, ValueError, re.error):
             found = None
         if found is not None:
-            span = found.group(0)
-            flip_from = norm(row['flip_from'])
-            flip_to = norm(row['flip_to'])
-            where = section.find(flip_from) if flip_from else -1
-            if occurrences(section, flip_from) != 1:
-                after = 'NO FLIP (flip_from occurs %d times)' % occurrences(section, flip_from)
-            elif found.start() <= where and where + len(flip_from) <= found.end():
-                inside = where - found.start()
-                after = span[:inside] + flip_to + span[inside + len(flip_from):]
+            at = found.start()
+            keys = [(found.start(n) - at, found.end(n) - at) for n in range(1, pattern.groups + 1) if found.start(n) >= 0]
+            span = bracketed(found.group(0), keys)
+            number = flip_number(row, pattern)
+            if number is None or found.start(number) < 0:
+                after = 'NO FLIP (flip_term names no key term)'
             else:
-                after = span + ' [flip outside the span: %s -> %s]' % (flip_from, flip_to)
+                fs, fe = found.start(number) - at, found.end(number) - at
+                flip_to = norm(row['flip_to'])
+                delta = len(flip_to) - (fe - fs)
+                moved = []
+                for s, e in keys:
+                    if (s, e) == (fs, fe) or e <= fs:
+                        moved.append((s, e) if (s, e) != (fs, fe) else (fs, fs + len(flip_to)))
+                    elif s >= fe:
+                        moved.append((s + delta, e + delta))
+                    elif s <= fs and e >= fe:
+                        moved.append((s, e + delta))
+                text = found.group(0)
+                after = bracketed(text[:fs] + flip_to + text[fe:], moved)
         lines.append('\t'.join([row['id'], row['file'], span, after]))
     return lines
 
@@ -290,7 +393,7 @@ def main(argv):
     if command == 'check':
         sys.stdout.write('critical-rules: %d rows hold\n' % len(rows))
     else:
-        sys.stdout.write('critical-rules: controls hold: %d rows, (a) (b) (c) each fail as required, (d) refusals shown\n' % len(rows))
+        sys.stdout.write('critical-rules: controls hold: %d rows, (a) (b) (c) (e) each as required, (d) refusals shown\n' % len(rows))
     return 0
 
 

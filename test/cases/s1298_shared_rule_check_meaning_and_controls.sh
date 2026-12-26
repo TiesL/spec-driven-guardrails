@@ -86,6 +86,7 @@ unbracketed="$(printf '%s\n' "$list_out" | awk -F'\t' '{ span = $3; n = gsub(/\[
 SC="$SANDBOX/scratch"
 mkdir -p "$SC"
 FENCE='```'
+CURLY=$'\xe2\x80\x99' # U+2019, the curly apostrophe, as UTF-8 bytes (bash 3.2 has no \u)
 # shellcheck disable=SC2016 # literal backticks and asterisks of the scratch document
 printf '%s\n' \
   '# Title' '' \
@@ -109,7 +110,7 @@ printf '%s\n' \
   '## Delta' '' \
   'Always check first. Always check again.' '' \
   '## Epsilon' '' \
-  'Agents don’t skip the gate.' > "$SC/doc.md"
+  "Agents don${CURLY}t skip the gate." > "$SC/doc.md"
 printf '%s\n' '## Alpha' '' 'same text' '' '## Alpha' '' 'same text' > "$SC/dup.md"
 
 EFF='scratch effect'
@@ -234,7 +235,7 @@ put n1 "$(swap "$BASE" '(never merge)\W{1,3}(without review)' '(never)\W{1,3}(me
 refused n1-without-in-the-free-text check a.2 "negation word 'without' outside the key terms"
 twin n1-without-in-the-free-text
 put n2 "$(swap "$BASE" '(agents don.t skip)\W{1,3}(the gate)' '(agents).{0,8}(skip the gate)')"
-refused n2-curly-nt-in-the-free-text check e.1 "negation word 'don’t' outside the key terms"
+refused n2-curly-nt-in-the-free-text check e.1 "negation word 'don${CURLY}t' outside the key terms"
 twin n2-curly-nt-in-the-free-text
 put n3 "$(swap "$BASE" '(run adopt\.sh).{0,5}(never repair)' '(run adopt\.sh).{0,11}(repair)')"
 refused n3-never-in-the-free-text check b.2 "negation word 'never' outside the key terms"
@@ -313,11 +314,11 @@ mutant a '    if pattern.search(cut):' '    if False:'
 runs a
 survives_refused a controls 'control (a) deletion' "$(cat "$SANDBOX/c1.tsv")"
 # control (c) disabled: only the arm with a loose key term catches it.
-mutant c '        if not section_problems(row, pattern, flipped):' '        if False:'
+mutant c '        if not section_problems(row, pattern, flipped, reversed_text=True):' '        if False:'
 runs c
 survives_refused c controls 'control (c) reversal' "$(cat "$SANDBOX/c2.tsv")"
 # control (e) disabled: only the arms with a pinned free word or mark catch it.
-mutant e '            if section_problems(row, pattern, changed):' '            if False:'
+mutant e '        if failed:' '        if False:'
 runs e
 survives_refused e controls "control (e) rewording: free word 'on'" "$(cat "$SANDBOX/c5.tsv")"
 survives_refused e-mark controls "control (e) rewording: free mark ':'" "$(cat "$SANDBOX/c6.tsv")"
