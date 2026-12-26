@@ -30,77 +30,188 @@ the readers of the freeze.
 - Every dropped link and file below was merged at or before R (the commits after R
   that touch the freeze files are #1022's and #1169's, so no link merged after R was dropped).
 
-### Dropped links (one pair file each; 21 links, 88 pairs counting the one folded in from S626's fixture)
+Every row below names its decision record and its repository paths in full. Every path in
+a "Paths" or "Held at R in" column exists at R
+(`git cat-file -e bf05422a82c5b402f196a1e4062581be15ab570c:<path>`), except
+`test/fixtures/backlog-698-exact.py` as it stood at the PR base (named in the S849 row of
+the kept links). Where the text below says `SKILL.md` alone, it means
+`skills/role-contracts/SKILL.md`.
 
-| Issue | Pairs | Decision record |
-|---|---|---|
-| #724 | 7 | A65 |
-| #726 | 2 | A68 |
-| #782 | 1 | decision D2 on issue 779 (A68 area) |
-| #787 | 2 | A68 addendum 2 |
-| #684 | 21 (20 in the pair file, 1 folded in from the S626 fixture) | A72 |
-| #698 | 4 | A78 |
-| #807 | 1 | A80 |
-| #832 | 4 | A82 |
-| #695 | 2 | A77 D4, addendum 2 D8 |
-| #735 | 8 | A95, A97 |
-| #699 | 5 | A96, A97 addendum 6 section 8 |
-| #953 | 5 | A97 addendum 7 |
-| #988 | 1 | D988-1 |
-| #762 | 1 | A92 D3, D4, D5' |
-| #1010 (with #1108) | 4 | A128 D2, D5 item 5, D205 |
-| #1047 | 2 | A96 addendum 1 decisions 6-7 |
-| #1131 | 1 | A127 D1 |
-| #1076 | 4 | A119 addendum 1 |
-| #1065 | 1 | A108 addendum 10, decisions 149 and 156 |
-| #1052 | 5 | A113 D11 |
-| #981 | 7 | A93 addendum 1 |
+### Dropped links (21 links, 88 pairs; one pair file each)
 
-The pair files were `test/fixtures/backlog-<issue>-substitutions.json`, one per row
-above. Two more pair files went with them: #979 (3 pairs on `hooks/pre-commit`, A104
-decision 3) and #762's merge-risk file (2 pairs, A92 D5 and addendum 3). #1022's and
-#1169's pair files stay.
+Each pair file is `test/fixtures/backlog-<issue>-substitutions.json`, and the Paths
+column holds the keys of its `changes` (and of `fold_into_link2` for #684). The count of
+pairs is `git grep -c -E '^      \[$'` on that file at R.
 
-### Dropped base table
+| Issue | Decision record | Paths its pairs edit | Pairs | Pair file at R |
+|---|---|---|---|---|
+| #724 | A65 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` | 7 | `test/fixtures/backlog-724-substitutions.json` |
+| #726 | A68 | `skills/role-contracts/SKILL.md` | 2 | `test/fixtures/backlog-726-substitutions.json` |
+| #782 | decision D2 on issue 779 (A68 area) | `skills/role-contracts/SKILL.md` | 1 | `test/fixtures/backlog-782-substitutions.json` |
+| #787 | A68 addendum 2 | `skills/role-contracts/SKILL.md` | 2 | `test/fixtures/backlog-787-substitutions.json` |
+| #684 | A72 | `skills/role-contracts/SKILL.md`, `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` | 21 (20 under `changes`, 1 under `fold_into_link2`) | `test/fixtures/backlog-684-substitutions.json` |
+| #698 | A78 | `skills/role-contracts/SKILL.md` | 4 | `test/fixtures/backlog-698-substitutions.json` |
+| #807 | A80 | `skills/role-contracts/SKILL.md` | 1 | `test/fixtures/backlog-807-substitutions.json` |
+| #832 | A82 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` | 4 | `test/fixtures/backlog-832-substitutions.json` |
+| #695 | A77 D4, addendum 2 D8 | `skills/role-contracts/SKILL.md`, `hooks/pre-commit` | 2 | `test/fixtures/backlog-695-substitutions.json` |
+| #735 | A95, A97 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/SKILL.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/fixtures/orchestrator-core-pins.tsv` | 8 | `test/fixtures/backlog-735-substitutions.json` |
+| #699 | A96, A97 addendum 6 section 8 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/SKILL.md`, `test/behavior/orchestrator-scenarios.md`, `test/fixtures/orchestrator-core-pins.tsv` | 5 | `test/fixtures/backlog-699-substitutions.json` |
+| #953 | A97 addendum 7 | `skills/role-contracts/ORCHESTRATOR.md` | 5 | `test/fixtures/backlog-953-substitutions.json` |
+| #988 | D988-1 | `skills/role-contracts/SKILL.md` | 1 | `test/fixtures/backlog-988-substitutions.json` |
+| #762 | A92 D3, D4, D5' | `skills/role-contracts/SKILL.md` | 1 | `test/fixtures/backlog-762-substitutions.json` |
+| #1010 (with #1108) | A128 D2, D5 item 5, D205 | `skills/role-contracts/SKILL.md` | 4 | `test/fixtures/backlog-1010-substitutions.json` |
+| #1047 | A96 addendum 1 decisions 6-7 | `skills/role-contracts/ORCHESTRATOR.md` | 2 | `test/fixtures/backlog-1047-substitutions.json` |
+| #1131 | A127 D1 | `skills/role-contracts/ORCHESTRATOR.md` | 1 | `test/fixtures/backlog-1131-substitutions.json` |
+| #1076 | A119 addendum 1 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/SKILL.md` | 4 | `test/fixtures/backlog-1076-substitutions.json` |
+| #1065 | A108 addendum 10, decisions 149 and 156 | `skills/role-contracts/SKILL.md` | 1 | `test/fixtures/backlog-1065-substitutions.json` |
+| #1052 | A113 D11 | `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` | 5 | `test/fixtures/backlog-1052-substitutions.json` |
+| #981 | A93 addendum 1 | `skills/role-contracts/SKILL.md`, `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` | 7 | `test/fixtures/backlog-981-substitutions.json` |
 
-The #706 table (A64) held 20 pairs over 7 paths:
-`hooks/rules.sh` 3, `hooks/git-guardrails` 1 (kept as the pair-only invariant above),
-`hooks/pre-commit` 1, `skills/role-contracts/SKILL.md` 6,
-`skills/role-contracts/ORCHESTRATOR.md` 2,
-`skills/role-contracts/orchestrator-rules.tsv` 5, `test/behavior/orchestrator-scenarios.md` 2.
+The 21 pair files hold 88 pairs. #684's 21st pair is in its pair file, under
+`fold_into_link2`; `merge-risk-646.py` folded it into Link 2's pair at load time (the
+earlier wording "1 folded in from the S626 fixture" put it in the wrong place). Two more
+pair files went with the links, listed once each in the next table. #1022's and #1169's
+pair files stay. At R, `git grep -c` over all 24 JSON pair files (21 link files, the
+base table, #979's file and #762's merge-risk file) gives 113 pairs: 88 + 20 + 3 + 2.
+
+### Dropped base table and the other pair files
+
+| Store | Decision record | Paths its pairs edit | Pairs | Held at R in |
+|---|---|---|---|---|
+| The #706 base table | A64 | `hooks/rules.sh` 3, `hooks/git-guardrails` 1 (kept as the pair-only invariant above), `hooks/pre-commit` 1, `skills/role-contracts/SKILL.md` 6, `skills/role-contracts/ORCHESTRATOR.md` 2, `skills/role-contracts/orchestrator-rules.tsv` 5, `test/behavior/orchestrator-scenarios.md` 2 | 20 | `test/fixtures/wip-706-substitutions.json` |
+| #979's pair file | A104 decision 3 (maintainer decision 32) | `hooks/pre-commit` | 3 | `test/fixtures/backlog-979-substitutions.json` |
+| #762's merge-risk pair file (S593's `SKILL762` group is the same store, listed here once) | A92 D5 and addendum 3 (the comment of `SKILL762`: "#762 (A92 D5 and addendum 3)") | `skills/pre-merge-review/SKILL.md` | 2 | `test/fixtures/backlog-762-pmr-substitutions.json`, read by `test/fixtures/temporary-panel-645.py` |
+
 The record now holds eight paths with empty lists, plus the pair-only entry.
 
-### Dropped inline groups of S593's fixture
+### Dropped inline groups
 
-S593 held its own pairs beside the chain: the gate group of #828 (7, A89 addendum 2),
-the #759 groups (6 + 7 + 2, A90 addenda 1 and 2), the #762 skill group (2), the #735
-groups (5 skill, 4 gate, 7 emitter; A97), the #1047 pairs it folded in (2, A96 addendum
-1), the agent-dispatch pairs (3; A59 and #685, then #953, A97 addendum 7), the pre-push
-pairs (5, A107 addendum 4, #1035), the emitter pairs (2, #1023, A132 D3), the first two
-pre-merge-review skill pairs (A62 addendum 1, #713, and A71 addendum 1, #767) and the
-#695 and #979 hook pairs it read from the pair files above. S593 now compares every
-pinned path with its bytes at R; `SUBSTITUTIONS` is empty, and a link merged after R
-registers its group there.
+Each group is a store of pairs that sat in a fixture beside the chain. The decision record
+is the one the group's source comment names at the PR base `8827944`. S593's groups were
+in `test/fixtures/temporary-panel-645.py`; S626's group in `test/fixtures/merge-risk-646.py`.
 
-### Dropped from other cases
+| Group | Decision record (its source comment) | Paths its pairs edit | Pairs | Held at R in |
+|---|---|---|---|---|
+| S593, first two pairs of `SUBSTITUTIONS['skills/pre-merge-review/SKILL.md']` | A62 addendum 1 (#713, maintainer D3 2026-11-20) for the `wip/` to `prep/` pair; A71 addendum 1 (#767, D1) for the Link 2 paragraph pair | `skills/pre-merge-review/SKILL.md` | 2 | `test/fixtures/temporary-panel-645.py` |
+| S593, `GATE828` | A89 addendum 2 (#828; maintainer D853-10, option A, 2026-12-05; reserved-protection edit, A54 D6) | `skills/pre-merge-review/model-record-gate.sh` | 7 | `test/fixtures/temporary-panel-645.py` |
+| S593, `PO759` | A90 addenda 1 D4 and 2 (#759; maintainer Q1 "as recommended", 2026-12-06; reserved-protection edit, A54 D6) | `pipeline-override.sh` | 6 | `test/fixtures/temporary-panel-645.py` |
+| S593, `GATE759` | the same A90 addenda 1 D4 and 2 | `skills/pre-merge-review/model-record-gate.sh` | 7 | `test/fixtures/temporary-panel-645.py` |
+| S593, `SKILL759` | the same A90 addenda 1 D4 and 2 | `skills/pre-merge-review/SKILL.md` | 2 | `test/fixtures/temporary-panel-645.py` |
+| S593, `SKILL735` | A97 (#735; maintainer D8, option A; A97 addendum 1 item 4 and addendum 3; reserved-protection edit, A54 D6) | `skills/pre-merge-review/SKILL.md` | 5 | `test/fixtures/temporary-panel-645.py` |
+| S593, `GATE735` | the same A97 (#735) | `skills/pre-merge-review/model-record-gate.sh` | 4 | `test/fixtures/temporary-panel-645.py` |
+| S593, `EMIT735` | the same A97 (#735) | `skills/pre-merge-review/model-record-emit.sh` | 7 | `test/fixtures/temporary-panel-645.py` |
+| S593, `SKILL1047` (folded into `SKILL735`'s second pair) | A96 addendum 1 Decision 9, with the A97 D8 mechanism (#1047; reserved-protection edit, A54 D6) | `skills/pre-merge-review/SKILL.md` | 2 | `test/fixtures/temporary-panel-645.py` |
+| S593, agent-dispatch pairs | #685 Part A (A59) for the role rename; #953 (A97 addendum 7) for the two launch-flag pairs | `hooks/agent-dispatch.py` | 3 | `test/fixtures/temporary-panel-645.py` |
+| S593, emitter pairs of #1023 | A132 D3 (#1023) | `skills/pre-merge-review/model-record-emit.sh` | 2 | `test/fixtures/temporary-panel-645.py` |
+| S593, pre-push pairs | A107 addendum 4 (#1035), the required-scan mode of A56 addendum 9 section 2 (maintainer D6 on #731) | `hooks/pre-push` | 5 | `test/fixtures/temporary-panel-645.py` |
+| S626's `ROLE_CONTRACTS_SUBSTITUTIONS` and its two rename pins | A71 addendum 1 D2 (#767) for the Link 2 pair, with A72 addendum 1 D7 (#684, maintainer Q1) for the fold into it; the other three pairs and the pins name no record in their source (the two `wip/` to `prep/` pairs; the deferred-lows paragraph, equal to #807's pair, A80; the two rename pins turn the retired role name into `Developer`, which is A59 as S593's comment names it) | `skills/role-contracts/SKILL.md` | 4 pairs + 2 rename pins (counts 2 and 10) | `test/fixtures/merge-risk-646.py` |
 
-- S626's fixture held four role-contracts substitution pairs (A71 addendum 1, #767,
-  including the #684 fold) and two role-name rename pins (A59). They are gone: its
-  expected bytes are the record's bytes for that path, and its mutants are the extra
-  byte and the one flipped byte.
-- S725's after-table (`AFTER_TABLE`) and its per-link loops are gone; it asserts the
-  record, the chain (#1022 and #1169 only), the pair-only entry and the duty controls.
-- S855 keeps the QA-scope sentence count and the `qa-scope` pin; its table arms went.
-- Retired scenarios (C2): S849, S1015, S1050, S1111, S1189, S1215.
-- S849's copies of the kept links' pairs: #1022 (A134 D9 and D10) 2 pairs and #1169 (A146
-  decision 1, addendum 1) 1 pair, all on `skills/role-contracts/SKILL.md`, written out a
-  second time in `test/fixtures/backlog-698-exact.py` with their place, omission, reverse and
-  extra-byte controls. They went with S849 (A142 D7, addendum 4) although the links stay. The
-  copies were not at R; the fixture is named at the PR base
-  `6c9ad154fdf9745213abaaae700076c1bdd2c139`, where `git cat-file -e` finds it. The shared
-  consumers (S725, S626, S659) hold the links' bytes through the chain. Known limit: a change
-  to the checklist text in `SKILL.md` together with `new` in the pair file is accepted, as for
-  every link after a restart; the pair file's diff and S1352's fenced block are what Review reads.
+S593 now compares every pinned path with its bytes at R; its `SUBSTITUTIONS` is empty,
+and a link merged after R registers its group there.
+
+### Readers and copies of the stores above (no pairs of their own)
+
+| Reader | Decision record (its source comment at the base) | Paths | What it read | Held at R in |
+|---|---|---|---|---|
+| S725's `AFTER_TABLE` and its per-link loops | #784 D1 (maintainer, reserved protection) for the Link 2 pair; D695-2 for #695's hook pair; #979 (A104 decision 3, maintainer decision 32) for #979's three hook pairs | `skills/role-contracts/SKILL.md`, `hooks/pre-commit` | 1 Link 2 pair, #695's 1 and #979's 3 hook pairs (5 in all, all counted above) | `test/cases/s725_exact_freeze_allowances.sh` |
+| S593's `HOOK695` and `HOOK979` | A77 D4 and addendum 2 D8 (#695); A104 decision 3, maintainer decision 32 (#979) | `hooks/pre-commit` | #695's 1 and #979's 3 pairs (counted above) | `test/fixtures/temporary-panel-645.py` |
+| S855's table arms | A77 D4, addendum 2 D8 (#695, the QA-scope pair; the arms asserted the loader names `AMENDMENTS_695`, the pair is the one QA-scope pair on `SKILL.md`, it occurs once in the file and folds once into the #706 table) | `skills/role-contracts/SKILL.md` | #695's QA-scope pair (counted above) | `test/cases/s855_pending_contract_allowance.sh` |
+
+S725 now asserts the record, the chain (#1022 and #1169 only), the pair-only entry and the
+duty controls. S855 keeps the QA-scope sentence count and the `qa-scope` pin.
+
+### Retired cases and the checks that compared frozen text with something other than the chain
+
+Retired scenarios (C2): S849, S1015, S1050, S1111, S1189, S1215. Three of them held
+checks that compared the frozen text with something other than the chain: S849 (copies of
+pairs), S1015 (fact and forbidden-token sets) and S1111 (equality with an accepted-text
+file). None of the three is replaced by a case that reads the same oracle; each row says
+what is left.
+
+S849's copies of the dropped links' pairs (`test/cases/s849_chain_exact_allowance.sh`
+and `test/fixtures/backlog-698-exact.py`, both at R; every pair is on
+`skills/role-contracts/SKILL.md`). Each copy was "written out here so the pin does not
+trust the pair file" and came with omission, reverse and extra-byte controls:
+
+| Link | Decision record (its source comment) | Pairs copied |
+|---|---|---|
+| #807 | A80 (accepted 2026-12-01, issue 807 comment 7302162258) | 1 |
+| #695 | A77 D4 | 1 |
+| #735 | A97 addendum 2 and addendum 4 finding 5 | 1 |
+| #699 | A97 addendum 6, sections 4 and 8 | 1 |
+| #988 | D988-1 (issue 988 comment 7579483713) | 1 |
+| #1010 (with #1108) | A128 D2 and D5 items 5 and 6 (D205), with the place controls of A128 D5 item 5 | 4 |
+| #1076 | A119 addendum 1 (E13 item 4, E14; D180 option (a), "180: 1") | 3 (its SKILL.md pairs) |
+| #1065 | A108 addendum 10, Decision 149 (equal to `test/fixtures/temporary-role-resources-149.txt`) | 1 |
+| #981 | A93 addendum 1 | 1 |
+
+That is 14 pairs of nine dropped links. Two more links were compared by S849 against their
+pair files only, with no copy: #698 (A78, 4 pairs) and #762 (A92 D4, addendum 3, 1 pair;
+the case held it "in its own JSON, not learned from the file"). What is left of them: S725, S626 and S659 hold the bytes of `SKILL.md` at R whole-file, and
+a later link adds its pair file and chain entry. A later link whose pair file and
+`SKILL.md` change together is accepted by every case; the pair file's diff is what Review
+reads.
+
+S849's copies of the kept links' pairs: #1022 (A134 D9 and D10) 2 pairs and #1169 (A146
+decision 1, addendum 1) 1 pair, all on `skills/role-contracts/SKILL.md`, written out a
+second time in `test/fixtures/backlog-698-exact.py` with their place, omission, reverse and
+extra-byte controls. They went with S849 (A142 D7, addendum 4) although the links stay. The
+copies were not at R; the fixture is named at the PR base
+`6c9ad154fdf9745213abaaae700076c1bdd2c139`, where `git cat-file -e` finds it. The shared
+consumers (S725, S626, S659) hold the links' bytes through the chain. Known limit: a change
+to the checklist text in `SKILL.md` together with `new` in the pair file is accepted, as for
+every link after a restart; the pair file's diff and S1352's fenced block are what Review reads.
+
+S1015's checks (`test/cases/s1015_contract_pair_exact.sh`, through the `d4` group of
+`test/fixtures/read-block-762.py`; decision record #762 AC5 and AC7, A92 D4 and addendum 3;
+paths `skills/role-contracts/SKILL.md`, `test/fixtures/backlog-762-substitutions.json`
+and `test/fixtures/wip-706-substitutions.py`, all at R). The `d4` group and its sets went
+with the case; `read-block-762.py` keeps its `policy` and `policy-text` groups:
+
+- eight rule facts of the read-restriction paragraph, as regexes on its meaning: refused
+  read as the trigger, stop the work, report the path, report the tool, report the refusal
+  text, never read the file through another tool, never change a setting, never add a
+  directory;
+- nine facts of the literal-path paragraph: type the value, never the variable; no other
+  `$` expansion; why (a read-restricted project refuses or asks); the dispatch prompt as the
+  source; `printenv SPEC_DRIVEN_GUARDRAILS_DIR`; an empty value stops the step; the report
+  says the variable is empty; it names the script; no search for the checkout another way;
+- five forbidden tokens in the literal-path paragraph: `readlink`, `find`,
+  `.guardrails/source`, a Codex branch and a read of the checkout;
+- the shape of the pair (one path, one pair, the new text is the anchor and exactly two
+  paragraphs) and that `SKILL.md` carries the new text once, with the omit, duplicate and
+  wrong-byte plants.
+
+S1111's check (`test/cases/s1111_m7_pairs_enter_the_706_chain.sh`, through
+`test/fixtures/m7-chain-1065.py`; decision record A108 addendum 10, Decisions 149 and 156;
+paths `skills/role-contracts/SKILL.md`, `test/fixtures/backlog-1065-substitutions.json`
+and `test/fixtures/temporary-role-resources-149.txt`, all at R). It compared the
+"Temporary role resources" subsection and the pair's new text with the maintainer-accepted
+text `test/fixtures/temporary-role-resources-149.txt` byte for byte, and refused four
+forbidden tokens in the new text (`after-merge:`, `pipeline-done:`, `scope=pipeline`,
+`active:pipeline-open`). The accepted-text file stays in the tree; at the head only S742
+(`test/cases/s742_resource_core_unchanged_log_fields.sh`) reads it, as the control that its
+own check is satisfiable. Nothing compares the subsection with it any more. The
+subsection's guard is now S1298's rows `s741.3` to `s741.14` (#1028), one per paragraph,
+each red when a sentence it names is deleted from the subsection in a scratch copy; S725,
+S626 and S659 still hold the whole file.
+
+Group judgment for S1013 and S1014 (write-spec, "Which criteria get a test"; QA's
+proposal, for the Reviewer to check). Both scenarios say what an agent does when a read is
+refused (stop, report, never read the file through another tool, never change a setting,
+never add a directory) and how it runs a guardrails script (the literal value, never the
+variable; stop when it is empty). Losing a sentence has an effect, so neither is group A.
+The effect is not high: it is not on the scenario artifact, test provenance, the test
+oracle or a review-only scenario's group and guard, so Review sees it in the pair file's
+diff and in `SKILL.md`. A whole-file freeze is a guard for an effect that is not high, and
+S725 (with S626 and S659) compares `skills/role-contracts/SKILL.md` whole-file with R's
+bytes plus the chain, with no allowance for a changed paragraph. Both are therefore group B,
+"guarded by S725", which is what their markers say; S1015 was a second named guard and its
+meaning checks are gone. The limit is the one every link carries after a restart: a link
+that rewords the paragraph and changes `SKILL.md` with it passes every case, and the pair
+file's diff, read at thorough Review, is what stops it. Adding rows to S1298 for the two
+paragraphs would make that stop mechanical; it costs two rows and is the maintainer's call,
+not part of this decision.
 
 ### Re-pinned digests (S548's snapshots)
 
