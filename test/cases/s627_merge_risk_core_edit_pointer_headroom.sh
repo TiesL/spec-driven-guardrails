@@ -61,15 +61,15 @@ wf="$SANDBOX/wf-$long"
 clone "$wf"
 while IFS= read -r p; do [ -n "$p" ] && fail "S627/pointer — $p"; done < <(pointer_problems "$wf")
 while IFS= read -r p; do [ -n "$p" ] && fail "S627/projection — $p"; done < <(projection_problems "$wf")
-# The #646 mention belongs only in #679's process-multi-agent-roles v4 reason.
+# The #646 mention belongs only in the process-multi-agent-roles Meaning version field (#679's v4 reason, kept in #1169's v5 field).
 awk '
   /^## process-multi-agent-roles$/ { in_row = 1 }
   /^## / && !/^## process-multi-agent-roles$/ { in_row = 0; in_reason = 0 }
-  in_row && /^- \*\*Meaning version:\*\* 4 —/ { in_reason = 1; next }
+  in_row && /^- \*\*Meaning version:\*\* 5 —/ { in_reason = 1; next }
   in_reason && /^- \*\*/ { in_reason = 0 }
   !in_reason && index($0, "#646") { found = 1 }
   END { exit !found }
-' "$TEST_REPO_ROOT/CHANGES.md" && fail "S627/meaning — CHANGES.md carries #646 outside #679's v4 reason"
+' "$TEST_REPO_ROOT/CHANGES.md" && fail "S627/meaning — CHANGES.md carries #646 outside the v5 Meaning version field"
 
 # --- mutation checks ----------------------------------------------------------
 m="$SANDBOX/m-$long"

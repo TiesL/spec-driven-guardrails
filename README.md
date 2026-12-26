@@ -300,7 +300,7 @@ the release-branch tier (the `release-branch-workflow` question; its answer goes
 **Adopting the five-role pipeline.** `adopt.sh` symlinks the `role-contracts` skill into every
 adopted project like any other skill. Whether the project actually follows the pipeline is the
 opt-in `process-multi-agent-roles` question in `CHANGES.md` (default: `question`, no general
-preference). Existing adopters answer the meaning v4 readoption question for the temporary-decision duties and conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
+preference). Adopters that answered under an older meaning version are asked to confirm again: v5 adds the Reviewer security checklist (#1169), v4 the temporary-decision duties and the conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
 The skill is self-contained: it names the `role:<name>` labels and the `model-record` markers,
 and points at canonical installed skills. Built-in Claude Code review capabilities (`security-review`, `code-review`) remain runtime-dependent; unavailable required dispatch/capability is handled through the shared stop/override contract.
 
