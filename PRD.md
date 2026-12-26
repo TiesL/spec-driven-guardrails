@@ -4193,14 +4193,15 @@ judgment, but a role writes its own report.
 The words of item 5 are the maintainer's to accept and are still open.
 
 The exact-bytes freeze on contract text compares each frozen file with a historical base plus a
-chain of approved changes. Every approved edit adds one link, so the chain only grows: 22 links
+chain of approved changes. Every approved edit adds one link, so the chain only grows: 23 links
 today over one base, and every edit and every long branch has to reconcile all of them. The
 protection stays; the growth stops.
 
 1. **What restarts.** At each release, QA takes the commit that carries the release tag as the new
    base for every freeze that applies approved changes to a historical base, empties the chain
    of the changes made up to that commit, and re-pins the digests of the frozen files from that
-   commit's bytes, once. A change merged after the release commit stays a link on the new base.
+   commit's bytes, once. A change merged after the release commit stays a link on the new base. At
+   the first reset two such links stay: #1022's and #1169's.
 2. **What does not change.** The frozen files, the comparison (exact bytes, count-one pairs), the
    mutation controls and the structural authority assertions. Between releases the freeze works as
    it does now: an edit of a frozen file is accepted only with its own approved link. The reset
