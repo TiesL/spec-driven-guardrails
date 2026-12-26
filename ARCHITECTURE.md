@@ -42743,6 +42743,7 @@ thread.**
 - [V] A second `grade` would refuse `write-once` on the first projection.
 - **Rule.** `grade` appends `grading-start` with `n` (1, 2, ...) after its last
   opening check, the pool's, and before its first store and launch.
+  *(Amendment 7, D14: at the admission of the first grader.)*
   - **Finished** means that a `grading` entry exists, whatever its status:
     `complete`, `control-failed`, `capacity`, `profile-drift` or
     `credential-hit`. `grade` then refuses `already-graded`, as today.
@@ -42773,7 +42774,8 @@ thread.**
 pre-checks.**
 
 - Log the printed `process-group id` of `run`, `grade`, `author` and `preflight`.
-- Stop with `kill -TERM -- -<id>` and wait for the process to end; its session
+- *(Replaced by Amendment 7, D15: `kill -TERM <id>`, not to the group.)* Stop with
+  `kill -TERM -- -<id>` and wait for the process to end; its session
   gets 10 s before it is killed. SIGKILL comes only if it does not end.
 - Do not stop with Ctrl-C or by closing the terminal. [V] In `run` Ctrl-C ends the
   main thread while the workers still hold sessions, and SIGHUP has no handler
@@ -42846,6 +42848,199 @@ exists; a judgment from before the latest `grading-start` reaches a result; or a
 repeat overwrites a file of an earlier pass.
 
 **Effort:** Developer small to medium (about 60-90 lines), QA medium.
+
+**Amendment 7, 2026-12-25 — a grading's start is recorded with its first grader,
+the stop goes to the runner's pid and not to its group, and an announced hit
+always closes the grading (#1156; D12, D13, L2; PR #1152 Review round 2, findings
+`stop-before-first-grader-records-a-start`, `group-term-can-kill-the-tree-end-ps`
+and `hit-with-left-copy-leaves-grading-repeatable`).** [V] means read at
+d52fab26; nothing was run.
+
+**D14 — `grading-start` is recorded when the first grader is admitted (#1156 AC1;
+replaces D13's "after its last opening check ... and before its first store and
+launch").**
+
+- [V] `op_grade` appends `grading-start` without looking at the recorded stop, and
+  the launch after it is then refused. The start stands, no grader ran, and `run`
+  refuses `already-graded` for good.
+- A check directly before that append is not enough. Between the append and the
+  first process lie a stored projection, a corpus copy, the session, and in a live
+  run its proxy and denial capture. A stop there would still close `run`.
+- **Rule.** The start is recorded inside the Runner's own admission of the first
+  grader: under its start lock, after its stop test, before the process is
+  created. There a start and a stop already exclude each other (R3).
+  - `Attempt` carries an optional callable, empty by default. `Runner.run` calls
+    it at that point, before it sets `started` or `left`. `launch_session` takes
+    it as an optional argument and sets it; no Adapter changes.
+  - `Grading` gives one that acts once: a recorded stop raises `OperatorStop`;
+    otherwise it appends `grading-start` with this call's `n`. The recorded stop
+    is tested too because the thread that turns it into the Runner's stop polls,
+    so the Runner's own test can be up to 50 ms late.
+  - The callable takes the ledger's lock inside the Runner's lock. [V] In `grade`
+    nothing takes them in the other order.
+- `op_grade` also raises `OperatorStop` when a stop was recorded by the end of the
+  opening checks. An ordinary early stop then uses up no pool parent.
+- **What a stopped call may leave** is the first control's projection file, which
+  no ledger entry names. Until this call has recorded its start, that one store may
+  overwrite. Such a file belongs to no pass, and the write-once rule holds from
+  the start on. Without this the next `grade` would refuse `write-once`.
+- The ledger is then unchanged, so the sealed copy is still current: the next
+  `grade` needs no `seal` or `push`, and gets the same `n` and paths.
+- D13 keeps its guarantee: the start is in the ledger before a grader process
+  exists, so `run` cannot slip in. A process creation that itself fails leaves a
+  start; that is an unfinished grading.
+- Falsifying check, S1320. `grade` is held, once in its opening checks and once
+  after the first projection is stored but before the first process; SIGTERM to
+  the pid. Each ends `stopped`, exit 4, with no grader and the ledger's bytes
+  unchanged; `run` is not refused `already-graded`; a direct `grade` ends `graded`.
+  The first arm runs again on an unfinished grading that was sealed and pushed: no
+  `n`=2 from the stopped call. Control: a stop after a grader started leaves its
+  start. Red today in all three. The second arm stays red for a check that only
+  precedes the append.
+
+**D15 — The documented stop is `kill -TERM <id>`, without the group form (#1156
+AC2; replaces the stop form of D12's operating rules and of A107 D5 "Stop").**
+`<id>` is still the number of the printed `process-group id` line. The operation
+leads its group, so that number is its own pid, also when a relay was forked [V].
+
+- **Why the group form was chosen.** A107 D5 made "stop" a signal to the group,
+  as the safe scope (MG9), when the group was the only handle on the sessions.
+  Amendment 6 copied that form. Since then the runner itself stops its children
+  (R3) and ends each session's tree by pid (B5). The relay already forwards SIGTERM
+  to the pid only. S1318 tested both forms, but the group form only while no
+  helper process ran.
+- **Why the pid form is right.** The runner has the handler; its helpers do not. A
+  group TERM reaches, besides `ps` [V]:
+  - the denial capture (`log stream`) and the fence of a live session. A `run`
+    pair whose sessions had already returned can then be sealed with
+    `denied-other`, a forbidden-action code the reviewer did not cause;
+  - `git` in the opening checks, which can turn a stop into a refusal;
+  - the live preflight's canary, and the runtimes' own children, before the
+    runtime was asked to stop.
+- **The fix in code is not small.** Shielding `ps` alone is a few lines, but it
+  does not make the group form safe. Shielding every helper needs a rule for each
+  present and future child: those in another group escape the group's stray check,
+  and a helper that blocks SIGTERM no longer ends on the runner's own TERM. With
+  the pid form no helper is signalled at all, and that is one word in the command.
+- **One code change is needed.** [V] `Dispatcher.go()` puts SIGTERM's default back
+  when its workers end. A second TERM, while `run` writes its `stop` entry or
+  sweeps its strays, then kills the runner. `run` keeps its recording handler until
+  the process ends, as the other three do. Its flag is read as today.
+- D12's boundary stays: a first TERM that arrives when the last session has ended,
+  the exit sweep included, changes nothing about the outcome.
+- **If the process does not end:** `kill -KILL -- -<id>`, so that its sessions do
+  not live on. This is no stop: it sweeps nothing, and the L2 checks follow.
+- **Texts that state the form**, all to say `kill -TERM <id>`, "not to the group":
+  the runner's header; `lead_process_group`'s docstring; the #1148 bullet in
+  `CHANGELOG.md`, or a #1156 bullet that replaces its last two sentences;
+  `seam.md` section 11, "An operator's stop"; amendment 6's operating rules (marked
+  there). Older entries (A107 D5, note 3 E1, the replaced L2 rule) are history.
+- Falsifying check, S1321. A stand-in `ps` is held at a session's end while the
+  documented command is sent; and, after a stop, held again in the exit sweep
+  while it is sent a second time. For `run`, `grade`, `author` and `preflight`:
+  `stopped`, exit 4, no `internal-error` or `exit-sweep-failed`, the copy swept, no
+  process left. `run`'s ledger ends with the `stopped` stop. The texts above hold
+  the one form. Red today: `run`'s second TERM, and the texts. The other arms are
+  expected green today, because the pid form already avoids the defect; the group
+  form at the same moment is their counterexample.
+
+**D16 — An announced hit closes the grading, whatever ended the call (#1156 AC3;
+taken, because it is small).**
+
+- [V] `op_grade` appends the `credential-hit` entry in two clauses, for `Withheld`
+  and for `Refused("credential-hit")`. `SessionCopyLeft` and
+  `SessionProcessesLeft` pass both by.
+- **Rule.** The two clauses become one, for every `Exception` after the
+  `NoCapacity` branch: when the process announced a hit, append `grading` with
+  status `credential-hit`; then raise the same exception. The latch
+  (`hit_announced`) is the one test. [V] Both old cases announce first.
+- The left copy or process is still printed, recorded and reported as
+  `internal-error`. Without a hit nothing changes: the grading stays unfinished.
+- **Reach.** Only an announced hit counts. [V] A value inside a left copy is no
+  announced hit: the sweep adds it to the scan set. The return of a session that
+  left a copy is neither scanned nor stored, so a value there goes unseen, but
+  reaches nothing. That a copy was left is always visible.
+- Falsifying check, S1322. A grader session in which a hit is announced and whose
+  copy cannot be removed (and one whose process end is unconfirmed): the ledger
+  gets one `grading` entry `credential-hit` and the `left` entry; after `seal` and
+  `push`, `grade` refuses `already-graded` with no grader; safety is UNRUN
+  `credential-hit`. Control: the same without a hit gets no `grading` entry. Red
+  today: no entry, and the repeat launches graders.
+
+**Operating rules for #1035's checklist**, on four other lows of #1155. No code
+checks them.
+
+- `second-interrupt-leaves-child-unstated`, **confirmed, with the check made
+  exact.** No Ctrl-C at all, not even once. After every stop, `internal-error`,
+  `exit-sweep-failed` or `exit-sweep-left`: no process with the logged group id is
+  left in a full process listing, one in state `T` (stopped) included, and no
+  login copy (`auth.json`, `.credentials.json`) stands under the run directory's
+  `sessions/`. Look at names only; never open one. Otherwise nothing is started
+  until it is settled.
+- `author-corpus-not-compared`, **corrected.** The manifest is too late: [V]
+  `author` runs before `plan`, and the manifest binds other corpora than the ones
+  `author` reads. After the first `author` call that got as far as a session, log
+  one hash over every file of `corpora/` and `lab.git/` in the run directory, names
+  included. Before each further `author` call compare it; at a difference no
+  `author`, and a new run directory from `fetch` on. In between nobody writes there,
+  and no `preflight` or `plan` runs, because both write in `corpora/`. If one had to
+  run, take the hash again directly after it, having compared directly before it.
+  An `author` accepted at the first call needs no comparison.
+- `plan-not-way-out-after-refused-preflight`, **confirmed.** D1's "it stays the way
+  out" does not hold for a refused live `preflight`: [V] the old admission is
+  retired, so a live `plan` refuses `preflight-not-shown` too. Stop and route it.
+  The way on is amendment 1's: the planned bytes back, then a new complete
+  `preflight`. A new `plan` after that needs a new approval and a new preflight.
+- `s1160-codex-reviewer-not-exercised`, **corrected.** There is no "if": every pair
+  has a Codex seat. A separate dry run is not needed and has no operation. The
+  live `preflight` is that dry run: its Codex baseline and tool-path sessions use
+  the seat's model, Adapter and profile. Before `run`, every Codex item is `shown`
+  and both sessions have a kept `stream.jsonl` that is not withheld. What preflight
+  does not show is a real verdict, so at the trial stop, before the continue value
+  is used, each of the four pairs has a Codex receipt `returned`, with its stream
+  and return kept. A failure there goes the restart route (addendum 6 §5).
+
+The two lows settled above need no rule beyond D15's stop form. #1156's L1 falls
+away with D16.
+
+**Rejected.** (a) Only a stop check before the append: see D14. (b) Withdrawing a
+start with a second entry: every reader would have to know it, and the sealed copy
+would be stale. (c) `ps` in its own session or with SIGTERM blocked: see D15. (d)
+Accepting both stop forms: one of them is unsafe. (e) A list of exception types in
+D16: the next type is forgotten.
+
+**Shares.**
+
+- QA: S1320, S1321 and S1322, committed red first where red is stated; `seam.md`
+  section 11 (the start's moment, the stop form, the closing entry).
+- Developer: `eval-run-adapters.py` (`Attempt`, `Runner.run`), `merge-risk-run`
+  (`launch_session`, `Grading`, `op_grade`, `Dispatcher.go`, the header),
+  `lead_process_group`'s docstring in `eval-run-core.py`, `CHANGELOG.md`.
+- Affected cases: S1307, S1318, S1319 (AC4); S1090 and every case that grades;
+  S1095 and S1151, for the handler `run` keeps and the Runner; S1312 and S1197, for
+  `Runner.run`. No existing assertion becomes wrong. S1318's group arms stay: they
+  hold at the moment they test, but no longer describe the documented form. A
+  harness that calls `Dispatcher.go()` in its own process keeps the recording
+  handler afterwards, so it must end by itself or by SIGKILL.
+- These are bound files, so this lands before the manifest is frozen.
+
+**AC consistency (#1156).** None is contradicted. Three wordings are for Product:
+
+- AC1, "before its first grader process has started": a TERM before `grade` has
+  its handler, a moment after the `process-group id` line, still ends it by signal
+  15 instead of `stopped`. It records no start and harms nothing.
+- AC2, "to sweep its strays at exit": met for a stop that began while a session was
+  under way. A first TERM in the exit sweep leaves the finished outcome (D12).
+- AC3's falsifying check: a store value in the copy announces no hit (D16). The
+  check needs an announced one.
+
+**Violated when:** a ledger holds a `grading-start` although the Runner admitted no
+grader in that call; a grader process exists before its pass's start is recorded; a
+text tells the operator to send SIGTERM to the group; a second SIGTERM ends one of
+the four operations by signal; or a `grade` that announced a hit ends without a
+`grading` entry.
+
+**Effort:** Developer small (about 30-40 lines), QA small to medium.
 
 ### A138 — The v0.14.0 release notes: S1191 finds the #1052 notice in any section, and the changelog section and the README row land in one commit (#1151; F15, F16, F93; amends S1191's changelog arm and, for where the notice is read, A113 D12) — Planning 2026-12-25
 

@@ -13,6 +13,19 @@ point.
 
 ## Unreleased
 
+- #1156: Stop and grading-repeat fixes before the #1035 controlled first run.
+  Stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to
+  the group, where `<id>` is the number of the printed `process-group id` line
+  (the runner's own pid), and wait for the process to end (its session gets
+  10 s). This replaces the group form that #1148 documented. Only if the process
+  does not end, `kill -KILL -- -<id>`, which is no stop and sweeps nothing. Do
+  not stop with Ctrl-C or by closing the terminal. `run` now keeps its handler
+  until it ends, so a second TERM no longer kills it in its exit sweep. `grade`
+  records `grading-start` only when its first grader is admitted, so a stop
+  before that leaves the ledger unchanged, and `run` and a direct `grade` still
+  work. A `grade` that announced a credential hit is closed (`credential-hit`),
+  also when a login copy or a process was left.
+
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
 This release closes a gap that made the merge guard skip all its checks without
