@@ -13,6 +13,13 @@ point.
 
 ## Unreleased
 
+- #1183: The report on home paths and e-mail addresses in this repository's CI
+  now masks a file name that holds `##[`, an old-style runner command, the same
+  way it masks a suspect path. `docs/threat-model.md` now says which home paths
+  and addresses the report skips, which test cases read the workflow files, when
+  the Reviewer contract calls for `security-review`, and which token the zizmor
+  job's steps get. What the report matches is unchanged. Nothing changes for
+  adopters.
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on
