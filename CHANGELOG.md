@@ -18,8 +18,12 @@ point.
   every Review round, whether or not a trigger category is touched, and reports
   it as one line in the Review report. It adds no gate and does not change when
   `security-review` runs. `docs/threat-model.md` now lists it as in place, with
-  what it does not cover. A project that opted into the role contracts and links
-  that skill gets the new text when its guardrails checkout is updated.
+  what it does not cover. A project that links that skill gets the new text when
+  its guardrails checkout is updated. `process-multi-agent-roles` goes to
+  meaning version 5: a project that answered that question, yes or no, sees a
+  notice at session start until it checks its answer and adds `(meaning v5)` to
+  its row. The notice blocks nothing. Projects that only use `pre-merge-review`
+  get no checklist and no notice about it.
 - #748: This repository's CI now reports home folder paths and e-mail addresses
   on the lines a change adds. It names file, line and kind, never the text, and
   is report-only: it blocks nothing and runs after the push. The allowed forms
