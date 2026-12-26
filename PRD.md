@@ -1334,7 +1334,23 @@ S30 — ...`) — not the filename, which is a human mnemonic only (a
 range's filename typically names just its two endpoints). Reports, and
 fails, on: a file claiming an ID with no matching heading; a heading
 with no file claiming it; the same ID claimed by more than one file; the
-same heading appearing more than once. A curated `pending_excluded` list
+same heading appearing more than once. A heading whose very next line is
+exactly `**Review-only:** no test case (#<issue>)`, or `**Review-only:** no
+test case; guarded by <ID>[, <ID>]... (#<issue>)`, is a review-only
+scenario and needs no claiming file; each `<ID>` names a tested scenario
+that guards the rule instead, and the check still reports, and fails on, a
+marked heading that a file still claims, a named `<ID>` that is not a
+heading some file claims, an `<ID>` named twice in one marker, a marker
+anywhere but the line right after a heading, and a malformed near-miss of
+the marker line. Which scenarios may carry the marker follows the rule
+"Which criteria get a test" in the `write-spec` skill: a criterion that
+only fixes text gets no case file when it is information, when losing it
+would change nothing an agent does, or when a named guard covers it (a
+whole-file freeze alone is no guard for a high effect, one that Review
+would not see); an instruction with an effect that nothing guards is
+enforced by a script or gate, or gets a row in the one shared rule check,
+S1298, which tests its meaning, not its exact words. In doubt, a sentence
+counts as important (#1022). A curated `pending_excluded` list
 (same two-tier pattern as `check-no-dutch.sh`) exempts genuinely
 pre-existing orphan headings found while building this check but out of
 its own scope to resolve — tracked in #272, shrinking as each is

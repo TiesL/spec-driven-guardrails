@@ -81,7 +81,7 @@ for f in "$R"/test/cases/s110[0-8]_*.sh "$R"/test/cases/s111[0-4]_*.sh "$R"/test
   n="$(basename "$f" .sh)"; n="${n%%_*}"
   specs+=("$n=$f")
 done
-[ "${#specs[@]}" -ge 16 ] || fail "S1109 — only ${#specs[@]} scenarios of this item were found (S1100-S1108, S1110, S1111, S1113, S1114, S1130, S1132 and S1134 expected: sixteen; S1112, S1131, S1133 and S1135 are retired)"
+[ "${#specs[@]}" -ge 15 ] || fail "S1109 — only ${#specs[@]} scenarios of this item were found (S1100-S1108, S1111, S1113, S1114, S1130, S1132 and S1134 expected: fifteen; S1110, S1112, S1131, S1133 and S1135 are retired)"
 run_all ${specs[@]+"${specs[@]}"}
 for spec in ${specs[@]+"${specs[@]}"}; do
   n="${spec%%=*}"

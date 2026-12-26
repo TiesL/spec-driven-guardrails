@@ -4,10 +4,8 @@
 Usage:
   wf998.py sentence                      print the accepted sentence (R8, reserved text)
   wf998.py check FILE                    AC1: one problem per line for step 3 and step 4 of FILE
-  wf998.py table FILE                    AC2: one "STATE: skip|wait|..." line per project state
   wf998.py put FILE OUT                  FILE with step 3 = base + the sentence in place, step 4 = base
   wf998.py mutate FILE OUT NAME          FILE (a `put` result) with one named mutation applied
-  wf998.py swap FILE OUT TEXT            FILE (a `put` result) with TEXT in place of the sentence
   wf998.py names                         the mutation names, one per line
 
 step 3 and step 4 are the first lines starting `3. ` and `4. ` after `## Wrapping up`
@@ -24,24 +22,6 @@ AC1 `check` (problem names, printed as `NAME: message`):
   place-before-waiter it is not before the sentence that holds wait-for-ci.sh
   step3-bytes         step 3 minus the sentence and one space is not the recorded base
   step4-bytes         step 4 is not the recorded base
-
-AC2 `table`: a reader applies step 3 in order to four project states. The three of the
-issue are (i), (ii) and (iii); (iv) is QA's: a project with no workflow whose PR has
-checks from another CI service. The three alone cannot tell "no workflow" alone from the
-accepted condition (both answer them the same way), so (iv) is what falsifies it.
-  state            workflow under .github/workflows/   gh pr checks <n>
-  i                no                                   no checks reported
-  ii               yes                                  no checks reported (run not registered)
-  iii              yes                                  a pending or failed check
-  iv               no                                   a check from another CI service
-The reader model: the sentences of step 3 in order; a sentence that holds `skip` ends the
-reading at "skip" when its condition (the text before `skip`) holds for the state, and the
-reading continues otherwise; the sentence that holds wait-for-ci.sh ends it at "wait". The
-condition names the fact "no workflow" and/or the fact "no checks reported"; two facts
-joined by `or` hold when either holds, otherwise when both hold; a condition with neither
-fact always holds. A `skip` that names no `step 4` ends the reading at "skip-no-step4".
-The expected table (i: skip, the others: wait) is held by the cases, not here, so the
-reader model and its oracle are two texts.
 
 Exit 0, except 2 for a usage error, a file without the steps, or a mutation that changed
 nothing (a mutation that applies to nothing is a vacuous control, so it stops the case).
@@ -60,9 +40,6 @@ SENTENCE = (
 FIRST_END = "asking prematurely just costs a round trip."
 SPLIT = re.compile(r"(?<=[.!?])[\"')]*\s+(?=[A-Z`*\"(])")
 
-STATES = [("i", False, False), ("ii", True, False), ("iii", True, True), ("iv", False, True)]
-W0 = re.compile(r"no (?:ci )?workflow|nothing under `?\.github/workflows", re.I)
-C0 = re.compile(r"no checks (?:are )?reported|reports? no checks", re.I)
 CANDIDATE = re.compile(r"\.github/workflows|no (?:ci )?workflow|gh pr checks <|no checks (?:are )?reported|\bskip\b", re.I)
 
 
@@ -147,35 +124,6 @@ def check(path):
     return out
 
 
-def read_step3(l3, workflow, checks):
-    """What a reader applying step 3 in order does for one project state."""
-    for s in sentences(l3):
-        m = re.search(r"\bskip\b", s, re.I)
-        if m:
-            pre = s[:m.start()]
-            w, c = W0.search(pre), C0.search(pre)
-            holds = []
-            if w:
-                holds.append(not workflow)
-            if c:
-                holds.append(not checks)
-            if len(holds) == 2:
-                between = pre[min(w.end(), c.end()):max(w.start(), c.start())]
-                ok = any(holds) if re.search(r"\bor\b", between, re.I) and not re.search(r"\band\b", between, re.I) else all(holds)
-            else:
-                ok = all(holds)
-            if ok:
-                return "skip" if re.search(r"\bstep 4\b", s[m.start():], re.I) else "skip-no-step4"
-        if "wait-for-ci.sh" in s:
-            return "wait"
-    return "no-waiter"
-
-
-def table(path):
-    _, lines, i3, _ = load(path)
-    return [(name, read_step3(lines[i3], wf, ck)) for name, wf, ck in STATES]
-
-
 def put(path):
     text, lines, i3, i4 = load(path)
     lines[i3] = expected3()[0]
@@ -190,20 +138,12 @@ def sub1(line, old, new):
     return line.replace(old, new, 1)
 
 
-def swap(path, text_in):
-    text, lines, i3, i4 = load(path)
-    lines[i3] = sub1(lines[i3], SENTENCE, text_in)
-    return "\n".join(lines)
-
-
 def mutate(path, name):
     text, lines, i3, i4 = load(path)
     l3 = lines[i3]
     if SENTENCE not in l3:
         print("mutation needs a put result: the sentence is not in step 3", file=sys.stderr)
         sys.exit(2)
-    checks_part = " and `gh pr checks <pr-number>` says no checks are reported"
-    workflow_part = "the project has no CI workflow yet (nothing under `.github/workflows/`) and "
     if name == "dup":
         l3 = sub1(l3, SENTENCE, SENTENCE + " " + SENTENCE)
     elif name == "elsewhere":
@@ -227,16 +167,6 @@ def mutate(path, name):
         l3 = sub1(l3, SENTENCE + " ", SENTENCE + "  ")
     elif name == "drop":
         l3 = sub1(l3, SENTENCE + " ", "")
-    elif name == "checks-alone":      # skips on "no checks reported" alone
-        l3 = sub1(l3, "If " + workflow_part, "If ")
-    elif name == "workflow-alone":    # skips on "no workflow" alone
-        l3 = sub1(l3, checks_part, "")
-    elif name == "either":            # skips on either fact
-        l3 = sub1(l3, checks_part, checks_part.replace(" and ", " or ", 1))
-    elif name == "unconditional":
-        l3 = sub1(l3, SENTENCE, "Skip the rest of this step and go to step 4.")
-    elif name == "no-step4":
-        l3 = sub1(l3, " and go to step 4.", ".")
     else:
         print("unknown mutation " + name, file=sys.stderr)
         sys.exit(2)
@@ -246,7 +176,6 @@ def mutate(path, name):
 
 MUTATIONS_AC1 = ["dup", "elsewhere", "after-waiter", "before-first", "wording", "other-step3",
                  "other-step4", "space", "drop"]
-MUTATIONS_AC2 = ["checks-alone", "workflow-alone", "either", "unconditional", "no-step4", "after-waiter"]
 
 
 def main(a):
@@ -255,21 +184,18 @@ def main(a):
     elif len(a) == 2 and a[0] == "check":
         for p in check(a[1]):
             print(p)
-    elif len(a) == 2 and a[0] == "table":
-        for name, got in table(a[1]):
-            print("%s: %s" % (name, got))
     elif len(a) == 3 and a[0] == "put":
         with open(a[2], "w", encoding="utf-8") as f:
             f.write(put(a[1]))
-    elif len(a) == 4 and a[0] in ("mutate", "swap"):
-        new = mutate(a[1], a[3]) if a[0] == "mutate" else swap(a[1], a[3])
+    elif len(a) == 4 and a[0] == "mutate":
+        new = mutate(a[1], a[3])
         if new == rd(a[1]):
             print("mutation changed nothing: " + a[3], file=sys.stderr)
             sys.exit(2)
         with open(a[2], "w", encoding="utf-8") as f:
             f.write(new)
     elif a == ["names"]:
-        print("\n".join(dict.fromkeys(MUTATIONS_AC1 + MUTATIONS_AC2)))
+        print("\n".join(dict.fromkeys(MUTATIONS_AC1)))
     else:
         print(__doc__, file=sys.stderr)
         sys.exit(2)

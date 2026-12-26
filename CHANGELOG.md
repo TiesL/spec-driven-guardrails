@@ -13,6 +13,12 @@ point.
 
 ## Unreleased
 
+- #748: This repository's CI now reports home folder paths and e-mail addresses
+  on the lines a change adds. It names file, line and kind, never the text, and
+  is report-only: it blocks nothing and runs after the push. The allowed forms
+  are listed in `.github/personal-data/allow.tsv`. The threats this project
+  protects against, the check for each and its gaps are in
+  `docs/threat-model.md`. Nothing changes for adopters.
 - #1156: Stop and grading-repeat fixes before the #1035 controlled first run.
   Stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to
   the group, where `<id>` is the number of the printed `process-group id` line
@@ -25,6 +31,15 @@ point.
   before that leaves the ledger unchanged, and `run` and a direct `grade` still
   work. A `grade` that announced a credential hit is closed (`credential-hit`),
   also when a login copy or a process was left.
+- #1022: Two role contracts change, and `write-spec` gains the section they
+  point to, "Which criteria get a test". The section sorts each acceptance
+  criterion into behavior or structure (tested) or text only, and a text-only
+  criterion into group A, B or C by its effect and its guard. The QA contract
+  now has a paragraph that sends QA to that section before writing a case:
+  QA records the group and the guard in the scenario, and for group C adds the
+  rule-check row, or the test of the enforcing gate, in its own commit. The
+  Reviewer contract now has a paragraph that makes a wrong group, or a guard
+  that does not cover the effect, a `test` finding.
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 

@@ -1497,28 +1497,6 @@ elif SCENARIO == 409:
             'provenance omits MANIFEST digest')
     ignored = run('git', '-C', PROJECT, 'check-ignore', '.codex/sdg-guard/hooks/git-guardrails')
     require(ignored.returncode == 0, 'Git does not ignore installed bundle')
-elif SCENARIO == 410:
-    text = (WF / 'adapters/codex/permission-baseline.md').read_text()
-    require('.codex/sdg-guard' in text, 'baseline omits installed .codex/sdg-guard bundle')
-    for name in FILES:
-        require(name in text, f'baseline warning omits {name}')
-    require(re.search(r'\bthirteen files\b', text), 'baseline does not say the bundle has thirteen files')
-    require(not re.search(r'\bten files\b', text), 'baseline still says the bundle has ten files')
-    require(not re.search(r'\beight files\b', text), 'baseline still says the bundle has eight files')
-    require(re.search(r'traceability-link-2[\s\S]{0,200}needs `lib/link2\.py`', text),
-            'baseline does not state that the bundled gate needs lib/link2.py for traceability-link-2 yes')
-    require(re.search(r'bundled[\s\S]{0,300}policy/MODEL-SCORES\.md', text, re.I),
-            'baseline does not name the bundled score table policy/MODEL-SCORES.md')
-    for token in ('merge hook optional and off', '[A]', 'quality-review-before-merge',
-                  'WORKFLOW-ADOPTION.md', 'PATH', 'CLAUDE_WORKFLOW_GUARDRAILS_OFF',
-                  'CLAUDE_WORKFLOW_MERGE_GUARD_OFF'):
-        require(token.lower() in text.lower(), f'baseline omits {token}')
-    for pattern, message in (
-        (r'outside[^.\n]*sandbox', 'refresh outside sandbox'),
-        (r'(?:not re-prompted|not reprompted|without a (?:new |fresh )?prompt)', 'content refresh trust limit'),
-        (r'(?:negative|fails?)[\s\S]{0,1000}(?:content hash|untrusted)', 'live negative fallback'),
-        (r'(?:positive|observed)[\s\S]{0,1000}(?:default|optional and off)', 'positive-live default condition')):
-        require(re.search(pattern, text, re.I), f'baseline omits {message}')
 elif SCENARIO == 411:
     adopt('--hooks')
     invoke = guard_fixture()

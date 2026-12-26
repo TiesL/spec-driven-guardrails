@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1060, S1061 — the adoption-registry skill names no legacy Dutch label, and every label it tells the adopter to look for resolves in the adopter's files, computed at run time (#1000 AC1, AC3; A91 addendum 2 D1 item 2).
+# S1061 — every label that the skill tells the adopter to look for, at the recorded places, is a field name, a `Default` value or a section name that the adopter's files carry (#1000 AC1, AC3; A91 addendum 2 D1 item 2; the S1060 deny list was cut by #1022, A134 D12)
 # Covers: F6, F3
 #
 # Defect (#1000, finding walk-n-a-registry-dutch-labels): skills/adoption-registry/SKILL.md
@@ -10,11 +10,6 @@
 #
 # Seam: the skill's text and the two adopter files, nothing else. A91 addendum 2 D1 item 2
 # (refute lexically) is the whole of what this case does with prose:
-#   S1060  the legacy deny list: six named spellings, searched in the whole skill text. A
-#          hit refutes. It is a named set on purpose: the archive spells them differently
-#          ("Ja betekende"), so a set computed from CHANGES-ARCHIEF.md would miss. The bare
-#          word ja is not on it: pre-migration adopters still carry ja rows, and the
-#          readers of those rows (adopt.sh, pending-changes.sh) must keep reading them.
 #   S1061  the resolve rule: a table of recorded label units. A unit is a label-free anchor
 #          excerpt of the skill plus the delimiters of one slot in it. The token found in
 #          the slot must be a member of a set computed from the adopter's files:
@@ -31,25 +26,25 @@
 # The text is whitespace-normalised first, so a line wrap in a label or in an anchor
 # changes nothing.
 #
-# This case proves "not there" and "resolves". It never proves that a sentence is right:
-# a wrong label at a place that is not a recorded unit passes S1061, and a wrong label
-# that is not one of the six spellings passes S1060. Judging new skill prose stays with
+# This case proves "resolves". It never proves that a sentence is right: a wrong label at
+# a place that is not a recorded unit passes S1061. Judging new skill prose stays with
 # the Reviewer (A97). It does not touch check-no-dutch.sh, and it scans no other file.
+#
+# S1060 (the skill names none of six legacy Dutch spellings) is review-only and guarded by
+# S1061: its deny list, its live check and its arms were cut by #1022 (A134 D12), and this
+# case no longer claims it.
 #
 # Mutation arms (each shown to apply: the text changed and holds the injected literal).
 # They run on the form the maintainer's R9 mapping gives the skill, not on the live
 # skill, so they run (and are red or green for their own reason) whether the live skill
 # is the pre-fix text or the fixed one:
-#   S1060  one Dutch label put back, six arms; a bare ja left in place is green.
-#   S1061  per unit: a plausible wrong label (not on the deny list) is red as
-#          label-not-in-adopter-files while S1060 stays green, and a deleted anchor is
-#          red as unit-missing; per adopter file: a renamed field, a renamed Default
-#          value, a renamed PRD heading and a missing file are red, which proves the set
-#          is computed from the files and not copied here.
+#   S1061  per unit: a plausible wrong label is red as label-not-in-adopter-files, and a
+#          deleted anchor is red as unit-missing; per adopter file: a renamed field, a
+#          renamed Default value, a renamed PRD heading and a missing file are red, which
+#          proves the set is computed from the files and not copied here.
 #
-# Red before green: red at 1820c87 (the live skill is the pre-fix text): S1060 names all
-# six spellings, S1061 names every pre-fix label at its unit. Green once the eight
-# places of the R9 mapping are replaced.
+# Red before green: red at 1820c87 (the live skill is the pre-fix text): S1061 names every
+# pre-fix label at its unit. Green once the eight places of the R9 mapping are replaced.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -62,7 +57,7 @@ export LC_ALL=C
 
 skill_rel="skills/adoption-registry/SKILL.md"
 skill_file="$TEST_REPO_ROOT/$skill_rel"
-[ -f "$skill_file" ] || { fail "S1060 — $skill_rel is missing"; test_done; }
+[ -f "$skill_file" ] || { fail "S1061 — $skill_rel is missing"; test_done; }
 
 sandbox_create
 trap sandbox_destroy EXIT
@@ -98,18 +93,6 @@ u110-field-applies-if|field|## When a row's "||" narrows after
 u111-field-yes-means|field|The mirror image of the above: instead of |"|" getting stricter
 u112-field-applies-if|field|getting stricter, an entry's |**|:**`
 UNITS
-}
-
-# The six legacy spellings of AC1's grep, as a named set (not computed, see the header).
-legacy_labels() {
-  cat <<'LEGACY'
-Standaard
-Van toepassing als
-Ja betekent
-Niet-functionele
-`ja`
-`vraag`
-LEGACY
 }
 
 # ---------------------------------------------------------------- text helpers
@@ -212,14 +195,7 @@ adopter_sets() {
 }
 
 # ---------------------------------------------------------------- the two rules
-# Both print one finding per line and nothing when there is none.
-deny_findings() {
-  local label
-  while IFS= read -r label; do
-    case "$1" in *"$label"*) printf 'legacy-label %s\n' "$label" ;; esac
-  done < <(legacy_labels)
-}
-
+# Prints one finding per line and nothing when there is none.
 unit_findings() {
   local text="$1" id kind anchor open right token field value
   [ "$FIELDS" != "$NL" ] || printf 'adopter-set-empty the field names of the CHANGES.md entries\n'
@@ -275,27 +251,10 @@ arm_expect() { # <arm> <findings> <needle>
   fail "$1 — expected a finding '$3'; got: ${2:-<none>}"
   return 1
 }
-arm_silent() { # <arm> <rule name> <findings>
-  [ -z "$3" ] && return 0
-  fail "$1 — $2 must stay green for this arm; got: $3"
-  return 1
-}
 
 # ---------------------------------------------------------------- the live skill
 adopter_sets "$TEST_REPO_ROOT"
 live="$(flatten < "$skill_file")"
-
-lines_of() { # the lines of the skill file that hold a literal, for the message only
-  { grep -nF -e "$1" "$skill_file" || true; } | cut -d: -f1 | tr '\n' ' '
-}
-
-live_deny="$(deny_findings "$live")"
-if [ -n "$live_deny" ]; then
-  while IFS= read -r finding; do
-    label="${finding#legacy-label }"
-    fail "S1060 — $finding in $skill_rel (line(s) $(lines_of "$label")of the file)"
-  done <<< "$live_deny"
-fi
 
 live_units="$(unit_findings "$live")"
 if [ -n "$live_units" ]; then
@@ -308,8 +267,8 @@ fi
 # The R9 mapping (D2 a, comment 7580738618) applied to the live text. For a fixed skill it
 # changes nothing; for the pre-fix skill it gives the fixed form. The arms below start
 # here, so they do not depend on the state of the live skill. The base itself must be
-# green for both rules: that also shows that the labels the maintainer chose resolve in
-# the adopter's files.
+# green for the resolve rule: that also shows that the labels the maintainer chose resolve
+# in the adopter's files.
 fixed_form() {
   local t="$1"
   # shellcheck disable=SC2016 # literal backticks of the skill text
@@ -325,43 +284,13 @@ fixed_form() {
 
 base="$(fixed_form "$live")"
 base_ok=1
-base_deny="$(deny_findings "$base")"
 base_units="$(unit_findings "$base")"
-if [ -n "$base_deny" ] || [ -n "$base_units" ]; then
+if [ -n "$base_units" ]; then
   base_ok=0
-  fail "S1060/S1061 — the arms' base (the live skill with the R9 mapping applied) still has findings, so the mutation arms are skipped: ${base_deny:+$base_deny }${base_units:-}"
+  fail "S1061 — the arms' base (the live skill with the R9 mapping applied) still has findings, so the mutation arms are skipped: $base_units"
 fi
 
 if [ "$base_ok" -eq 1 ]; then
-
-  # ------------------------------------------------------------ S1060 arms
-  # shellcheck disable=SC2016 # literal backticks of the skill text
-  while IFS='|' read -r label old new; do
-    arm="S1060 arm legacy $label"
-    case "$base" in
-      *"$old"*) ;;
-      *) fail "$arm — the base lacks '$old', so the arm cannot apply"; continue ;;
-    esac
-    str_after "$base" "$old"
-    mutated="${base%%"$old"*}$new$AFTER"
-    arm_applied "$arm" "$base" "$mutated" "$new" || continue
-    arm_expect "$arm" "$(deny_findings "$mutated")" "legacy-label $label"
-  done <<'ARMS'
-Standaard|`Default: question` changes are never|`Standaard: question` changes are never
-Van toepassing als|"Applies if" condition|"Van toepassing als" condition
-Ja betekent|under "Yes means". If|under "Ja betekent". If
-Niet-functionele|"Non-functional characteristics"|"Niet-functionele kenmerken"
-`ja`|`yes` concretely means|`ja` concretely means
-`vraag`|(`yes`/`question`)|(`yes`/`vraag`)
-ARMS
-
-  # The bare word is not a legacy label: the rows of pre-migration adopters still carry it.
-  mutated="$base A row from before the migration may still read ja or nee."
-  arm_applied "S1060 control bare ja" "$base" "$mutated" "still read ja or nee" \
-    && {
-      arm_silent "S1060 control bare ja" "S1060" "$(deny_findings "$mutated")"
-      arm_silent "S1060 control bare ja" "S1061" "$(unit_findings "$mutated")"
-    }
 
   # ------------------------------------------------------------ S1061 arms, per unit
   while IFS='|' read -r id kind anchor open right; do
@@ -369,7 +298,7 @@ ARMS
     slot_token "$base" "$anchor" "$open" "$right" || { fail "S1061 arm $id — the unit is not in the base, so its arms cannot apply"; continue; }
     token="$TOKEN"
 
-    # a plausible wrong label, none of the six spellings: only the resolve rule goes red
+    # a plausible wrong label: the resolve rule goes red
     case "$kind" in
       field) variants="Applies when|Applies when" ;;
       value) variants="maybe|maybe" ;;
@@ -384,7 +313,6 @@ ARMS
       mutated="$MUTATED"
       arm_applied "$arm" "$base" "$mutated" "$variant" || continue
       arm_expect "$arm" "$(unit_findings "$mutated")" "label-not-in-adopter-files $wrong (unit $id,"
-      arm_silent "$arm" "S1060" "$(deny_findings "$mutated")"
     done <<< "$variants"
 
     # the anchor deleted: the unit is missing, never "nothing to check"
@@ -432,7 +360,6 @@ ARMS
     for needle in "$@"; do
       arm_expect "$arm" "$out" "$needle"
     done
-    arm_silent "$arm" "S1060" "$(deny_findings "$base")"
     adopter_sets "$TEST_REPO_ROOT"
   }
 
@@ -479,7 +406,7 @@ ARMS
     "adopter-set-empty the Default values" \
     "adopter-set-empty the ## headings"
 
-  echo "    NOTE: S1060/S1061 — $arms mutation arms applied (the live skill is read through the same two rules)" >&2
+  echo "    NOTE: S1061 — $arms mutation arms applied" >&2
 fi
 
 test_done

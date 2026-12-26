@@ -6,7 +6,6 @@ TEST-SCENARIOS.md	9
 test/fixtures/marker-corpus.jsonl	*
 test/fixtures/agent-dispatch/agent-pretooluse-2.1.301.json	3
 test/fixtures/temporary-panel-645.py	2
-test/fixtures/review-findings-734.py	10
 test/fixtures/role-stage-599.py	5
 test/fixtures/role-stage-599-previous.py	1
 test/fixtures/merge-risk-646.py	1
