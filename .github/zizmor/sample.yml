@@ -1,0 +1,13 @@
+# Planted sample for the trial (#1170): event text used directly in a script.
+# It is harmless and never runs, because it is not in .github/workflows/. The
+# run: step must stay the last line: the trial expects the finding there.
+name: planted-sample
+on:
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.issue.title }}"
