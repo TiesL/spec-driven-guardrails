@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S1298 — the shared rule check: 39 table rows hold the meaning of the rules that no other test guards, each row fails on its own reversal, and no row passes vacuously (#1022 AC1, AC3, AC11; A134 D7b)
+# S1298 — the shared rule check: 39 table rows hold the meaning of the rules that no other test guards, each row fails on its own reversal, and no row passes vacuously (#1022 AC1, AC3, AC11; A134 D7b, D14)
 # Covers: F32
 #
 # Seam: test/fixtures/critical-rules.py check | controls | list (exit status, stdout, stderr) on the real
@@ -8,10 +8,9 @@
 # fails too. The mutant arms copy the checker, change one line (asserted to occur exactly once) and
 # require that the arm which targets that line stops holding on the copy.
 #
-# At QA's committed head the 32 rows of the replaced rules hold, and the seven rows rule.1-rule.5,
-# ptr-qa.1 and ptr-rev.1 do not: their text (the rule section of write-spec and the two pointers of
-# role-contracts, AC10) is the Developer's. The live arms are red for exactly those seven rows; the
-# simulated end state below (the live files plus the AC10 text, in a scratch root) is green with all 39.
+# The live arms assert only the checker's exit status and output on the real tree: no line here finds
+# or replaces a span of a live file (A134 D14 item 6). That the rows tolerate a rewording of their free
+# text is control (e), which the checker generates from each live match at run time.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -39,8 +38,8 @@ has() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 # exactly once, 1 when it occurs any other number of times (stdout then holds the text with its first
 # <old>, if any, replaced). Every edit of a text here goes through it and none through bash's
 # ${t/old/new}: macOS bash 3.2 keeps the double quotes of a quoted replacement ("${t/"$old"/"$new"}"
-# yields "new" with its quotes, not new), and its substitution is quadratic in the length of the text
-# (the 70 KB role-contracts SKILL.md ran for minutes).
+# yields "new" with its quotes, not new), and its substitution is quadratic in the length of the text.
+# It edits only the scratch tables and the checker copies of this case, never a live file.
 ONCE="$SANDBOX/once.py"
 cat > "$ONCE" <<'ONCE_PY'
 import os
@@ -56,12 +55,15 @@ once() { python3 -I "$ONCE" "$@"; }
 # --- Live arms: the real table on the real tree ---------------------------------------------------
 
 EXPECTED_ROWS=39
+HEADER=$'id\tfile\tanchor\tpattern\tflip_term\tflip_to\teffect'
+[ "$(head -n 1 "$TABLE")" = "$HEADER" ] || fail "S1298/table — the header line is not: id, file, anchor, pattern, flip_term, flip_to, effect (tab-separated)"
 cr "$CR" check
 [ "$status" -eq 0 ] || fail "S1298/live-check — exit $status, expected 0: $err"
 [ "$out" = "critical-rules: $EXPECTED_ROWS rows hold" ] || fail "S1298/live-check — stdout is '$out', expected 'critical-rules: $EXPECTED_ROWS rows hold'"
 
 cr "$CR" controls
 [ "$status" -eq 0 ] || fail "S1298/live-controls — exit $status, expected 0: $err"
+has "$out" '(a) (b) (c) (e) each' || fail "S1298/live-controls — the success line does not name controls (a) (b) (c) (e): $out"
 
 cr "$CR" list
 [ "$status" -eq 0 ] || fail "S1298/live-list — exit $status, expected 0: $err"
@@ -75,145 +77,9 @@ table_ids="$(tail -n +2 "$TABLE" | cut -f1)"
 [ "$(printf '%s\n' "$list_out" | cut -f2)" = "$(tail -n +2 "$TABLE" | cut -f2)" ] || fail "S1298/live-list — the listed files are not the table's files, in order"
 unmatched="$(printf '%s\n' "$list_out" | awk -F'\t' '$3 == "NO MATCH" { printf "%s ", $1 }')"
 [ -z "$unmatched" ] || fail "S1298/live-list — rows with NO MATCH: $unmatched"
-
-# --- The simulated end state: the live files plus the AC10 text, in a scratch root ----------------
-
-SCR="$SANDBOX/end"
-while IFS= read -r f; do
-  mkdir -p "$SCR/$(dirname "$f")"
-  cp "$TEST_REPO_ROOT/$f" "$SCR/$f"
-done < <(tail -n +2 "$TABLE" | cut -f2 | sort -u)
-if ! grep -q '^## Which criteria get a test$' "$SCR/skills/write-spec/SKILL.md"; then
-  {
-    printf '\n'
-    cat <<'RULE'
-## Which criteria get a test
-
-- **Behavior or structure:** what a script, hook or gate does, or a rule about the whole tree that holds across releases. Test it; in a mixed scenario, test only this part.
-- **Text only:** everything else.
-  - **Instruction:** text any agent acts on, an adopter's included. **Information:** any other text, and steps only a person applies.
-  - **Effect:** what an agent would do differently if this sentence alone were lost or reversed. An extra question or a harder read is no effect.
-  - **High effect:** an effect that Review would not see, on the scenario artifact, test provenance, the test oracle, or a review-only scenario's group and guard.
-  - **Guard:** a script, hook or gate that refuses or reports the action before the merge, or an existing test of that sentence, its meaning or behavior. Copy parity alone is no guard. A whole-file freeze is a guard only for an effect that is not high.
-  - In doubt about the effect, whether it is high, or whether a guard covers it, treat the sentence as important: count an effect, count it high, count it unguarded.
-- **A**, information, an instruction without effect, or a test of another wording test: no test.
-- **B**, an effect and a guard: no test; name the guard.
-- **C**, an effect and no guard: prefer a script or gate that enforces it, and test that. Otherwise test the meaning, not the exact words, so that it fails on the reversed sentence: a row in the shared rule check (here S1298) or, with none, one test.
-
-QA proposes the group. Where the sync check accepts a marker, the line after the scenario's heading is `**Review-only:** no test case (#<issue>)` for A, and `**Review-only:** no test case; guarded by <ID>[, <ID>]... (#<issue>)` for B, and for C with a shared-check row; elsewhere QA records the group and guard in its Test report. Each `<ID>` is a scenario with a test case; the sync check refuses one without. The Reviewer checks the group, that the guard covers the effect, and the text against the accepted words.
-RULE
-  } >> "$SCR/skills/write-spec/SKILL.md"
-fi
-if ! grep -q '^\*\*Which criteria get a test\.\*\*' "$SCR/skills/role-contracts/SKILL.md"; then
-  {
-    printf '\n'
-    cat <<'POINTER'
-**Which criteria get a test.** Before writing a case, sort each acceptance criterion by `write-spec`, "Which criteria get a test": behavior and structure rules get tests; a text-only criterion is group A, B or C there. Record the group and the guard in the scenario, as that section says. For C, add the rule-check row, or the test of the enforcing gate, in your own commit.
-POINTER
-  } >> "$SCR/skills/role-contracts/SKILL.md"
-fi
-if ! grep -q '^\*\*Checks each review-only scenario\*\*' "$SCR/skills/role-contracts/SKILL.md"; then
-  {
-    printf '\n'
-    cat <<'POINTER'
-**Checks each review-only scenario** by `write-spec`, "Which criteria get a test": a wrong group, or a guard that does not cover the effect, is a `test` finding; then checks the text against the scenario's accepted words.
-POINTER
-  } >> "$SCR/skills/role-contracts/SKILL.md"
-fi
-cr "$CR" check --root "$SCR"
-[ "$status" -eq 0 ] || fail "S1298/end-state-check — exit $status, expected 0: $err"
-[ "$out" = "critical-rules: $EXPECTED_ROWS rows hold" ] || fail "S1298/end-state-check — stdout is '$out'"
-cr "$CR" controls --root "$SCR"
-[ "$status" -eq 0 ] || fail "S1298/end-state-controls — exit $status, expected 0: $err"
-cr "$CR" list --root "$SCR"
-[ -z "$(printf '%s\n' "$out" | awk -F'\t' '$3 == "NO MATCH" { print $1 }')" ] || fail "S1298/end-state-list — a row has NO MATCH: $out"
-
-# --- Reworded copies: a pattern holds the meaning of its rule, not the exact words (AC11; A134 D7b.4) ---
-
-# One reworded copy per row, in the table's order: <row id> ==> <old> ==> <new>. <old> is a span of the
-# row's file that occurs exactly once in that file, lies inside the row's sentence and outside its anchor;
-# <new> changes one word that is no key term, or one punctuation mark, and leaves the row's flip_from as
-# it was. All the copies are made in one scratch root. check must accept that root (every pattern still
-# finds its key terms, in order), and controls must still fail every deletion, anchor removal and reversal
-# on it: a pattern that only passes by keeping the exact words fails here, one that no longer fails on
-# its reversal fails control (c).
-cat > "$SANDBOX/rewordings.txt" <<'REWORDINGS'
-s10.1 ==> still says ==> still reads
-s450.1 ==> from the project checkout. Surface ==> from your project checkout. Surface
-s450.2 ==> remains the sole owner of ==> stays the sole owner of
-s462.1 ==> Implementation divergence requires owning-role reconciliation, never ==> Implementation divergence requires owning-role reconciliation; never
-s462.2 ==> unchanged-behavior clause needs ==> unchanged-behavior clause also needs
-s462.3 ==> observed main SHA and the PR ==> observed main SHA as well as the PR
-s462.4 ==> Preservation assertions run on that ==> Preservation assertions are run on that
-s463.1 ==> recorded main merge base; ==> recorded main merge base,
-s741.1 ==> temporary-resource check of the `role-contracts` skill ==> temporary-resource check from the `role-contracts` skill
-s741.2 ==> explicitly delete the remote WIP ref with ==> explicitly delete the remote WIP ref using
-s723.1 ==> recorded checkpoint/promoted head ==> recorded checkpoint or promoted head
-s575.1 ==> these fields and the ==> these fields as well as the
-s575.2 ==> yes or a complete ledger. ==> yes or the complete ledger.
-s68.1 ==> implementation step. Agree on ==> implementation step. Agree upon
-s68.2 ==> comes first, and is demonstrably ==> comes first, and it is demonstrably
-s68.3 ==> slices.** Tests per layer ==> slices:** Tests per layer
-s69.1 ==> deterministic, self-executable ==> deterministic and self-executable
-s69.2 ==> hypotheses about the cause, and show them ==> hypotheses about the cause, then show them
-s69.3 ==> Write the test that captures the ==> Write the test which captures the
-s464.1 ==> in your own work-item issue report comment ==> in your own work item issue report comment
-s464.2 ==> `result_sha256`; include deletions and ==> `result_sha256`, and include deletions and
-s464.3 ==> publish the same diff as an ordered ==> publish that same diff as an ordered
-s465.1 ==> gets a new linked report explicitly ==> gets a new, linked report, explicitly
-s465.2 ==> holds, outside the diff fence, exactly one ==> holds, outside of the diff fence, exactly one
-s465.3 ==> QA artifact, comparison log ==> QA artifact, the comparison log
-s806.1 ==> stop the affected change, keep QA ==> stop the affected change and keep QA
-s806.2 ==> stop affected change pending owner resolution ==> stop the affected change pending owner resolution
-s213.1 ==> its class and a falsifying check, and never gives ==> its class, and a falsifying check, and never gives
-s213.2 ==> not fixes: a finding names the defect ==> not fixes: each finding names the defect
-s546.1 ==> including retained-work, escalated and superseded ==> including retained-work, escalated, and superseded
-s592.1 ==> from work-item issue comments labelled temporary, panel ==> from work item issue comments labelled temporary, panel
-s592.2 ==> unanimity, release-branch merge ==> unanimity, a release-branch merge
-rule.1 ==> or a test of another wording test ==> or any test of another wording test
-rule.2 ==> - **B**, an effect and a guard ==> - **B**: an effect and a guard
-rule.3 ==> and test that. Otherwise ==> and test that. If not, then
-rule.4 ==> or whether a guard covers it, treat ==> or whether a guard covers it, then treat
-rule.5 ==> freeze is a guard only ==> freeze counts as a guard only
-ptr-qa.1 ==> by `write-spec`, "Which criteria get a test": behavior ==> by `write-spec`: "Which criteria get a test": behavior
-ptr-rev.1 ==> a wrong group, or a guard that does not cover the effect, ==> a wrong group, or any guard that does not cover the effect,
-REWORDINGS
-
-RWD="$SANDBOX/reworded"
-while IFS= read -r f; do
-  mkdir -p "$RWD/$(dirname "$f")"
-  cp "$TEST_REPO_ROOT/$f" "$RWD/$f"
-done < <(tail -n +2 "$TABLE" | cut -f2 | sort -u)
-reworded_ids=""
-while IFS= read -r line; do
-  [ -n "$line" ] || continue
-  rid="${line%% ==> *}"
-  spans="${line#* ==> }"
-  old="${spans%% ==> *}"
-  new="${spans#* ==> }"
-  reworded_ids="$reworded_ids$rid"$'\n'
-  rfile="$(awk -F'\t' -v id="$rid" '$1 == id { print $2 }' "$TABLE")"
-  if [ -z "$rfile" ] || [ -z "$old" ] || [ "$old" = "$new" ]; then
-    fail "S1298/reworded-$rid — no such row, or the rewording is empty or changes nothing"
-    continue
-  fi
-  if once "$old" "$new" < "$RWD/$rfile" > "$RWD/$rfile.once"; then
-    mv "$RWD/$rfile.once" "$RWD/$rfile"
-  else
-    rm -f "$RWD/$rfile.once"
-    fail "S1298/reworded-$rid — '$old' does not occur exactly once in $rfile"
-  fi
-done < "$SANDBOX/rewordings.txt"
-[ "$(printf '%s' "$reworded_ids")" = "$table_ids" ] || fail "S1298/reworded — the rewordings are not one per table row, in the table's order"
-
-cr "$CR" check --root "$RWD"
-if [ "$status" -ne 0 ]; then
-  fail "S1298/reworded-check — $(printf '%s\n' "$err" | grep -c '^critical-rules: ') of $EXPECTED_ROWS rows refuse their reworded copy (exit $status): $err"
-else
-  [ "$out" = "critical-rules: $EXPECTED_ROWS rows hold" ] || fail "S1298/reworded-check — stdout is '$out'"
-fi
-cr "$CR" controls --root "$RWD"
-[ "$status" -eq 0 ] || fail "S1298/reworded-controls — a control fails on the reworded copies (exit $status): $err"
+# Each listed span shows at least two key terms in brackets, and the span after the flip differs from it.
+unbracketed="$(printf '%s\n' "$list_out" | awk -F'\t' '{ span = $3; n = gsub(/\[/, "", span); if (n < 2 || $4 == $3 || $4 ~ /^NO /) printf "%s ", $1 }')"
+[ -z "$unbracketed" ] || fail "S1298/live-list — rows without two bracketed key terms or without a flipped span: $unbracketed"
 
 # --- Scratch arms: a small root and tables with one defect each, each with its accepting twin ------
 
@@ -241,21 +107,24 @@ printf '%s\n' \
   "$FENCE" \
   'gamma tail: after the fence.' '' \
   '## Delta' '' \
-  'Always check first. Always check again.' > "$SC/doc.md"
+  'Always check first. Always check again.' '' \
+  '## Epsilon' '' \
+  'Agents don’t skip the gate.' > "$SC/doc.md"
 printf '%s\n' '## Alpha' '' 'same text' '' '## Alpha' '' 'same text' > "$SC/dup.md"
 
-HEADER=$'id\tfile\tanchor\tpattern\tflip_from\tflip_to\teffect'
 EFF='scratch effect'
 trow() { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$@"; }
 BASE="$HEADER
-$(trow a.1 doc.md 'h:## Alpha' 'assertions must be green on main; red there is a finding' 'must be green' 'may be red' "$EFF")
-$(trow a.2 doc.md 'p:Never merge' 'never merge without review' 'Never merge' 'Always merge' a2effect)
-$(trow a.3 doc.md 'p:Wrapped text' 'wrapped text that breaks across two lines' 'two lines' 'one line' "$EFF")
-$(trow b.1 doc.md 'h:## Beta' 'keep the tree clean' 'keep the tree clean' 'leave the tree dirty' "$EFF")
-$(trow b.2 doc.md 'h:## Beta' 'run adopt\.sh and never repair' 'never repair' 'always repair' "$EFF")
-$(trow g.1 doc.md 'h:## Gamma' 'gamma tail: after the fence' 'after the fence' 'before the fence' "$EFF")
-$(trow d.1 doc.md 'h:## Delta' 'always check first' 'check first' 'check never' "$EFF")"
-BASE_ROWS=7
+$(trow a.1 doc.md 'h:## Alpha' '(assertions)\W{1,3}(must be green).{0,6}(main)' 2 'may be red' "$EFF")
+$(trow a.2 doc.md 'p:Never merge' '(never merge)\W{1,3}(without review)' 1 'always merge' a2effect)
+$(trow a.3 doc.md 'p:Wrapped text' '(wrapped text).{0,8}(breaks across)\W{1,3}(two lines)' 3 'one line' "$EFF")
+$(trow b.1 doc.md 'h:## Beta' '(keep)\W{1,3}(the tree clean)' 1 'leave' "$EFF")
+$(trow b.2 doc.md 'h:## Beta' '(run adopt\.sh).{0,5}(never repair)' 2 'always repair' "$EFF")
+$(trow g.1 doc.md 'h:## Gamma' '(gamma tail)\W{1,3}(after the fence)' 2 'before the fence' "$EFF")
+$(trow d.1 doc.md 'h:## Delta' '(always check)\W{1,3}(first)' 2 'never' "$EFF")
+$(trow e.1 doc.md 'h:## Epsilon' '(agents don.t skip)\W{1,3}(the gate)' 1 'agents may skip' "$EFF")"
+BASE_ROWS=8
+A1_PATTERN='(assertions)\W{1,3}(must be green).{0,6}(main)'
 
 # swap <text> <old> <new>: the text with <old> replaced by <new>; <old> must occur exactly once.
 swap() {
@@ -287,16 +156,21 @@ refused() {
   has "$err" "critical-rules: $rid: " || fail "S1298/$arm — stderr does not name row $rid: $err"
   has "$err" "$needle" || fail "S1298/$arm — stderr lacks '$needle': $err"
 }
+# accepted_by_check <arm>: check accepts the table T (so only a control can refuse it).
+accepted_by_check() {
+  crs "$CR" check
+  [ "$status" -eq 0 ] || fail "S1298/$1-check — check should accept this table (only a control refuses it): $err"
+}
 
 twin base
 crs "$CR" list
 [ "$(printf '%s\n' "$out" | grep -c .)" -eq "$BASE_ROWS" ] || fail "S1298/base-list — expected $BASE_ROWS lines: $out"
 first="$(printf '%s\n' "$out" | head -n 1)"
-want="$(printf 'a.1\tdoc.md\tassertions must be green on main; red there is a finding\tassertions may be red on main; red there is a finding')"
+want="$(printf 'a.1\tdoc.md\t[assertions] [must be green] on [main]\t[assertions] [may be red] on [main]')"
 [ "$first" = "$want" ] || fail "S1298/base-list — first line is '$first', expected '$want'"
 
 # check: a row whose pattern, anchor, flip or file is wrong is named by its id.
-put r1 "$(swap "$BASE" 'assertions must be green on main; red there is a finding' 'assertions must be red on main')"
+put r1 "$(swap "$BASE" "$A1_PATTERN" '(assertions)\W{1,3}(must be red)')"
 refused 1-pattern-matches-nothing check a.1 'pattern does not match the section'
 crs "$CR" list
 has "$out" "$(printf 'a.1\tdoc.md\tNO MATCH\tNO MATCH')" || fail "S1298/1-list-shows-NO-MATCH — a row that matches nothing is not listed as NO MATCH: $out"
@@ -310,31 +184,19 @@ twin 3-two-headings-with-the-same-text
 put r3b "$(swap "$BASE" 'p:Never merge' 'p:Twin line')"
 refused 3b-two-lines-with-the-same-prefix check a.2 'ambiguous anchor'
 twin 3b-two-lines-with-the-same-prefix
-put r4 "$(swap "$BASE" 'assertions must be green on main; red there is a finding' 'the beta text says: always run the check')"
+put r4 "$(swap "$BASE" "$A1_PATTERN" '(the beta text says)\W{1,3}(always run the check)')"
 refused 4a-text-of-the-next-section check a.1 'pattern does not match the section'
 twin 4a-text-of-the-next-section
-put r4b "$(swap "$BASE" 'never merge without review' 'twin line one')"
+put r4b "$(swap "$BASE" '(never merge)\W{1,3}(without review)' '(twin line)\W{1,3}(one)')"
 refused 4b-text-of-the-next-paragraph check a.2 'pattern does not match the section'
 twin 4b-text-of-the-next-paragraph
 put r5 "$BASE
-$(trow a.1 doc.md 'h:## Alpha' 'assertions must be green on main; red there is a finding' 'must be green' 'may be red' "$EFF")"
+$(trow a.1 doc.md 'h:## Alpha' "$A1_PATTERN" 2 'may be red' "$EFF")"
 refused 5-duplicate-row-id check a.1 'duplicate row id'
 twin 5-duplicate-row-id
-put r6 "$(swap "$BASE" 'assertions must be green on main; red there is a finding' 'x*')"
+put r6 "$(swap "$BASE" "$A1_PATTERN" 'x*')"
 refused 6-pattern-matches-the-empty-string check a.1 'pattern matches the empty string'
 twin 6-pattern-matches-the-empty-string
-put r7 "$(swap "$BASE" $'\tmust be green\tmay be red\t' $'\t\tmay be red\t')"
-refused 7-empty-flip-from check a.1 'empty flip_from'
-twin 7-empty-flip-from
-put r8 "$(swap "$BASE" $'\tmust be green\tmay be red\t' $'\tmust be red\tmay be green\t')"
-refused 8-flip-from-absent check a.1 'flip_from occurs 0 times'
-twin 8-flip-from-absent
-put r9 "$(swap "$BASE" $'\tmust be green\tmay be red\t' $'\te\tmay be red\t')"
-refused 9-flip-from-occurs-twice check a.1 'expected exactly once'
-twin 9-flip-from-occurs-twice
-put r9b "$(swap "$BASE" $'\tmust be green\tmay be red\t' $'\tmust be green\tmust be green\t')"
-refused 9b-flip-to-equals-flip-from check a.1 'flip_to equals flip_from'
-twin 9b-flip-to-equals-flip-from
 put r12 "$(swap "$BASE" $'a.1\tdoc.md' $'a.1\tnofile.md')"
 refused 12-file-missing check a.1 'file not readable'
 twin 12-file-missing
@@ -342,8 +204,44 @@ put r13 "$(swap "$BASE" $'\ta2effect' $'\t')"
 refused 13-empty-effect check a.2 'empty effect'
 twin 13-empty-effect
 
+# Key terms (A134 D14 items 1 and 3): at least two capturing groups; the flip names one of them and
+# changes what it matched.
+put k1 "$(swap "$BASE" "$A1_PATTERN" '(assertions must be green on main)')"
+refused k1-one-key-term check a.1 'fewer than two key terms'
+twin k1-one-key-term
+put k1b "$(swap "$BASE" "$A1_PATTERN" '(assertions)\W{1,3}(?:must be green).{0,6}main')"
+refused k1b-one-capturing-group-beside-a-non-capturing-one check a.1 'fewer than two key terms'
+twin k1b-one-capturing-group-beside-a-non-capturing-one
+put k1c "$(swap "$BASE" "$A1_PATTERN" 'assertions\W{1,3}must be green.{0,6}main')"
+refused k1c-no-key-term check a.1 'fewer than two key terms'
+twin k1c-no-key-term
+put k2 "$(swap "$BASE" $'\t2\tmay be red\t' $'\t4\tmay be red\t')"
+refused k2-flip-term-past-the-last-group check a.1 'flip_term names no key term'
+twin k2-flip-term-past-the-last-group
+put k2b "$(swap "$BASE" $'\t2\tmay be red\t' $'\t0\tmay be red\t')"
+refused k2b-flip-term-zero check a.1 'flip_term names no key term'
+twin k2b-flip-term-zero
+put k2c "$(swap "$BASE" $'\t2\tmay be red\t' $'\ttwo\tmay be red\t')"
+refused k2c-flip-term-not-a-number check a.1 'flip_term names no key term'
+twin k2c-flip-term-not-a-number
+put k3 "$(swap "$BASE" $'\t2\tmay be red\t' $'\t2\tMust Be  Green\t')"
+refused k3-flip-to-equals-the-key-term check a.1 'flip_to equals the key term'
+twin k3-flip-to-equals-the-key-term
+
+# The negation rule (A134 D14 item 2): a negation word in the free text is refused by check; the same
+# word inside a key term (the base rows a.2 and e.1, the twins) is accepted.
+put n1 "$(swap "$BASE" '(never merge)\W{1,3}(without review)' '(never)\W{1,3}(merge).{0,10}(review)')"
+refused n1-without-in-the-free-text check a.2 "negation word 'without' outside the key terms"
+twin n1-without-in-the-free-text
+put n2 "$(swap "$BASE" '(agents don.t skip)\W{1,3}(the gate)' '(agents).{0,8}(skip the gate)')"
+refused n2-curly-nt-in-the-free-text check e.1 "negation word 'don’t' outside the key terms"
+twin n2-curly-nt-in-the-free-text
+put n3 "$(swap "$BASE" '(run adopt\.sh).{0,5}(never repair)' '(run adopt\.sh).{0,11}(repair)')"
+refused n3-never-in-the-free-text check b.2 "negation word 'never' outside the key terms"
+twin n3-never-in-the-free-text
+
 # The table itself: a row with six columns, a wrong header, no rows.
-put r10 "$(swap "$BASE" $'\tNever merge\tAlways merge\ta2effect' $'\tNever merge\ta2effect')"
+put r10 "$(swap "$BASE" $'\t1\talways merge\ta2effect' $'\t1\ta2effect')"
 crs "$CR" check
 { [ "$status" -eq 2 ] && has "$err" 'expected 7 tab-separated columns, found 6'; } || fail "S1298/10-six-columns — exit $status, stderr: $err"
 twin 10-six-columns
@@ -351,23 +249,35 @@ put r11 "$(swap "$BASE" $'id\tfile' $'name\tfile')"
 crs "$CR" check
 { [ "$status" -eq 2 ] && has "$err" 'the header line must be the seven columns'; } || fail "S1298/11-wrong-header — exit $status, stderr: $err"
 twin 11-wrong-header
+put r11b "$(swap "$BASE" $'\tflip_term\t' $'\tflip_from\t')"
+crs "$CR" check
+{ [ "$status" -eq 2 ] && has "$err" 'the header line must be the seven columns'; } || fail "S1298/11b-old-flip-from-header — exit $status, stderr: $err"
+twin 11b-old-flip-from-header
 put r14 "$HEADER"
 refused 14-no-rows check table 'the table has no rows'
 twin 14-no-rows
 
 # controls: each control fails by row id, on a table that check accepts.
 # (a) a pattern that matches in two places survives the deletion of one of them.
-put c1 "$(swap "$BASE" 'always check first' 'always check (first|again)')"
-crs "$CR" check
-[ "$status" -eq 0 ] || fail "S1298/c1-check — check should accept a pattern that matches twice (control (a) refuses it): $err"
+put c1 "$(swap "$BASE" '(always check)\W{1,3}(first)' '(always check)\W{1,3}(first|again)')"
+accepted_by_check c1
 refused c1-pattern-matches-in-two-places controls d.1 'control (a) deletion'
 twin c1-pattern-matches-in-two-places
-# (c) a pattern that the reversed sentence still satisfies.
-put c2 "$(swap "$BASE" 'assertions must be green on main; red there is a finding' 'assertions .{0,20}(green|red) on main')"
-crs "$CR" check
-[ "$status" -eq 0 ] || fail "S1298/c2-check — check should accept a loose pattern (control (c) refuses it): $err"
+# (c) a key term that the reversed text still satisfies.
+put c2 "$(swap "$BASE" "$A1_PATTERN" '(assertions)\W{1,3}((?:must|may) be (?:green|red)).{0,6}(main)')"
+accepted_by_check c2
 refused c2-reversal-still-satisfies-the-pattern controls a.1 'control (c) reversal'
 twin c2-reversal-still-satisfies-the-pattern
+# (e) a word of the free text that the pattern pins outside its key terms.
+put c5 "$(swap "$BASE" "$A1_PATTERN" '(assertions)\W{1,3}(must be green) on (main)')"
+accepted_by_check c5
+refused c5-literal-free-word controls a.1 "control (e) rewording: free word 'on'"
+twin c5-literal-free-word
+# (e) a punctuation mark of the free text that the pattern pins outside its key terms.
+put c6 "$(swap "$BASE" '(gamma tail)\W{1,3}(after the fence)' '(gamma tail): (after the fence)')"
+accepted_by_check c6
+refused c6-literal-free-mark controls g.1 "control (e) rewording: free mark ':'"
+twin c6-literal-free-mark
 # (d) the refusals are shown on the table's own first row, each by its message.
 put c4 "$BASE"
 crs "$CR" controls
@@ -402,10 +312,20 @@ runs() { put "m-$1-base" "$BASE"; crs "$M" check; [ "$status" -eq 0 ] || fail "S
 mutant a '    if pattern.search(cut):' '    if False:'
 runs a
 survives_refused a controls 'control (a) deletion' "$(cat "$SANDBOX/c1.tsv")"
-# control (c) disabled: only the arm with a loose pattern catches it.
-mutant c '        if pattern.search(flipped):' '        if False:'
+# control (c) disabled: only the arm with a loose key term catches it.
+mutant c '        if not section_problems(row, pattern, flipped):' '        if False:'
 runs c
 survives_refused c controls 'control (c) reversal' "$(cat "$SANDBOX/c2.tsv")"
+# control (e) disabled: only the arms with a pinned free word or mark catch it.
+mutant e '            if section_problems(row, pattern, changed):' '            if False:'
+runs e
+survives_refused e controls "control (e) rewording: free word 'on'" "$(cat "$SANDBOX/c5.tsv")"
+survives_refused e-mark controls "control (e) rewording: free mark ':'" "$(cat "$SANDBOX/c6.tsv")"
+# the negation rule disabled: only the arms with a negation word in the free text catch it.
+mutant negation '        if is_negation(word):' '        if False:'
+runs negation
+survives_refused negation check 'outside the key terms' "$(cat "$SANDBOX/n1.tsv")"
+survives_refused negation-nt check 'outside the key terms' "$(cat "$SANDBOX/n2.tsv")"
 # control (b) broken, a silent re-anchor on the first line: controls on the base table catch it.
 mutant b '    if not hits:' '    if not hits and hits.append(0):'
 survives_accepted b controls 'control (b) anchor removal' "$BASE"
