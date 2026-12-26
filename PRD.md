@@ -4203,7 +4203,6 @@ A suite run and a case's sandbox are never made inside a git repository: when `T
 
 ### F118 — macOS case timings are kept and shard drift is reported, never acted on (#885)
 
-**Covered by:** pending (#885)
 
 **Serves:** #885 AC1-AC10; A150.
 **Status: decided, not built.**

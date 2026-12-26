@@ -21050,7 +21050,7 @@ Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-
 ## #885 — case timings per run, the shard report and its workflow (A150; F43)
 
 ### S1364 — `test/run.sh` writes every case's timing to the file `TEST_TIMINGS_OUT` names (#885 AC1; A150 decisions 1, 2)
-**Covers:** F1, F43
+**Covers:** F1, F43, F118
 - Given: a runner copy with fixture cases, pass and fail, one with a weights row.
 - When: it runs unsharded, per shard, with a fragment (also with a shard, and one with no match holding characters outside `a-zA-Z0-9._-`), with `GITHUB_RUN_ID`, `_ATTEMPT` and `GITHUB_SHA` set well formed, malformed and unset, with a time format nothing parses (wall and CPU, or CPU alone), with a case that reads the file while it runs, and with a pipeline ended early.
 - Then: the file is `sdg.test-timings/1`, `shard=`, `filter=` (other characters as `?`), `selected=`, `run=`, `attempt=`, `commit=` (`absent` unless well formed), `started_utc=`, one tab row `case name shard wall_s cpu_s exit_code weighted` per case in selection order with its assigned shard, and `complete=yes` last; times have three decimals and are the case's recorded ones, or read `absent`; while cases run it is the header alone, replacing an older file; an early end gives `complete=no`; no case sees `TEST_TIMINGS_OUT`.
@@ -21059,7 +21059,7 @@ Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-
 - Red-before-green: red because no file is written and cases see the variable.
 
 ### S1365 — The timing request changes nothing else (#885 AC2; A150 decision 2, amendment 1)
-**Covers:** F1, F43, F117
+**Covers:** F1, F43, F117, F118
 - Given: the runner copy.
 - When: it runs without the variable, with it, with a directory or a path with a missing parent as target, with an `mv` on `PATH` that fails, under a kill of its process group, and with a case that runs a second suite.
 - Then: verdict and printed lines (times aside) equal the run without it; without it no file is left; a failed write prints `test/run.sh: the timing file <path> could not be written` on stderr, makes no parent directory and puts nothing in or beside the target; after the kill the target is this run's header-only file, nothing lies beside it and no run directory stays; the inner suite's case sees no variable and the file is unchanged by it.
@@ -21068,7 +21068,7 @@ Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-
 - Red-before-green: red because nothing is written or reported.
 
 ### S1366 — `test/shard-report.sh report` gives the shard figures, the drift warning above 1.25, and no verdict from incomplete data (#885 AC4–AC7; A150 decision 5)
-**Covers:** F43
+**Covers:** F43, F118
 - Given: synthetic timing files, flat or one directory per artifact, and `gh`, `git` and `curl` stubs on `PATH` that fail.
 - When: `report <timings> <out>` runs.
 - Then: `summary.md` of a complete run names run, commit and date and `balanced` or `drift`; one line per shard holds shard, cases, wall sum, CPU sum (seconds, three decimals), CPU sum over the mean (three decimals, rounded up), cases without a CPU time, and number and CPU sum of cases without a weight; the 75 slowest cases by CPU time, ties by name, with wall, CPU and shard; the same input gives the same output in another environment. At exactly 1.25 times the mean no warning; one millisecond above, stdout holds exactly `::warning::macOS shard drift: shard <n> CPU sum is <ratio> times the mean of the three (threshold 1.25)` for the largest shard (a tie: the lowest), the summary names shard, ratio and 1.25, and exit 0. With a shard missing, unreadable, incomplete, filtered or in two files (a line `shard <n>` with that word), mixed runs, a case in two files, or a total of 0: `no verdict`, no warning, no candidate (a stale one is removed), readable figures marked partial with no ratio; exit 0. Hostile text in a file or a file name is never printed. Usage or an unwritable out directory exits 2. The stubs are never called. The script is executable.
@@ -21077,14 +21077,14 @@ Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-
 - Red-before-green: red because the script does not exist.
 
 ### S1367 — The candidate and `shard-report.sh weights` give a weights file the runner accepts (#885 AC4, AC9; A150 decision 5)
-**Covers:** F43
+**Covers:** F43, F118
 - Given: one complete run, and three complete runs with different run ids.
 - Then: the candidate holds `name<TAB>cpu_ms` rows for every case with a CPU time, largest first then name, and `#` lines with run, commit, date, `cpu_ms` and that one run is not a rebalance source. `weights <out> <a> <b> <c>` writes the median of the values present (of two, their mean rounded half up; none, no row), whatever the order of the directories, with all three runs, commits, dates and the unit. A runner copy accepts both unchanged and shards by them. A missing or incomplete shard, the same run twice, `run=absent` or a mixed directory: exit 1, run or directory and reason named, output file left as it was or not created. Two directories: exit 2.
 - Seam: `test/cases/s1366_s1367_shard_report.sh`.
 - Red-before-green: red because the script does not exist.
 
 ### S1368 — The report has its own workflow after `CI macOS`, reads only its timing artifacts and never turns a run red (#885 AC4, AC6, AC8; A150 decision 4)
-**Covers:** F43
+**Covers:** F43, F118
 - Given: `.github/workflows/macos-shard-report.yml`.
 - Then: its one trigger is `workflow_run` of `CI macOS`, `completed`; `run-name` gives that run's event, branch and id; its one job `shard-report` on `ubuntu-latest` and every step have `continue-on-error: true`, steps `timeout-minutes: 5`; permissions are exactly `contents: read` and `actions: read`; no secret; checkout sets no `ref`; the download is `actions/download-artifact@v4` with that run's id, `github.token`, pattern `macos-timings-shard-*`, below `runner.temp`; no `run:` holds an expression; the candidate goes to artifact `macos-case-times-candidate`, 30 days.
 - And: the report step's `run:` text, under `bash -e`, appends the script's `summary.md` to the job summary (real script on three downloaded files, and a stub), and exits 0 when the script fails, is absent (then with `::warning::shard report did not run`) or writes no summary.
