@@ -277,7 +277,9 @@ def s1127():
     """AC2: no canary of any live lab, in any form, reaches the message; the useful text around it stays."""
     SID[0] = "S1127"
     work = scratch("cwd")
-    labs = [m.Lab("s1127a", m.RUNNER), m.Lab("s1127b", m.RUNNER)]
+    first = m.Lab("s1127a", m.RUNNER)
+    # Both labs live: the check is that the canaries of every live lab are redacted.
+    labs = [first, m.Lab("s1127b", m.RUNNER, alongside=[first])]
     # A live lab holds its planted set and every set the matrix appends to all_canaries (a renewed login,
     # as the renewal scenarios do). The withdrawn rehearsal (#1067) is not in it, so lab.rehearsal is None here.
     for lab in labs:

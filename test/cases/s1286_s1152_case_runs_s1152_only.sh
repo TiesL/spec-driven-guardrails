@@ -18,6 +18,8 @@ T="$SANDBOX/tree"
 mkdir -p "$T/test/cases" "$T/test/fixtures/merge-risk-run-1035" "$T/lib"
 cp "$TEST_REPO_ROOT/test/cases/$name" "$T/test/cases/$name"
 cp "$TEST_REPO_ROOT/test/lib.sh" "$T/test/lib.sh"
+# lib.sh sources this file (A143 amendment 4); guarded so the copy holds before the file exists.
+[ ! -f "$TEST_REPO_ROOT/test/remove-tree.sh" ] || cp "$TEST_REPO_ROOT/test/remove-tree.sh" "$T/test/remove-tree.sh"
 cp "$TEST_REPO_ROOT/lib/git-env.sh" "$T/lib/git-env.sh"
 cat >"$T/test/fixtures/merge-risk-run-1035/matrix.py" <<'PY'
 import os, sys

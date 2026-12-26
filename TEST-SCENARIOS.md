@@ -20893,6 +20893,65 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Seam: `test/cases/s1319_mrr_unfinished_grading_repeated.sh`.
 - Red-before-green: red because no `grading-start` is recorded and the repeat is refused `write-once`.
 
+## #1160 — every file a suite run makes is removed when its case or run ends, also after a stop (A143; F1)
+
+### S1334 — A case's files are gone when it ends, before its worker starts the next one (#1160 AC5; A143 E1, E2, E7)
+**Covers:** F1, F117
+- Given: the real `test/run.sh` and `test/lib.sh` in a sandbox with probe cases and one worker: a passing case, a failing one, one with its own `sandbox_destroy` trap and a last one. Each makes a sandbox, and a file and a directory in its `TMPDIR`, and at its start names what an earlier case left.
+- Then: at every case start nothing of an earlier case is left (sandbox, `HOME` sentinel, temp directory, files); after the run nothing is left and the run's `TMPDIR` is empty; the verdicts are unchanged. A nested script that sources `test/lib.sh` without making a sandbox, with or without a `sandbox_destroy` trap, leaves its parent's sandbox. Run by hand, a passing and a failing case leave no sandbox. With `TEST_KEEP_SANDBOX=1` or `MRR_KEEP=1`, by hand and in a run, sandboxes and files stay, and the run names its `sdg-test.*` directory.
+- Counterexamples: removal only when the run ends; only cases with their own trap cleaned; a nested script removing its parent's sandbox; keep ignored by the case's own trap; the kept directory not named.
+- Not asserted: files a production script under test makes with a bare `mktemp` on macOS (AC5's limit); by hand, files in `TMPDIR` outside the sandbox.
+- Seam: `test/cases/s1334_case_files_gone_before_next.sh` (arms `run nested hand keep`), harness `test/fixtures/run1160.sh`.
+- Red-before-green: red because cases without a trap keep their sandbox, temp files and `HOME` sentinels stay, a nested script removes its parent's sandbox, and keep is ignored.
+
+### S1335 — A lab or sandbox past its last read is removed before the next is built (#1160 AC6; A143 E2, E6, E7)
+**Covers:** F1, F117
+- Given: a probe case run by hand that calls `sandbox_create` twice; one that calls it in a command substitution and `sandbox_destroy` in a subshell; `Lab` objects of `matrix.py` (no repository, no session), one with a snapshot directory, and a lab-like base made with `mkdtemp` and registered as `hook_mode` registers it.
+- Then: after the second `sandbox_create` the first sandbox is gone; a subshell's calls leave the parent's. Building a lab removes every earlier lab, its snapshot and the lab-like base; an earlier lab's canary stays redacted; a scenario that reads a removed lab fails through `main`, one that reads only its current lab passes. `alongside=[lab]` keeps the named lab for that one construction. With `TEST_KEEP_SANDBOX=1` or `MRR_KEEP=1` nothing is removed.
+- Counterexamples: labs kept to the end; a removed lab still answering its paths; `alongside` keeping every lab, or a named lab for ever; keep ignored; a subshell removing the parent's sandbox.
+- Not asserted: an arm that kept only a path string of an earlier lab (A143 E6: read per scenario); `hook_mode` itself removing earlier labs (it is not run here).
+- Seam: `test/cases/s1335_one_lab_or_sandbox_at_a_time.sh` (arms `sandbox labs`), driver `test/fixtures/run1160_labs.py`.
+- Red-before-green: red because both sandboxes and both labs stay, `Lab` takes no `alongside`, and a removed lab is still readable. The subshell, current-lab and `MRR_KEEP` assertions are green before the change (preserved).
+
+### S1336 — A stopped run leaves nothing, whatever ended it (#1160 AC8; A143 E1, E3, amendment 2)
+**Covers:** F1, F117
+- Given: the real harness with probe cases that have made their files and are waiting, the runner started in its own process group: a case without a trap and one with; in one arm a case ignores `TERM`.
+- When: `INT`, `TERM`, `HUP` or `KILL` reaches the process group; `TERM` and 5 s later `KILL` with the ignoring case; `TERM` or `HUP` reaches the runner alone.
+- Then: the files the run made lie in one `sdg-test.*` directory of `TMPDIR`; within 60 s after the group's processes exit none of them is left and `TMPDIR` is empty. Signalled alone, the runner ends within 10 s while its case still runs, and the files go when the case ends.
+- Platform (arm `pins`): on `/bin/bash` and on a bash 5 where installed, in a session without a terminal, `set -m` gives a background function its own process group, which outlives a `KILL` of the script's group (control: without `set -m` it does not); the `EXIT` trap runs on `INT`, `TERM` and `HUP` to the group, with a foreground command and with a pipeline.
+- Counterexamples: removal by an `EXIT` trap alone; a remover in the run's process group; waiting for the removal when signalled; a sandbox left because only its case would remove it.
+- Not asserted: `INT` to the runner alone; a reboot, a power loss or a killed watcher; a process in its own session that keeps writing.
+- Seam: `test/cases/s1336_stopped_run_leaves_nothing.sh` (arms `pins int term hup kill ignore alone-term alone-hup`), driver `test/fixtures/run1160_drive.py`.
+- Red-before-green: every stop arm is red because files are left, under `KILL` all of them. `pins` is green before the change (platform), and the runner already ends promptly when signalled alone (preserved).
+
+### S1338 — A run leaves alone what it did not make, and names another run's directory (#1160 AC8, AC9; A143 E4)
+**Covers:** F1, F117
+- Given: one `TMPDIR` with foreign directories and a foreign file shaped like a bare `mktemp`, a lab and a case directory, with their own modes, and an old `sdg-test.*` directory; a kept run; a run still going; then a third run that passes.
+- Then: every foreign entry and the old directory keep their content, modes and times; the kept sandbox and the live run's sandbox stay; the third run adds and removes nothing else there, and names on stderr the old, the kept and the live run's directory. The live run then ends green and removes its own directory.
+- Counterexamples: removal by name, shape or age; a run removing a live or kept run's directory; the old directory removed or unnamed.
+- Not asserted: whether names other than `sdg-test.*` are mentioned.
+- Seam: `test/cases/s1338_foreign_files_left_alone.sh`.
+- Red-before-green: red because the case's trap removes the kept sandbox, no run has a directory of its own, the run leaves files in `TMPDIR`, and nothing is named. The foreign entries are unchanged before the change too (preserved).
+
+### S1339 — A tree with directories of mode 0 is removed, and nothing its links point to changes (#1160 AC9; A143 D4, E5)
+**Covers:** F1, F117
+- Given: trees whose directories, in one variant the root too, have mode 0 and hold links to a directory and a file outside and a hard link to an outside file; the outside directory is 0500 and its files are 0400. A root that is itself a link to that directory, in a parent without write permission.
+- When: `remove_tree` and `sandbox_destroy` of `test/lib.sh`, a run whose case leaves such trees in its sandbox and `TMPDIR`, and `matrix.py`'s `cleanup()` and next-lab removal and `safety_1148.py`'s `scratch()` and `Snapshot.remove()` take them.
+- Then: each tree is gone and the outside targets keep content, mode and time. For the root that is a link, `remove_tree` returns non-zero, the link stays and the outside directory keeps content, mode and time. A removal that cannot succeed keeps the verdict (a run with a passing and a failing case, a passing and a failing matrix scenario, the exit status by hand), and what is left is named: by the run, by the matrix on stderr, and by hand `rm`'s message is not swallowed.
+- Counterexamples: a `chmod` that follows a link, the root included; a root that is a link and stays reported as removed; a mode change on a hard-linked file; giving up on a mode-0 directory; a silent leftover; a failed removal changing a verdict.
+- Not asserted: a removal refused to root; a file flag such as `uchg` that no mode change lifts.
+- Seam: `test/cases/s1339_modes_and_links_removed_safely.sh` (arms `direct destroy run labs failed`), driver `test/fixtures/run1160_labs.py`.
+- Red-before-green: red because `remove_tree` does not exist, mode-0 trees stay, the three fixture removals set the outside directory to 0700 through a link (A143 D4), and a failed removal is not named. By hand the failure already shows and the hard link already keeps its mode (preserved).
+
+### S1340 — With `TMPDIR` inside a git repository, the harness works outside it and leaves the repository unchanged (#1160 AC5, AC8, AC9; A143 amendment 5)
+**Covers:** F1, F117
+- Given: a `TMPDIR` in a fixture repository's work tree, in its `.git`, in a bare repository, or a link into its `.git`; the real `test/run.sh` and `test/lib.sh`, a probe case that makes a sandbox, started by the runner and by hand. Controls: a `TMPDIR` outside every repository, plain and through a link; a `mktemp` that refuses every directory outside the repository and serves inside it; probe cases with and without a sandbox that read an unset variable.
+- Then: in the four repository arms the run and the case by hand pass; no run directory, case `TMPDIR` or sandbox has a repository at or above it, and git finds none from a plain directory of the sandbox; the repository's files, modes, change times and git state are unchanged and nothing the harness made is left; the run names on stderr the directory it used. A `TMPDIR` outside every repository is used as given. When the chosen directory refuses, the run exits non-zero and starts no case, the case by hand stops at `sandbox_create`, each with today's message, and nothing is made in the repository. A case that reads an unset variable exits non-zero by hand and is `FAIL` in a run.
+- Counterexamples: a sandbox or run directory inside the repository, also one removed again; only `sandbox_create` or only the runner moving `TMPDIR`; a link judged by its own path; a bare repository not seen; a normal `TMPDIR` replaced or resolved; a fallback into the repository; a source-time trap that turns a failed case green.
+- Not asserted: which of the two other directories is taken; the message and status when none qualifies; `TMPDIR` after sourcing `test/lib.sh` without a sandbox; a role session that may not write outside its clone (A143 amendment 5, limits).
+- Seam: `test/cases/s1340_harness_works_outside_repositories.sh` (arms `worktree gitdir bare link outside refused nounset`), harness `test/fixtures/run1160.sh`.
+- Red-before-green: red because the harness makes its directories inside the repository; the run and the case by hand pass there. `outside` and `nounset` are green before the change (preserved).
+
 ## #1156 — stop and grading-repeat fixes before the #1035 run (A136 amendment 7; F74)
 
 ### S1320 — A stop before the first grader leaves no grading start (#1156 AC1; A136 amendment 7, D14)
@@ -20943,3 +21002,74 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Not asserted: the real pair files and the consumers' own loops (S725, S593, S626, S659, S764, S627, S709), which run over the real chain and are evidence at each restart, not a kept case; the real loader's `TABLE` key set (AC6's path-set evidence).
 - Seam: the loader's functions on a synthetic chain, through `test/fixtures/freeze-synthetic-1028.py` (never loaded by a consumer). Case: `test/cases/s1327_freeze_registration_property.sh`.
 - Red-before-green: red at QA's commit because the loader's `compose` takes `through`: `S1327 — compose: compose(path) ... missing 1 required positional argument: 'through'`. Green when the chain is reset and `compose(path)` runs over the whole chain (A142 D2, C3).
+
+## #748 — report-only check for home paths and e-mail addresses, and the threat model (A144; F17)
+
+Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-sha>` in a scratch repository. Seam 2 is the text of `.github/workflows/ci.yml` and of `docs/threat-model.md`. Every planted sample is joined from parts at run time (`test/fixtures/personal-data-fixture.sh`): a made-up person's home folder under the macOS root and under the Linux root, the form of such a path with dashes for slashes as temporary directory names use it, and a made-up address on a made-up domain that is not reserved. No key is made up, because nothing here needs one. AC7 (an empty diff of `hooks/pre-push`, `templates/ci.yml`, `adopt.sh` and `secret-scan.yml` against the merge base) is evidence for the pull request, recorded by QA and the Reviewer, not a suite test: later work may change those files. S145 and S146 hold today's Gitleaks behavior. Whether the pushed commits pass push protection and Gitleaks (AC10) is seen at the push and in CI.
+
+### S1344 — Each kind is reported with file, line and kind, never the matched text, using local git alone (#748 AC2, AC4, AC8; A144 D2)
+**Covers:** F17
+- Given: a scratch repository. Four changes, each adding one of the four samples on line 3 of a file. A change with the same data at the start of a line, after `=`, after a file-URL scheme, in quotes and in angle brackets. A directory and a file whose names hold a sample. A file name with a space, and one with a line break.
+- Then: each sample gives exactly one `personal-data: finding file=<path> line=<n> kind=<kind>` line with kind `home-path`, `home-path`, `home-path-encoded` or `email`, then the `done` line with its counts, exit 0, nothing on stderr. No output holds any part of a sample. A suspect file path is replaced completely (see the amendment); any other path stays as it is, spaces included; the line break does not break an output line. Run with only `git` on `PATH` and Python's audit events recorded, it starts nothing but local git and opens no socket.
+- Counterexamples: the matched line or text echoed; a data-bearing file name printed; a path cut at or padded after a space; a remote git command, a shell, another program or a network call.
+- Not asserted: the order of the finding lines; how a name with a line break is quoted.
+- Seam: `test/cases/s1344_personal_data_kinds_reported.sh`.
+- Red-before-green: red because `.github/personal-data/report.py` does not exist.
+- Amendment (A144 addendum 1; finding `home-path-across-components`): Given also files, each in its own change with its own content, whose paths hold: a home tree under either root, nested and at the repository root; the dash-encoded form at the start of a name and directly after a letter; an address as a file name, as a directory and in a name git quotes; a home tree whose folder name goes on after a space, one with an allowed name, and one whose name starts with an accented letter; a tab before `@` and a domain, which only the quoted form turns into an address. Then each finding keeps its line and kind and reads `file=<masked:<blob>>`, where the blob id is what `git rev-parse <head>:<path>` gives, and no part of the path's sample, and no second word of the folder name, is on stdout or stderr. An ordinary path, one with a space, and a `home` directory (nested or at the root) followed by a name starting with a dot are shown. With the diff's `index` lines removed by a stand-in git, the run exits 2 with one `did not run` line. Counterexamples: only the matching component replaced; the finding patterns or the allow list deciding what is masked; a mask without the id, or with another file's id; only one of the real and the quoted name tested.
+- Red-before-green of the amendment: red because the script replaces single components only, so a home tree and several other forms are printed, and no finding carries a blob id.
+
+### S1345 — Harmless forms are silent, look-alikes are reported, and every allowed form is in the one list (#748 AC3; A144 D2, D3)
+**Covers:** F17
+- Given: addresses on the reserved example and test domains and their subdomains, in any case; a GitHub account `noreply` address and GitHub's own one; clone addresses with the local part `git`, and its `git config` key form; the listed placeholder home names in both path kinds. Forms that are never a match: a home folder after a variable, a placeholder in angle brackets, a slash after a letter, digit or `_ - . } )`, other letter case, a name starting with a dot or dash, the encoded form after a letter, digit, `_ . -`, and a version after `@`. Look-alikes that only contain an allowed value. A scratch copy of the script with a list that holds no row, one with added pattern-like rows and one with added rows for the planted domain and name.
+- Then: the harmless and never-matching lines give no finding and zero counts. Each look-alike is reported. With no row, every allowed line is reported. A pattern-like value lets nothing through; a plain added row does. Every row of the committed `allow.tsv` has a known form, a value and a non-empty reason, tab-separated.
+- Counterexamples: an allowed value written in the script; a suffix or prefix match on a domain, address, local part or name; a value read as a wildcard or regular expression; a row without a reason.
+- Not asserted: the reason texts; blank lines in the list; names that contain a dot or a dash.
+- Seam: `test/cases/s1345_personal_data_allow_list.sh`.
+- Red-before-green: red because the script and the list do not exist.
+
+### S1346 — Exactly the lines the change adds since the merge base are read, at their new line numbers (#748 AC2, AC6; A144 D2)
+**Covers:** F17
+- Given: a branch that adds lines, deletes a file and renames a file with one added line, over files that already hold samples; a base branch that moved on with samples of its own. Added lines shaped like diff headers. Added files under a test and a hidden path, a line with bytes that are not UTF-8, a binary file and a file with no final newline. A text conversion and an external diff configured to print nothing.
+- Then: only the added lines are reported, with the line numbers of the new file, the same for the moved base as for the fork point. Header-shaped lines are scanned. No path is left out, other bytes are not fatal, the binary file is counted in `binary-files-not-read` and not read. The external diff and the conversion hide nothing.
+- Counterexamples: a diff against the base tip; a whole renamed file read as new; a line starting `++` taken as a header; test paths excluded.
+- Not asserted: a line added and removed again within the range (A144: not seen).
+- Seam: `test/cases/s1346_personal_data_added_lines_only.sh`.
+- Red-before-green: red because the script does not exist.
+- Amendment (#748 AC12): Given also scratch files named `ARCHITECTURE.md` and `docs/completion-live-evidence.json` whose base holds home path samples, and a change that adds other lines to both and leaves those unchanged. Then only the added samples are reported, none of the existing ones. The real files and their line numbers are not read.
+
+### S1347 — A run ends with counts, or says it did not run and shows none; on GitHub the last line is an annotation (#748 AC4, AC5; A144 D2)
+**Covers:** F17
+- Given: a clean change, an empty range and a change with several matches, two on one line. Runs with wrong argument counts, unknown and all-zero commits, data as arguments, no merge base, outside a repository, with a failing `git` that prints data, and with a list that is missing, unreadable or malformed (field count, empty reason, unknown form). Runs with `GITHUB_ACTIONS=true`, complete and not.
+- Then: a complete run exits 0 with one finding per match and ends in the `done` line with all four counts, zeros included. Every other run exits 2 with exactly one `personal-data: did not run: <reason>` line: a fixed reason, no count, no traceback, no git error text, no data. On GitHub the line is printed once more, as `::notice::` for `done` and `::warning::` for did not run.
+- Counterexamples: zero counts after a failure; a commit id or argument inside the reason; a finding that changes the exit status.
+- Not asserted: the reason texts; an exception no input can force.
+- Seam: `test/cases/s1347_personal_data_did_not_run.sh`.
+- Red-before-green: red because the script does not exist.
+
+### S1348 — CI runs the check report-only in this repository's `check` job, on pull requests and pushes, and no shared or adopted file names it (#748 AC5, AC6, AC8; A144 D1, D4)
+**Covers:** F17
+- Given: the workflow files, `hooks/`, `templates/`, `adopt.sh` and `./check`; then the step's own `run:` text executed in a scratch repository with the values its `env:` gives for a pull request and for a push, with the script working, failing and absent.
+- Then: the `check` job holds one step "Personal data report (report-only)", directly after the checkout and before `./check`, with `continue-on-error: true`, `timeout-minutes: 5`, no `if:`, the four commit ids through `env:` only, no install, download or key, and a `|| echo` of a did-not-run line. No callable workflow names it and `ci.yml` is not callable, so no other repository runs it. For both events the added address is reported with the `done` line and its annotation. A failing or absent script leaves the step's exit 0, says did not run and shows no count.
+- Counterexamples: base and head swapped or taken from the wrong event; a step in `secret-scan.yml` or a condition on the repository name; an expression inside `run:`; a step that can turn the job red.
+- Not asserted: that GitHub keeps the job green after a timed-out step (platform behavior); the private repository's first run (seen only after the merge); the env variable names.
+- Seam: `test/cases/s1348_personal_data_ci_step.sh`.
+- Red-before-green: red because the step is not there; the boundary assertions hold before the change and are regression guards.
+
+### S1349 — The security document lists the seven threats with check, place and gap, the limits, the dependency risk and the rule for blocking (#748 AC1, AC9; A144 D6)
+**Covers:** F17
+- Given: `docs/threat-model.md`.
+- Then: each of T1 to T7 has a heading that starts with its ID, and under it non-empty `Who is hurt:`, `Check:`, `Where it runs:` and `Not covered:` entries; `Where it runs` names pre-push, GitHub on push, CI, per Review, per release, or nowhere. It states the Decision 219 limits (this repository only, not adopters; new commits only; the e-mail block not confirmed, looking at the most recent commit; tags), Gitleaks getting security patches only with Betterleaks as successor, this check's limits (added lines, after the push, not comments, history, binary files or Windows paths), and AC9: at least 20 merged pull requests, at most 1 false alarm, the planted samples still caught, then the maintainer decides and it is its own work item. A text that names zizmor, SkillSpector, #1169, #1170, #1171 or #887 says they are planned.
+- Counterexamples: a threat without its gap; a planned scanner or checklist shown as a check in place; blocking that starts by itself.
+- Not asserted: the wording beyond these phrases; whether every "check in place" sentence is true (Review reads that).
+- Seam: `test/cases/s1349_threat_model_document.sh`.
+- Red-before-green: red because the document does not exist.
+- Amendment (#748 AC11): Then also one section names both `ARCHITECTURE.md` and `docs/completion-live-evidence.json` as known and accepted, with line 12512 and line 29, and the reason (recorded evidence is not edited; the public history keeps the name anyway). No line of the document holds home path text, plain or dash-encoded. Counterexamples: a location or the reason left out; a path quoted. Not asserted: that the two real files still hold paths at those lines.
+
+### S1350 — The check's own files, the security document and this item's cases add no finding (#748 AC10; A144 D5)
+**Covers:** F17
+- Given: a scratch change that adds the script, the list, `ci.yml`, the security document, this item's fixture and cases, and this section of `TEST-SCENARIOS.md`.
+- Then: the check reports nothing on them.
+- Counterexamples: a whole home path or disallowed address committed as a sample, in a comment or in the document.
+- Not asserted: key-shaped literals (this change makes none; the diff is read for it and push protection and Gitleaks see the push); files of other work items.
+- Seam: `test/cases/s1350_personal_data_own_files_clean.sh`.
+- Red-before-green: red because the script, the list and the document do not exist.

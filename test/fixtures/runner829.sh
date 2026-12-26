@@ -2,8 +2,11 @@
 # Small, disposable case-directory fixture for S838-S841 and S1052-S1055.
 runner829_fixture() {
   RUNNER829_DIR="$SANDBOX/runner829"
-  mkdir -p "$RUNNER829_DIR/test/cases" "$RUNNER829_DIR/bin" "$RUNNER829_DIR/captured"
-  cp "$TEST_REPO_ROOT/test/run.sh" "$RUNNER829_DIR/test/run.sh"
+  mkdir -p "$RUNNER829_DIR/test/cases" "$RUNNER829_DIR/lib" "$RUNNER829_DIR/bin" "$RUNNER829_DIR/captured"
+  # Every shell file beside the runner, and the libraries, so a file the runner comes to source is there too
+  # (#1160, A143 E5).
+  cp "$TEST_REPO_ROOT"/test/*.sh "$RUNNER829_DIR/test/"
+  cp "$TEST_REPO_ROOT"/lib/*.sh "$RUNNER829_DIR/lib/"
   cat > "$RUNNER829_DIR/bin/rm" <<'SH'
 #!/usr/bin/env bash
 # Preserve only timing artifacts just before the runner's cleanup trap.
