@@ -4189,8 +4189,8 @@ judgment, but a role writes its own report.
 ### F115 — At each release the contract-text freeze restarts from the released bytes (issue #1028; follows #1022)
 
 **Serves:** #1028; Human decision 10 on #1004 (option A, "L5 A"; card L5).
-**Status: decided (Human decision 10 on #1004: option A; D220 and D221, 2026-12-26), not built.**
-The words of item 5 are the maintainer's to accept and are still open.
+**Status: decided (Human decision 10 on #1004: option A; D220 and D221, 2026-12-26), built.**
+The words of item 5, the step text and the CHANGELOG line are confirmed by the maintainer as D223 (2026-12-26).
 
 The exact-bytes freeze on contract text compares each frozen file with a historical base plus a
 chain of approved changes. Every approved edit adds one link, so the chain only grows: 23 links
@@ -4215,8 +4215,8 @@ protection stays; the growth stops.
    files stay readable at the release commit. The pair-only pairs of `hooks/git-guardrails` are
    not dropped: they stay as an invariant, so that no frozen path is loosened.
 5. **Where it is written.** One step in `skills/release-branch-workflow/SKILL.md`, in
-   spec-driven-guardrails only (adopted projects have no such freeze). The wording is the
-   maintainer's to accept. The release notes say it in one line (a `CHANGELOG.md` bullet); no
+   spec-driven-guardrails only (adopted projects have no such freeze). The wording is confirmed
+   by the maintainer as D223 (2026-12-26). The release notes say it in one line (a `CHANGELOG.md` bullet); no
    `CHANGES.md` row and no version bump, because adopted projects have nothing to do (decided
    2026-12-26).
 6. **What a later link adds.** A change merged after a reset adds a pair file, a loader line and
