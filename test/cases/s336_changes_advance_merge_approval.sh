@@ -35,7 +35,7 @@ grep -q '^- \*\*PR:\*\* https://' <<<"$entry" || fail "S336 — no PR link"
 # The advance-approval slice leaves meanings unchanged. The separately approved
 # #663 exceptions were process-multi-agent-roles v2 -> v3 and release-branch-workflow v2.
 # #679 separately approves process-multi-agent-roles v3 -> v4; #735 approves two more (below), #1047 process-model-choice 3 -> 4, and #1052 (D108; A113 D12)
-# release-branch-workflow 2 -> 3; retain all other pins.
+# release-branch-workflow 2 -> 3, and #1169 (Decision 226; A146 addendum 2) process-multi-agent-roles v4 -> v5; retain all other pins.
 base_ref="$(git -C "$R" merge-base HEAD origin/main 2>/dev/null)"
 if [ -n "$base_ref" ]; then
   python3 - "$R" "$base_ref" <<'PY_CHECK' || fail "S336 — unapproved Meaning version change"
@@ -49,9 +49,9 @@ new = versions((pathlib.Path(root) / 'CHANGES.md').read_text())
 key = 'process-multi-agent-roles'
 previous, current = old.pop(key), new.pop(key)
 assert len(current) == 1
-assert re.search(r'- \*\*Meaning version:\*\* 4 — [\s\S]*#645[\s\S]*#646', current[0])
-if previous != current:  # Historical #663 v2 -> v3 and #679 v3 -> v4 deltas.
-    assert len(previous) == 1 and re.match(r'- \*\*Meaning version:\*\* [23](?: |$)', previous[0])
+assert re.match(r'- \*\*Meaning version:\*\* 5 — #1169 [\s\S]*#645[\s\S]*#646', current[0]), (key, current)
+if previous != current:  # #1169 (Decision 226): v4 -> v5, once; the #663 and #679 deltas are in the base.
+    assert len(previous) == 1 and re.match(r'- \*\*Meaning version:\*\* 4(?: |$)', previous[0]), (key, previous)
 key = 'release-branch-workflow'
 previous, current = old.pop(key, []), new.pop(key, [])
 # #1052 (D108; A113 D12) approves release-branch-workflow 2 -> 3 for the sync route; its base on `origin/main` is #663's 2 (AC8's implicit v1 -> v2 is history).

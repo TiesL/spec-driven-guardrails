@@ -5,9 +5,9 @@ that check runs and what it does not cover (#748). It is about this repository
 and, where said, about projects that adopt it. Nothing here is a guarantee.
 
 The checks named as in place were read from the repository at commit
-`0ada4de`, plus the check that #748 adds. The GitHub settings and the
-maintainer's own settings were recorded on 2026-12-26 and were not re-read for
-this document.
+`0ada4de`, plus the check that #748 adds and the Reviewer security checklist
+that #1169 adds. The GitHub settings and the maintainer's own settings were
+recorded on 2026-12-26 and were not re-read for this document.
 
 "Where it runs" means: pre-push, GitHub on push, CI, per Review, per release,
 or nowhere.
@@ -54,13 +54,17 @@ An issue, a comment, a diff, or a third-party or project skill.
 - **Who is hurt:** the user's machine and accounts; this repository.
 - **Check:** role permission profiles (accident prevention, not a security
   boundary), a fresh Reviewer each round, and a human approval before a merge
-  into `main`. A Claude Reviewer may also call the `security-review` skill
-  (#1129); that is optional and Claude only.
+  into `main`. The Reviewer security checklist (#1169), on Claude and on Codex,
+  in each Review round. A Claude Reviewer may also call the `security-review`
+  skill (#1129); that is optional and Claude only.
 - **Where it runs:** per Review, and in each agent role session.
-- **Not covered:** no check looks in incoming text for injected instructions.
-  Planned, not in place: the reviewer security checklist (#1169) and the
-  SkillSpector trial on the skills we ship (#1171), each planned to narrow part
-  of this.
+- **Not covered:** no automated check looks in incoming text for injected
+  instructions. The checklist is a judgment by a model that reads the same text
+  and can itself be misled, and nothing enforces that it was done. It reads the
+  change under review, not issues or comments that other roles read, nor
+  third-party skills that no pull request adds. Planned, not in place: the
+  SkillSpector trial on the skills we ship (#1171), planned to narrow part of
+  this.
 
 ### T4: A harmful or careless change to a hook, skill, setting or script runs on every adopter's machine
 
@@ -70,12 +74,15 @@ file.
 
 - **Who is hurt:** adopters and the maintainer's machine.
 - **Check:** pull requests, branch protection on `main`, Review with its
-  security triggers, and merge approval. An adopter can pin a release.
+  security triggers, the Reviewer security checklist (#1169), on Claude and on
+  Codex, in each Review round, and merge approval. An adopter can pin a release.
 - **Where it runs:** per Review; GitHub, on a push to `main`; per release, for
   an adopter who pins one.
-- **Not covered:** no scanner analyses the change, and Review is a judgment. An
-  adopter who follows `main` gets a change as soon as they update their
-  checkout. Planned, not in place: #1169 and #1171.
+- **Not covered:** no scanner analyses the change, and Review, the checklist
+  included, is a judgment by a model that reads the same text and can itself be
+  misled. Nothing enforces that the checklist was done. An adopter who follows
+  `main` gets a change as soon as they update their checkout. Planned, not in
+  place: #1171.
 
 ### T5: Text from outside is run as a command by one of our scripts
 
