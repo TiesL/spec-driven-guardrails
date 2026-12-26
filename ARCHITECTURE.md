@@ -44584,3 +44584,169 @@ case and 6-8 lines of scenario text. Developer: none.
 `matrix.py`, `oracle.json`, `merge-risk-646.py` and `temporary-panel-645.py`, the trial
 directories' file lists, and greps over `test/cases`, `test/fixtures`, `.github`, `lib`, `hooks`,
 `policy`, `check` and `check-commit`. Nothing was run.
+
+### A142 addendum 2 — S593's `593/released/lost/<path>` control builds its mutant from overridden bytes and gains an accepting arm, so both halves of the release kill their mutants at any base; S593's text, `RELEASED` and `released/set` stay as written; C3c follows C3 (#1028; F115; ruling on QA's OR19 stop at C3 of 2026-12-26; amends A141 F5 and A142 D6's list of guards, the commit order and the cases per stage) — Planning 2026-12-26
+
+**Status.** A ruling on a `design` finding, severity medium, verdict CONFIRMED, in QA's Test report
+of C3 (section "OR19 stop: S593's `593/released/lost/<path>` controls",
+https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8093555719). QA left the
+control byte-identical and committed the rest of C3 as a checkpoint, so nothing was reverted and
+there is no patch to save (A12). C3 (`41016eb`) is **not** a D6 candidate: S593 and S819 exit 1
+(four `593/released/lost/<path>` lines; S819 runs S593). The finding is right, and the gap is
+A141 F5's and A142 D6's: this addendum adds the guard to D6's list. [V4] means read at `41016eb`;
+no case and no `./check` was run, and the only commands were two read-only `git diff --stat`.
+
+**Re-check [V4].**
+
+- **The control.** `temporary-panel-645.py:1234-1237` removes one path from `RELEASED` and expects
+  `593/protected-byte/<path>` in `byte_problems(fewer, SUBSTITUTIONS)`. `byte_problems`
+  (:1158-1173) pins the candidates that are not released and compares each one's tree bytes (or
+  its override) with `expected_bytes`, which are the base's bytes with the path's pairs and the
+  shared table. The `early-exit` control (:1228-1233) is the same call with an override.
+- **The gap is the only thing that made it red.** `git diff --stat b22b476 bf05422 --` over the
+  four released paths prints four files, 2223 insertions and 128 deletions: at the old base each
+  released path differed from the base, so un-releasing it changed a comparison. `git diff --stat
+  bf05422 41016eb -- hooks skills/pre-merge-review` prints nothing: at the new base none differs.
+- **It is not an accident of R.** A restart sets the base to the released bytes and changes no
+  frozen byte (AC2). So at the head of every restart every released path equals the base, and
+  the old control cannot be red there. A fix for this release that works only while the paths
+  differ would break again at the next one: D6's own argument about `unmodified-A` ("a variant
+  that is right for one chain state only cannot be reused by the next release") holds here with
+  "base" for "chain".
+- **A second control is drained and stays green.** The exemption half is
+  `593/bytes/head-control` (:1223): `byte_problems(RELEASED, SUBSTITUTIONS) == []`. At the old
+  base it was red for a `byte_problems` that pinned the released paths too, because they differ.
+  At R that mutant also returns `[]`, so it survives, and nothing says so. QA's report cannot
+  see it: a drained accepting control does not go red.
+- **Nothing else in S593 has this shape.** I read `preservation_checks` (:1109-1260) for a
+  mutant that takes its power from the tree-versus-base gap. The per-path controls build their
+  mutants from the tree's bytes plus a byte or a flip (:1194, :1200, :1211), so they differ from
+  the expected bytes at any base. `593/bytes/merge-base-control` takes the base's bytes as input.
+  `early-exit` and `listed-for-released-path` are built by construction. Only `lost` and the
+  exemption half depend on the gap. The `released/set/*` controls check the table's content,
+  which is a different claim.
+
+**Where A141 and A142 went wrong.** A141 F5 lists the guards that an *empty chain* turns red
+(S725, S764, S627, S626 and S659). This one is turned off by the *base*, not the chain, and it is
+a *control*, not an assertion: F5 read the inputs that come from the chain and did not read S593's
+mutants for inputs that come from the difference between the tree and the base. D6 had the same
+shape for `unmodified-A` and handled it. This is my slip; the finding is not a gap in AC1-AC14.
+
+**Ruling.** [A] Option (a), with one arm added.
+
+1. **The mutant is built by construction.** For each path of `RELEASED` (the loop at :1234 stays),
+   the case takes `expected_bytes(path, SUBSTITUTIONS)`, flips one byte (`flip`), and passes the
+   result as the override for that path to `byte_problems`. No byte read from the tree enters
+   the mutant. It differs from the expected bytes at every base, because one byte is flipped.
+   Building it from the tree's bytes is rejected (below).
+2. **Rejecting arm: `593/released/lost/<path>` keeps its name and diagnostic.** The path is
+   removed from the released table, the override is passed, and `593/protected-byte/<path>` must
+   be in the result. It is a `mutation` check, as now. It kills a `byte_problems` or a candidate
+   list that does not pin a path the table does not release.
+3. **Accepting arm: new, `593/released/exempt/<path>`.** The released table stays whole, the same
+   override is passed, and `593/protected-byte/<path>` must **not** be in the result. It is a
+   `mutation` check. It kills a `byte_problems` that pins a released path. The assertion is on the
+   one diagnostic, not on `== []`, so it does not depend on the other candidates.
+4. **Where.** `test/fixtures/temporary-panel-645.py` only, in place of :1234-1237. Not changed:
+   `RELEASED`, `released_oracle`, the `released/set/*` controls, `byte_problems`, the candidate
+   list, `PRESERVATION_BASE`, `593/bytes/head-control`, and every other control. The head-control
+   stays; the accepting arm is what gives its exemption half back its teeth.
+5. **The rule, for the next restart.** A control's mutant is built from the valid input by
+   construction. It is never the difference between the tree and the base, because a restart makes
+   that difference empty. If a restart's C3 finds another control of this shape red or silent,
+   QA builds it by construction the same way and reports it as this addendum's rule.
+
+**Falsifying check** (QA's sub-check of C3c; each mutant is one line, in a scratch copy, restored
+afterwards, with `git diff --stat` on the fixture showing only the intended hunk).
+
+- **M1, released paths pinned too** (`byte_problems` ignores `released`): all four
+  `593/released/exempt/<path>` lines red. `lost` stays green. Before C3c this mutant survives at
+  R: `head-control` is green.
+- **M2, released paths missing from the candidate list:** all four `593/released/lost/<path>`
+  lines red, `exempt` green. At R the old control could not see it.
+- **M3, the comparison made vacuous for a path** (`actual != expected` never true): `lost` red.
+- **Base independence** (the "at any base, including R" check). On a scratch copy of the head, one
+  byte inside one released path's tree file is changed, so that the tree differs from the base as
+  it did at `b22b476`. The eight `released/lost` and `released/exempt` lines are the same as on
+  the head, byte for byte. Before C3c the `lost` lines differ between the two runs.
+- **Green head.** On C3c, S593 and S819 exit 0, and the eight lines pass.
+
+**What C3c holds.** One QA commit on top of C3, before C3b. It changes
+`test/fixtures/temporary-panel-645.py` only, in the way above. It holds no scenario text, no
+other fixture and no other case. The message names C3c, A142 addendum 2 and #1028. The report
+lists the three mutants, the base-independence run and the edit in AC10's list (below).
+Head state: S593 and S819 green. **C3c is the first D6 candidate**; C3 is a checkpoint. C3b waits
+for D224 as before; the two commits touch different files and may land in either order, and
+every promoted head holds C3c (a promoted head with C3 but without it is red). Cases at C3c:
+S593, S819, S1326 and S1327 (the fixture is a freeze reader: the added lines hold no retired
+40-hex literal, no `16ad3aa` plus 33 hex digits and no `origin/archive/`), and S756 with
+S754, S755 and S757 (the file is scanned for old role names). S147 and S124 are not needed for
+C3c: it changes no scenario text and no heading; D6's runs on the exact head cover them.
+
+| # | Owner | Content | Waits for | Head state |
+| --- | --- | --- | --- | --- |
+| C3c | QA | S593's `released/lost` mutant by construction, and its accepting arm `released/exempt`, in the fixture only | nothing | S593 and S819 green; first D6 candidate |
+
+**Reserved text (A54 D6), for the maintainer.** This ruling needs no reserved words and puts none
+in the record.
+
+- **S593's scenario text stands as written.** Its #767 line says that when "the table loses one of
+  its three paths, so that path is byte-compared again and fails `593/protected-byte/<path>`", and
+  its #759 line lists "lost path" among the released-set controls that "fail as before". The new
+  control makes exactly those claims, with the bytes supplied by the case. The accepting arm
+  tests a claim the text already makes ("released from the byte pin"). No sentence of S593 and
+  none of its falsifiers changes.
+- **The pending D224 bullet for S593 is unaffected.** Its draft (run 66, section 2, Text 2) ends by
+  saying that the pinned paths, the released paths and every control above are unchanged. That
+  stays true under this ruling with the maintainer's words as they are. It would be false under
+  (b), and then the two S593 sentences above and the bullet's closing sentence would need the
+  maintainer's words. Nothing here is copied from the draft, and A142 still carries neither text.
+- **The fixture edit is not a new reserved-protection edit.** It changes no byte that the pin
+  admits or refuses and no path's status, and `RELEASED` is not edited. It is a consequence of
+  the base move that D220 already decided as one. Review reads the hunk under A54 D6, and the PR
+  lists it (AC10 below).
+
+**Rejected, with the cost.**
+
+- *(b) Retire `lost` and keep `released/set/*`.* `released/set/*` checks which paths the table
+  holds, not that the comparison pins a path the table lacks, so M2 and M3 would pass at every
+  restart head. S593's text names the control, so retiring it makes two reserved sentences false,
+  and the maintainer must reword them. It saves nothing: (a) is a few lines in one fixture.
+- *The mutant from the tree's bytes with a flipped byte.* If the tree differs from the expected
+  bytes by that one byte, the flip equals the expected bytes and the control passes by
+  coincidence. The expected bytes are the valid input, so the mutant is built from them.
+- *Drop the four paths from `RELEASED` now that they equal R.* That ends accepted releases, a
+  decision A54 D6 reserves to the maintainer. The next edit of those paths would then need a
+  link each, which is the growth this item stops. A142 already keeps `RELEASED` as data.
+- *Leave the control red, allowed or skipped.* A red or skipped case is not a D6 head, and a
+  skipped control is (b) without the record.
+
+**AC consistency.** None: no AC is contradicted or narrowed, and no frozen byte changes (AC2).
+One reading for Product, a recommendation and not an amendment. AC10 allows "the edits that an
+empty chain forces on the consumers named in AC5" and edits that only follow a retirement, each
+listed in the PR with its reason, and none that change an expected value or a frozen byte's
+assertion. This edit is forced by the base at R, not by the chain or a retirement. I read it in
+AC10's first class by cause (the reset forces it, listed with its reason): it changes no expected
+value, keeps the mutant and the diagnostic, and adds an arm. Product may widen "an empty chain
+forces" to "the reset forces".
+
+**Violated when:** `593/released/lost/<path>` builds its mutant from the tree's bytes; S593 is
+green at R only because a released path differs from the base; M1 leaves S593 green; the base
+independence run differs from the head's lines; C3c edits `TEST-SCENARIOS.md`, `RELEASED`, the
+`released/set/*` controls or a file other than the fixture; a promoted head holds C3 without C3c.
+
+**Revisit when:** a restart finds another control whose mutant is the tree-versus-base gap (then
+QA lists every control of the freeze family of that shape at C1, not at C3); the maintainer wants
+the released paths pinned again (a reserved-protection decision; `released/set` changes with it).
+
+**Effort:** Architect small (this addendum). QA small: one loop in one fixture, three scratch
+mutants and one base-independence run. Developer: none.
+
+**Read.** A141 (F5, D1, D4), A142 (Status, D1, D6, D7, D9 step 5, the commit order) and addendum 1,
+QA's C3 report (sections "OR19 stop" and "AC10"), `test/cases/s593_temporary_panel.sh`,
+`temporary-panel-645.py` (:1048-1269), and #1028's body (AC10). Beyond that scope, read-only:
+`wip-706-substitutions.py` (:1-130, for `controls`), S593's scenario text
+(`TEST-SCENARIOS.md:9601-9624`), run 66's section "For the maintainer" through the issue comments
+(Text 2 only), and two `git diff --stat` runs (above). I did not open the decision record
+`#issuecomment-8088120447` on its own: D220 and D221 are taken from A142's Status. Nothing else
+was run: no case, no `./check`.
