@@ -51,6 +51,19 @@ jobs:
           # when this job also ran the secret scan (#264), which has moved
           # to secret-scan.yml below.
           fetch-depth: 0
+      # Report-only (#748, A144): home paths and e-mail addresses on the lines
+      # this change adds. It never changes the job's result, and it stands
+      # before ./check so that a red check does not skip it. It is for this
+      # repository only, which is why it is here and not in a workflow that
+      # another repository can call.
+      - name: Personal data report (report-only)
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -I .github/personal-data/report.py "$BASE_SHA" "$HEAD_SHA" || echo 'personal-data: did not run: the check failed or is missing'
       - run: ./check
       - name: PR references issue (link 3)
         if: github.event_name == 'pull_request'
