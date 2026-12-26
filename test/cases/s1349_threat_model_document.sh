@@ -144,7 +144,11 @@ for n, l in enumerate(lines, 1):
 
 # AC1: nothing planned is shown as in place
 for b in blocks:
+<<<<<<< HEAD
     if re.search(r"skillspector|#1169|#1171|#887", b) and "planned" not in b:
+=======
+    if re.search(r"zizmor|skillspector|#1170|#1171|#887", b) and "planned" not in b:
+>>>>>>> origin/main
         print("names a planned item without saying 'planned': " + b[:80])
 for n, e in entries.items():
     if re.search(r"betterleaks|semgrep|codeql|actionlint", e.get("check", "") + e.get("where it runs", "")):
