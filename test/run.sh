@@ -15,6 +15,11 @@
 # and a watcher removes the rest when the run ends, however it ends (#1160, A143). TEST_KEEP_SANDBOX=1 or MRR_KEEP
 # keeps everything, and the run names the directory. When TMPDIR lies in a git repository, the run works below the
 # user's temporary directory or /tmp instead, and names it.
+# A case that leaves something in its TMPDIR, or a path it made through mktemp that still exists when it ends, turns
+# red, and so does the run (#1165, A143 amendment 8). Each case finds a mktemp of its own first on PATH, which runs the
+# real one unchanged and records what it made. Not seen: /usr/bin/mktemp by path, a case that resets PATH, a record
+# that cannot be written and other tools that write outside TMPDIR. A kept run is not judged, nor is one with
+# TEST_LEAK_REPORT=off (for probe cases that leave files on purpose), and the run says so.
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
 # TEST_SHARD=0, 1 or 2 selects one of three cost-balanced parts of the complete
@@ -47,6 +52,9 @@ shard="${TEST_SHARD:-}"
 # Taken and unset before anything starts, and never exported, so no case and no suite inside a case sees it (A150).
 timings_out="${TEST_TIMINGS_OUT:-}"
 unset TEST_TIMINGS_OUT
+# The same for the leak report's switch (A143 amendment 8): a nested run judges its own cases.
+leak_report="${TEST_LEAK_REPORT:-}"
+unset TEST_LEAK_REPORT
 if [ "${TEST_SHARD+x}" ]; then
   case "$shard" in
     0|1|2) ;;
@@ -103,7 +111,7 @@ done
 run_root="$(mktemp -d "$base/sdg-test.XXXXXX")" \
   || { echo "test/run.sh: no run directory could be made in $base" >&2; exit 1; }
 if [ -n "$run_keep" ]; then
-  echo "test/run.sh: keep is set, so this run's files stay in $run_root" >&2
+  echo "test/run.sh: keep is set, so this run's files stay in $run_root and the leak report is not judging" >&2
 else
   # The watcher removes the run directory when the run has ended, however it ended (E3). It has its own process group,
   # so a signal to the run's group does not reach it. Its `cat` ends when the last holder of descriptor 8 is gone: the
@@ -130,6 +138,64 @@ else
 fi
 results_dir="$run_root/results"
 mkdir "$results_dir"
+
+# make_stand_in <directory>: the mktemp of one case, <directory>/shim/mktemp (A143 amendment 8). It runs the real one
+# with the same arguments, passes on its output and status, and adds each path it printed to <directory>/made. It
+# changes nothing a script can see. Both paths are written into it and beyond the real mktemp it uses shell builtins
+# only, because cases link tools elsewhere, clear their environment and restrict PATH. -p keeps a case's BASH_ENV,
+# exported functions and shell options out of it.
+make_stand_in() {
+  mkdir "$1/shim" &&
+    { printf '#!/bin/bash -p\nreal=%q\nrecord=%q\n' "$real_mktemp" "$1/made" && cat "$run_root/stand-in"; } \
+      > "$1/shim/mktemp" &&
+    chmod +x "$1/shim/mktemp"
+}
+
+# Whether a case would reach the stand-in: one is made as for a case, and mktemp is looked up as a case finds it, by
+# bash's own lookup, functions included, not by a search of PATH. A directory made through it must be recorded.
+stand_in_reached() {
+  local dir
+  dir="$(cd "$run_root" && pwd -P)/check"
+  mkdir "$dir" "$dir/home" "$dir/tmp" && make_stand_in "$dir" || return 1
+  TEST_REAL_HOME="$real_home" HOME="$dir/home" TMPDIR="$dir/tmp" PATH="$dir/shim:$PATH" bash -c '
+    [ "$(command -v mktemp)" = "$1" ] || exit 1
+    made="$(mktemp -d "$TMPDIR/check.XXXXXX")" || exit 1
+    while IFS= read -r line; do
+      if [ "$line" = "$made" ]; then rmdir "$made"; exit; fi
+    done < "$2"
+    exit 1
+  ' _ "$dir/shim/mktemp" "$dir/made" </dev/null >/dev/null 2>&1 8>&-
+}
+
+# The leak report judges every run but a kept one, which leaves every sandbox in place, and one with the switch off.
+# A run whose cases would not reach the stand-in would be green without a witness, so it starts no case.
+leak_judge="" real_mktemp=""
+if [ -z "$run_keep" ] && [ "$leak_report" = off ]; then
+  echo "test/run.sh: TEST_LEAK_REPORT=off, so the leak report is not judging" >&2
+elif [ -z "$run_keep" ]; then
+  leak_judge=1
+  real_mktemp="$(type -P mktemp)"
+  case "$real_mktemp" in ''|/*) ;; *) real_mktemp="$PWD/$real_mktemp" ;; esac
+  # The stand-in below its two paths. The record is written first, so that a caller who stops reading hides nothing.
+  cat > "$run_root/stand-in" <<'SH'
+out="$(exec -a mktemp "$real" "$@")"
+status=$?
+if [ -n "$out" ]; then
+  set -f
+  IFS=$'\n'
+  for line in $out; do
+    case "$line" in /*) ;; *) line="$PWD/$line" ;; esac
+    { printf '%s\n' "$line" >> "$record"; } 2>/dev/null
+  done
+  printf '%s\n' "$out"
+fi
+exit "$status"
+SH
+  if [ -z "$real_mktemp" ] || ! stand_in_reached; then
+    echo "test/run.sh: a case would not reach the recording mktemp stand-in, so the leak report cannot judge; no case is started" >&2
+    exit 1
+  fi
+fi
 
 # Collected up front, in the same glob order test/run.sh always used, so
 # the final summary prints in a stable, predictable order regardless of
@@ -315,6 +381,41 @@ if [ -n "$timings_out" ]; then
   write_timings header
 fi
 
+# judge_leftovers <name> <case directory> <its TMPDIR, resolved>: what the case left behind (A143 amendment 8): every
+# entry of its TMPDIR, and every path it made through mktemp elsewhere that still exists. One look, before anything is
+# removed; nothing outside the run directory is removed at all. Returns 1, with one FAIL line in the case's log, when
+# something is left.
+judge_leftovers() {
+  local name="$1" tmp="$2/tmp" made="$2/made" tmp_real="$3" log="$results_dir/$1.log"
+  local listing entry path parent shown="" i IFS=$'\n'
+  local left=()
+  # A TMPDIR that the case removed is clean; one that cannot be listed is not.
+  if [ -e "$tmp" ] || [ -L "$tmp" ]; then
+    listing="$(ls -A "$tmp" 2>/dev/null)" || left+=("(it could not be listed)")
+    set -f
+    for entry in $listing; do left+=("$entry"); done
+    set +f
+  fi
+  if [ -e "$made" ]; then
+    while IFS= read -r path; do
+      [ -e "$path" ] || [ -L "$path" ] || continue
+      # What lies in the TMPDIR is in the listing above.
+      parent="$(cd -P -- "${path%/*}/" 2>/dev/null && pwd -P)"
+      case "$parent/" in "$tmp_real"/*) continue ;; esac
+      left+=("$path")
+    done < "$made"
+  fi
+  [ "${#left[@]}" -gt 0 ] || return 0
+  for ((i = 0; i < ${#left[@]} && i < 5; i++)); do
+    shown="$shown${shown:+, }${left[i]//[[:cntrl:]]/?}"
+  done
+  [ "${#left[@]}" -le 5 ] || shown="$shown and $((${#left[@]} - 5)) others"
+  # On a line of its own, also when the case's output did not end in a newline.
+  [ -z "$(tail -c 1 "$log" 2>/dev/null)" ] || echo >> "$log"
+  echo "    FAIL: $name left in its TMPDIR: $shown" >> "$log"
+  return 1
+}
+
 # Runs one test case into $results_dir/<name>.log (its full stdout/stderr,
 # AC3) and $results_dir/<name>.status (its exit code). Each case gets its own
 # part of the run directory, with its HOME-leak sentinel (AC2) and its TMPDIR
@@ -322,7 +423,7 @@ fi
 # when the case ends, before this worker's process ends and xargs starts the
 # next case, and by the EXIT trap on any other end of the worker.
 run_one() {
-  local name="$1" case_file="$here/cases/$1.sh" status start end wall user system cpu
+  local name="$1" case_file="$here/cases/$1.sh" status start end wall user system cpu tmp_real case_path
   # Start marker. The runner reads it after the pipeline to tell a never-started
   # case from a started one. It does not wait on it: the pipeline below returns
   # only after every forked worker has exited, so a missing marker there means
@@ -332,12 +433,19 @@ run_one() {
   case_dir="$(mktemp -d "$run_root/c.XXXXXX")" || return 1
   trap '[ -n "$run_keep" ] || remove_tree "$case_dir"' EXIT
   mkdir "$case_dir/home" "$case_dir/tmp" || return 1
+  # The stand-in goes first on the case's PATH alone, not on the runner's, xargs's or the watcher's.
+  case_path="$PATH"
+  if [ -n "$leak_judge" ]; then
+    tmp_real="$(cd "$case_dir/tmp" && pwd -P)" || return 1
+    make_stand_in "${tmp_real%/tmp}" || return 1
+    case_path="${tmp_real%/tmp}/shim:$PATH"
+  fi
   start="$(date +%s 2>/dev/null || echo absent)"
   # The keyword's stderr goes to a private file; the case's streams retain
   # their old log destination. Bash 3.2 supplies fractional R/U/S values. The
   # case runs with fd 9 (see the pipeline below) and fd 8 (the watcher) closed,
   # so a process it leaves running is not waited for.
-  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$case_dir/home" TMPDIR="$case_dir/tmp" bash "$case_file" >"$results_dir/$name.log" 2>&1 8>&- 9>&-; } 2>"$results_dir/$name.time-raw"; then
+  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$case_dir/home" TMPDIR="$case_dir/tmp" PATH="$case_path" bash "$case_file" >"$results_dir/$name.log" 2>&1 8>&- 9>&-; } 2>"$results_dir/$name.time-raw"; then
     status=0
   else
     status=$?
@@ -349,6 +457,10 @@ run_one() {
   if [[ "$wall" != absent && ! "$wall" =~ ^[0-9]+\.[0-9]+$ ]]; then wall=absent; fi
   if [[ "$user" =~ ^[0-9]+\.[0-9]+$ && "$system" =~ ^[0-9]+\.[0-9]+$ ]]; then
     cpu="$(awk -v u="$user" -v s="$system" 'BEGIN { printf "%.3f", u+s }')"
+  fi
+  # The verdict on what the case left, before timing and status are written. A failing status stays as it is.
+  if [ -n "$leak_judge" ] && ! judge_leftovers "$name" "$case_dir" "$tmp_real"; then
+    [ "$status" != 0 ] || status=1
   fi
   printf 'start_s=%s\nend_s=%s\nexit_code=%s\nwall_s=%s\ncpu_s=%s\n' \
     "$start" "$end" "$status" "$wall" "$cpu" > "$results_dir/$name.timing"
@@ -369,8 +481,8 @@ run_one() {
   # A removal that fails leaves the worker's status as it was; the runner names what is left at its end.
   [ -n "$run_keep" ] || remove_tree "$case_dir" || :
 }
-export -f run_one remove_tree
-export here results_dir real_home run_root run_keep
+export -f run_one remove_tree make_stand_in judge_leftovers
+export here results_dir real_home run_root run_keep leak_judge real_mktemp
 
 # The runner knows its workers by a descriptor they inherit, not by a marker or
 # a name (A100). xargs gets the write end of the pipe to the last stage as fd 9;

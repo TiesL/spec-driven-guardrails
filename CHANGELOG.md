@@ -13,6 +13,14 @@ point.
 
 ## Unreleased
 
+- #1165: A test case of this repository that leaves something in its `TMPDIR`,
+  or a path it made through `mktemp` that still exists when it ends, now turns
+  that case and the run red. `test/run.sh` puts a `mktemp` of the case's own
+  first on its `PATH`; it runs the real one unchanged and records what it made.
+  A kept run and a run with `TEST_LEAK_REPORT=off` are not judged, and say so.
+  With that report in place, S1109 no longer runs the #1065 cases a second
+  time, S274 calls `check` three times instead of 18, and S1096's `check` runs
+  skip shellcheck. Nothing changes for adopters.
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that
