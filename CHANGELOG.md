@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that
@@ -24,13 +23,11 @@ point.
   `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
   `docs/macos-shard-balance.md`. Shard assignment does not change. Nothing
   changes for adopters.
-=======
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on
   pull requests, after the push. A run ends in a `done` line with counts, or
   says `did not run`. Nothing changes for adopters.
->>>>>>> origin/main
 - #1169: The Reviewer contract gains a security checklist of three questions
   under "Security review triggers". A Claude or a Codex Reviewer answers it in
   every Review round, whether or not a trigger category is touched, and reports
