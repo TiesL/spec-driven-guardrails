@@ -4188,8 +4188,6 @@ judgment, but a role writes its own report.
 
 ### F117 — A suite run removes its own temporary files, also after it is stopped (#1160)
 
-**Covered by:** pending (#1160)
-
 **Serves:** #1160 AC5, AC6, AC8 and AC9; maintainer decision D222 (2026-12-26).
 **Status: decided (D222), built.**
 
