@@ -43188,3 +43188,71 @@ The last two were not in QA's list. `runner829.sh` and `run1160.sh` copy `test/*
 **AC consistency.** None is contradicted or narrowed.
 
 **Violated when:** a tree whose root has mode 000 stays although its parent is writable; the root is opened without the `-L` test; `run.sh` or `lib.sh` goes on without the file; or a second copy of the shell rule appears.
+
+#### Amendment 5, 2026-12-26 — The harness never works inside a git repository: it moves `TMPDIR` out first (#1160 AC5, AC8, AC9; Developer findings `sandbox-inside-launching-repo` and `source-time-trap-hides-nounset`)
+
+**Finding 1, confirmed.** A dispatched Claude role has `TMPDIR` at `<clone>/.git/sdg-runs/<issue>/<run>/tmp` (`role-process.sh:544`). E1 and D2 put the run directory and every sandbox below `TMPDIR`, so inside the clone's `.git`. The bare `mktemp -d` from before ignored `TMPDIR` on macOS, which hid this. Two effects:
+
+- The lab builder refuses, and `check` skips every path with `/.git/` in it. S375, S1236, S1307, S1335 and S1339 fail.
+- A git command in a sandbox directory that is no repository itself searches upward and can find the launching clone. This follows from how git searches; it was not observed.
+
+**Decision: fix the harness; role sessions stay in scope.** The D6 runs and the checks of QA and the Developer run there.
+
+`test/remove-tree.sh` gets a second function, `tmp_outside_repos`. It takes the first of these that is set and not inside a repository, exports it as `TMPDIR` and returns 0:
+
+1. `$TMPDIR`
+2. `getconf DARWIN_USER_TEMP_DIR`
+3. `/tmp`
+
+If none qualifies, it says so on stderr and returns 1.
+
+- **Inside a repository** means that the directory, or a directory above it, holds an entry named `.git`, or is itself a git directory (`HEAD`, `objects` and `refs` together, for a bare repository). The walk starts at the resolved path (`cd` and `pwd -P`), so a link into a repository counts as inside. A path that cannot be entered counts as not inside; `mktemp` then fails on it as it does today.
+- **No `git rev-parse`:** its answer depends on the caller's git environment and configuration, which `run.sh` does not clear. The walk is the rule `in_git_tree` in `matrix.py` already uses, plus the bare repository. It looks for git's own layout and knows nothing of `role-process.sh`.
+- **`test/run.sh`** calls it before it works out its base directory, and exits 1 if it fails. When it moved `TMPDIR`, it names the new directory on stderr.
+- **`sandbox_create`** calls it before it makes the sandbox, and stops the case if it fails. It is not called when `lib.sh` is sourced, so a case without a sandbox keeps the `TMPDIR` it was given.
+- A `TMPDIR` outside every repository is used unchanged, as in CI, a normal shell and inside a run.
+- If `mktemp` fails in the chosen directory, the run or case stops with the message it has today. It never goes back to the directory inside the repository.
+
+**Why in `test/remove-tree.sh`.** Both callers already source it, and every copy of the harness already has it (amendment 4). A new file would need those nine copies changed again. Amendment 4's "defines `remove_tree` and does nothing else" becomes: it defines the harness's rules for its temporary files, and sourcing it runs nothing.
+
+**Guarantees of amendments 2 and 4.**
+
+| Guarantee | With this amendment |
+|---|---|
+| One run directory, removed by the watcher | unchanged; only its parent differs, and the watcher holds the literal path |
+| Nothing is removed by name, age or place | unchanged; the choice of a parent removes nothing |
+| Other runs' directories are named | unchanged, in the directory that is used. A role's run now names a run started from a normal shell, and the reverse |
+| `remove_tree` | unchanged |
+
+**Rejected.**
+
+- *Role sessions out of scope:* D6 could not be met where the roles work.
+- *Another `TMPDIR` in `role-process.sh`:* a production script, which the issue's limits exclude, and it undoes A108's private directory.
+- *Always `/tmp` or the macOS directory:* ignores a caller's `TMPDIR`, on which S1334-S1339 and S1109 rest.
+- *`GIT_CEILING_DIRECTORIES`:* stops git's search only, not `check`'s path rule or the lab builder.
+- *The bare `mktemp -d` again:* loses the run directory's hold on sandboxes.
+
+**Limits.**
+
+- A Codex role may write only in its clone (`codex-role-launch.sh:261-262` closes `/tmp` and `TMPDIR`), so there the suite and any case with a sandbox stop with a message. On macOS the old bare `mktemp -d` pointed outside the clone too, so I expect no loss there; I did not run it. Run those checks from a Claude role or the orchestrator's shell.
+- A sandbox of a case run by hand in a role session and then killed stays in the user's temporary directory, not in the clone. That is the limit the issue already states.
+
+**Finding 2, `source-time-trap-hides-nounset`: falsified; no design change.** The orchestrator's probe on bash 3.2.57 and 5.3 read an unset variable under `set -u` with an `EXIT` trap set. The exit status was 127 with `trap "true"`, and 1 with a function that ends in a successful `rm -rf`, as `sandbox_destroy` does. The trap did not turn the failure into 0. The finding's own check, through `test/lib.sh`, was not run; QA pins it in S1340.
+
+**Work split.**
+
+- *Developer:* `tmp_outside_repos`, its two calls, the file's header comment and the CHANGELOG bullet if its text needs it; about 25-35 lines. Then the five cases above from the role session.
+- *QA, first and red:* S1340 (withdrawn in amendment 2, so free), with the copied harness of `run1160.sh`:
+
+| Arm | Shows |
+|---|---|
+| `worktree`, `gitdir`, `bare`, `link` | `TMPDIR` is a directory in a fixture repository's work tree, in its `.git`, in a bare repository, or a link into its `.git`. A run, and a case by hand, pass. Run directory, case `TMPDIR` and sandbox have no repository above them, and `git rev-parse --git-dir` in a plain sandbox directory fails. The given directory and the repository are unchanged, and nothing the run made is left |
+| `outside` | control: a `TMPDIR` outside every repository is used as given |
+| `refused` | `mktemp` fails in the chosen directory: non-zero exit, no case starts, nothing is made in the repository |
+| `nounset` | a probe case that sources `lib.sh`, sets no trap and reads an unset variable exits non-zero by hand and is `FAIL` in a run, on `/bin/bash`. Expected green before the change too |
+
+  No existing case changes. The fixture makes its real directories in the user's temporary directory; `r1160_cleanup` already removes those its `mktemp` recorded.
+
+**AC consistency.** None is contradicted or narrowed. AC8 defines a leftover as something made *outside the repository*, which now holds in a role session too. AC8's "same temporary base directory" means the directory that is used, not the `TMPDIR` that was given.
+
+**Violated when:** the harness makes a run directory or sandbox with a repository at or above it; a `TMPDIR` outside every repository is replaced; the harness goes on inside the repository because the other directory failed; or the harness names a path of `role-process.sh`.
