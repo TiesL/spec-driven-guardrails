@@ -43595,7 +43595,7 @@ the four operations by signal; or a `grade` that announced a hit ends without a
 
 ### A143 — Every file a suite run makes lies in one run directory; each case's part goes when the case ends, and a watcher outside the run's process group removes the rest when the run ends, also by a kill (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
 
-Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open).
+Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open). (No longer true since 2026-12-26; Amendment 6 also names the files below that `main` has since removed.)
 
 **Read Amendment 2 first: it is the design to build.** It replaces D3, D6, D7, D8, D10 and Amendment 1 whole, and parts of D1, D2, D5 and D9. D4's finding, the profiling plan and the candidates stand.
 
@@ -43927,7 +43927,7 @@ It changes modes of real directories only, never of links or files: `find` does 
 - Not in `lib/`: that directory holds the shipped code, and this function serves the test harness only.
 - `test/run.sh` sources it from its own directory before it makes any file, and exports the function to its workers. `test/lib.sh` sources it from `$TEST_REPO_ROOT/test/`. When the file is missing, each stops with status 1 and names it, as `lib.sh` does for `lib/git-env.sh`.
 
-**Copies of the harness that need the file.** It lies in `test/`, so every copy of `run.sh` or `lib.sh` that is run needs it beside them:
+**Copies of the harness that need the file.** It lies in `test/`, so every copy of `run.sh` or `lib.sh` that is run needs it beside them (Amendment 6 updates the `lib.sh` row):
 
 | Copies | Where |
 |---|---|
@@ -44009,6 +44009,15 @@ If none qualifies, it says so on stderr and returns 1.
 **AC consistency.** None is contradicted or narrowed. AC8 defines a leftover as something made *outside the repository*, which now holds in a role session too. AC8's "same temporary base directory" means the directory that is used, not the `TMPDIR` that was given.
 
 **Violated when:** the harness makes a run directory or sandbox with a repository at or above it; a `TMPDIR` outside every repository is replaced; the harness goes on inside the repository because the other directory failed; or the harness names a path of `role-process.sh`.
+
+#### Amendment 6, 2026-12-26 — The bookkeeping above, for the tree with `main`'s #1163 and #1172 (no design change)
+
+The base named at the top stays the one the design was read at. The points below describe the work branch with `main` at `4a763c13c448f87266b0633147c9ec048e6e9b40` merged in.
+
+- **F117** has its `PRD.md` section (commit `0c7199a`, D222), with status "decided (D222), built".
+- **Amendment 4's table, `lib.sh` row:** `s1286_s1152_case_runs_s1152_only.sh`; in `test/fixtures/`: `role-contract-mutations-611.py`, `override-616.py` (one place, in `boundaries()`), `permission-baseline-cases.py`, `s520-diagnostic-prose.py`. #1163 removed `s480_release_note_oracle_mutations.py`, and the S363 witness block of `override-616.py` with its copy step. The `run.sh` row is unchanged, and #1172 adds no copy of either file. So the "nine files" of amendment 4 and the "nine copies" of amendment 5 are now eight.
+- **Calls of `mktemp` without a template (Work split):** #1163 removed the S191 and S210 case files. S192, S238, S239 and `agent-dispatch-helpers.sh` remain.
+- **Affected cases (Work split):** #1163 removed the S1209 case file, so the merge-risk range S1197-S1209 ends at S1208.
 
 ### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
 
