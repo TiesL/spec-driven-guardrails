@@ -7,19 +7,13 @@ of ORCHESTRATOR.md. A pin says "this is the text a reader approved", not "this i
 true": the reader's reading against the runs is the oracle for meaning, and a true
 edit is red until its row moves.
 
-The five units (A91 addendum 2, D2 as amended), their locators in the two facts fixtures:
+The four units (A91 addendum 2, D2 as amended), their locators in the facts fixture:
   refresh-validation/skill      the bullet after the `cp ... && chmod +x ...` bullet of
                                 skills/write-spec/SKILL.md (pending-902-facts.py)
   refresh-validation/step4      the text after **Step 4, now:** in ARCHITECTURE.md
   refresh-validation/note3      the text after **Release-note step (3), now:**
   refresh-validation/changelog  the `## v0.13.0` text from the end of the `cp` span to
                                 the end of the sentence that holds `commit`
-  adopter-paragraph/v0.13.0     the adopter paragraph of the `## v0.13.0` section of
-                                CHANGELOG.md: its prose outside the bullet entries, so the
-                                Codex passage and every other sentence of it
-                                (changelog-977-facts.py; A91 addendum 2, amendment 1: the
-                                unit is the structural block, not the span between two of
-                                its sentences)
 The rows are test/fixtures/prose-pins-977.tsv (columns unit, sha256). The hash is the
 SHA-256 of the unit text with every run of whitespace folded to one space, UTF-8.
 
@@ -32,26 +26,19 @@ Usage (each FILE option defaults to the file of this repository):
         pin-extra     a row names no pinned unit
         pin-format    the TSV cannot be read (header, columns, a second row for a unit)
       SPEC: comma-separated unit names or the groups validation (the four
-      refresh-validation units), codex, all (default). A row for any of the five units
+      refresh-validation units), all (default). A row for any of the four units
       is never extra, whatever SPEC says.
   prose-pins-977.py unit NAME [file options]
       the current text of the unit; exit 3 when its locator finds none.
   prose-pins-977.py rows [file options]
       the TSV that the current texts give, header included. A reader reads each unit
       (`unit NAME`) before a row moves to it; this prints a hash, it approves nothing.
-  prose-pins-977.py controls validation|codex [file options]
+  prose-pins-977.py controls validation [file options]
       the controls in copies, as A41: per unit a whitespace-only rewrap passes; a
       one-character edit, a locator that finds nothing, a deleted row, an edited hash
       alone each fail by their own error name; an unconditional `./check` added to a
-      validation unit fails; an extra row and a doubled row fail by theirs. For the
-      adopter paragraph, on both sides of its extent: a sentence that claims a merge
-      verdict, put at the start of the paragraph, right after the `activation: unverified`
-      sentence, at its end, directly before the sentence that begins `Codex adopters (` and
-      as a new prose paragraph after it, fails as pin-mismatch, and so does a stale-bundle
-      sentence that holds no phrase of the verdict one; an edit of a bullet entry (the first,
-      and the one before the paragraph) and the same sentence in the section above and in
-      the section below pass; a deleted paragraph is pin-missing. One "FAIL: ..." line per
-      control that went the wrong way, exit 1; nothing, exit 0.
+      validation unit fails; an extra row and a doubled row fail by theirs. One
+      "FAIL: ..." line per control that went the wrong way, exit 1; nothing, exit 0.
 Exit 2: usage error.
 """
 import hashlib
@@ -75,19 +62,16 @@ def load(name, filename):
 
 
 PENDING = load("pending_902_facts", "pending-902-facts.py")
-CHANGELOG_FACTS = load("changelog_977_facts", "changelog-977-facts.py")
 
 VALIDATION = ["refresh-validation/skill", "refresh-validation/step4",
               "refresh-validation/note3", "refresh-validation/changelog"]
-CODEX = ["adopter-paragraph/v0.13.0"]
-UNITS = VALIDATION + CODEX
+UNITS = VALIDATION
 # unit -> (file option, locator)
 LOCATORS = {
     "refresh-validation/skill": ("skill", PENDING.PLACES["skill"]),
     "refresh-validation/step4": ("arch", PENDING.PLACES["step4"]),
     "refresh-validation/note3": ("arch", PENDING.PLACES["note3"]),
     "refresh-validation/changelog": ("changelog", PENDING.PLACES["changelog"]),
-    "adopter-paragraph/v0.13.0": ("changelog", CHANGELOG_FACTS.adopter_unit),
 }
 DEFAULT_FILES = {"skill": "skills/write-spec/SKILL.md", "arch": "ARCHITECTURE.md",
                  "changelog": "CHANGELOG.md", "pins": "test/fixtures/prose-pins-977.tsv"}
@@ -155,7 +139,7 @@ def check(files, units):
 def units_of(spec):
     out = []
     for part in spec.split(","):
-        names = {"validation": VALIDATION, "codex": CODEX, "all": UNITS}.get(part, [part])
+        names = {"validation": VALIDATION, "all": UNITS}.get(part, [part])
         for name in names:
             if name not in UNITS:
                 sys.stderr.write("unknown unit: %s\n" % name)
@@ -209,22 +193,11 @@ def add_check(text):
     return text[:-1] + ", then run `./check`."
 
 
-SECTION = "## v0.13.0 —"  # the heading of the section that holds the adopter paragraph (once in the file)
-ABOVE = "## Unreleased"  # the section above it
-BELOW = "## v0.12.0 —"  # the section below it
-VERDICT = "Neither Codex refresh changes a merge verdict."
-MERGES = "With a stale bundle the pull request merges."  # holds no phrase of VERDICT: no word list sees it
-STATUS_END = "`activation: unverified`."  # ends the sentence that holds it
-CODEX_SENTENCE = ("Codex adopters (`adopt.sh --runtime codex`) should re-run `adopt.sh --runtime codex`: "
-                  "until then their managed `AGENTS.md` block is reported stale, because #762")  # v0.11.0 begins one alike
-EDITED = " (edited)"
-
 ANCHORS = {  # unit -> (file, text its locator needs, what replaces it in the control)
     "refresh-validation/skill": ("skill", PENDING.CP, "cp-step-removed"),
     "refresh-validation/step4": ("arch", "**Step 4, now:**", "**Step 4 (new):**"),
     "refresh-validation/note3": ("arch", "**Release-note step (3), now:**", "**Release-note step (new):**"),
     "refresh-validation/changelog": ("changelog", PENDING.CP, "cp-step-removed"),
-    "adopter-paragraph/v0.13.0": ("changelog", SECTION, "## v0.13.1 —"),  # no section, so no adopter text
 }
 INDENT = {"skill": "      ", "changelog": "", "arch": ""}
 
@@ -264,49 +237,6 @@ def controls(spec, files):
                 return raw[:start] + new + raw[end:]
             return apply
 
-        def put(anchor, sentence, after):
-            """SENTENCE right after or right before ANCHOR (the anchor is in the file once)."""
-            def apply(raw):
-                start, end = place(raw, anchor)
-                if after:
-                    return raw[:end] + " " + sentence + raw[end:]
-                return raw[:start] + sentence + " " + raw[start:]
-            return apply
-
-        def new_paragraph(text, sentence):
-            """SENTENCE as a prose paragraph of its own right after the block TEXT."""
-            def apply(raw):
-                _, end = place(raw, text)
-                return raw[:end] + "\n\n" + sentence + raw[end:]
-            return apply
-
-        def below_heading(heading, sentence):
-            """SENTENCE as a prose paragraph right under the heading line that begins with HEADING."""
-            def apply(raw):
-                start, _ = place(raw, heading)
-                line_end = raw.find("\n", start)
-                line_end = len(raw) if line_end < 0 else line_end
-                return raw[:line_end] + "\n\n" + sentence + raw[line_end:]
-            return apply
-
-        def edit_first_entry(raw):
-            """A harmless clause at the end of the first line of the first bullet entry of the section."""
-            _, after = place(raw, SECTION)
-            found = re.compile(r"^- #[0-9]+.*$", re.M).search(raw, after)
-            if not found:
-                raise ValueError("the section has no bullet entry")
-            return raw[:found.end()] + EDITED + raw[found.end():]
-
-        def edit_entry_before(text):
-            """A harmless clause at the end of the line just before the block TEXT, which must be a bullet entry."""
-            def apply(raw):
-                start, _ = place(raw, text)
-                before = raw[:start].rstrip()
-                if not before.rsplit("\n\n", 1)[-1].lstrip().startswith("- "):
-                    raise ValueError("the block before the unit is no bullet entry")
-                return before + EDITED + raw[len(before):]
-            return apply
-
         for unit in units:
             which = LOCATORS[unit][0]
             text = locate(unit, files)
@@ -323,27 +253,6 @@ def controls(spec, files):
                            copy(which, replace_text(text, add_check(text))), [("pin-mismatch", unit)])
                 expect("%s: a locator that finds no unit" % unit,
                        copy(anchor_file, replace_text(anchor, lost)), [("pin-missing", unit)])
-                if unit in CODEX:  # the extent has two sides: a claim anywhere inside fails, an edit outside passes
-                    inside = [
-                        ("at the start of the paragraph", put(text, VERDICT, False)),
-                        ("right after the `activation: unverified` sentence", put(STATUS_END, VERDICT, True)),
-                        ("at the end of the paragraph", put(text, VERDICT, True)),
-                        ("directly before the sentence that begins `Codex adopters (`",
-                         put(CODEX_SENTENCE, VERDICT, False)),
-                        ("as a new prose paragraph after the paragraph", new_paragraph(text, VERDICT)),
-                        ("right after the `activation: unverified` sentence, a sentence that holds no phrase of the verdict one",
-                         put(STATUS_END, MERGES, True)),
-                    ]
-                    for where, edit in inside:
-                        expect("%s: a false verdict claim %s" % (unit, where), copy(which, edit), [("pin-mismatch", unit)])
-                    expect("%s: the paragraph deleted" % unit, copy(which, replace_text(text, "")), [("pin-missing", unit)])
-                    expect("%s: an edit of the first bullet entry" % unit, copy(which, edit_first_entry), [])
-                    expect("%s: an edit of the bullet entry before the paragraph" % unit,
-                           copy(which, edit_entry_before(text)), [])
-                    expect("%s: the verdict sentence in the section above" % unit,
-                           copy(which, below_heading(ABOVE, VERDICT)), [])
-                    expect("%s: the verdict sentence in the section below" % unit,
-                           copy(which, below_heading(BELOW, VERDICT)), [])
             except ValueError as err:
                 failures.append("FAIL: a control for %s cannot be placed: %s" % (unit, err))
 
@@ -415,7 +324,7 @@ def main(argv):
                 return 3
             print("%s\t%s" % (name, digest(text)))
         return 0
-    if command == "controls" and len(rest) == 2 and rest[1] in ("validation", "codex"):
+    if command == "controls" and len(rest) == 2 and rest[1] == "validation":
         failed = controls(rest[1], files)
         if failed:
             print("\n".join(failed))

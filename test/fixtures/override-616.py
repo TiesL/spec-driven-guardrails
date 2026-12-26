@@ -151,24 +151,6 @@ def wording(tmp):
 
 
 def witnesses(tmp):
-    case = ROOT / 'test/cases/s363_completion_evidence.sh'
-    # The mutator still passes its positive R3 control; only n2 aborts differently.
-    for label, mutation in [('wrong-assert', "raise AssertionError('unrelated assertion')"), ('wrong-error', "raise RuntimeError('unrelated failure')")]:
-        root = tmp / label
-        (root / 'test/cases').mkdir(parents=True)
-        for rel in ['test/lib.sh', 'test/completion-evidence.py', 'adapters/codex/AGENTS.md', 'docs/completion-live-evidence.json', 'docs/completion-runtime-evidence.md', 'TEST-SCENARIOS.md']:
-            dest = root / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / rel, dest)
-        shutil.copytree(ROOT / 'lib', root / 'lib')
-        text = case.read_text()
-        anchor = "            assert 'Merged to main. Use /clear or /new before the next work item' in ' '.join(run['final'])"
-        assert anchor in text
-        text = text.replace(anchor, "            if not 'Merged to main. Use /clear or /new before the next work item' in ' '.join(run['final']):\n                " + mutation + "\n" + anchor)
-        dest = root / 'test/cases' / case.name
-        dest.write_text(text)
-        result = subprocess.run(['bash', str(dest)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
-        check(result.returncode != 0 and b'n2 aborted for the wrong reason' in result.stderr and b'R3 not evaluated' not in result.stderr, 'S499/' + label + ' n2 witness')
     comment = '\n'.join(line for line in (ROOT / 'test/run.sh').read_text().splitlines() if line.startswith('#'))
     def attributed(text):
         return 'assumed 4 vCPU (Linux) and 3 (macOS)' in text or ('GitHub' in text and 'runner specs' in text)

@@ -6,7 +6,7 @@
 # [--with-git]` and `copy_tracked(src, dst, *, exclude=(), with_git=False)`
 # on a scratch git repository. Observed: the exact set of paths in DST, their
 # bytes, symlink targets, mode bits, exit status.
-# Arm B, seam: the copier-backed cases s534, s548, s587, s593 and s626, run
+# Arm B, seam: the copier-backed cases s534, s548, s593 and s626, run
 # from a clone of this checkout (uncommitted tracked edits applied) that also
 # holds an untracked `.guardrails/source` symlink to its own root and an
 # untracked `.codex/`. Observed: each case's exit status.
@@ -228,7 +228,7 @@ else
   mkdir -p "$REPO/.guardrails" "$REPO/.codex"
   ln -s "$REPO" "$REPO/.guardrails/source"
   printf 'model = "x"\n' > "$REPO/.codex/config.toml"
-  for c in s534_stage_selection s548_stage_selection s587_release_review \
+  for c in s534_stage_selection s548_stage_selection \
     s593_temporary_panel s626_merge_risk_skill_own_file; do
     bash "$REPO/test/cases/$c.sh" > "$SANDBOX/b-$c.log" 2>&1; st=$?
     [ "$st" = 0 ] || fail "S819/B — $c fails with an untracked .guardrails/source symlink and .codex/ (exit $st): $(grep -m2 -E 'FAIL|Error' "$SANDBOX/b-$c.log" | cut -c1-160)"

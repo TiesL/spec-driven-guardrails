@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by test/cases/s1062 and s1063 (#998): source after test/lib.sh and sandbox_create.
+# Used by test/cases/s1062 (#998): source after test/lib.sh and sandbox_create.
 # Seam: step 3 and step 4 of "Wrapping up" in the four copies, through test/fixtures/wf998.py.
 # The text of both steps before #998 is recorded in test/fixtures/wf998-step3-base.txt and
 # wf998-step4-base.txt, each with the SHA-256 below, so no command reads a commit. To

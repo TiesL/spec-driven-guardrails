@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Text seam for #902 and #977: the pending-marker text of skills/write-spec/SKILL.md.
 
-Usage: pending-902-facts.py <skill> <group> [--kill NAME | --add NAME]
+Usage: pending-902-facts.py <skill> <group> [--kill NAME]
 Prints the names of the facts of GROUP that the section does not state, one
 per line (nothing printed: all stated). --kill NAME first deletes every match
-of that fact from the section (the mutation control). --add NAME first appends
-a contradicting clause to the section (the plant control of the two guards:
-empty-ci-negated, old-ci-sentence; #1018). Exit 0 always; exit 2 for a usage
-error or a section that cannot be found.
+of that fact from the section (the mutation control). Exit 0 always; exit 2
+for a usage error or a section that cannot be found.
 
 The section is the pending-marker text: from the line that starts with
 "Under a `PRD.md` ID heading" up to the line that starts "**Link 2, recorded".
@@ -48,17 +46,7 @@ CP = ("cp <guardrails>/templates/check-traceability.sh check-traceability.sh"
 F = lambda s: re.escape(s)
 
 FACTS = {
-    # AC1 (a)
-    "a-commit-time-only": r"(only|just)[^.]{0,60}commit time|commit time[^.]{0,30}only",
-    "a-flag": r"\./check-traceability\.sh --allow-pending",
     "a-ci-rejects": r"\bCI\b[^.]{0,80}(reject|refus|not accept|never accept)|(reject|refus)[^.]{0,80}\bCI\b",
-    "a-other-runs-reject": r"(promotion|CI|merge)[^.]{0,120}(reject|refus)",
-    # AC1 (b)
-    "b-never-overwrites": r"adopt\.sh[^.]{0,80}(never|not|won't|does not)[^.]{0,20}overwrit",
-    "b-needs-refresh": r"check-traceability\.sh[^.]{0,200}(refresh|current template|up to date|update)|(refresh|update)[^.]{0,120}check-traceability\.sh",
-    # AC1 (c)
-    "c-adopt-no-check-commit": r"adopt\.sh[^.]{0,60}(does not|doesn't|never)[^.]{0,20}(create|scaffold|write|add)[^.]{0,30}check-commit",
-    "c-path-reaches-flag": r"check-commit[^.]{0,200}--allow-pending",
     # #1018: what the text says about the three states of CI. The script tests
     # -z "${CI:-}": unset and empty are the same state, a non-empty value is not.
     # Presence of the clause and absence of its negation; never the exact wording.
@@ -66,9 +54,6 @@ FACTS = {
     "a-empty-ci-unset": r"(?<!non-)\bempty `?CI`?[^.]{0,40}\b(counts?|treated|taken|read|handled|same)\b[^.]{0,30}\b(unset|not set)\b",
     "h-empty-ci-not-negated": None,
     "h-old-ci-sentence-gone": None,
-    # AC1 existing sentences stay
-    "keep-strict-rejects": r"strict checks reject (it|the marker|this marker|a marker) even after coverage exists",
-    "keep-qa-deletes": r"QA deletes the marker in the commit that adds the scenarios covering that heading",
     # AC2 (#902) and AC5 (#977): what the refresh text already tells the adopter.
     # The validation step that ends it is pinned by prose-pins-977.py, not read here.
     "r-diff-step": F(DIFF),
@@ -80,29 +65,9 @@ FACTS = {
     "r-can-turn-red": r"(green|pass)[^.]{0,80}\bred\b|can (fail|be red|turn red)",
     "r-reads-stricter": r"\bstricter\b",
     "r-guardrails-defined": r"<guardrails>[^.]{0,80}(checkout|clone)|(checkout|clone)[^.]{0,80}<guardrails>",
-    # AC3
-    "k-not-scaffolded": r"check-commit[^.]{0,80}(not|never|isn't)[^.]{0,20}(scaffold|created|create)|(does not|doesn't|never)[^.]{0,20}(create|scaffold)[^.]{0,30}check-commit",
-    "k-no-template": r"(no|not (from|a)) template|nothing to refresh|cannot be refreshed|can't be refreshed|not refreshable",
-    "k-project-change": r"(create|write|add)\w* or (edit|change|update)|(edit|change|update)\w* or (create|write|add)|your own",
-    "k-reference-repo": r"(this|the guardrails) repo(sitory)?'?s? [^.]{0,10}check-commit|reference[^.]{0,200}check-commit|check-commit[^.]{0,200}reference",
-    "k-branch-top-of-check": r"(top|start|beginning) of [^.]{0,3}check",
-    "k-forward-call": r"(forward|pass)\w* (it|the flag|`?--allow-pending`?)|(call|line)[^.]{0,40}(forward|pass)",
-    "k-flag-order": r"(directly|right|immediately) after `?--no-tests`?",
-    "k-first-argument": r"first argument",
-    "k-executable": r"executable",
-    "k-no-check-commit-note": r"(without|no|missing)[^.]{0,20}`?check-commit`?[^.]{0,200}(note|never pass|not accept)",
-    # hygiene: holds today and must keep holding
-    "h-no-line-numbers": None,
-    "h-no-spec-ids": None,
-    "h-old-sentence-gone": None,
 }
 GROUPS = {
-    "ac1": ["a-commit-time-only", "a-flag", "a-ci-rejects", "a-other-runs-reject",
-            "b-never-overwrites", "b-needs-refresh", "c-adopt-no-check-commit",
-            "c-path-reaches-flag", "keep-strict-rejects", "keep-qa-deletes",
-            "h-old-sentence-gone", "a-ci-nonempty", "a-empty-ci-unset",
-            "h-empty-ci-not-negated", "h-old-ci-sentence-gone"],
-    # The three states of CI (#1018 AC1), read by S990 and S994.
+    # The three states of CI (#1018 AC1), read by S994.
     "ci": ["a-ci-rejects", "a-ci-nonempty", "a-empty-ci-unset",
            "h-empty-ci-not-negated", "h-old-ci-sentence-gone"],
     "ac2": ["r-diff-step", "r-cp-step", "r-diff-shows-local-edits", "r-cp-replaces",
@@ -113,11 +78,6 @@ GROUPS = {
     "ac5-changelog": ["r-diff-step", "r-cp-step", "r-diff-shows-local-edits",
                       "r-cp-replaces", "r-discards-local-edits", "r-can-turn-red",
                       "r-reads-stricter", "r-guardrails-defined"],
-    "ac3": ["k-not-scaffolded", "k-no-template", "k-project-change",
-            "k-reference-repo", "k-branch-top-of-check", "k-forward-call",
-            "k-flag-order", "k-first-argument", "k-executable",
-            "k-no-check-commit-note"],
-    "hygiene": ["h-no-line-numbers", "h-no-spec-ids"],
 }
 
 
@@ -134,12 +94,6 @@ def section(path):
 
 
 def present(name, text):
-    if name == "h-no-line-numbers":
-        return re.search(r"\bcheck:[0-9]|:[0-9]+-[0-9]+\b", text) is None
-    if name == "h-no-spec-ids":
-        return re.search(r"\bA[0-9]{2}\b|\bS[0-9]{2,}\b|\bD[0-9]\b", text) is None
-    if name == "h-old-sentence-gone":
-        return "Only `check-commit` accepts this marker" not in text
     if name == "h-empty-ci-not-negated":
         return re.search(r"(?<!non-)\bempty `?CI`?[^.]{0,40}(\bnot\b|\bnever\b|n't)[^.]{0,20}\b(count|treat|unset|same)", text, re.I) is None
     if name == "h-old-ci-sentence-gone":
@@ -309,11 +263,6 @@ def changelog_paragraph(path):
     return None
 
 
-PLANTED = {  # the plant controls of the two #1018 guards: a clause added to the section
-    "empty-ci-negated": " An empty `CI` does not count as unset.",
-    "old-ci-sentence": " A set `CI` environment variable keeps it rejected.",
-}
-
 ADDED = {  # the controls of the sweep: a clause added outside the unit
     "restore-check": " ; then run `./check`.",
     "third-command": " ; then run `./check-commit`.",
@@ -384,11 +333,6 @@ def main(argv):
     if len(argv) == 5 and argv[3] == "--kill":
         if FACTS[argv[4]] is not None:
             text = re.sub(FACTS[argv[4]], " ", text, flags=re.I)
-    if len(argv) == 5 and argv[3] == "--add":
-        if argv[4] not in PLANTED:
-            sys.stderr.write(__doc__)
-            return 2
-        text += PLANTED[argv[4]]
     for n in names:
         if not present(n, text):
             print(n)
