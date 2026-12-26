@@ -6,7 +6,7 @@
 # Developer "Write/action scope (A4)" paragraphs, the shared sentence "Never merge into `main`,
 # release, force-push ...", the A12 paragraph and the A28 paragraph after it) and
 # orchestrator-rules.tsv (the OR11 row), through test/fixtures/d180-wording-1076.py. The four edits
-# of E14 are written out in the seam (never read from backlog-1076-substitutions.json or from the
+# of E14 are written out in the seam (never read from the #1076 pair file or from the
 # candidate), so this case trusts neither the pair file of S1215 nor the whole-file freezes of S849,
 # S725, S627 and S548; those pin that nothing else moved, this one pins that the wording is there,
 # once, at its place and in nobody else's scope. The positive control is the base commit's three

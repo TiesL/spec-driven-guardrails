@@ -1224,40 +1224,6 @@ def s1187():
     expect(rows and tsv[rows[0] - 1].startswith("OR48\t"), "row-place", "the OR49 row does not follow the OR48 row")
 
 
-def s1189():
-    """AC11: the #1052 pairs enter the #706 freeze chain directly before #981's link, and the chain composes
-    the three files from the frozen base."""
-    import runpy
-    fx = ROOT / "test" / "fixtures"
-    pair_path = fx / "backlog-1052-substitutions.json"
-    raw = pair_path.read_text(encoding="utf-8")
-    doc = json.loads(raw)
-    expect(raw == json.dumps(doc, indent=2) + "\n" and list(doc) == ["changes"], "pair-file-shape",
-           "backlog-1052-substitutions.json is not {\"changes\": ...} written as json.dumps(indent=2) plus a newline")
-    paths = {"skills/role-contracts/ORCHESTRATOR.md": 1, "skills/role-contracts/orchestrator-rules.tsv": 1,
-             "test/behavior/orchestrator-scenarios.md": 3}
-    expect({p: len(v) for p, v in doc["changes"].items()} == paths, "pair-counts",
-           "the pair file must change exactly %r" % paths)
-    chain = (fx / "wip-706-substitutions.py").read_text(encoding="utf-8")
-    expect(re.search(r"(?m)^AMENDMENTS_1052 = json\.loads\(Path\(__file__\)\.with_name\('backlog-1052-substitutions"
-                     r"\.json'\)\.read_text\(\)\)\['changes'\]$", chain), "chain-loader",
-           "wip-706-substitutions.py does not load AMENDMENTS_1052")
-    expect("                   (1052, AMENDMENTS_1052),\n                   (981, AMENDMENTS_981))" in chain,
-           "chain-place", "(1052, AMENDMENTS_1052) does not stand directly before #981's link, which stays last")
-    try:
-        mod = runpy.run_path(str(fx / "wip-706-substitutions.py"))
-        base = json.loads((fx / "wip-706-substitutions.json").read_text())["base"]
-        for path in paths:
-            frozen = subprocess.run([REAL_GIT, "-C", str(ROOT), "show", base + ":" + path], env=clean_env(),
-                                    capture_output=True, check=True).stdout
-            expected = mod["controls"](path, frozen)
-            actual = (ROOT / path).read_bytes()
-            expect(actual == expected, "compose/" + path, "the file differs from the frozen base with the chain's "
-                   "pairs applied (restore does not give the base)")
-    except Exception as error:  # an assertion of the chain itself names the broken pair
-        expect(False, "chain", "the #706 chain refuses: %r" % (error,))
-
-
 def s1190():
     """AC12: the Codex instructions give the release preflight call; the generated copies are in sync."""
     ins = read("adapters/codex/INSTRUCTIONS.md")

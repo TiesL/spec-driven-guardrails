@@ -14252,7 +14252,7 @@ runner already loads `ORCHESTRATOR.md` as its system prompt.
 - Red-before-green (Decision 143, QA's commit): six assertions fail (exit 1): the three `due` expectations (``S740 (Decision 143) report lists a merged clone with an uncommitted edit and an unpushed commit as due … expected due, got: keep …/merged-dirty item=#901 reason=dirty,local-commits``, the same for `with-stash` (`stash`) and `closed-unmerged` (`closed-unmerged`)), ``S740 (Decision 143) — a remote tip was read (-C …/main-checkout ls-remote origin refs/heads/* refs/pull/*/head refs/tags/*)``, ``S740 (Decision 143) — a lock search ran through find (…/merged-clean/.git ( -path … ) -prune -o -name *.lock -print)`` and ``S740 role clones (Decision 143): the clone that holds an edited role clone and a role clone with a lock of its own is due … got: keep …/holder item=#904 reason=role-clone:dirty,role-clone:lock``. Green now, named so: the gh and git write witnesses and their controls, the byte and index witnesses, the failing-`find` run and the write-injection control.
 
 ### S741 — (A108 addendum 10 amends this entry, see its last bullets: the obligations follow the text of Decision 149) The rule text: role-contracts "Temporary role resources" subsection, one Shared sentence, the WORKFLOW step 6 pointer with its generated copies, the release-branch-workflow pointer; the current text creates no per-role branch and no force command (#726 AC1, AC2, AC3, AC4, AC5, AC7; D7; A68, A68 Addendum 1 #779)
-**Review-only:** no test case; guarded by S1298, S1111 (#1022)
+**Review-only:** no test case; guarded by S1298 (#1022)
 **Covers:** F78
 - A108 addendum 9 amendment (#1065; the disposition table: S736 to S742 update the destructive-command pins; Decision 77(a), the accepted rule text): the obligations of the `Temporary role resources` subsection no longer include the destructive commands `git worktree remove`, `rm -r`, `git stash drop` and `--force` (the subsection must not carry them, which S1110 pins as absent), and now include the move command `/usr/bin/trash -s -v "$source"`, the sentences `Cleanup never deletes a registered resource` and `Cleanup never empties Trash`, and the receipt keys `moved=`, `trash=` and `identity=`. Red now: the committed subsection still carries the removal text.
 - Red-before-green (A108 addendum 9, QA's commit): ``S741 — subsection lacks obligations: [/usr/bin/trash -s -v "$source"] [Cleanup never deletes a registered resource] [Cleanup never empties Trash] [moved=] [trash=] [identity=]``: one assertion fails (exit 1). Green now: the pointers, the sandbox copies and every earlier obligation.
@@ -17072,6 +17072,7 @@ runs in. Maintainer answers applied: Q1, Q2, Q3 accepted as recommended.
 - Seam: loaded `skills/role-contracts/SKILL.md` text. Case: `test/cases/s464_qa_artifact_transport.sh` with `oracle-contract-pins.py`.
 
 ### S849 — The four accepted A78 contract edits are exact freeze allowances (#698 AC5; A78)
+**Review-only:** no test case; guarded by S725, S1326, S1327 (#1028)
 
 **Covers:** F60, F94
 
@@ -17866,7 +17867,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the scoped sentences through `test/fixtures/wf903.py`, group `removed`; case `test/cases/s1002_d6_removed_terms_gone.sh`.
 
 ### S1003 — `./check --no-tests` occurs once in the D6 text, in the sentence that defines it and its condition (#903 AC1, AC3, AC8)
-**Review-only:** no test case; guarded by S721, S1045, S1050 (#1022)
+**Review-only:** no test case; guarded by S721, S1045 (#1022)
 **Covers:** F76
 - Given: the same scoped sentences as S1002.
 - When: they are scanned for `--no-tests`.
@@ -17882,7 +17883,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the first `D6` sentence, group `gloss`; case `test/cases/s1004_d6_glossed_at_first_use.sh`.
 
 ### S1005 — the D6 paragraph says what applies to a project with no `./check` yet (#903 AC3)
-**Review-only:** no test case; guarded by S721, S1050 (#1022)
+**Review-only:** no test case; guarded by S721 (#1022)
 **Covers:** F76
 - Given: the D6 paragraph.
 - When: a project with no `./check` yet reads it.
@@ -17898,7 +17899,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the D6 paragraph, group `pipeline`; case `test/cases/s1006_d6_pipeline_terms_marked_in_place.sh`.
 
 ### S1007 — the D6 scan reads every `D6` sentence and only those, in four identical copies (#903 AC8, AC9)
-**Review-only:** no test case; guarded by S1045, S1050 (#1022)
+**Review-only:** no test case; guarded by S1045 (#1022)
 **Covers:** F76
 - Given: the four copies and scratch files built from the A93 sample.
 - When: the scan of S1002-S1006 runs on them.
@@ -17906,7 +17907,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the scoped sentences and `wf903.py paragraph`; case `test/cases/s1007_d6_scan_scope_and_copies.sh`.
 
 ### S1044 — D6, the Shared D6 sentence and OR46(e) agree in all three project states, and each keeps its other conditions (#981 AC1, AC2, AC3)
-**Review-only:** no test case; guarded by S1045, S721, S1050, S725, S548 (#1022)
+**Review-only:** no test case; guarded by S1045, S721, S725, S548 (#1022)
 **Covers:** F38, F76
 - Given: three texts, each cut to one unit: the D6 static-check clause of `policy/WORKFLOW.md` (the sentence that names the flag and the one after it), the sentence of `skills/role-contracts/SKILL.md` that starts "D6 requires", and the sentence of OR46(e) in `skills/role-contracts/ORCHESTRATOR.md` that starts "D6:". Whitespace is normalised and backticks are dropped; a sentence is read at a time, never a whole file.
 - When: a pipeline adopter reads each text in each project state: (a) no `./check` yet, (b) a `./check` that does not define `--no-tests`, (c) a `./check` that does.
@@ -17923,7 +17924,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the phrase read from D6 and the contract units, group `phrase`; case `test/cases/s1045_d6_condition_phrase_equal.sh`.
 
 ### S1046 — each contract file names `./check --no-tests` once, in the changed sentence, with the condition (#981 AC4)
-**Review-only:** no test case; guarded by S1050, S725, S548 (#1022)
+**Review-only:** no test case; guarded by S725, S548 (#1022)
 **Covers:** F38, F76
 - Given: `skills/role-contracts/SKILL.md` and `skills/role-contracts/ORCHESTRATOR.md` as whole files (normalised), and the D6 flag sentence of the policy.
 - When: they are scanned for `--no-tests`, as `grep -n -e '--no-tests'` over the two files.
@@ -17932,7 +17933,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the whole files and the units, group `flag`; case `test/cases/s1046_d6_flag_once_per_contract_file.sh`.
 
 ### S1047 — the OR48(2) limit sentence excepts the whole `./check` that D6 requires at each promotion, names no flag and keeps the limit (#981; A93 addendum 1, decision 2)
-**Review-only:** no test case; guarded by S721, S1050, S548, S725 (#1022)
+**Review-only:** no test case; guarded by S721, S548, S725 (#1022)
 **Covers:** F38, F76
 - Given: the sentence of OR48 in `skills/role-contracts/ORCHESTRATOR.md` that starts "Full `./check`", and the last sentence of the D6 paragraph ("except where this paragraph has a project run it whole at each promotion").
 - When: a pipeline adopter in state (b) reads OR46(e), which requires the whole `./check` on every promoted head, next to the once-only limit.
@@ -17959,6 +17960,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the scenario file and the rules table through `test/fixtures/d6-scenarios-981.py`; case `test/cases/s1049_ob106_no_check_yet_has_no_static_check_to_run.sh`.
 
 ### S1050 — the three sentences, the two rules-table cells and the two scenarios enter the S725 chain as exact count-1 pairs (#981 AC5, AC7; A93 addendum 1, decision 4)
+**Review-only:** no test case; guarded by S725, S1327 (#1028)
 **Covers:** F38, F76
 - Given: `test/fixtures/backlog-981-substitutions.json`, the `AMENDMENT_CHAIN` of `test/fixtures/wip-706-substitutions.py` and the bytes of `SKILL.md`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and `orchestrator-scenarios.md`.
 - When: the pair file is checked against the seam's own copy of the sentences, the scan and the files.
@@ -18000,7 +18002,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the README region; case `test/cases/s1012_readme_paragraph_place.sh`.
 
 ### S1013 — the role contracts stop the work on a refused read and forbid circumvention (#762 AC5)
-**Review-only:** no test case; guarded by S1015, S725 (#1022)
+**Review-only:** no test case; guarded by S725 (#1022)
 **Covers:** F9, F37
 - Given: `skills/role-contracts/SKILL.md`, section "Shared, across all five roles".
 - When: a role reads the paragraph directly after the "Finding facts is your own job" paragraph.
@@ -18008,7 +18010,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1013_contract_read_restriction_rule.sh`.
 
 ### S1014 — the role contracts tell a role to run guardrails scripts by their literal path and to stop when the variable is empty (#762 AC7; A92 D5 prime)
-**Review-only:** no test case; guarded by S1015, S725 (#1022)
+**Review-only:** no test case; guarded by S725 (#1022)
 **Covers:** F9, F37
 - Given: the same Shared section as S1013.
 - When: a role reads the paragraph directly after the S1013 paragraph.
@@ -18016,6 +18018,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 - Seam: the paragraph through `test/fixtures/read-block-762.py`; case `test/cases/s1014_contract_literal_path_rule.sh`.
 
 ### S1015 — the contract text enters the S725 chain as one exact pair carrying both Shared paragraphs (#762 AC5, AC7; A92 D4)
+**Review-only:** no test case; guarded by S725, S1327 (#1028)
 **Covers:** F9, F37
 - Given: `test/fixtures/backlog-762-substitutions.json`, the `AMENDMENT_CHAIN` of `test/fixtures/wip-706-substitutions.py` and `skills/role-contracts/SKILL.md`.
 - When: the pair is checked.
@@ -19372,7 +19375,7 @@ The runner `test/behavior/merge-risk-run` is driven only through its CLI, with t
 - Seam: `test/lib.sh` (`sandbox_create`) and the other scenarios of this item as processes; case `test/cases/s1109_leak_witness_for_the_cases_of_this_item.sh`.
 
 ### S1110 — (A108 addendum 10 amends this entry, see its last bullets: the pins now follow the text of Decision 149, and every bullet above them is history) the rule text of "Temporary role resources" after #1065: cleanup after the merge as a standing duty, the lift of the owner clause, the exception for a disposition, the commit-protection and lock-prune clauses, the launcher's temporary directory; no end-of-pipeline line, no force flag, no `--remove` (#1065 AC4, AC6, AC7, AC10-AC14; A108 addendum 1 M7, M8)
-**Review-only:** no test case; guarded by S1111, S725 (#1022)
+**Review-only:** no test case; guarded by S725 (#1022)
 **Covers:** F89, F90
 - Given: `skills/role-contracts/SKILL.md`, its subsection "Temporary role resources", and the accepted text built from `test/fixtures/backlog-1065-substitutions.json`.
 - When: about forty fixed clauses are searched in the subsection, whitespace-normalized, and the clauses of the new paragraph "Cleanup after the merge" in that paragraph only; absence pins and the order of the three paragraphs are checked; then each pin is run on the accepted text built from the pair file and on controls (a removed clause, a duplicated clause, a clause moved out of its paragraph, a planted absent token, a renamed or swapped paragraph).
@@ -19401,6 +19404,7 @@ The runner `test/behavior/merge-risk-run` is driven only through its CLI, with t
 - Red-before-green (Decision 156, QA's commit): one assertion fails (exit 1) because the committed subsection still holds the bare name of the Decision 149 text: ``S1110 — pin:R-command: expected once in its paragraph (report), found 0: Run `$SPEC_DRIVEN_GUARDRAILS_DIR/role-resources.sh --session <id> [--s``. Green now: every other pin and absent check, the order, the pins' acceptance of the accepted text and of the SKILL.md that the chain composes (no ``S1110 control —`` line fails), so the red is for this one invocation. S162 is the independent check of the same fault, and it is the Developer's: at the same commit it fails with one assertion, ``unresolved invocations: ['role-resources.sh']`` (``S162 — a documented installed-skill or workflow-policy path dangles``), and with nothing else.
 
 ### S1111 — (A108 addendum 10 amends this entry, see its last bullets: the pair file now holds one pair, the accepted text of Decision 149, and every bullet above them is history) the twelve literal pairs of the M7 rule text enter the S725 chain as exact count-1 pairs in `backlog-1065-substitutions.json`, and SKILL.md carries each new text once (#1065 AC6, AC7, AC11, AC12; A108 addendum 1 M7, Decision 83)
+**Review-only:** no test case; guarded by S725, S1327 (#1028)
 **Covers:** F89, F90
 - Given: `test/fixtures/backlog-1065-substitutions.json`, the `AMENDMENT_CHAIN` of `test/fixtures/wip-706-substitutions.py`, the literal blocks of M7 in `ARCHITECTURE.md` and the bytes of `skills/role-contracts/SKILL.md`, read through `test/fixtures/m7-chain-1065.py`.
 - When: the seam checks the tree; then a copy of the tree with the pairs applied (a repository with the real repository's objects borrowed, so that the whole-file comparison runs); then variants of the pair file and mutations of the copy.
@@ -20396,6 +20400,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Seam: the scenario file and the inventory, read as data; case `test/cases/s1188_release_or49_behavior_scenarios.sh`.
 
 ### S1189 — the #1052 pairs enter the #706 freeze chain directly before #981's link, and the chain composes the three files from the frozen base (#1052 AC11; A113 D11; A96 addendum 1)
+**Review-only:** no test case; guarded by S725, S1327 (#1028)
 **Covers:** F93
 - Given: `test/fixtures/backlog-1052-substitutions.json`, `test/fixtures/wip-706-substitutions.py` and the frozen base of `test/fixtures/wip-706-substitutions.json`.
 - When: the pair file and the chain are read, and the chain's `controls` composes `ORCHESTRATOR.md`, `orchestrator-rules.tsv` and `test/behavior/orchestrator-scenarios.md` from the frozen base.
@@ -20503,6 +20508,7 @@ Seams (A113 D13; no new Seam). Hook Seam: the hook's stdin JSON (Claude, no argu
 - Red-before-green: red at QA's committed head because none of the three edits exists (every OR11, QA, Developer and A12 check fails on the real tree); the positive control tree and the planted-copy detections are green there. Exact command, exit and first failing line are recorded in the Test report.
 
 ### S1215 — D180's four literal pairs enter the S725 chain as one link, #1076, before #1065 and so before #981 (#1076 AC10, AC16; A119 addendum 1 E13, addendum 3 part 2)
+**Review-only:** no test case; guarded by S725, S1327 (#1028)
 **Covers:** F94
 - Given: `test/fixtures/backlog-1076-substitutions.json` (the OR11 pair and the QA, Developer and A12 pairs of `SKILL.md`, as `indent=2` plus one line feed, with no provenance key), `test/fixtures/wip-706-substitutions.py` and `test/fixtures/d180-chain-1076.py`.
 - When: the fixture reads the pair file, the chain, `compose` and the table, applies the pairs to copies of the base files, and checks ten planted pair files, three format variants, six file mutations and seven registration mutations (the link missing, after #1065, between #1052 and #981, after #981, the `compose` tuple extended, the chain loading another file, the entry being another dict).
