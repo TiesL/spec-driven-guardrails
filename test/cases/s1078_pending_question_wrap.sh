@@ -37,7 +37,7 @@ ANS
 changes="$TEST_REPO_ROOT/CHANGES.md"
 # The premise of "a current answer does not reappear": each answered row above is at the Meaning version its entry has in CHANGES.md.
 # (An answer at an older version reappears; an answer ahead of the entry stays quiet, so only this check names that case.)
-for pair in process-multi-agent-roles:5process-model-choice:4 release-branch-workflow:3; do
+for pair in process-multi-agent-roles:5 process-model-choice:4 release-branch-workflow:3; do
   id="${pair%%:*}"
   answered_version="${pair##*:}"
   entry_version="$(awk -v h="## $id" '$0==h{on=1; next} on && /^## /{exit} on && /^- \*\*Meaning version:\*\*/{match($0, /[0-9]+/); print substr($0, RSTART, RLENGTH); exit}' "$changes")"
