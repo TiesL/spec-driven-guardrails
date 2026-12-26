@@ -3429,14 +3429,19 @@ something new is being added.
   the block written inline in the case (triggers `pull_request` and `push` to
   `main`; one job `macos` on `macos-latest` with `strategy.fail-fast: false` immediately before `strategy.matrix.shard: [0, 1, 2]` (D856-2: the only key
   added to the strategy, so a red shard no longer cancels the others),
-  `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the five steps
+  `permissions: contents: read`, `env` `LANG` and `LC_ALL` both `en_US.UTF-8`, and the six steps
   checkout (`actions/checkout@v4` with `fetch-depth: 0`, so the release tag
   is present for S285), platform tools first on PATH, `brew install mawk`,
   `run: /bin/bash test/platform-identity.sh` as a separate step before the suite
   (after checkout, PATH setup and mawk installation, in every matrix job, with
-  no `continue-on-error`), and the suite step with only
-  `TEST_SHARD: ${{ matrix.shard }}` in its step `env` and
-  `run: /bin/bash test/run.sh` as one command)
+  no `continue-on-error`), the suite step with only
+  `TEST_SHARD: ${{ matrix.shard }}` and
+  `TEST_TIMINGS_OUT: ${{ runner.temp }}/macos-timings-shard-${{ matrix.shard }}.tsv`
+  in its step `env` and `run: /bin/bash test/run.sh` as one command with no
+  `continue-on-error`, and last the step `Upload case timings` (#885: `if: ${{ !cancelled() }}`,
+  `continue-on-error: true`, `timeout-minutes: 5`, `actions/upload-artifact@v4` with `name`
+  `macos-timings-shard-${{ matrix.shard }}`, the same `path` as the suite step's value,
+  `retention-days: 30` and `overwrite: true`))
 - Then: the file exists, passes D1, and the D2 comparison is identical; any
   other content is red. A D1 failure prints the first three offending lines
   through unfolded `LC_ALL=C sed -n l` (so a `\r`, `\357\273\277` or `\303\251`
@@ -3451,7 +3456,7 @@ something new is being added.
   scalar, an under-indented scalar), a missing or altered three-value matrix, a missing `fail-fast: false`, `fail-fast: true`, `fail-fast: false` placed
   after `matrix:`, any other new strategy key (`max-parallel`), a job-level `continue-on-error`, a missing or altered step selector,
   a deleted or duplicated job, a removed identity step, an identity step moved
-  after the suite, `continue-on-error: true` on the identity step, a step that
+  after the suite, `continue-on-error: true` on the identity step or the suite step, a step that
   rewrites `test/run.sh` or writes `BASH_ENV`/PATH, a job `env:` that sets
   `S229_INNER` or `PLATFORM_IDENTITY_UNDER_TEST`, a changed trigger, trailing
   whitespace, tab indentation; every byte outside the alphabet (a lone CR
@@ -17496,7 +17501,7 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 **Covers:** F80, F8
 - Given: a fixture project with `origin` `git@github.com:TiesL/spec-driven-guardrails.git`, a current review marker and an up-to-date PR 7, and, separately: hosted green; a capacity cancel with a valid record; queued 19 minutes; a started failure with a valid record; the Linux check red, and pending, beside a covered job; all macOS jobs green plus a cancelled check named `macos (0)` from another workflow run; an invalid record; no record; the checks read unavailable. Then a copy of the guard layout whose `local-macos-evidence.sh` is a stub printing each unaccepted result (verdict and exit disagree, five lines, three lines, malformed code, unknown verdict, exit 1, exit 2 with no output, lines out of order) and two well-formed ones; a layout without the verifier; `gh pr merge --merge` with no number on a branch no PR has (#1052: since decision 104 a squash, rebase or method-less merge whose PR cannot be resolved stops earlier with `release.base-unknown`, S1185; the `/pull/` shape arms below run under a plain `--merge` for the same reason, A113 D24); a PR 3 commits behind its base, and one without a review marker, each with a valid record; and `gh pr merge https://github.com/Example-Owner/other-repo/pull/7` where that repository's PR 7 has a red check while SDG's PR 7 is hosted green, and where it is green while SDG's PR 7 has a red check. Then, with a verifier stub that records each call (A88 addendum "the repository a merge acts on, decided in SDG only"): that foreign URL as `https://`, `http://`, `HTTPS://` and `Http://`, red there with a hosted-green stub, and green there with a `blocked` stub; SDG's own PR as `HTTPS://github.com/TiesL/spec-driven-guardrails/pull/7` and `Http://github.com/TiesL/spec-driven-guardrails/pull/7/files` with a `blocked` stub; the `/pull/` targets `github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/Example-Owner/other-repo/pull/7`, `ftp://github.com/TiesL/spec-driven-guardrails/pull/7` and `https://github.com/pull/7` with a hosted-green stub; `gh pr merge 7` with an inherited `GH_REPO` of `TiesL/spec-driven-guardrails`, `tiesl/spec-driven-guardrails`, `TiesL/spec-driven-guardrails` with `GH_HOST=github.com`, `github.com/TiesL/spec-driven-guardrails` and `https://github.com/TiesL/spec-driven-guardrails`, and of `Example-Owner/other-repo`, with a `blocked` stub; and an inherited `GH_REPO` of `TiesL`, `ftp://github.com/TiesL/spec-driven-guardrails` and `github.com/TiesL/spec-driven-guardrails/extra` with a hosted-green stub. And (#884 AC19; A88 addendum point 3) SDG's own PR as `https://github.com/TiesL/spec-driven-guardrails/pull/7` with an inherited `GH_REPO=Example-Owner/other-repo`, once alone and once with `GH_HOST=example.invalid`, with a `blocked` stub that records the `GH_REPO` and `GH_HOST` it receives; and the same target and `GH_REPO` with the real verifier, a capacity cancel and a valid record.
 - When: the hook judges `gh pr merge 7` (or `gh pr merge --merge`, or the stated target), and `merge-preflight.sh 7` runs, with `CLAUDE_WORKFLOW_MERGE_GUARD_OFF` unset.
-- Then: for each state, `verify 7` gives the stated verdict and code, the hook exits 0 for `hosted-green` and `local-valid` and 2 otherwise, `merge-preflight.sh` gives the same exit code, stdout and stderr byte for byte, a block names the verdict and code, a `local-valid` pass prints exactly one stderr line with `local.valid` and the record URL, and the hook in SDG does not run today's own `gh pr checks --json bucket,name`; the decoy check is `checks.red`; every unaccepted stub result blocks and both well-formed ones pass; a missing verifier blocks with `guard.verifier-missing`; an unresolvable PR number blocks with `guard.pr-number`; the behind PR is still blocked by the up-to-date check and the unmarked PR by the review-marker check; a URL target of another repository is judged on that repository's PR (its red check blocks) or refused, and never on SDG's PR with the same number (SDG's red check does not block the green foreign PR); in every http(s) spelling the foreign URL never runs `verify`, is blocked by that PR's own red check (a `gh pr checks <url>` call) and passes when that PR is green; SDG's own PR as a URL in any of those spellings runs `verify 7` and its `blocked` verdict blocks; each other `/pull/` shape blocks with `guard.pr-number` and runs no `verify`; each `GH_REPO` form naming SDG runs `verify 7` and its `blocked` verdict blocks, `Example-Owner/other-repo` runs no `verify`, and each unidentifiable `GH_REPO` blocks with `guard.pr-number` and runs no `verify`; for the SDG URL target with the inherited foreign `GH_REPO`, `verify 7` runs once with `GH_REPO` unset or naming SDG and `GH_HOST` unset or `github.com`, never the inherited values, its `blocked` verdict blocks, and with the real verifier the fake `gh` records no `verify` read under `GH_REPO=Example-Owner/other-repo` and the hook passes with SDG's `local.valid` (either AC19 hook form passes); `macos.yml` still runs the visible `CI macOS` three-shard matrix and sets no `continue-on-error`.
+- Then: for each state, `verify 7` gives the stated verdict and code, the hook exits 0 for `hosted-green` and `local-valid` and 2 otherwise, `merge-preflight.sh` gives the same exit code, stdout and stderr byte for byte, a block names the verdict and code, a `local-valid` pass prints exactly one stderr line with `local.valid` and the record URL, and the hook in SDG does not run today's own `gh pr checks --json bucket,name`; the decoy check is `checks.red`; every unaccepted stub result blocks and both well-formed ones pass; a missing verifier blocks with `guard.verifier-missing`; an unresolvable PR number blocks with `guard.pr-number`; the behind PR is still blocked by the up-to-date check and the unmarked PR by the review-marker check; a URL target of another repository is judged on that repository's PR (its red check blocks) or refused, and never on SDG's PR with the same number (SDG's red check does not block the green foreign PR); in every http(s) spelling the foreign URL never runs `verify`, is blocked by that PR's own red check (a `gh pr checks <url>` call) and passes when that PR is green; SDG's own PR as a URL in any of those spellings runs `verify 7` and its `blocked` verdict blocks; each other `/pull/` shape blocks with `guard.pr-number` and runs no `verify`; each `GH_REPO` form naming SDG runs `verify 7` and its `blocked` verdict blocks, `Example-Owner/other-repo` runs no `verify`, and each unidentifiable `GH_REPO` blocks with `guard.pr-number` and runs no `verify`; for the SDG URL target with the inherited foreign `GH_REPO`, `verify 7` runs once with `GH_REPO` unset or naming SDG and `GH_HOST` unset or `github.com`, never the inherited values, its `blocked` verdict blocks, and with the real verifier the fake `gh` records no `verify` read under `GH_REPO=Example-Owner/other-repo` and the hook passes with SDG's `local.valid` (either AC19 hook form passes); `macos.yml` still runs the visible `CI macOS` three-shard matrix and sets `continue-on-error` on no job, no platform identity step and no suite step (#885: the only one is on the step that uses `actions/upload-artifact`; a planted one on the job, the identity step or the suite step is seen).
 - Seam: hook stdin JSON, `merge-preflight.sh`, the verifier next to the hook; case `test/cases/s928_lmv_guard_agree.sh`.
 
 ### S929 — every merge attempt rechecks jobs, head, base and evidence (#858 AC8; A88)
@@ -21041,3 +21046,49 @@ Seam 1 is the call `python3 -I .github/personal-data/report.py <base-sha> <head-
 - Not asserted: key-shaped literals (this change makes none; the diff is read for it and push protection and Gitleaks see the push); files of other work items.
 - Seam: `test/cases/s1350_personal_data_own_files_clean.sh`.
 - Red-before-green: red because the script, the list and the document do not exist.
+
+## #885 — case timings per run, the shard report and its workflow (A150; F43)
+
+### S1364 — `test/run.sh` writes every case's timing to the file `TEST_TIMINGS_OUT` names (#885 AC1; A150 decisions 1, 2)
+**Covers:** F1, F43
+- Given: a runner copy with fixture cases, pass and fail, one with a weights row.
+- When: it runs unsharded, per shard, with a fragment (also with a shard, and one with no match holding characters outside `a-zA-Z0-9._-`), with `GITHUB_RUN_ID`, `_ATTEMPT` and `GITHUB_SHA` set well formed, malformed and unset, with a time format nothing parses (wall and CPU, or CPU alone), with a case that reads the file while it runs, and with a pipeline ended early.
+- Then: the file is `sdg.test-timings/1`, `shard=`, `filter=` (other characters as `?`), `selected=`, `run=`, `attempt=`, `commit=` (`absent` unless well formed), `started_utc=`, one tab row `case name shard wall_s cpu_s exit_code weighted` per case in selection order with its assigned shard, and `complete=yes` last; times have three decimals and are the case's recorded ones, or read `absent`; while cases run it is the header alone, replacing an older file; an early end gives `complete=no`; no case sees `TEST_TIMINGS_OUT`.
+- Counterexamples: an unmeasured value written as 0; rows only for passing cases; a complete file left from an earlier run while cases run.
+- Seam: `test/cases/s1364_s1365_runner_timings.sh`.
+- Red-before-green: red because no file is written and cases see the variable.
+
+### S1365 — The timing request changes nothing else (#885 AC2; A150 decision 2, amendment 1)
+**Covers:** F1, F43, F117
+- Given: the runner copy.
+- When: it runs without the variable, with it, with a directory or a path with a missing parent as target, with an `mv` on `PATH` that fails, under a kill of its process group, and with a case that runs a second suite.
+- Then: verdict and printed lines (times aside) equal the run without it; without it no file is left; a failed write prints `test/run.sh: the timing file <path> could not be written` on stderr, makes no parent directory and puts nothing in or beside the target; after the kill the target is this run's header-only file, nothing lies beside it and no run directory stays; the inner suite's case sees no variable and the file is unchanged by it.
+- Counterexamples: the file staged beside the target; a nested suite overwriting it.
+- Seam: `test/cases/s1364_s1365_runner_timings.sh`.
+- Red-before-green: red because nothing is written or reported.
+
+### S1366 — `test/shard-report.sh report` gives the shard figures, the drift warning above 1.25, and no verdict from incomplete data (#885 AC4–AC7; A150 decision 5)
+**Covers:** F43
+- Given: synthetic timing files, flat or one directory per artifact, and `gh`, `git` and `curl` stubs on `PATH` that fail.
+- When: `report <timings> <out>` runs.
+- Then: `summary.md` of a complete run names run, commit and date and `balanced` or `drift`; one line per shard holds shard, cases, wall sum, CPU sum (seconds, three decimals), CPU sum over the mean (three decimals, rounded up), cases without a CPU time, and number and CPU sum of cases without a weight; the 75 slowest cases by CPU time, ties by name, with wall, CPU and shard; the same input gives the same output in another environment. At exactly 1.25 times the mean no warning; one millisecond above, stdout holds exactly `::warning::macOS shard drift: shard <n> CPU sum is <ratio> times the mean of the three (threshold 1.25)` for the largest shard (a tie: the lowest), the summary names shard, ratio and 1.25, and exit 0. With a shard missing, unreadable, incomplete, filtered or in two files (a line `shard <n>` with that word), mixed runs, a case in two files, or a total of 0: `no verdict`, no warning, no candidate (a stale one is removed), readable figures marked partial with no ratio; exit 0. Hostile text in a file or a file name is never printed. Usage or an unwritable out directory exits 2. The stubs are never called. The script is executable.
+- Counterexamples: `>=` 1.25; a ratio rounded to nearest; a verdict from two shards.
+- Seam: `test/cases/s1366_s1367_shard_report.sh`.
+- Red-before-green: red because the script does not exist.
+
+### S1367 — The candidate and `shard-report.sh weights` give a weights file the runner accepts (#885 AC4, AC9; A150 decision 5)
+**Covers:** F43
+- Given: one complete run, and three complete runs with different run ids.
+- Then: the candidate holds `name<TAB>cpu_ms` rows for every case with a CPU time, largest first then name, and `#` lines with run, commit, date, `cpu_ms` and that one run is not a rebalance source. `weights <out> <a> <b> <c>` writes the median of the values present (of two, their mean rounded half up; none, no row), whatever the order of the directories, with all three runs, commits, dates and the unit. A runner copy accepts both unchanged and shards by them. A missing or incomplete shard, the same run twice, `run=absent` or a mixed directory: exit 1, run or directory and reason named, output file left as it was or not created. Two directories: exit 2.
+- Seam: `test/cases/s1366_s1367_shard_report.sh`.
+- Red-before-green: red because the script does not exist.
+
+### S1368 — The report has its own workflow after `CI macOS`, reads only its timing artifacts and never turns a run red (#885 AC4, AC6, AC8; A150 decision 4)
+**Covers:** F43
+- Given: `.github/workflows/macos-shard-report.yml`.
+- Then: its one trigger is `workflow_run` of `CI macOS`, `completed`; `run-name` gives that run's event, branch and id; its one job `shard-report` on `ubuntu-latest` and every step have `continue-on-error: true`, steps `timeout-minutes: 5`; permissions are exactly `contents: read` and `actions: read`; no secret; checkout sets no `ref`; the download is `actions/download-artifact@v4` with that run's id, `github.token`, pattern `macos-timings-shard-*`, below `runner.temp`; no `run:` holds an expression; the candidate goes to artifact `macos-case-times-candidate`, 30 days.
+- And: the report step's `run:` text, under `bash -e`, appends the script's `summary.md` to the job summary (real script on three downloaded files, and a stub), and exits 0 when the script fails, is absent (then with `::warning::shard report did not run`) or writes no summary.
+- Counterexamples: a `pull_request` or `push` trigger; a write permission; the triggering head checked out.
+- Not asserted: the live `workflow_run` behaviour (checked after merge, A150).
+- Seam: `test/cases/s1368_shard_report_workflow.sh`.
+- Red-before-green: red because the workflow does not exist.
