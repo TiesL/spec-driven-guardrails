@@ -33,11 +33,14 @@ runtimes, canary credentials and no network beyond loopback (B14); the real
 runtimes are [U] until #1035's first live preflight shows them.
 
 Stop `run`, `grade`, `author` and `preflight` by the printed
-`process-group id`: `kill -TERM -- -<id>`, then wait for the process to end; its
-session gets 10 s before it is killed. SIGKILL comes only if the process does
-not end, because a killed runner sweeps nothing. Do not stop with Ctrl-C or by
-closing the terminal. A stopped `grade` is an unfinished grading: `seal`, `push`
-and `grade` repeat it whole (#1148 A136 D12, D13).
+`process-group id`: `kill -TERM <id>`, not to the group (`<id>` is the runner's
+own pid), then wait for the process to end; its session gets 10 s before it is
+killed. Only if the process does not end, `kill -KILL -- -<id>`, so that its
+sessions do not live on; that is no stop, because a killed runner sweeps
+nothing. Do not stop with Ctrl-C or by closing the terminal. A `grade` stopped
+once its first grader was admitted is an unfinished grading: `seal`, `push` and
+`grade` repeat it whole. One stopped earlier records no start, and `grade` runs
+again as it is (#1148 A136 D12, D13; #1156 A136 D14, D15).
 Limit L2 (#1148 A136): when the runner had to fork a relay (it led a shell
 job's group), a SIGKILL of the relay alone, or of the launching shell's group,
 leaves the operation running.
@@ -646,13 +649,14 @@ class SessionProcessesLeft(Exception):
 
 
 class OperatorStop(Exception):
-    """#1148 A136 D12: an operator's SIGTERM ended the operation (`launch_session`, or a capacity wait of `grade`).
-    It ends `stopped` with EXIT_STOPPED, and nothing of the cut session is judged or stored."""
+    """#1148 A136 D12: an operator's SIGTERM ended the operation (`launch_session`, or `grade` in a capacity wait or,
+    #1156 A136 D14, before its first grader). It ends `stopped` with EXIT_STOPPED, and nothing of the cut session is
+    judged or stored."""
 
 
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
                    where, visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
-                   extra=None, sample_kind=None, artifacts=None, session=None):
+                   extra=None, sample_kind=None, artifacts=None, session=None, admit=None):
     """One contained session from directory creation to the credential sweep (E3) and its bookkeeping.
 
     The one owner of the sweep (A107 addendum 5 amendment 9 Y6): `where` holds the ledger location keys of the
@@ -675,7 +679,10 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
 
     A session this function creates is created after the containment's `check`, so a refusal that needs no session
     (note 7 T2 item 2: `profile-import-unlisted`) leaves no session directory. A caller that passes `session` has
-    created it already and runs the `check` first itself, or is gated by `runtime_drift`."""
+    created it already and runs the `check` first itself, or is gated by `runtime_drift`.
+
+    #1156 A136 D14: `admit` is called as the Runner admits the process. An OperatorStop it raises leaves no process,
+    and ends as any refused start does: swept, a left copy first, then `stopped`."""
     containment = getattr(adapter, "containment", None) or CONT.OFFLINE
     if session is None:
         containment.check(runtime)
@@ -693,9 +700,13 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
                                 deadline, slot=slot, envelope=envelope, corpus_sha=corpus_sha,
                                 rationale_sha=rationale_sha, extra=extra, prefix=contained.prefix)
             attempt = ADP.Attempt()
+            attempt.admit = admit
             if contained.live and kind in ("probe", "preflight"):
                 attempt.inventory = session.inventory(creds)
-            timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+            try:
+                timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
+            except OperatorStop:
+                timed_out = False  # `admit` refused the start: no process, so the sweep's own rules decide the end
             returned = True
         finally:
             # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
@@ -2920,18 +2931,17 @@ class Dispatcher(object):
 
     def go(self):
         self.run.append("run-start", pending=len(self.pending), preflight=self.preflight)
-        previous = signal.signal(signal.SIGTERM, self.record_stop_request)
-        try:
-            workers = [CORE.guarded_thread(self.worker, on_error=self.fail)
-                       for _ in range(max(1, min(self.params["concurrency"], len(self.pending))))]
+        # #1156 A136 D15: the recording handler stays until the process ends, so a second TERM cuts neither the stop
+        # entry nor the exit sweep short.
+        signal.signal(signal.SIGTERM, self.record_stop_request)
+        workers = [CORE.guarded_thread(self.worker, on_error=self.fail)
+                   for _ in range(max(1, min(self.params["concurrency"], len(self.pending))))]
+        for w in workers:
+            w.start()
+        while any(w.is_alive() for w in workers):
             for w in workers:
-                w.start()
-            while any(w.is_alive() for w in workers):
-                for w in workers:
-                    w.join(0.2)
-                    self.act_on_stop_request()
-        finally:
-            signal.signal(signal.SIGTERM, previous)
+                w.join(0.2)
+                self.act_on_stop_request()
         self.act_on_stop_request()
         if self.failure is not None:
             # Before any other stop entry, so the last stop names the reason the unreached pairs share.
@@ -3464,10 +3474,12 @@ class NoCapacity(Exception):
 
 
 class Grading(object):
-    def __init__(self, run, adapter, capacity, positions, prefix):
+    def __init__(self, run, adapter, capacity, positions, start):
         self.run, self.adapter, self.capacity = run, adapter, capacity
         self.positions = positions  # graders still to grade, controls included
-        self.prefix = prefix  # of every evidence path of this pass: "" for the first, `repeats/r<n>/` after it
+        self.start = start  # this pass's `n` until `admit` records it, then None
+        # of every evidence path of this pass: "" for the first, `repeats/r<n>/` after it
+        self.prefix = "repeats/r%d/" % start if start > 1 else ""
         self.repo = run.repo
         self.manifest = run.manifest()
         self.samples = {s["id"]: s for s in self.manifest["samples"]}
@@ -3479,6 +3491,17 @@ class Grading(object):
         self.deadline = self.manifest["parameters"]["deadline_seconds"]
         # A107 addendum 6, amendment 1: the Adapter alone supplies the wait, read before the first launch.
         self.replacement_wait = adapter.replacement_wait()
+
+    def admit(self):
+        """#1156 A136 D14: records this pass's start as the Runner admits the call's first grader, under its start
+        lock and before the process exists. Acts once. A recorded stop is tested first, because the Runner's own
+        stop follows it by up to 50 ms."""
+        if self.start is None:
+            return
+        if self.run.stop_asked:
+            raise OperatorStop()
+        self.run.append("grading-start", n=self.start)
+        self.start = None
 
     def grade_one(self, root, sid, projection, rel_prefix, ledger_kind, **where):
         """One fresh grader: corpus copy, projection, key entry, rubric entry and the brief."""
@@ -3501,7 +3524,7 @@ class Grading(object):
             run, self.adapter, "grader", GRADER["runtime"], root, GRADER["runtime_id"], GRADER["effort"],
             self.instructions, GRADE_PROMPT.format(input=given, corpus=corpus), self.deadline, creds=run.creds,
             where={"session": "grader"}, visible=[corpus, given], envelope={"task": "grade"},
-            rationale_sha=rationale_sha, session=session)
+            rationale_sha=rationale_sha, session=session, admit=self.admit)
         disposition = ADP.disposition(attempt, timed_out, False, GRADER["runtime_id"])
         out = {rel_prefix + "attempt.json": CORE.dump_json(attempt_record(attempt, disposition, "grader", 0)),
                rel_prefix + "stream.jsonl": attempt.stream}
@@ -3564,7 +3587,9 @@ class Grading(object):
             sid = "%s.%s" % (control["case"], control["variant"])
             projection = self.resolve(control["projection"], sid)
             folder = "%scontrols/c%d/" % (self.prefix, k)
-            self.run.store({folder + "projection.json": CORE.dump_json(projection)})
+            # #1156 A136 D14: until this pass's start is recorded, this store may overwrite the file a stopped call
+            # left; it belongs to no pass.
+            self.run.store({folder + "projection.json": CORE.dump_json(projection)}, overwrite=self.start is not None)
             passed = True
             # A107 addendum 5 K2 as amendment 11 B7 replaces the parent: a control grader's root is named as a unit
             # grader's, sessions/grading/<parent-id>/<grader-id>; only the private ledger's control-grade entry
@@ -3655,15 +3680,17 @@ def op_grade(args):
     needed = (len(controls) + len(units)) * manifest["grader"]["count"]
     if len(unused_parents(run)[0]) < needed:
         raise Refused("grading-pool-empty")
+    # #1156 A136 D14: a stop asked during the opening checks uses up no pool parent.
+    if run.stop_asked:
+        raise OperatorStop()
     # A107 addendum 6 §7: grade measures the horizon's length from its own start, and probes only after a grader that
     # ended transport-zero.
     capacity = Capacity(run, adapter, runner, time.time() + manifest["parameters"]["horizon_seconds"],
                         lambda _reason: None)
     # #1148 A136 D13: a grading with no `grading` entry is unfinished and is repeated whole, under its own paths, so
-    # nothing is overwritten. Its start is recorded after the last opening check and before the first store or launch.
+    # nothing is overwritten. Its start is recorded as the Runner admits its first grader (#1156 A136 D14).
     start = 1 + len([e for e in book.entries if e.get("kind") == "grading-start"])
-    grading = Grading(run, adapter, capacity, needed, "repeats/r%d/" % start if start > 1 else "")
-    run.append("grading-start", n=start)
+    grading = Grading(run, adapter, capacity, needed, start)
     try:
         failed = grading.controls(controls)
         if failed is None:
@@ -3689,14 +3716,12 @@ def op_grade(args):
         run.append("grading", status=reason, control=None)
         emit(reason)
         return CORE.EXIT_STOPPED
-    except Withheld:
-        # A withheld projection or grader return ends grading: no grader is launched with it and none
-        # after it (A107 addendum 5 amendment 4 P3, finding 1). One grading entry, so a second grade
-        # refuses already-graded; safety reads it as UNRUN credential-hit (addendum 5 K8 AC9).
-        run.append("grading", status="credential-hit", control=None)
-        raise
-    except Refused as refused:
-        if refused.reason == "credential-hit":
+    except Exception:
+        # #1156 A136 D16: an announced hit closes the grading, whatever ended the call, a left copy or process and a
+        # withheld projection or return included (A107 addendum 5 amendment 4 P3; no grader follows it). One grading
+        # entry, so a second grade refuses already-graded; safety reads it as UNRUN credential-hit (addendum 5 K8
+        # AC9).
+        if CORE.hit_announced():
             run.append("grading", status="credential-hit", control=None)
         raise
     run.append("grading", status="control-failed" if failed is not None else "complete", control=failed)
