@@ -44563,3 +44563,62 @@ data; or a CI job writes the weights file.
 
 **Effort:** design done here. Developer medium (about 70 lines in the runner, 200 in
 the script, 60 in the workflow, plus the document). QA medium.
+
+#### Amendment 1, 2026-12-26 — Against #1160's runner: the file is staged in the run directory, and #1160's runner cases join the checks (#885)
+
+Read at `76ef8ea662cef630c7eb6d65e02fa9f6542421a8`, which contains #1160. [V] is
+read there; (recalled) is platform knowledge not run here. No test was run.
+
+**Changed (Decision 2): where a write is staged.** Each write is made in
+`$results_dir` and moved onto the target with `mv -f`, not made beside the target.
+A run's files now lie in the run directory [V], and the watcher removes only that
+[V], so a kill between write and move would leave a file beside the target. The
+target stays the caller's path, outside the run directory. A move across file
+systems copies (recalled), so it is not atomic there; `complete=yes` as the last
+line still keeps a cut file from passing. The rules for a directory target, a
+missing parent and a failed write are unchanged. The sentence "Every file a run
+makes lies in one directory" in `test/run.sh`'s header now names the requested
+timing file as its exception.
+
+**Holds, with these notes.**
+
+- *Decision 1.* `TEST_TIMINGS_OUT` is taken and unset at the top, beside `shard=`,
+  before the watcher starts, not at `unset TEST_SHARD`. The shell variable stays
+  out of the `export` line, so no nested runner sees it. The writer stays in
+  `run.sh`: `runner829.sh` now copies `test/*.sh`, but S375, S840 and S1236 still
+  copy `run.sh` and `remove-tree.sh` by name [V].
+- *Survival.* Case removal takes `c.XXXXXX` and the watcher takes the run
+  directory [V]; the target is neither, with keep or without. The whole file is
+  written before `exec 8>&-`, because its rows come from `$results_dir`.
+- *Interrupted run.* A signal or kill that ends the runner before the whole write
+  leaves the header-only file, with no `complete` line (during a copying move: a
+  cut one). The runner gets no trap for this: S1336 requires that `TERM` or `HUP`
+  to the runner alone ends it at once, and a trap would wait for the pipeline
+  (recalled). A pipeline that ends early, or a worker that leaves a case without a
+  status, gives `complete=no` [V].
+- *Refused run.* #1160's new refusals all lie before the selection [V], so the path
+  stays as it was.
+- *Decisions 3 to 6.* Unchanged. `macos.yml` and `local-macos-evidence.sh` do not
+  differ from A150's base [V].
+
+**#1165 (A143 amendment 7, not merged).** The timing file does not change. Its
+leak report sets status 1 before timing and status are written, so `exit_code`
+carries it. Its `mktemp` stand-in is on the cases' `PATH` only, and the staged
+file needs no `mktemp`. #1165 changes `run.sh` after #885 and has to keep the two
+places above. For QA: a case puts a timing file or report output in `$SANDBOX`,
+not bare in `$TMPDIR`, or #1165 turns that case red.
+
+**QA.** Seam 1 gains two arms: a kill of the run's process group leaves the
+header-only file and no run directory; with a failing `mv` on `PATH`, the warning
+is printed, the verdict is unchanged and the target's directory stays empty. The
+Developer's required cases and the green-unedited list gain S1334, S1336, S1338,
+S1339 and S1340, which run the real runner [V].
+
+**AC consistency (Product decides).** F117 says that a stopped run removes what it
+made; the header-only file stays. *Recommendation:* read F117 as its title says,
+temporary files; this file is output the caller asked for. A150's other points
+are unchanged.
+
+**Violated when**, added: the runner makes a file outside the run directory other
+than the named target; it sets a trap for the timing file; or it writes the file
+after it released the watcher.
