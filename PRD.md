@@ -4205,7 +4205,7 @@ A suite run and a case's sandbox are never made inside a git repository: when `T
 
 
 **Serves:** #885 AC1-AC10; A150.
-**Status: decided, not built.**
+**Status: decided, built.**
 
 On request, the test runner writes every case's timing to a file that says which selection it covers and whether it is complete; asking for it changes nothing else about a run. Each macOS shard keeps that file as a run artifact for a limited time.
 
