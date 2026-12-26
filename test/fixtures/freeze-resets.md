@@ -22,13 +22,13 @@ the readers of the freeze.
 - Kept identity: `16ad3aa0b7f5417c875c25a1ed583c25a4f781c8`, the commit S764's gate,
   guard and session arms run their behavior against. It is a behavior fixture, not a
   freeze base, and S764 keeps it.
-- Chain after the restart: one link, #1022 (merged after R), which stays.
+- Chain after the restart: two links, #1022 and #1169 (both merged after R), which stay.
 - Pair-only invariant: `hooks/git-guardrails` keeps the one pair
   (`feature/*|fix/*) ;;` to `feature/*|fix/*|wip/*) ;;`) as `pair_only` in the record.
   The bytes at R already carry the new text, so S725 asserts the chain holds no pair
   for that path and the record's pair is non-empty.
 - Every dropped link and file below was merged at or before R (the commits after R
-  that touch the freeze files are #1022's alone, so nothing merged after R was dropped).
+  that touch the freeze files are #1022's and #1169's, so no link merged after R was dropped).
 
 ### Dropped links (one pair file each; 21 links, 88 pairs counting the one folded in from S626's fixture)
 
@@ -58,8 +58,8 @@ the readers of the freeze.
 
 The pair files were `test/fixtures/backlog-<issue>-substitutions.json`, one per row
 above. Two more pair files went with them: #979 (3 pairs on `hooks/pre-commit`, A104
-decision 3) and #762's merge-risk file (2 pairs, A92 D5 and addendum 3). #1022's pair
-file stays.
+decision 3) and #762's merge-risk file (2 pairs, A92 D5 and addendum 3). #1022's and
+#1169's pair files stay.
 
 ### Dropped base table
 
@@ -89,9 +89,18 @@ registers its group there.
   expected bytes are the record's bytes for that path, and its mutants are the extra
   byte and the one flipped byte.
 - S725's after-table (`AFTER_TABLE`) and its per-link loops are gone; it asserts the
-  record, the chain (#1022 only), the pair-only entry and the duty controls.
+  record, the chain (#1022 and #1169 only), the pair-only entry and the duty controls.
 - S855 keeps the QA-scope sentence count and the `qa-scope` pin; its table arms went.
 - Retired scenarios (C2): S849, S1015, S1050, S1111, S1189, S1215.
+- S849's copies of the kept links' pairs: #1022 (A134 D9 and D10) 2 pairs and #1169 (A146
+  decision 1, addendum 1) 1 pair, all on `skills/role-contracts/SKILL.md`, written out a
+  second time in `test/fixtures/backlog-698-exact.py` with their place, omission, reverse and
+  extra-byte controls. They went with S849 (A142 D7, addendum 4) although the links stay. The
+  copies were not at R; the fixture is named at the PR base
+  `6c9ad154fdf9745213abaaae700076c1bdd2c139`, where `git cat-file -e` finds it. The shared
+  consumers (S725, S626, S659) hold the links' bytes through the chain. Known limit: a change
+  to the checklist text in `SKILL.md` together with `new` in the pair file is accepted, as for
+  every link after a restart; the pair file's diff and S1352's fenced block are what Review reads.
 
 ### Re-pinned digests (S548's snapshots)
 
