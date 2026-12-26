@@ -101,12 +101,16 @@ A broad token, a moving action version, or event text in a script.
   stays open.
 - **Where it runs:** per Review; the trial runs in CI, on pull requests only, so
   after the push.
-- **Not covered:** actions are pinned by tag only. The trial blocks nothing. It
-  reads the files in `.github/workflows/` only, not `templates/ci.yml`, and
-  adopters do not have it. It runs offline, so it makes no check that needs the
-  network. It does not look inside the actions a workflow uses. It scans each
-  file on its own, so a check that would read neighbouring files sees none. A
-  pull request can change the trial itself; Review has to catch that.
+- **Not covered:** actions are pinned by tag only. In the trial's
+  [first CI run](https://github.com/TiesL/spec-driven-guardrails/actions/runs/51958621938),
+  on commit `39630b2`, it reported each of the five `actions/checkout@v4` lines
+  in `.github/workflows/` as `unpinned-uses`, severity High. The trial blocks
+  nothing. It reads the files in `.github/workflows/` only, not
+  `templates/ci.yml`, and adopters do not have it. It runs offline, so it makes
+  no check that needs the network. It does not look inside the actions a
+  workflow uses. It scans each file on its own, so a check that would read
+  neighbouring files sees none. A pull request can change the trial itself;
+  Review has to catch that.
 
 ### T7: Code run during tests or agent work reaches the maintainer's own keys and files
 
