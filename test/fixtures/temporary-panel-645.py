@@ -1231,10 +1231,16 @@ def preservation_checks():
     early_exit = head_gate[:shebang_end] + b'exit 0\n' + head_gate[shebang_end:]
     check('593/protected-byte/' + gate in byte_problems(RELEASED, SUBSTITUTIONS, {gate: early_exit}),
           '593/protected-byte/early-exit/' + gate, 'mutation')
+    # A142 addendum 2 (#1028): both halves of the release, with the mutant built from the
+    # expected bytes by construction. It is never the tree's bytes: a restart makes the tree
+    # equal the base, so a mutant that takes its power from that gap is silent there.
     for path in sorted(RELEASED):
+        mutant = {path: flip(expected_bytes(path, SUBSTITUTIONS))}
         fewer = {p: v for p, v in RELEASED.items() if p != path}
-        check('593/protected-byte/' + path in byte_problems(fewer, SUBSTITUTIONS),
+        check('593/protected-byte/' + path in byte_problems(fewer, SUBSTITUTIONS, mutant),
               '593/released/lost/' + path, 'mutation')
+        check('593/protected-byte/' + path not in byte_problems(RELEASED, SUBSTITUTIONS, mutant),
+              '593/released/exempt/' + path, 'mutation')
     back = dict(SUBSTITUTIONS)
     back['hooks/git-guardrails'] = ((b'# wip/multi-agent-rollout/META-REVIEW-PILOT-3.md',
                                      b'# prep/multi-agent-rollout/META-REVIEW-PILOT-3.md'),)
