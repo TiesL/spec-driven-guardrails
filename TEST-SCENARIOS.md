@@ -4109,6 +4109,8 @@ something new is being added.
 
 - Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). `process-model-choice` is at Meaning version 4 and its Meaning version note cites #1047; `quality-review-before-merge` stays 5 (S191 unchanged). This repo's own `process-model-choice` row may end with `(meaning v2)`, `(meaning v3)` or `(meaning v4)`, so the maintainer's later re-confirmation stays green (`WORKFLOW-ADOPTION.md` is not edited by #1047). A fixture project answered under v1, v2 or v3 is re-surfaced as "answered under meaning vN, now v4"; a `(meaning v4)` row is quiet. Red on `84000de`: the version is 3 and the note does not cite #1047.
 
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). `process-multi-agent-roles` is at Meaning version 5, one above its #679 value. `quality-review-before-merge` stays 5 and `process-model-choice` stays 4. Red on `a79627b`: the version is 4.
+
 ### S240 — the live design and spec text and the orchestrator's text state no effort rule as current behaviour, and the Pipeline log keeps its after-the-fact effort note
 **Review-only:** no test case; guarded by S319, S548, S725 (#1022)
 **Covers:** F39, F40, F87
@@ -4902,6 +4904,8 @@ real GitHub storage behavior. NUL is outside the Bash string transport Seam.
   text. #663 panel 2 authorizes QA edits to these tests and scenario contracts.
 
 - Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). `process-model-choice` is Meaning version 4; `quality-review-before-merge` stays 5. Red on `84000de`: `process-model-choice` is 3.
+
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). `process-multi-agent-roles` is Meaning version 5. Its entry also names #1169 and keeps every history pin above. Old v1 (implicit or explicit), v2, v3 and v4 fixture adopters resurface as meaning changed to v5; current v5 is quiet. This repo's own row keeps v2, #427 and v4, and its last marker is `(meaning v4)` or `(meaning v5)`: v5 is written only with the maintainer's confirmation. Red on `a79627b`: the version is 4.
 
 ### S266 — small K2 through fake gh preserves body framing under U+001E injections
 **Covers:** F27, F38, F39, F40
@@ -6673,6 +6677,7 @@ acceptance evidence (AC12), traced through the inventory's `covered_by`.
   session** field names `hooks/agent-dispatch`, `*Yes means*` gains one
   sentence, and its Meaning version is 4 after the approved #679 bump
 - Red on `main` b43ee55: no entry, no fixture, no field text
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). The entry's Meaning version is 5; the other assertions are unchanged. Red on `a79627b`: the version is 4.
 
 ### S315 — the behavior file parses against the closed schema and the runner's verdict logic is right with a stub model (#499 AC11, AC12)
 **Covers:** F38
@@ -7249,6 +7254,8 @@ S119 fail open as before.
 - Amendment #1047 (Decision 59 = B; A96 addendum 1 Decision 8). One more Meaning-version move is approved, with exactly one Meaning-version line: `process-model-choice` 3 -> 4 (its base on `origin/main` is #735's 3). Every other entry keeps its Meaning-version lines unchanged. Red on `84000de`: the merge-base line is 3 and the current one is still 3, not 4. (Not on Planning's list: found by QA; without it S336 turns red on the bump.)
 
 - Amendment #1052 (D108; A113 D12). One more Meaning-version move is approved, with exactly one Meaning-version line: `release-branch-workflow` 2 -> 3, whose reason names #1052 (the sync route: `main` reaches a release branch only through a dedicated sync work item merged with a merge commit). Its base on `origin/main` is #663's 2, so the old pin that the current line be 2 and the base's 1 (AC8's implicit v1 -> v2) is moved: the current line must be v3 with a `#1052` reason and the base's line must be v2 or equal to it. Every other entry keeps its Meaning-version lines unchanged. Red on `5a81301` with this pin: the merge-base line is 2 and the current one is still 2, not 3 (the python check exits 1 on its `assert len(current) == 1 and re.match(... 3 — #1052.+ ...)` line). (Not on Planning's list: the Developer's report found it; without it S336 turns red on the bump.)
+
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). One more Meaning-version move is approved, with exactly one Meaning-version line: `process-multi-agent-roles` 4 -> 5, whose field starts with `5 — #1169` and still names #645 and #646. The base's field is equal to it or at v4; the older #663 and #679 moves are in the base. Every other entry keeps its Meaning-version lines unchanged. Red on `a79627b`: the current field is still v4.
 
 ### Test strategy summary for S324-S336 (#516)
 - Shape: the guard (AC1-AC3) is deterministic and cheap, tested at one seam,
@@ -9552,6 +9559,7 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 - When: the entries and snapshot are checked and pending-changes.sh runs against current CHANGES.md and isolated snapshot variants; controls remove the field, leave version 2, leave version 1, remove the reason, or remove the sync sentence from Yes means.
 - Then: the release entry's Meaning v3 reason (#1052) says that `main` reaches a release branch only through a dedicated sync work item merged with a merge commit, that an ordinary work-item PR merges by squash after a preflight with the method and the reviewed head, that the guard enforces this in spec-driven-guardrails only, and that projects answered under v2 re-confirm these obligations (#254); its Yes means keeps what v2 announced (issues that gain the Epic field after branch opening are members; the ledger is reconciled from the fields, the Work items list and the merged release PRs; yes requires closed children, complete evidence and merged closing PRs) and states the squash and sync route in one sentence; implicit/explicit v1 answers re-surface as v1 to v3 and explicit v2 answers as v2 to v3 in the changed-meaning block, never as unanswered; v3 stays quiet. Field/version mutations suppress or move resurfacing and fail the entry oracle (version left at 2: v1 answers re-surface as v1 to v2 and v2 and v3 stay quiet; version left at 1 and the removed field: nothing re-surfaces); a missing reason or a missing Yes-means sentence fails the entry oracle even though v3 still resurfaces older answers. The process entry is v4 for #645/#646 and retains the historical v3 stage-selection/inheritance reason. S588 stays red until Developer bumps CHANGES.md to v3 and refreshes the snapshot (S90 compares the two files and stays green).
 - Amendment #1052 (D108; A113 D12). Every pin is moved, none is dropped, with one citation as the exception. The field's own v2 text is replaced by D12's exact v3 text, so the pin `Meaning version 2` becomes `Meaning version 3` with the #1052 reason clauses; the answer arms move (implicit and explicit v1 now re-surface as v1 to v3; a new explicit v2 arm re-surfaces as v2 to v3 and is the pin of "projects answered under v2 re-confirm"; a new explicit v3 arm stays quiet); the mutant `version left at 1` stays and `version left at 2` and `sync sentence missing` are new. The v2 clauses that described obligations (membership no longer frozen at opening and late Epic-field children must be covered; the gate derives epic release stage status from the children) are carried by the Yes-means pins above, which hold before and after the bump (green at QA's commit by design). The one v2 clause that cannot move is the citation `#651 maintainer decision 2`: the text D108 approved for the field does not contain it. Red on `5a81301` with these pins: the release entry is still v2, so its Meaning-version clauses and the sync sentence are missing and every re-surfacing arm names `now v2`; the command, exit status and failing lines are in QA's Test report for #1052.
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). The process entry is Meaning version 5, in the snapshot and in `CHANGES.md`; it retains the v3 stage-selection and epic-inheritance reason. The release entry and its answer arms are unchanged. Red on `a79627b`: the snapshot is at v5 and `CHANGES.md` is still at v4.
 
 ## Temporary-decision panels (#645; A54)
 
@@ -11156,6 +11164,7 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 
 - Amendment #953 (AC1, AC2, AC10, A97 addendum 7). The core allowance composes the approved OR22, OR28 and OR30 literals on top of the historical #706 chain. The reconstructed core passes. Unapplied substitutions and an extra byte fail. The behavior stamp follows S548.
 - Amended by #1047 (A96 addendum 1, Decision 7): the core allowance also composes `test/fixtures/backlog-1047-substitutions.json` (`AMENDMENTS_1047`, directly before #981): the OR28 pair folds into the existing OR28 pair, and the OR39 pair is appended. A stays `5117885`; the reconstructed core equals A plus the composed pairs. Omitting either #1047 pair, or one extra byte, fails. The behavior stamp follows S548.
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). The `#646` meaning check allows the mention only inside the `process-multi-agent-roles` Meaning version field that starts with `5 —`. This is the one approved meaning-version change since the sentence above; the rest of the scenario is unchanged. Red on `a79627b`: the mention stands in a v4 field.
 
 ### S628 — Every merge-decision input is itself reserved (#646; A58 addendum 3 decision 1, addendum 4, addendum 5; AC3)
 **Review-only:** no test case (#1022)
@@ -12910,6 +12919,7 @@ C6.COMPLETE: deferred to #701, not asserted red. The completeness proof is not c
 - Falsifiers: a stale answer stays quiet, a current answer resurfaces, an answered row appears unanswered, a notice blocks a session or stops repeating before reconfirmation, or adoption seeds an answer.
 - Case file: `test/cases/s679_meaning_v4_pending_changes.sh`.
 - Red before green: v3 source produces `now v3` or quiet old v3 answers; the v4 expectation fails until the Developer bumps CHANGES.md.
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2; #1169 AC6, the route to adopters). The current version is v5: the projects also answer at v5, each answered row at implicit v1, v1, v2, v3 or v4 gets one changed-meaning notice naming its own old version and v5, the stamp is `(meaning v5)`, and v5 is quiet for yes and no. The case file keeps its name. Red on `a79627b`: the old arms report `now v4` and the v4 arm stays quiet.
 
 ## Model routing for process-launched children (#707; F75)
 
@@ -14666,6 +14676,7 @@ All four case files call that one fixture. Each assertion prints `PASS`/`FAIL <l
 - Case file: `test/cases/s757_old_name_real_tree_wiring_d1_d2.sh` (QA-owned, Developer runs it). AC9's "full suite passes" is the Developer's full `./check`, not a case here.
 - Amendment #953 (AC1, A97 addendum 7). The regenerated snapshot of the two approved adopter guidance changes has SHA-256 `b8c34637d0baee7b92a710b6b99a665b942eb99c816a7d0ee0d775c57410249c`. The separate #685 `CHANGES.md` and allow-file checks still apply.
 - Red-before-green at `f8e97ce`: first failing line is `S757/no-allow-row/skills/dispatch-economy/SKILL.md` (10 failing checks: the three rows that D1 and D2 remove, two stale rows, the `*` rows outside the constant, the numeric captured-input row, the skill match, `./check` without the allow file and with a planted `docs/` file). Controls, green on this head: the real tree passes, the skill facts, no CHANGES entry, snapshot hash, `./check` with the allow file.
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). The snapshot carries the `process-multi-agent-roles` Meaning version 5 field and has SHA-256 `fe85b8bb40834d2908de76c5d7a0002da3525c4959bbf7fac66e82820ac2d78d`. The separate #685 `CHANGES.md` and allow-file checks still apply. Green at QA's commit by design: the snapshot and its hash move together, and S90 holds the snapshot to `CHANGES.md`.
 
 ## Link 2 recorded at Test (#767; F13, A71)
 
@@ -18490,6 +18501,8 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 
 - Amendment #1052 (D108; A113 D12). The answered fixture row of `release-branch-workflow` is `(meaning v3)`, its current version (it was `(meaning v2)`); at v2 the bump re-surfaces it. The case also checks that each answered fixture row is at the Meaning version `CHANGES.md` gives its entry (process-multi-agent-roles 4, process-model-choice 4, release-branch-workflow 3): an answer older than its entry re-surfaces, but an answer ahead of its entry stays quiet, so the moved row alone would be green before the bump and would pin nothing. Red on `5a81301` with this pin: ``S1078 — the answered row of release-branch-workflow is at (meaning v3) but its CHANGES.md entry is at v2: it is not a current answer``; green once `CHANGES.md` is at v3. (Not on Planning's list: the Developer's report found it.)
 
+- Amendment #1169 (Decision 226, option 2; A146 addendum 2). The answered fixture row of `process-multi-agent-roles` and its version pair are at v5, its current version. Red on `a79627b`: the row is at `(meaning v5)` but the entry is at v4, so it is not a current answer.
+
 ### S1080 — link 1 reports an empty `Covers:` field or an unreadable spec file (#916 AC1, AC4; A105)
 **Covers:** F13
 - **Given** a scenario with valid coverage and an extra `**Covers:**` label followed by nothing or by spaces. Separately, a project with the repository's spec files, with the read of `PRD.md`, `TEST-SCENARIOS.md`, or both forced to fail.
@@ -21009,7 +21022,7 @@ with a short reason. A finding uses the normal finding format.
 ```
 
 - Counterexamples: a second security checklist or category list; a removed trigger row or question; a checklist only for changes that touch a row; a delta round that must redo the whole change; a report without the line, or with "not applicable" and no reason; a question that needs a one-provider feature, network or a new tool; a question that starts or skips the deeper review; a script that blocks on the report line.
-- Not asserted: that a model finds a given defect through a question (which question finds each of the two made-up sample diffs of AC2 is a recorded judgment in QA's Test report, repeated by the Reviewer of #1169); that a dispatch prompt quotes the whole Reviewer section; the route to adopters (AC6).
+- Not asserted: that a model finds a given defect through a question (which question finds each of the two made-up sample diffs of AC2 is a recorded judgment in QA's Test report, repeated by the Reviewer of #1169); that a dispatch prompt quotes the whole Reviewer section; the route to adopters (AC6: S679).
 
 ### S1353 — The threat model lists the Reviewer security checklist as in place, per Review, and says what it does not cover (#1169 AC7; A146 Decision 4)
 **Review-only:** no test case (#1169)
