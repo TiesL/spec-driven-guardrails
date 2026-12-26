@@ -45,6 +45,9 @@ with tempfile.TemporaryDirectory(prefix='sdg-611-') as tmp:
         dest = target / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / path, dest)
+    # lib.sh sources this file (A143 amendment 4); guarded so the copy holds before it exists.
+    if (root / 'test/remove-tree.sh').exists():
+        shutil.copyfile(root / 'test/remove-tree.sh', target / 'test/remove-tree.sh')
     shutil.copytree(root / 'test/fixtures', target / 'test/fixtures')
     script, mutations = cases[mode]
     dest = target / 'test/cases' / script

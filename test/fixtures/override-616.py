@@ -90,6 +90,9 @@ def boundaries(tmp):
         script = copy(root)
         (root / 'test/cases').mkdir(parents=True)
         shutil.copy2(ROOT / 'test/lib.sh', root / 'test/lib.sh')
+        # lib.sh sources this file (A143 amendment 4); guarded so the copy holds before it exists.
+        if (ROOT / 'test/remove-tree.sh').exists():
+            shutil.copy2(ROOT / 'test/remove-tree.sh', root / 'test/remove-tree.sh')
         case = next((ROOT / 'test/cases').glob('s376_*'))
         shutil.copy2(case, root / 'test/cases' / case.name)
         replace(script, old, new)
@@ -160,6 +163,9 @@ def witnesses(tmp):
             dest = root / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, dest)
+        # lib.sh sources this file (A143 amendment 4); guarded so the copy holds before it exists.
+        if (ROOT / 'test/remove-tree.sh').exists():
+            shutil.copy2(ROOT / 'test/remove-tree.sh', root / 'test/remove-tree.sh')
         shutil.copytree(ROOT / 'lib', root / 'lib')
         text = case.read_text()
         anchor = "            assert 'Merged to main. Use /clear or /new before the next work item' in ' '.join(run['final'])"

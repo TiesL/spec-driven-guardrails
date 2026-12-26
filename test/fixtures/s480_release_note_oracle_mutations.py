@@ -22,6 +22,9 @@ with tempfile.TemporaryDirectory(prefix="s480-") as directory:
         target = fixture / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / name, target)
+    # lib.sh sources this file (A143 amendment 4); guarded so the copy holds before it exists.
+    if (root / "test/remove-tree.sh").exists():
+        shutil.copyfile(root / "test/remove-tree.sh", fixture / "test/remove-tree.sh")
     # Read the real tag through git's normal read-only interface; never init or commit.
     git_dir = subprocess.check_output(
         ["git", "-C", str(root), "rev-parse", "--absolute-git-dir"], text=True).strip()

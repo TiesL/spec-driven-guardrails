@@ -57,6 +57,9 @@ with tempfile.TemporaryDirectory(prefix='s520-') as tmp:
     (work / 'lib').mkdir()
     for rel in ('test/lib.sh', 'test/ci-workflow-lib.sh', 'lib/git-env.sh'):
         shutil.copyfile(root / rel, work / rel)
+    # lib.sh sources this file (A143 amendment 4); guarded so the copy holds before it exists.
+    if (root / 'test/remove-tree.sh').exists():
+        shutil.copyfile(root / 'test/remove-tree.sh', work / 'test/remove-tree.sh')
     source = (root / 'test/cases/s219_s222_macos_ci_leg.sh').read_text()
     case = work / 'test/cases/s219_s222_macos_ci_leg.sh'
     real_sed = shutil.which('sed')

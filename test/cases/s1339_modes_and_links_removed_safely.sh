@@ -9,8 +9,8 @@
 # Arms: direct destroy run labs failed (all without an argument).
 #
 # Falsifiers: a removal that gives up on a mode-0 directory; a mode change through a link (the outside directory
-# is 0500, its files 0400, so any change shows) or on a hard-linked file; a failed removal that goes unnamed or
-# changes a verdict.
+# is 0500, its files 0400, so any change shows) or on a hard-linked file; a root that is a link being opened, or
+# reported as removed while it stays; a failed removal that goes unnamed or changes a verdict.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -40,7 +40,7 @@ new_outside() {
 }
 
 arm_direct() {
-  local outside root
+  local outside root parent status
   if ! type remove_tree > /dev/null 2>&1; then
     fail "S1339 (direct) — test/lib.sh defines no remove_tree (A143 E5)"
     return
@@ -52,6 +52,22 @@ arm_direct() {
   remove_tree "$root"
   [ ! -e "$root" ] || fail "S1339 (direct) — remove_tree left the tree"
   outside_same direct "$outside"
+
+  # A root that is a link and cannot be removed: it is never opened. It points at the outside directory of mode
+  # 0500, so a chmod that follows it shows. Its parent is 0500 too: the link can be followed but not unlinked.
+  outside="$(new_outside direct-link)"
+  parent="$SANDBOX/direct-parent"
+  mkdir -p "$parent"
+  ln -s "$outside/dir" "$parent/root"
+  chmod 500 "$parent"
+  [ ! -w "$parent" ] && [ -f "$parent/root/inside" ] && [ ! -w "$outside/dir" ] \
+    || fail "S1339 (direct, link) — fixture: the parent is writable, or the link does not reach the outside directory"
+  remove_tree "$parent/root" 2> /dev/null
+  status=$?
+  [ "$status" -ne 0 ] || fail "S1339 (direct, link) — remove_tree returned 0 for a link it cannot remove"
+  [ -L "$parent/root" ] || fail "S1339 (direct, link) — the link is gone"
+  outside_same direct-link "$outside"
+  chmod 700 "$parent"
 }
 
 arm_destroy() {

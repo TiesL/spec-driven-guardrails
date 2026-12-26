@@ -20747,10 +20747,10 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 
 ### S1339 — A tree with directories of mode 0 is removed, and nothing its links point to changes (#1160 AC9; A143 D4, E5)
 **Covers:** F1
-- Given: trees whose directories, in one variant the root too, have mode 0 and hold links to a directory and a file outside and a hard link to an outside file; the outside directory is 0500 and its files are 0400.
+- Given: trees whose directories, in one variant the root too, have mode 0 and hold links to a directory and a file outside and a hard link to an outside file; the outside directory is 0500 and its files are 0400. A root that is itself a link to that directory, in a parent without write permission.
 - When: `remove_tree` and `sandbox_destroy` of `test/lib.sh`, a run whose case leaves such trees in its sandbox and `TMPDIR`, and `matrix.py`'s `cleanup()` and next-lab removal and `safety_1148.py`'s `scratch()` and `Snapshot.remove()` take them.
-- Then: each tree is gone and the outside targets keep content, mode and time. A removal that cannot succeed keeps the verdict (a run with a passing and a failing case, a passing and a failing matrix scenario, the exit status by hand), and what is left is named: by the run, by the matrix on stderr, and by hand `rm`'s message is not swallowed.
-- Counterexamples: a `chmod` that follows a link; a mode change on a hard-linked file; giving up on a mode-0 directory; a silent leftover; a failed removal changing a verdict.
+- Then: each tree is gone and the outside targets keep content, mode and time. For the root that is a link, `remove_tree` returns non-zero, the link stays and the outside directory keeps content, mode and time. A removal that cannot succeed keeps the verdict (a run with a passing and a failing case, a passing and a failing matrix scenario, the exit status by hand), and what is left is named: by the run, by the matrix on stderr, and by hand `rm`'s message is not swallowed.
+- Counterexamples: a `chmod` that follows a link, the root included; a root that is a link and stays reported as removed; a mode change on a hard-linked file; giving up on a mode-0 directory; a silent leftover; a failed removal changing a verdict.
 - Not asserted: a removal refused to root; a file flag such as `uchg` that no mode change lifts.
 - Seam: `test/cases/s1339_modes_and_links_removed_safely.sh` (arms `direct destroy run labs failed`), driver `test/fixtures/run1160_labs.py`.
 - Red-before-green: red because `remove_tree` does not exist, mode-0 trees stay, the three fixture removals set the outside directory to 0700 through a link (A143 D4), and a failed removal is not named. By hand the failure already shows and the hard link already keeps its mode (preserved).
