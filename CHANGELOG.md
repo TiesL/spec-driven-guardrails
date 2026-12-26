@@ -13,6 +13,13 @@ point.
 
 ## Unreleased
 
+- #1169: The Reviewer contract gains a security checklist of three questions
+  under "Security review triggers". A Claude or a Codex Reviewer answers it in
+  every Review round, whether or not a trigger category is touched, and reports
+  it as one line in the Review report. It adds no gate and does not change when
+  `security-review` runs. `docs/threat-model.md` now lists it as in place, with
+  what it does not cover. A project that opted into the role contracts and links
+  that skill gets the new text when its guardrails checkout is updated.
 - #748: This repository's CI now reports home folder paths and e-mail addresses
   on the lines a change adds. It names file, line and kind, never the text, and
   is report-only: it blocks nothing and runs after the push. The allowed forms
