@@ -138,8 +138,10 @@ SH
 d="$(python3 -I -c 'import tempfile; print(tempfile.mkdtemp(prefix="leak-"))')" || exit 9
 note "$d"
 SH
+  # A planted case sources the copied lib.sh on an indented line: at column 0 it reads as a second source by this file
+  # (S828.3).
   planted s1153_leak_sandbox <<'SH'
-. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+  . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 sandbox_create
 note "$SANDBOX"
 trap - EXIT
@@ -173,7 +175,7 @@ b="$(mktemp -d "$OUT/t1109clean.XXXXXX")" || exit 9
 rm -rf "$a" "$f" "$b"
 python3 -I -c 'import tempfile; d = tempfile.TemporaryDirectory(); d.cleanup()' || exit 9
 command -v mktemp > "$REC/which-clean"
-. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+  . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 sandbox_create
 SH
   planted s1159_answers_as_real <<'SH'
