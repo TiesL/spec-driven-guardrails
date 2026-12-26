@@ -4188,8 +4188,6 @@ judgment, but a role writes its own report.
 
 ### F115 — At each release the contract-text freeze restarts from the released bytes (issue #1028; follows #1022)
 
-**Covered by:** pending (#1028)
-
 **Serves:** #1028; Human decision 10 on #1004 (option A, "L5 A"; card L5).
 **Status: decided (Human decision 10 on #1004: option A; D220 and D221, 2026-12-26), not built.**
 The words of item 5 are the maintainer's to accept and are still open.
