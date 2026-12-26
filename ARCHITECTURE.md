@@ -44881,6 +44881,26 @@ D223 and D224 are not touched: D224's S627 bullet already says that the table's 
 
 **Read.** A141 (F1 to F8, D1 to D10, the commit order and cases per stage), A142 (Status, the facts, D1, D2, D4 to D10, the commit order and cases per stage), addendum 3 in full, and the headings and Status of addenda 1 and 2 only; A146 and its addenda 1 and 2 from `origin/main`; #1028's body (AC3, AC5 to AC12); `git diff 0da3d95 origin/main` for the freeze fixtures, `SKILL.md`, `TEST-SCENARIOS.md`, the S627 and S679 cases, `CHANGELOG.md`, `old-role-name-685.py`, `release-663.py` and the `CHANGES.md` snapshot, and `git diff --stat 0da3d95 HEAD` for what this branch changed; the loader on this branch and at `0da3d95`; `freeze-resets.md`; `s725_exact_freeze_allowances.sh` (:8-77); `merge-risk-646.py` (the lines that name `TABLE`, `compose` and `SKILL.md`); S627, S849, S1326, S1327 and S1352 in `TEST-SCENARIOS.md`; `check-scenario-file-sync.sh` (the marker form and the guard check); the pre-commit hook's `check-commit` lines; and the results of these read-only commands: `git merge-base --is-ancestor`, `git cat-file -e`, `git log` and `git diff --stat` over `R..origin/main`, `git grep -c -F` of the anchor line at `R`, and `git grep` of `backlog-698-exact` and of the guard markers. I did not open the decision comments of D220, D221, D223 and D224 (A142's Status carries them), the Planning and Test reports, or any case other than S725's. Nothing was run: no case and no `./check`.
 
+### A142 addendum 5 — S1298 pins 52 rows, not 40: the twelve rows `s741.3` to `s741.14` guard S741's "Temporary role resources" subsection once S1111 is retired (#1028; F115; QA's fix for Review round 1 of PR #1186, finding `s741-marker-loses-its-only-subsection-guard`; amends the count in A142's falsifying check for C4 and C5 and in addendum 4's "Nothing else moves" bullet for S1298; nothing else changes) — Planning 2026-12-26
+
+**Status.** Review round 1 on PR #1186 (https://github.com/TiesL/spec-driven-guardrails/pull/1186#issuecomment-8104947854) filed `s741-marker-loses-its-only-subsection-guard` (severity medium, class `test`). S741's marker named S1111 as the guard of the "Temporary role resources" subsection of `skills/role-contracts/SKILL.md`, and S1111 is retired, so that subsection had no guard. QA's run 100 fixed it in commit `ae46607` (C8): https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8105414869. [V7] means read at `ae46607`, which is this branch's head and a clean tree; nothing was run: no case and no `./check`.
+
+**Ruling.** [A] At `ae46607` S1298 pins 52 table rows. A142 gave 40: the count that C4 sets (39 becomes 40), and the count that the falsifying check of C4 and C5 and addendum 4's "Nothing else moves" bullet state for C5. Those statements are amended to 52. The twelve rows added by C8 are `s741.3` to `s741.14` in `test/fixtures/critical-rules.tsv`; they are rows of the table S1298 reads, and S741's marker now names S1298 in place of S1111. Read at `ae46607`, S1298's heading, its case comment and its `EXPECTED_ROWS` already say 52. No other row changes, and S1298's scenario text is not edited for this count.
+
+**Why 52.** A marker that names a retired guard leaves a rule with no guard that has a case. S1298 is the only case that reads the table, so the subsection's rows go into its table and the marker names S1298. The count is the table's count, so the twelve rows add to the forty: 40 + 12 = 52.
+
+**Falsifying check.** At the head, `python3 test/fixtures/critical-rules.py list` prints 52 lines; the rows `s741.3` to `s741.14` each appear once in `test/fixtures/critical-rules.tsv`; S741's marker names S1298, and S1298 is green.
+
+**AC consistency.** [A] None. This adds no criterion and narrows none; it changes a count and a marker.
+
+**Violated when:** `critical-rules.py list` prints a count other than the number of rows in the table; S1298's heading, its `EXPECTED_ROWS` and the table disagree; or S741's marker names a retired guard or one that no case claims.
+
+**Revisit when:** a row of the `s741` group is added, retired or moved (the count moves with it), or S1111's retirement is reversed.
+
+**Effort:** Architect small (this addendum). QA: none. Developer: none.
+
+**Read.** QA's Review round 1 finding and its run 100 (both links above); the commit message of `ae46607`; `test/fixtures/critical-rules.tsv` (the `s741.14` row, line 23, and the row for `s741.3`); `test/cases/s1298_shared_rule_check_meaning_and_controls.sh` (lines 2, 57, 62, 72 and 74); the S1298 heading in `TEST-SCENARIOS.md` (line 20750); A142's falsifying check for C4 and C5 (about line 44348 to 44350); addendum 4's "Nothing else moves" bullet (about line 44864). Nothing was run: no case and no `./check`.
+
 ### A143 — Every file a suite run makes lies in one run directory; each case's part goes when the case ends, and a watcher outside the run's process group removes the rest when the run ends, also by a kill (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
 
 Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open). (No longer true since 2026-12-26; Amendment 6 also names the files below that `main` has since removed.)
