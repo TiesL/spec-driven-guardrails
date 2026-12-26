@@ -13,6 +13,12 @@ point.
 
 ## Unreleased
 
+- #748: This repository's CI now reports home folder paths and e-mail addresses
+  on the lines a change adds. It names file, line and kind, never the text, and
+  is report-only: it blocks nothing and runs after the push. The allowed forms
+  are listed in `.github/personal-data/allow.tsv`. The threats this project
+  protects against, the check for each and its gaps are in
+  `docs/threat-model.md`. Nothing changes for adopters.
 - #1156: Stop and grading-repeat fixes before the #1035 controlled first run.
   Stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to
   the group, where `<id>` is the number of the printed `process-group id` line
