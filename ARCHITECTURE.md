@@ -44000,3 +44000,71 @@ The other cases that load `merge-risk-646.py` or `release-ancestry-1052.py` test
 **Violated when:** a test asserts wording of the checklist or of the T3 and T4 text; S1349 gains an assertion here; the #1169 pair is missing from the freeze while the scenario names S849 as its guard.
 
 **Effort:** QA small to medium (the freeze pair, the S849 copy, two review-only scenarios, one removal in S1349); the rest as in A146.
+
+#### A146 addendum 2 — `process-multi-agent-roles` goes from meaning version 4 to 5 for the checklist (#1169 AC6; Decision 226, option 2; closes A146 Decision 5) — Planning 2026-12-26
+
+**Decision.** The maintainer chose option 2: the checklist ships, and projects that use the five roles confirm it once. Only `process-multi-agent-roles` moves. `quality-review-before-merge` stays at 5, `skills/pre-merge-review/` does not change, and there is no new entry or question. The contract text, the freeze and A146's other decisions stand.
+
+**1. `CHANGES.md` (Developer).** Only the `**Meaning version:**` field of this entry changes, to exactly this text. Question, Default, Applies if, Yes means, Reaches session and PR stay byte for byte: "Yes means" already makes the project follow the `role-contracts` skill, which holds the checklist.
+
+```markdown
+- **Meaning version:** 5 — #1169 adds a security checklist to the Reviewer
+  contract: in every Review round the Reviewer answers its three questions and
+  reports the answers as one line in the Review report. It adds no gate and
+  does not change when `security-review` runs. Projects that answered under an
+  older version re-confirm (#254). The v4 obligations remain in force:
+  #645/PR #677 adds bounded temporary-decision and
+  record/disclosure obligations to the role contract; #646 adds the sole route
+  for a separately accepted and enabled `merge-risk-panel` delegation to allow
+  an opted-in orchestrator to merge into `main` without per-PR approval. The
+  shipped configuration is inert (`enabled:false`, `acceptance:null`);
+  installation or a `yes` answer grants no merge authority. The v3 #647
+  stage-selection and
+  #651 epic stage-inheritance obligations (#663), and v2 #427 strict whole-line
+  records and override-value requirements, also remain in force.
+```
+
+**2. `README.md` (Developer).** The sentence in "Adopting the five-role pipeline" that names "the meaning v4 readoption question" becomes stale. It becomes: "Adopters that answered under an older meaning version are asked to confirm again: v5 adds the Reviewer security checklist (#1169), v4 the temporary-decision duties and the conditional merge-risk route; answering yes grants no merge authority." The sentence after it stays.
+
+**3. `CHANGELOG.md` (Developer).** The #1169 entry under "Unreleased" stays one entry. Its last sentence is replaced by the route: a project that links the skill gets the text when its guardrails checkout is updated; `process-multi-agent-roles` goes to meaning version 5; a project that answered that question, yes or no, sees a notice at session start until it checks its answer and adds `(meaning v5)` to its row; the notice blocks nothing. Projects that only use `pre-merge-review` get no checklist and no notice about it.
+
+**4. This repository's row (`WORKFLOW-ADOPTION.md`, Developer).** An adoption answer is the maintainer's. D226 decides the bump; it counts as this repository's confirmation only if its words say so. If they do, or once the maintainer confirms, the row keeps its whole text and gains at its end, before the closing ` |`: "Re-confirmed for #1169 (Decision 226): still yes under meaning v5, which adds the Reviewer security checklist: three questions answered in every Review round and reported as one line in the Review report, with no gate. Confirmed by TiesL on `<date>`. (meaning v5)". Without that confirmation the row stays at v4 and this repository shows the same notice as any adopter. The tests accept both states, so the row does not hold the change back.
+
+**5. What an adopter sees.** `pending-changes.sh` prints one line per run under "Answered, but the meaning has changed since", naming the old version and v5, and exits 0. "Confirm once" means one confirmation; the line returns each session until then. An answer `no` gets the line too, because the mechanism compares versions, not answers. That is existing behavior (S679), and wider than the card's words "each five-role project". No script changes.
+
+**6. Pins (QA, before the Developer).** The role contract's freeze (S849) is not touched, so there is no new substitution pair. `CHANGES.md` has its own whole-file copy, and that is the freeze that moves.
+
+| Case | What QA changes |
+|---|---|
+| S90, S757 | `test/fixtures/baseline/CHANGES.md.snapshot` gets the text of point 1, and the sha256 in `test/fixtures/old-role-name-685.py` is re-pinned from that file. S90's case is unchanged. |
+| S679 | The version list gains v5; v5 is the quiet version, v4 resurfaces as "v4, now v5", and the stamp is v5. The file name stays. |
+| S265 | Version 5; the entry also has `#1169` and keeps every history pin; the fixture loop gains v5. Own row: keeps v2, #427 and v4, and its last marker is v4 or v5. |
+| S239 | `process-multi-agent-roles` is 5. |
+| S314 | The field starts with `5 —`. |
+| S336 | One more approved move, 4 to 5, with exactly one field that names #1169, #645 and #646; the base's field is equal to it or at 4. `old == new` stays for every other entry. |
+| S588 | `test/fixtures/release-663.py`: version 5 for this entry, and the message that names "process v4". |
+| S627 | The allowed `#646` mention is inside the field that starts with `5 —`. |
+| S1078 | The answered fixture row and the version pair are at 5. |
+
+`TEST-SCENARIOS.md` gets a #1169 amendment in S239, S265, S314, S336, S588, S627, S679, S757 and S1078. S1352's "Not asserted" sends AC6 to S679. AC6 needs no new scenario: S679 tests the behavior.
+
+**Red first, on QA's head:** S90, S239, S265, S314, S336, S588, S679 and S1078, each because `CHANGES.md` is still at 4. S627 is red too, because the `#646` mention then stands outside a v5 field. S757 is green, since the copy and its hash move together. All are green after point 1. A case that stays green where red is named here pins nothing, and QA repairs it.
+
+**7. Affected checks for the Developer brief (OR48(2)).** Not run in Planning; the list comes from reading.
+
+- The pins: `s90`, `s239`, `s265`, `s314`, `s336`, `s588`, `s627`, `s679`, `s757`, `s1078`.
+- Other readers of the entry or of `CHANGES.md`: `s6`, `s42`, `s141`, `s143`, `s156`, `s157`, `s181`, `s182`, `s192`, `s321`, `s713`, `s732`, `s764`, `s980`, `s981`, `s1060_s1061`, `r1`, `r2`, `r5`, `r8`.
+- The notice at session start: `s178`, `s309`, `s310`.
+- This repository's row: `s137`, `s179`, `s238`.
+- `README.md`: `s34`, `s88`, `s534`, `s774_s779`.
+- `CHANGELOG.md`: `s33`, `s284`, `s286`, `s991`, `s1191`.
+- The contract freeze, as a control that it did not move: `s849`.
+- Statics: `./check --no-tests`.
+
+The files of points 1 to 4 are not in the orchestrator core, so no behavior run is needed. The head changes, so a fresh Review round follows.
+
+**AC consistency:** none contradicted or narrowed. AC6 is met by the answer and this route.
+
+**Violated when:** another entry's meaning version moves; `pre-merge-review` mentions the checklist; the snapshot differs from `CHANGES.md`; the history of v2 to v4 leaves the field; this repository's row says v5 without the maintainer's confirmation.
+
+**Effort:** QA small to medium (nine pins, no new case); Developer small; Reviewer small.
