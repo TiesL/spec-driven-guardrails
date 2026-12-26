@@ -136,10 +136,7 @@ rp_env_set "STUB_HOLD=$RP/hold-release"
 rp_env_set "SDG_RUN_WAIT_SECONDS=3"
 rp_launch QA claude "issue:$RP_WORK_ITEM"
 rp_until 10 rp_have_claude_call 1
-pids="$(rp_supervisor_pids "$RP_RUN")"
-[ -n "$pids" ] || fail "S745/supervisor-process-visible — no '_supervise' process for the run (A69 names role-process.sh _supervise <run> under nohup)"
-for p in $pids; do kill -9 "$p" 2>/dev/null; done
-sleep 0.5
+why="$(rp_kill_supervisor "$RP_RUN" 1 2>&1)" || fail "S745/supervisor-kill — $why"
 rp_wait "$RP_RUN"
 case "$rp_l1" in failed*supervisor-gone*) ;; *) fail "S745/supervisor-gone — line 1 is '$rp_l1', expected 'failed ... supervisor-gone'" ;; esac
 rp_env_del STUB_HOLD

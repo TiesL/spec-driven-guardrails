@@ -80,8 +80,9 @@ _HIT = threading.Lock()
 _hit_announced = [False]
 
 
-def emit(code, **values):
-    """Print one closed line, whole and flushed. A value outside the grammar is never printed."""
+def emit(code, /, **values):
+    """Print one closed line, whole and flushed. A value outside the grammar is never printed. `code` is positional
+    only, so a line may carry a `code=` value of its own."""
     if not CLOSED_WORD.match(code):
         code = "internal-error"
         values = {}
@@ -108,6 +109,12 @@ def announce_hit():
         _hit_announced[0] = True
         emit("credential-hit")
         emit("revoke-due")
+
+
+def hit_announced():
+    """Whether this process announced a hit (announce_hit)."""
+    with _HIT:
+        return _hit_announced[0]
 
 
 _LED = [False]
@@ -168,7 +175,9 @@ def _relay(pid, watched, done, held):
     and then reports what it holds (held). Only after that report does the relay take every forwarded signal pending
     in itself, forward each one the fork did not report, and then send done; the fork starts the operation only after
     it has read done. So every signal sent to either process before the operation starts reaches it once, as for one
-    process with the signal blocked."""
+    process with the signal blocked.
+
+    Limit L2 (#1148 A136): a SIGKILL of this process cannot be forwarded and leaves the operation running."""
     code = EXIT_INTERNAL
     try:
         try:
@@ -208,7 +217,14 @@ def lead_process_group():
     `runner | tee`, whose group holds the caller's `tee`) cannot leave that group, so it flushes and forks once,
     before any thread or child starts. The fork calls setpgid(0, 0) and is the operation from here on; a failed
     setpgid, or a hand-over channel that closes without the relay's done (note 4 F1 step 4), fails it before any
-    session starts. The original process only relays (`_relay`) and never returns."""
+    session starts. The original process only relays (`_relay`) and never returns.
+
+    Stop rule (#1148 A136 D12): stop by `kill -TERM -- -<id>` with the printed `process-group id`, then wait for the
+    process to end; its session gets 10 s before it is killed, and SIGKILL comes only if the process does not end. Do
+    not stop with Ctrl-C or by closing the terminal.
+
+    Limit L2 (#1148 A136): in case (3), a SIGKILL of the relay alone, or of the launching shell's group, leaves the
+    operation running, because SIGKILL cannot be forwarded."""
     me = os.getpid()
     if os.getpgrp() != me:
         os.setpgid(0, 0)

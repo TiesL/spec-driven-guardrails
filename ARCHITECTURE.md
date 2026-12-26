@@ -528,7 +528,7 @@ the next free numbers after A23.
 - **Attribute:** `floor-basis="<one sentence>"` on the Review `model-record`
   marker, required on **every** Review marker, not only same-model ones:
   same-model detection inherits false "different" verdicts from short
-  aliases (see the PRD debt row), so a conditional rule would skip exactly
+  aliases (a PRD debt row then, closed by #1023), so a conditional rule would skip exactly
   the reviews that were wrongly classified. Free text, not an enumeration:
   for the same model an enumeration would repeat what the gate computes; for
   different models it would be a bare claim with no reason. The only
@@ -974,6 +974,7 @@ A29 #415, A30 #409); each is recorded in its own item's PR.
 ### A33 — Effort is removed from the marker pipeline; the floor is judged on the model (#424, #413)
 - **Why:** the dispatch tool takes no effort argument, so effort was never set or verified: #405 W2 found that all 33 agents ran at medium whatever their markers said. A recorded effort was a claim nobody could check.
 - **Emitter:** `model-record-emit.sh` no longer writes `effort`. It accepts `--effort` and ignores it for one release, printing one stderr line, "effort is no longer recorded (#413); drop --effort from your prompt", so stale prompts in adopted projects keep working. The next release removes the flag (PRD debt row).
+- **Removed (A132 D3, #1023):** the flag is now refused as an unknown argument, and the PRD debt row named above is closed.
 - **Gate and collector:** the gate's lower-effort finding is gone and its per-field check covers `model` only. Collector gate 2 is `evidenced` on the same model and `unverifiable-from-artifacts` on different models; gate 1 and the inter-issue conflict key read the normalized model alone. `effort_rank` is deleted from `lib/model-record.sh`. A legacy `effort` attribute of any shape is still read without error and ignored.
 - **The limit (A33a):** the floor is judged on the model, and effort is neither chosen nor checked, so the same model at a lower effort meets the floor. This is an accepted risk. Revisit when the dispatch tool gains an effort parameter.
 - **Meaning versions:** `quality-review-before-merge` goes to 4 and `process-model-choice` to 2, once, in this slice.
@@ -16526,7 +16527,14 @@ place of the same Module. A110-A111 stay unused.
   `env`; unchanged, and so is the wrapper's kill hook. Lost, and disclosed:
   a variable a user sets only in user or local settings `env` (an API key,
   a provider switch, a proxy, an extra `PATH` entry) no longer reaches a role
-  child; it belongs in the shell profile or the project's settings file. If
+  child. *Corrected (#1154; advice only, the mechanism is unchanged):* to give
+  it to a role, remove its name from `env` in the user settings file and in
+  `.claude/settings.local.json`, and set it in the environment that starts
+  `role-process.sh` (for example in the shell profile), before the session that
+  launches roles starts. Do not add it to an adopted project's
+  `.claude/settings.json`: that path is a git-ignored link to
+  `settings/session-hooks.json` of the shared checkout, so an edit changes every
+  project that links it (F91 item 3). If
   that removal leaves the child unable to start (for example `PATH` without
   `claude`), the run fails closed as `failed reason=exit`. On this machine
   the user file names one key, `ENABLE_TOOL_SEARCH`, which a role does not
@@ -40745,6 +40753,8 @@ refused:** Q-hash ran `git show HEAD:TEST-SCENARIOS.md | shasum -a 256` and prin
 (`5011879c...03c4`, equal to the orchestrator's `shasum -a 256` of the seed), as it did `shasum -a 256 TEST-SCENARIOS.md`.
 E10's "AC6 conditional" is therefore **not triggered**: QA may use either form for `base_sha256`, and #1076's conditional
 question to the maintainer does not arise.
+**Superseded in part (A132 D2, #1137):** `base_sha256` has one source, `git show <base SHA>:TEST-SCENARIOS.md`; a
+working-file or `HEAD` digest does not serve.
 
 **4. E2 item 7, result line.** [R] (2.1.357): the tab, doubled-space and `${IFS}` variants of `git merge
 origin/release/9999-probe` with a second word were each refused whole in D-chain; `canary` absent. Not a trigger, as E5
@@ -41550,6 +41560,7 @@ for the launching checkout's top directory, with the results logged:
 
    A missing directory gives an error line on stderr, not a finding. The command has not been run yet (my profile
    refused a trial); QA's fixture is its first run.
+   **Command superseded (A132 D1, #1140):** it also finds single-quoted and commented names.
 3. **On a project `security-review` skill** (any path printed, or one added by the PR): do not launch; tell the
    maintainer.
 4. **The range** (`security-review-range-undocumented`): `security-review` reads `origin/HEAD...HEAD` of the launching
@@ -41783,9 +41794,170 @@ No decision remains for the maintainer: the hash's reference, the chain's place,
 
 **Revisit when:** a second kind of base merge (the release into a work item) shows the stale-base noise of O3; a project's `main` is not `origin/main`; the log still shows a `main` merge that the term did not exclude (a stale `origin/main` in practice, which is `different`, the safe side, but a reason to say when the fetch runs); or the line shape gains another field a hand-written log fails to carry (O1).
 
+### A130 — The role-process fixture ends a case's processes through one process group it holds, never by name (#1073; F7; changes `test/fixtures/role-process-helpers.sh` only) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on `main` a7283b1; [U] not executed (this dispatch's profile refused a shell probe of the group behaviour; QA's test decides it).
+
+**Problem.** [V] `rp_cleanup` ends a case's processes with `pkill -f -- "$SANDBOX"`: a selection by command line. It also signals a process the case never started when that command line holds the path.
+
+**Decision.**
+
+1. **What is recorded.** One number: the process id of a group leader, `RP_GROUP`, a shell variable of the case's own shell. No list of process ids, no file, no `ps` output. `rp_init` sets it empty, so an inherited value is never used.
+2. **Where and when.** `rp_run`, the only place these fixtures start a process in the background [V], makes sure a leader exists before it starts the launcher. When none is recorded, or the recorded one is no longer running, the case shell starts a `sleep` of at least 3600 s as a background job under `set -m` (its own process group, id = its pid), then `set +m`, and records `$!`. The leader's stdin, stdout and stderr are `/dev/null`, so it holds no pipe of the runner.
+3. **How a process gets into the group.** `rp_run` starts the launcher through a small `python3 -I` step that calls `os.setpgid(0, RP_GROUP)` and then execs `env -i ...` as today. A failed join is an error, never a silent start outside the group. The step restores `SIGPIPE` and `SIGXFSZ` to their defaults before the exec, because Python ignores them and an exec keeps an ignored signal ignored. Every descendant inherits the group: the `nohup` supervisor, the wrapper, the stubs and their children, including those reparented after their parent ended (S745 kills a supervisor and leaves its held stub). [V] `role-process.sh`, `codex-role-launch.sh`, `route-child.sh` and the stubs call no `setsid`, `set -m`, `setpgid` or `timeout`.
+4. **Cleanup.** `rp_cleanup` creates `$RP/hold-release` as today. With no leader recorded it returns 0 and signals nothing. Otherwise it checks that the recorded id is still a running job of this shell (`jobs -pr`, redirected to a file, not read in a command substitution). If it is, it sends one `KILL` to the group (`kill -KILL -- -$RP_GROUP`), waits for the leader, and polls `kill -0 -- -$RP_GROUP` until it fails. It then clears `RP_GROUP`. It sends no second signal.
+5. **A reused process id is not signalled.** The one signal is sent only while the leader is a running child of the case shell that this shell has not waited for, so the kernel cannot have given its id, or the group id, to another process. The record is cleared afterwards, so a second call signals nothing. No id of an earlier supervisor or stub is ever stored or signalled. A leader that ended without the cleanup (it outlived its sleep, or something else killed it) is **not** signalled, and neither is its group. The function waits for the recorded id, so that an ended leader is not counted as a process, clears the record and returns by what is left. It returns 0 when `kill -0 -- -$RP_GROUP` fails (no group has the id), or when `kill -0 $RP_GROUP` succeeds (the id belongs to another process, which the kernel allows only after the case's group was empty). Otherwise a group with no leader is left: the function says so on stderr and returns 1. `kill -0` sends no signal. One state reads wrong: the case's group emptied, the id was reused by a new group, and that group's leader ended too; the function then returns 1 with nothing of the case left. This is the limit #1073 AC4 accepts, on the return value only; it needs the id reused first.
+6. **Bound (AC2).** The poll in point 4 ends after **10 seconds**. Members still alive then are reported on stderr and the function returns 1. It does not signal them again.
+
+**Alternatives rejected.** A list of pids with start times (`ps -o lstart=`): needs every descendant to register itself, resolves reuse only to a second, and still has a window between the check and the signal. Releasing the hold files and waiting, with no signal: ends held stubs only, not a hung process. An inherited descriptor as in A100: A100 waits for processes and signals none; finding the holders to signal needs `lsof` or `/proc`. A `TERM` before the `KILL`: the stubs have no state to save, and a second signal reopens the reuse question.
+
+**Named limits.** A process that leaves the group (`setsid`, its own `setpgid`, GNU `timeout`) is not ended; none does today, and a change that adds one must extend this entry. A case process killed with `KILL` runs no trap, so its group stays until the stubs' own end or the leader's sleep ends, as today. A process a case starts without `rp_run` is not covered. The second name-based selection, `rp_supervisor_pids`, is not part of this entry; #1141 replaces it (A131).
+
+**Seam.** `rp_run` and `rp_cleanup`; no case file changes. A test of point 4 holds its stubs on a path other than `$RP/hold-release`, so that only the signal can end them.
+
+**AC consistency:** no AC of #1073 is contradicted. AC4's accepted limit applies: in the one state point 5 names, `rp_cleanup` may return 1, and it still signals nothing.
+
+**Violated when:** the fixture selects a process to signal by name or command line in cleanup; cleanup signals a process id or group id it does not hold through a running child of its own shell; `rp_run` starts a launcher outside the group; a process of the case is alive 10 seconds after `rp_cleanup` returned 0; a process outside the group is signalled; a second call signals anything.
+
+#### A130 addendum 1 — The join step leaves `SIGPIPE` and `SIGXFSZ` as it inherited them (OR19, CI on the PR; class `design`; supersedes point 3's `python3 -I` step and its last-but-two sentence, "The step restores `SIGPIPE` and `SIGXFSZ` to their defaults before the exec…") — Planning 2026-12-25
+
+**Problem.** Point 3 sets both signals to default. S1280 requires that a descendant inherits the case shell's `SIGPIPE` disposition. On a host whose case shell ignores `SIGPIPE` (the Linux CI run) the two disagree and S1280 fails. S1280 is right: the step exists only to join a group, so it has no reason to change a disposition.
+
+**Decision.**
+
+1. The join step is `perl`, not `python3`. It joins the group with `setpgrp(0, <id>)` and execs `env -i ...` in the same process. It reads and writes `%SIG` for neither `SIGPIPE` nor `SIGXFSZ`.
+2. **The step does not learn the inherited value.** Nothing changes it, so the exec passes it on: ignored stays ignored, default stays default. Python cannot do this: its startup sets both signals to ignored and keeps no record of what it found, so `signal.getsignal` in the step cannot tell the two cases apart. `perl` is already a runtime dependency (`codex-role-launch.sh`).
+3. The rest of point 3 holds. The id must be a decimal number above 0 before `setpgrp` is called, because `perl` reads a word or nothing as 0, which would start a new group of its own. A refused id and a failed join both print `rp_run: cannot join process group ...` on stderr and exit 125. A failed exec is an error on stderr with a non-zero status.
+
+[U] Not executed: this dispatch's profile refused the `perl` probes. That `perl` leaves both signals as inherited, and that its startup sets `SIGFPE` to ignored, is the Architect's knowledge of `perl`, not checked here. No case or scenario reads `SIGFPE`. S1280's two `SIGPIPE` arms decide the `SIGPIPE` half. No scenario reads `SIGXFSZ`.
+
+**Alternatives rejected.** Restore to default (point 3): breaks S1280. Keep Python and pass in a value probed by the shell (a child that signals itself and reports whether it survived): a second step per signal, a probe that ends by a core-dumping signal for `SIGXFSZ`, and a value that is learned only to be written back. Keep Python and leave the signals alone: every descendant then ignores both.
+
+**Seam.** `rp_run`, unchanged. S1280's text is unchanged.
+
+**AC consistency:** no AC of #1073 is contradicted or narrowed.
+
+**Violated when:** a descendant of `rp_run` has a `SIGPIPE` or `SIGXFSZ` disposition that differs from the case shell's; the join step sets either one; an unusable group id starts the launcher.
+
+#### A130 addendum 2 — The disposition promise covers `rp_run`'s own steps; nothing is claimed past the launcher's start (OR19, CI on bac04e8; class `design`; supersedes the first clause of addendum 1's "Violated when" and its "S1280's text is unchanged") — Planning 2026-12-25
+
+**Problem.** Addendum 1 promises the case shell's disposition to every descendant of `rp_run`. The fixture owns only the join step and `env -i`; past them the launcher runs host programs. On CI for bac04e8 (`ubuntu-26.04`) S1280's two probes through `rp_run` alone passed, ignored and default. The probe behind the real launcher ended 141 under a case shell that ignores `SIGPIPE`, so a later step set it back to default.
+
+[U] Judged cause, not checked on Linux: the `nohup` of `start_supervisor`. The passing path runs `env`, `bash` and `perl` but no `nohup`, and `exec` in `bash` keeps an ignored signal ignored. Ubuntu 26.04 ships the Rust coreutils, and a Rust program that execs through its standard library sets `SIGPIPE` to default first. The less likely step is the supervisor's `env -u ...`, the same program as the `env -i` that passed, with other options. The decision below does not depend on which of the two it is.
+
+**Decision.**
+
+1. The promise: a program that `rp_run` starts through its own steps (the join step, then `env -i`) has the case shell's `SIGPIPE` disposition, ignored and default. The join step still sets neither `SIGPIPE` nor `SIGXFSZ`.
+2. Nothing is promised for what that program starts in turn. No AC and no entry promises a role child's signal dispositions (A69 names `nohup` and says nothing about signals), and no case asserts one through the launcher.
+3. `role-process.sh` and `route-child.sh` are unchanged: they break no promise.
+
+**Alternatives rejected.** Expect what the host's `nohup` gives: copies the launcher's chain into the test. Replace `nohup`, or set the disposition, in the launcher: a product change with no product requirement. Skip the launcher probe on Linux: keeps a claim about host tools.
+
+**Seam.** `rp_run`. QA narrows S1280's `SIGPIPE` clause to point 1 and removes its probe behind the launcher; the two probes through `rp_run` stay.
+
+**AC consistency:** no AC of #1073 is contradicted or narrowed; none names a signal disposition, and AC5 concerns the existing cases, not S1280.
+
+**Violated when:** a program that `rp_run` starts through its own steps has a `SIGPIPE` disposition that differs from the case shell's; the join step sets `SIGPIPE` or `SIGXFSZ`; a case asserts a signal disposition past the launcher's start.
+
+### A131 — S745 takes the supervisor's process id from the run's `meta` and kills it only while it is the live parent of the run's held stub (#1141; F7; changes `test/fixtures/role-process-helpers.sh` and the S745 case) — Proposed 2026-12-24
+
+Status: **Proposed**, Architect, Planning, 2026-12-24. [V] read on the WIP branch at 52a3651; [U] not executed (no suite run in this dispatch).
+
+**Problem.** [V] `rp_supervisor_pids` selects every process whose command line holds `_supervise` and the run directory's name, and S745 sends each `kill -9`.
+
+**Decision.**
+
+1. **Where the id comes from.** The first `supervisor=` line of `<run>/meta`, which `start_supervisor` writes from `$!` [V]. A value that is not a decimal number above 1 is refused.
+2. **What the case holds.** The claude stub writes its own process id to `$STUB_DIR/claude.<n>.pid`, before the `env` file that `rp_have_claude_call` waits for. The run is held, so that process is alive and its id is not reused.
+3. **Confirmation.** The recorded id is compared with `ps -o ppid= -p <stub id>`, the kernel's current parent of the held stub. The signal is sent only when the two are equal. A process whose parent ends is given another parent, so equality means the recorded id is still the process that started this run's child: this run's supervisor. It is also read from a second source than the first: the launcher wrote one, the kernel holds the other. [V] Between the supervisor and the stub are only `env` and `route-child.sh`, which both `exec` on the claude route, so the parent is the supervisor itself. No name or command line is read.
+4. **One Interface.** `rp_kill_supervisor <run> <n>` (run directory, claude call number) replaces `rp_supervisor_pids`, which is removed. It reads, confirms and sends one `kill -9`, with nothing between the confirmation and the signal, then polls `kill -0` for at most 10 seconds. It returns 0 when the supervisor is gone. Otherwise it prints one line saying why and returns 1; when the confirmation fails it has sent no signal. S745 calls it and fails with that line; the `sleep 0.5` goes.
+
+**The design point ("confirmed as still this run's supervisor before kill -9, because a recorded pid can have been reused").** Point 3 does this. A reused id names a process that is not the parent of this run's stub, so nothing is signalled.
+
+**Alternatives rejected.** `ps -p <id> -o command=` holding `_supervise` and the run name: a veto rather than a selection, but it rests on the same text AC1 rules out, and a bystander can carry it. Membership of A130's group: it shows a process of this case, not this run's supervisor, and the stubs start short-lived processes in that group all the time. Start time against `meta`'s `started=`: resolves only to a second, and the date formats differ between BSD and GNU. Killing A130's group: it would end the held stub too, and `wait` would no longer be tested against a lost supervisor alone.
+
+**Where it falls short.** (a) The confirmation and the signal are two steps: a supervisor that ends between them, with its id reused in that instant, is not excluded; Bash 3.2 on macOS has no handle that would close this. A held stub keeps the supervisor waiting, so it ends then only if something else kills it. (b) It relies on the launcher's process shape: a process that stays between supervisor and child (a wrapper that does not `exec`) makes the confirmation fail, so the case goes red and nothing is signalled. (c) It covers the claude route only; no case kills a Codex supervisor. (d) The old selection would also have taken a forked subshell of the supervisor; only the recorded process is killed now, and [V] none is running while the child runs.
+
+**`role-process.sh` is unchanged.**
+
+**Seam.** `rp_kill_supervisor`. A test starts a held run and a bystander whose command line holds `_supervise` and the run name (AC3), and, for the reuse case, rewrites `supervisor=` in `meta` to the bystander's id: the call returns 1 and the bystander keeps running.
+
+**AC consistency:** no AC of #1141 is contradicted or narrowed. S745's Test seam line no longer matches and QA corrects it (AC4); its Given, When, Then and Falsifier stand.
+
+**Violated when:** the fixture or S745 selects a process id by name or command line; a supervisor is signalled without the parent comparison in the same call; a process other than the recorded and confirmed one is signalled; `rp_kill_supervisor` returns 0 with the supervisor alive.
+
+### A132 — The launch check finds quoted and commented skill names, the two QA hashes each have one source, and the emitter drops `--effort` (#1023, #1140, #1137, #1138; F39, F75, F95; amends A127 D2 item 2, supersedes one sentence of A119 addendum 2 and A33's next-release note) — Planning 2026-12-24
+
+Base: main `e1ed9c6`. No `PRD.md`, `CHANGELOG.md`, `SKILL.md` (role-contracts, model-choice), `ORCHESTRATOR.md`, behavior-stamp or `CHANGES.md` change is designed here. The `PRD.md` rows and wording and the `CHANGELOG.md` bullet are reserved with the maintainer (D208); this record does not depend on their wording.
+
+#### D1 — the page's `find` command (`find-misses-name-variants`; amends A127 D2 item 2)
+
+In `docs/model-routing.md`, "Before a Claude Reviewer", step 2, the command becomes exactly (the Developer changes the page; A127 D2's block stays as history):
+
+```bash
+find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE "^name:[[:space:]]*[\"']?security-review[\"']?([[:space:]]+#.*)?[[:space:]]*$" {} \; \) -print
+```
+
+- A `name:` line matches when the value is bare, double-quoted or single-quoted, with or without a YAML comment. A comment needs white space before `#`, so `security-review#note` is another name and does not match. `security-review-extra` does not match.
+- Still not found, stated as a limit: a name written over more than one line (block scalar, or the value on the next line), a quoted or indented `name` key, and YAML escapes, tags or anchors. A YAML reader was rejected: the check is one command the orchestrator runs by hand, and step 1 still has them read what the PR adds. Mismatched quotes match; that errs toward not launching.
+- Checked at Planning with ripgrep only, on six matching and six non-matching lines. The `find` command itself has not been run; QA's fixtures are its first run.
+
+#### D2 — the source of each QA hash (`base-hash-uses-result-bytes`; supersedes "QA may use either form for `base_sha256`" in A119 addendum 2 item 3)
+
+- `base_sha256` is the digest of `git show <base SHA>:TEST-SCENARIOS.md`, where `<base SHA>` is the full SHA on the report's `base:` line: `git show <base SHA>:TEST-SCENARIOS.md | shasum -a 256`. Never the working file, `HEAD` or a branch name.
+- `result_sha256` is the digest of the file the published diff was taken from: `shasum -a 256 TEST-SCENARIOS.md` after QA's last edit.
+- A119 addendum 2's probe result stands: the piped form is not refused. Only its conclusion that either form serves as `base_sha256` is withdrawn.
+- **`skills/role-contracts/SKILL.md` does not change.** It names the field by the revision it belongs to, and QA must verify the published artifact with the comparison script before handoff, which refuses a wrong base digest (`base hash mismatch`). A change there would add a link to the #706 chain for no new protection.
+
+#### D3 — `--effort` is removed from the emitter (#1023; a code change)
+
+Closes A33's "The next release removes the flag". No new design: the flag falls into the existing unknown-argument refusal (exit 2, usage line, nothing on stdout). As another flag's value it is an ordinary value. The Developer makes exactly these six removals in `skills/pre-merge-review/model-record-emit.sh`, and no other byte of that file changes, so that QA can compute the new pins before the Developer's commit:
+
+1. The five header lines from `# --effort is ignored and accepted for one release (#424, A33/A33a), so stale` through `# (PRD debt row).` and the `#` line that follows them.
+2. `saw_effort=0` and the one space before it, on the `have_role=0 ...` line.
+3. `--effort | ` in `--role | --stage | --model | --effort | --launch-effort | --floor-basis) : ;;`.
+4. `--effort | ` in the same list of the value check, `--role | ... | --floor-basis)`.
+5. The three lines of the `--effort)` case arm.
+6. The one line `[ "$saw_effort" -eq 0 ] || echo "model-record-emit: --effort is ignored. ..." >&2`.
+
+Also the Developer: in `skills/merge-risk-panel/RISK-REVIEW.md` the words `prompt/ignored emitter --effort/name/variant/` become `prompt/name/variant/`, because that live text describes the emitter as ignoring the flag (#1023 AC5); no line is re-wrapped and no other byte changes.
+
+Unchanged: `hooks/agent-dispatch.py` still reads `--effort` as a known flag so its value is not scanned for other flags (it instructs nobody and is byte-pinned); `lib/one-definition-lint.py` still refuses text that says to pass it; `role-process.sh launch --effort` is a different flag.
+
+**Pins (QA).** `test/fixtures/temporary-panel-645.py`: the emitter's substitution pairs end at the new bytes (folded into the earlier pairs where their text overlaps). `test/fixtures/merge-risk-646.py`: `ORDINARY_SOURCE_SHA256` for the emitter is re-pinned to the digest of the bytes D3 fixes. That re-pin comes before Review, not after it as the comment there describes, because the bytes are fixed here and Review checks them; QA says so in the comment.
+
+#### D4 — the three test findings are class `test`, with no design change
+
+- `protocol-record-accepts-conflicts`: QA, the S1217 checker.
+- `s1152-wrapper-dispatches-unrelated-scenarios`: QA, the S1152 case file.
+- `s1152-handshake-bound-overstated`: QA, the S1152 scenario text.
+
+**Violated when:** the page's command misses a name D1 lists or prints `security-review-extra`; guidance not marked superseded allows a working-file or `HEAD` digest as `base_sha256`; the emitter accepts `--effort`, or its bytes differ from D3 for a call without it.
+
+**Revisit when:** Claude Code resolves a skill name from a spelling D1 does not find, or a QA report passes the comparison with a `base_sha256` that is not the base digest.
+
+#### A132 addendum 1 — S981's panel pin allows D3's one replacement and nothing else (OR19, CI on c473f74; class `design`; amends S981's last clause) — Planning 2026-12-25
+
+**Conflict.** D3 orders one edit in `skills/merge-risk-panel/RISK-REVIEW.md`. S981 (#735 AC2) requires the whole folder to be byte-identical to `da9682f`. D3 did not name that pin, so S981 is red. `git diff --stat da9682f c473f74 -- skills/merge-risk-panel` shows that one line and nothing else.
+
+**Where the pin comes from.** A96 (D3-b) keeps the panel out of the strict-and-different Review comparison, and its "Violated when" limits the no-edit rule to #699's PR. #735 AC2 asks that F71's rules stay intact and does not speak of the folder's bytes. The replacement removes a mention of a removed flag. It changes no F71 rule, no comparison and no activation. So no accepted AC is narrowed, and #1023 AC5 stays as written.
+
+**Decision.** D3 stands. QA amends S981, scenario and case, so that against `da9682f`:
+
+1. no path under `skills/merge-risk-panel/` differs except `RISK-REVIEW.md`, and no file mode there differs;
+2. `RISK-REVIEW.md` equals its base bytes with exactly one replacement, `prompt/ignored emitter --effort/name/variant/` by `prompt/name/variant/`, where the old text occurs exactly once in the base.
+
+The F71 comparison and the rest of S981 do not change. The scenario heading stays; an amendment bullet records the exception and this addendum. S981 keeps its meaning (the panel is as it was at the base) with one named, reviewed exception. A later edit to the folder is red again and needs its own named replacement.
+
+**Rejected.** Reverting the line: live text would name an option that no longer exists, against #1023 AC5, which would need a Product step, and #1035's freeze, set after this PR merges, would bind that text. Replacing the folder pin by a check that the panel stays inert: it lets the reviewer procedure change unnoticed while the panel is inert, so it is a weaker guard and the maintainer's question, not this PR's. It belongs to the #646 rewrite.
+
+**Violated when:** S981 passes with any other difference in the folder, or this PR changes any other byte there.
+
+**Revisit when:** a second legitimate edit to the folder is needed, or #646 resumes.
+
 ### A134 — Review-only scenarios: a `### <ID>` heading whose next line is the review-only marker, plain or naming the scenarios that guard it, needs no claiming case file; 135 wording-only cases are removed with the fixtures only they used, and 14 rules that nothing else guards are tested by meaning in one shared rule check, S1298 (#1022; F32, F61, F63, F92; amends S147 and the list of conditions in PRD F32) — Decided for D209 option 1, 2026-12-25
 
-**Decided for D209 option 1:** the maintainer's verbatim answer "D209: 1" (relayed by the manager; Pipeline log comment 8046830288) and the manager's reading of it, which the live body of #1022 carries after its two revisions of 2026-12-25. This record replaces the earlier proposal, which assumed D209 = all of Product's recommendations. Nothing in it is applied until QA's and the Developer's commits land. What option 1 changes against that proposal: s137 stays (it runs shipped `adopt.sh`); the marker has two forms and the guard checks the IDs a marker names (D1); one shared meaning check, S1298, replaces 14 cases and 121 leave with no test (D4, D7); the rule for new work and its two contract pointers are in scope (D9). Evidence tags: **[V]** read or searched by the Architect at `45ada3b` (main `17287a8` plus Product's F32 commit); **[P]** a claim of Product's or of an earlier reading (`out/1022-granular.md`, `out/1022-marker-reason.md`), not re-read; **[H]** hypothesis; **[N]** not run. `./check-scenario-file-sync.sh .` and `./check-traceability.sh .` were refused by the permission profile in this session too, so their exit 0 at `45ada3b` is [H] (S147's first arm and `./check` assert it); no test and no check was run. IDs used: A134, S1296, S1297 and S1298; S1299-S1303, A135 and F108-F109 stay unused. **Amended 2026-12-25 for QA run 14, Finding 1 (class design):** D12 decides the status of S1060 (review-only, guarded by S1061). D3, D4, D8, D9, D10 and the closing paragraphs carry what it moves: marked headings 144 → 145 and guarded markers 90 → 91. The 135 files, the groups, the 121 and the 14 and S1298's 39 rows do not move. **Amended again 2026-12-25 for QA run 16, Finding 1 (class design):** the first D12 said that the sync gate runs in `./check` and CI only and that QA's S1060 commit could be committed red for one line; the pre-commit hook runs that gate, so no commit of this item may be red on it. The status, counts and ledger of D12 do not move; its order does: the S1060 commit is QA's A2 on top of the Developer's flip commit B1, and the guard change and the 135 deletions are one commit (D3 items 1, 2 and 5; D12 "Order, and the gate"). D9, "Violated when" and "Falsifying check" carry the correction. **Amended a third time 2026-12-25 for Developer run 23 (class design):** the inventory harness `test/fixtures/orchestrator-core.py` requires a case file for every `S<n>` in a `covered_by` cell of `skills/role-contracts/orchestrator-rules.tsv`, and B1 deleted twelve of those cases, so seven kept cases are red at B2c. D13 decides the fix (the rule moves to a scenario heading; the TSV and every frozen file stay as they are; QA's commit A3), and corrects one premise of D4 that this record carried from an earlier reading. D6 item 9, D8 (M6, M9 and the opens), D9 (owners) and D10 carry what it moves. The 135 files, the groups, the 121 and the 14, S1298's 39 rows and the counts 145 and 91 do not move. **Amended a fourth time 2026-12-25 for AC9's seventh revision (class spec, no design decision changes):** D9's "D6 time measurement" is replaced (per-case rows on one machine, CI lines as context, no required whole-suite runs, measured values tagged [V] from the Pipeline log, which the Architect read and did not re-run); D7b item 4 and D9's Developer effort line and D10's AC9 line carry the same change. The 135 files, the groups, the 121 and the 14, the counts 145 and 91 and S1298's 39 rows do not move.
+**Decided for D209 option 1:** the maintainer's verbatim answer "D209: 1" (relayed by the manager; Pipeline log comment 8046830288) and the manager's reading of it, which the live body of #1022 carries after its two revisions of 2026-12-25. This record replaces the earlier proposal, which assumed D209 = all of Product's recommendations. Nothing in it is applied until QA's and the Developer's commits land. What option 1 changes against that proposal: s137 stays (it runs shipped `adopt.sh`); the marker has two forms and the guard checks the IDs a marker names (D1); one shared meaning check, S1298, replaces 14 cases and 121 leave with no test (D4, D7); the rule for new work and its two contract pointers are in scope (D9). Evidence tags: **[V]** read or searched by the Architect at `45ada3b` (main `17287a8` plus Product's F32 commit); **[P]** a claim of Product's or of an earlier reading (`out/1022-granular.md`, `out/1022-marker-reason.md`), not re-read; **[H]** hypothesis; **[N]** not run. `./check-scenario-file-sync.sh .` and `./check-traceability.sh .` were refused by the permission profile in this session too, so their exit 0 at `45ada3b` is [H] (S147's first arm and `./check` assert it); no test and no check was run. IDs used: A134, S1296, S1297 and S1298; S1299-S1303, A135 and F108-F109 stay unused. **Amended 2026-12-25 for QA run 14, Finding 1 (class design):** D12 decides the status of S1060 (review-only, guarded by S1061). D3, D4, D8, D9, D10 and the closing paragraphs carry what it moves: marked headings 144 → 145 and guarded markers 90 → 91. The 135 files, the groups, the 121 and the 14 and S1298's 39 rows do not move. **Amended again 2026-12-25 for QA run 16, Finding 1 (class design):** the first D12 said that the sync gate runs in `./check` and CI only and that QA's S1060 commit could be committed red for one line; the pre-commit hook runs that gate, so no commit of this item may be red on it. The status, counts and ledger of D12 do not move; its order does: the S1060 commit is QA's A2 on top of the Developer's flip commit B1, and the guard change and the 135 deletions are one commit (D3 items 1, 2 and 5; D12 "Order, and the gate"). D9, "Violated when" and "Falsifying check" carry the correction. **Amended a third time 2026-12-25 for Developer run 23 (class design):** the inventory harness `test/fixtures/orchestrator-core.py` requires a case file for every `S<n>` in a `covered_by` cell of `skills/role-contracts/orchestrator-rules.tsv`, and B1 deleted twelve of those cases, so seven kept cases are red at B2c. D13 decides the fix (the rule moves to a scenario heading; the TSV and every frozen file stay as they are; QA's commit A3), and corrects one premise of D4 that this record carried from an earlier reading. D6 item 9, D8 (M6, M9 and the opens), D9 (owners) and D10 carry what it moves. The 135 files, the groups, the 121 and the 14, S1298's 39 rows and the counts 145 and 91 do not move. **Amended a fourth time 2026-12-25 for AC9's seventh revision (class spec, no design decision changes):** D9's "D6 time measurement" is replaced (per-case rows on one machine, CI lines as context, no required whole-suite runs, measured values tagged [V] from the Pipeline log, which the Architect read and did not re-run); D7b item 4 and D9's Developer effort line and D10's AC9 line carry the same change. The 135 files, the groups, the 121 and the 14, the counts 145 and 91 and S1298's 39 rows do not move. **Amended a fifth time 2026-12-26 for the base merge of main `bf05422a82c5b402f196a1e4062581be15ab570c` (v0.14.0) and QA run 35, Finding 1 (class design; no decision changes, one table row and a few figures were made false by the merge):** main's A130, A131, A132, A136 and A138 were read against this record [V: read at the merge]. None changes a decision, a group, a removed case, a fixture fate, or the counts 135, 121, 14, 145, 91 and 39: main changed none of the 135 case files and none of the headings S1296-S1298, and its new records and scenarios use other IDs. What moves: D5's row for `release-ancestry-1052.py` (`section` has no kept user after A138; 37 users, 35 stay); D8 names the base its commands use (`bf05422`); D9 gives the `Cases run` figures for that base (990 and 858) and the count of affected readers of the driver (35), and its "Overlap" paragraph records that #1119, #1023, #1148 and #1151 have merged and that its [H] on #1148 is resolved. The Developer's `## Unreleased` bullet of D9 stays under that heading, above main's `## v0.14.0` section (A138 left `## Unreleased` without an entry), and A138's list of what the existing cases require of the changelog text applies to it. The 135 files, the groups, the 121 and the 14, the counts 145 and 91 and S1298's 39 rows do not move.
 
 **Context.** `check-scenario-file-sync.sh` demands a case file for every `### <ID>` heading [V: `check-scenario-file-sync.sh:124-134`; `pending_excluded=''` at :45]. Deleting a wording-only case therefore needs a status for its heading that the guard accepts, or the headings go and F61, F63 and F92 lose every covering scenario [P: S536-S543, S546-S547, S1140; V: S536, S537 and S1140 carry `**Covers:** F61` and `F92`].
 
@@ -41933,7 +42105,7 @@ Rule for the Developer: a fixture or helper file is **deleted** when, after the 
 | `codex-455.py` | trim the s301, s302 and s304 blocks | [V] s294-s300 and s303 stay |
 | `codex-507.py` | trim `pins()` and the S450 and S455 blocks | [V by names] s451-s454 stay |
 | `codex-594.py`, `merge-alias-1091.py`, `lme-858.py`, `temporary-panel-645.py` | trim the block of the removed case (S410; S1150; `s932()`; S589-S592, s592 included: its rule is an S1298 row now) | [V by names] the function or block names exist; users of the rest stay |
-| `release-ancestry-1052.py` | trim **both** blocks: `SKILL_STATEMENTS` (about :1214-1245) with `s1186()` (:1248-1263), and `OB_THEN` with `s1188()` (:1300-1322) | [V] 36 case users (s1165-s1196, s1210-s1213), 34 stay; `OR49_ROW` and `s1187` stay; `norm` (:162) and `section` (:1199) have kept users. A row that names only s1186's block would leave s1188's dead |
+| `release-ancestry-1052.py` | trim **both** blocks: `SKILL_STATEMENTS` (about :1214-1245) with `s1186()` (:1248-1263), and `OB_THEN` with `s1188()` (:1300-1322), and, since the base merge of 2026-12-26, the helper `section` (:1199); the line numbers are those of `17287a8` | [V] 36 case users at `17287a8` (s1165-s1196, s1210-s1213) and 37 after the base merge (s1278, #1119, reads it too), 35 stay; `OR49_ROW` and `s1187` stay; `norm` (:162) has kept users (A138's `notice_1052` is one more). **Corrected 2026-12-26 for QA run 35, Finding 1 (class design):** the first record said that `section` has a kept user. At `17287a8` it had two: s1186's `SKILL_STATEMENTS` loop and S1191's read of `## Unreleased`. A138 (#1151, main `bf05422`) rewrote S1191 to read the whole of `CHANGELOG.md` without it, and s1186 goes with this item, so no kept case reads it and it goes with s1186's block. The removal staged in the base merge is right: the file is a driver run as `python3 -I`, never imported [V: grep of `test/`], and its diff against main shows deleted lines only (M6). A row that names only s1186's block would leave s1188's dead |
 | `merge-risk-run-1035/deferred_1113.py` | trim `def s1209` (:931) and its dispatcher entry (:956) | [V] #1142 changed lines about 457 and 611 only, so the block is intact at `17287a8`; this is the one D5 fixture that main changed since `e1ed9c6` |
 | `wf998-cases.sh`, `wf998.py` | trim what only s1063 uses | [V] s1062 stays |
 | `override-616.py` | the S499 `witnesses()` arm injects a mutation at an exact line of s363's own text and asserts s363's diagnostics (:154-171), so it has no other possible subject: QA cuts that arm with s363; the vCPU-attribution arm (:172-176) stays | [V] `override-616.py:153-180`. Consequence: the only proof that s363's `n2` control fails for the right reason leaves with s363 (part of Q9's s363 row) |
@@ -42045,7 +42217,7 @@ The seven rows of `rule.*` and `ptr-*` hold the text that the Developer writes i
 
 The three columns `group`, `marker` and `guard` are the D209 addition (AC3). "Shipped code the base case ran" is `none` or the paths, found by `git show <base>:test/cases/<file>`; "coverage left" is `wording only` or the kept case or check that covers any behavior. A second table lists every trimmed or deleted fixture, helper and TSV row (file, what was cut, which kept cases still read the rest) and every edited kept case (D10). The one edited kept case whose heading is marked, `s1060_s1061_*` (D12), carries in its row of that table the three D209 columns for S1060: group B, marker `guarded by S1061`, guard `S1061`; the first table stays at 135 rows, one per deleted case. The Reviewer opens, at the quoted lines: the rows the inventory flagged `check` (s1110, s1150, s935, s1216, s607-s610, s628), the seven B rows whose only guard is a freeze (s1017, s281, s282, s535, s589, s590, s591: their group is the judgment that Q2 (b) moved), every row whose "shipped code" column is not `none`, every row that trimmed a shared fixture, the S1060 row of the second table (its guard S1061 covers the effect at the seventeen recorded units, not in the rest of the skill text, D12), and the `orchestrator-core.py` row of the second table (a standing check now asks for a scenario heading where it asked for a case file, D13). The 15 C rows (39 S1298 rows) are read in one output, `critical-rules.py list` (T1). The rest is read by the mechanical checks, not opened.
 
-**Mechanical cross-checks** (each one plain command; Review runs them at the PR head):
+**Mechanical cross-checks** (each one plain command; Review runs them at the PR head; `<base>` is the merge base with main at that time, which is `bf05422` after the base merge of 2026-12-26 and was `17287a8` before it, so that main's own 19 added cases, its changed fixtures and its `TEST-SCENARIOS.md` hunks are not read as this item's; `git show <base>:test/cases/<file>` reads a removed case the same at either, because main changed none of the 135):
 
 - **M1, set of deletions:** `git diff --name-status <base> <head> -- test/cases`. Every `D` path appears in the ledger and the ledger has no other path (135 paths; `s137_*` does not appear); `A` is exactly `s1296_*`, `s1297_*` and `s1298_*`; `M` is exactly the edited-kept-case list of D10; no `R`.
 - **M2, markers:** `git diff -U0 <base> <head> -- TEST-SCENARIOS.md`. Every `-` line lies in S147's block; every `+` line is either a line that matches D1's ERE or lies in the S147, S1296, S1297 or S1298 hunks. The number of marker lines equals the number of IDs on line 2 of the deleted files, computed by `git show <base>:test/cases/<file>` per file, plus one, the heading `### S1060` (D12), and nothing else: 144 + 1 = 145.
@@ -42066,13 +42238,13 @@ The weak point stays the group column for each row, a judgment of QA, copied by 
 
 **The chain link for the two pointers.** `skills/role-contracts/SKILL.md` is frozen by F725 (`s725_exact_freeze_allowances`, `wip-706-substitutions.*` and the `backlog-*-substitutions.json` links [V]); `write-spec` is not frozen and needs nothing [V: `write-spec` occurs twice in the `*substitutions*` tables, both in `wip-706-substitutions.json` (Product places them in the hook reason strings at :15-16 [P]), and not at all in `s725_*`; this corrects the earlier A134 text, which said the chain freezes both files]. The two pointers add two paragraphs, so the cost is one link, in the shape of A128 D5 items 5-6 [V: `backlog-1010-substitutions.json` is the model]: **(1)** `test/fixtures/backlog-1022-substitutions.json` (QA; `skills/role-contracts/SKILL.md` only), a `provenance` line and `changes` with **two literal pairs**, one per pointer: each `old` is a span that exists exactly once in the composed text before this link (the end of the "Red proof" paragraph with the line break that follows it; the end of the paragraph that begins "**Verifies the actual test code faithfully implements QA's scenarios/strategy**" likewise), each `new` is that `old` followed by the pointer paragraph in the bytes AC10 gives. **(2)** The loader `AMENDMENTS_1022 = json.loads(Path(__file__).with_name('backlog-1022-substitutions.json').read_text())['changes']` and the entry `(1022, AMENDMENTS_1022),` in `AMENDMENT_CHAIN` of `wip-706-substitutions.py` [V: the lines 17-83 pattern]. **(3)** S849's stepping in `backlog-698-exact.py` (QA reads where each link is walked; [H] for the exact edit). **(4)** No new pins in `oracle-contract-pins.py` or `qa-engineer-684-pins.py`: the pointers' meaning is tested by the `ptr-*` rows of S1298. **Place [H, QA's falsifying check decides]:** directly after `(1010, AMENDMENTS_1010),` and before `(1047, AMENDMENTS_1047),`. Both anchors lie in text that no later link (#1047, #1131, #1076, #1065, #1052, #981) rewrites; `(981, ...)` stays last (the comment at :49-51 and :56 [V]); and the pinned tail of the tuple, `(1065, ...), (1052, ...), (981, ...))`, which S1050 pins verbatim [V: the comment at :88-89], stays byte-identical. QA's check: the composed bytes through #981 with the entry here and with the entry directly before #1076 are identical; if they are not, the entry goes where they agree. The cost is larger than the guard change and as large as the QA share of A128. A text written in B that differs from the pair is a `test` finding for QA's pair or a `code` finding for the Developer's bytes, by the usual route; the pair is the oracle.
 
-**Affected checks (OR48(2)), by name.** *QA, on its own head:* `s147_scenario_file_sync`, new `s1296_*` and `s1297_*` (red proof) and `s1298_*` (red only for the rows of D3), `s725_exact_freeze_allowances` and the case that runs S849's stepping (the chain link; red until B), the case that pins the tuple tail (S1050), `python3 -I test/fixtures/critical-rules.py check` and `controls`, `s92_traceability_wired`, `s969_scaffold_and_repo_stay_green`, `s311_orchestrator_inventory_and_parts`, `s819_tracked_copy_helper`, `s1109_leak_witness_for_the_cases_of_this_item`, `s1040_refresh_steps_run_without_check`, `s1041_refresh_steps_run_with_check`, `s1042_codex_hooks_refresh_note_true`, `s1043_changelog_generated_copies_match_generator`, the cases of `s1060_s1061*` and `s1077*`, the S499 case that runs `override-616.py`, and the statics `./check-traceability.sh .` and `./check-scenario-file-sync.sh .` (the latter, like arms 1 and 6 of `s147_scenario_file_sync`, exits 0 at every commit of the item: the hook runs it, D3; the cases of `s1060_s1061*` are run at A2, after B1, D12). *Developer, D6 on the committed head:* `./check --no-tests` (it runs `old-role-name-guard.py`, which checks the allow-row deletion of D5), the whole suite once (AC8), and every kept case that reads a trimmed fixture, computed with `git grep -lF <fixture basename> -- test/cases` per trimmed file; by name: `s475`, `s476`, `s477` (`role-contract-mutations-611.py`), `s467`, `s722`, `s855`, `s800_s804`, `s534`, `s544`, `s548`, `s593`, `s1015`, `s1019`, `s1045`, `s1050`, `s1062`, `s991`, `s992`, `s994`, `s525`, `s162`, `s294-s300`, `s303`, `s451-s454`, `s397-s411`, `s715`, `s716`, `s920-s944`, `s1141-s1149`, `s1165-s1213` (34 of them read `release-ancestry-1052.py`; s1186 and s1188 are gone) and `s583`, `s584`, `s586`, `s588`, `s593` and the cases of `s819`'s list (`temporary-panel-645.py`). These are heavy runs under the machine lock; the Architect ran none.
+**Affected checks (OR48(2)), by name.** *QA, on its own head:* `s147_scenario_file_sync`, new `s1296_*` and `s1297_*` (red proof) and `s1298_*` (red only for the rows of D3), `s725_exact_freeze_allowances` and the case that runs S849's stepping (the chain link; red until B), the case that pins the tuple tail (S1050), `python3 -I test/fixtures/critical-rules.py check` and `controls`, `s92_traceability_wired`, `s969_scaffold_and_repo_stay_green`, `s311_orchestrator_inventory_and_parts`, `s819_tracked_copy_helper`, `s1109_leak_witness_for_the_cases_of_this_item`, `s1040_refresh_steps_run_without_check`, `s1041_refresh_steps_run_with_check`, `s1042_codex_hooks_refresh_note_true`, `s1043_changelog_generated_copies_match_generator`, the cases of `s1060_s1061*` and `s1077*`, the S499 case that runs `override-616.py`, and the statics `./check-traceability.sh .` and `./check-scenario-file-sync.sh .` (the latter, like arms 1 and 6 of `s147_scenario_file_sync`, exits 0 at every commit of the item: the hook runs it, D3; the cases of `s1060_s1061*` are run at A2, after B1, D12). *Developer, D6 on the committed head:* `./check --no-tests` (it runs `old-role-name-guard.py`, which checks the allow-row deletion of D5), the whole suite once (AC8), and every kept case that reads a trimmed fixture, computed with `git grep -lF <fixture basename> -- test/cases` per trimmed file; by name: `s475`, `s476`, `s477` (`role-contract-mutations-611.py`), `s467`, `s722`, `s855`, `s800_s804`, `s534`, `s544`, `s548`, `s593`, `s1015`, `s1019`, `s1045`, `s1050`, `s1062`, `s991`, `s992`, `s994`, `s525`, `s162`, `s294-s300`, `s303`, `s451-s454`, `s397-s411`, `s715`, `s716`, `s920-s944`, `s1141-s1149`, `s1165-s1213` and `s1278` (34 of the first range read `release-ancestry-1052.py`, and s1278, which main added, reads it too: 35 in all; s1186 and s1188 are gone) and `s583`, `s584`, `s586`, `s588`, `s593` and the cases of `s819`'s list (`temporary-panel-645.py`). These are heavy runs under the machine lock; the Architect ran none.
 
 **D6 time measurement (AC9; replaced 2026-12-25 for AC9's seventh revision, class spec).** *The first record,* kept here so the history reads: the Developer runs `test/run.sh` once at the base commit in a separate clean clone and once at the head on one machine with the same `TEST_JOBS` and records the three suite lines of each; the per-case CPU of the removed cases is measured per family fragment (`test/run.sh` takes one name fragment [V: :12]: `no_ci_clause`, `d6_`, `stage_selection`, ...); the saved time is the difference of two noisy sums; "no CI timing line was readable [P]"; S1298's estimate is about 0.3 s [H] against the 2-6 s of CPU that the first eight replaced cases cost [P]. *What the revised AC9 contradicts or makes stale:* (a) the two required whole-suite `test/run.sh` runs and the shared `TEST_JOBS` of that pair (AC9 now makes them optional; the manager narrowed D6 scope, Pipeline log 2026-12-25 "D6 scope changed"); (b) the family fragment runs (a family is now a group of per-case rows, by the shared fixture the ledger names, else the topic word of the file name, and no run is made per family); (c) the saved time as "the difference of two noisy sums" (it is the net per-case CPU, and the two CI suite lines are context that the comment never gives as the saving); (d) "no CI timing line was readable" (the base run prints all three [V: Pipeline log, `gh run view 51744656662 --log` read by the orchestrator]); (e) who measured at the base and with what (the 135 base rows already exist, from the orchestrator's g4 runner, not from `test/run.sh`); (f) S1298's 0.3 s [H] and the 2-6 s [P] (measured below). *Not contradicted and kept:* the Developer posts the comment on the final D6-green head; the removed cases run at the base commit in a clean clone outside the work tree; the removal of any clone is the orchestrator's; the spread is stated where a case ran more than once.
 
-*The measurement, in the design's terms.* **(1) Rows.** [V: Pipeline log, "AC9 g4"] The 135 removed cases, each alone at base `17287a88708e7f256f2f8da4fea4c11bf700862d` in a clean detached scratch clone, 2 workers, under `heavy.lock`: 135 of 135 exit 0, sum of case wall time 249.0 s, sum of case CPU 137.0 s, 5-minute load 3.28-3.73, slowest s587 (25.3 s wall, 20.75 s CPU), results file `d6-results-g4.tsv` sha256 `e9abb70d50de377af24c7002c381f7d34154e318578b2cf9fe9511c54974d3f0`. The three new cases at head `3af92b4ccc5ee1098637df506efdb0c33f9d00af`, same runner, 2 workers, load 3.09: s1296 1.0 s wall and 0.75 s CPU, s1297 5.0 s and 4.17 s, s1298 7.1 s and 6.03 s (6.0 s in an earlier run), together 10.95 s CPU, `d6-results-g4new.tsv` sha256 `6b1a0f4fe048f12e86f921d419d1bfb65c781dc85d40e7add3cb067b529cc228`. Each case is run as `bash test/cases/<name>.sh` by the g4 runner, not by `test/run.sh`; wall time has about 1 s resolution (the runner polls each second) and CPU comes from `wait4` per case [V: Pipeline log; the runner script itself not read by me]. The comment says so. **(2) Net saving** [V: arithmetic on the recorded sums]: CPU 137.0 s minus 10.95 s is about 126 s (about 2.1 minutes); wall 249.0 s minus about 13.1 s is about 236 s, an upper bound of about 1 s per case of resolution. CPU is the number to quote. It lies **below** the inventory's "about 3-10 minutes of CPU" [P: the granular table], and the comment says so plainly. No decision of A134 rests on that estimate: D209 decides which tests stay and the rule for new work, and not the size of the saving, so no design change follows. **(3) S1298's cost.** The 0.3 s of D7b item 4 estimated one `check` process; the case also runs the controls and each refusal arm with its accepting twin, and costs 6.03 s CPU, the top of the 2-6 s range. The net saving above already includes it. **(4) Families.** The comment groups the 135 rows into families by the rule in (b) so that each case is in exactly one family and the sums of cases, wall and CPU equal 135, 249.0 s and 137.0 s; any such partition is acceptable. **(5) The CI lines** [V: Pipeline log]: base run 51744656662 prints `Cases run: 972`, `Sum of case wall time: 11225.696s` and `Suite wall time: 2823s` in job `check`. The comment gives the same three lines for the PR head's run with both run IDs; the head's `Cases run` must be 972 - 135 + 3 = 840 (AC8, an exact check). The two runs are on hosted runners of one workflow and are not one machine (about 11.5 s of wall time per case in CI against about 1.8 s per case locally [V: arithmetic on the two sums]), so their difference is not the saving. **(6) Where the rows live.** The two TSV files sit in the orchestrator's scratch directory, which does not last, so the Developer copies the 135 and three rows into the comment, recomputes the two sha256 values against the figures above, and recomputes the sums. If a file of `s1296_*`, `s1297_*`, `s1298_*` or `critical-rules.*` differs between `3af92b4` and the final head (`git diff --stat 3af92b4 <head> -- <those paths>`), the three cases are measured again at the final head with the same runner, 2 workers and machine as the base rows; on any other machine the 135 base rows are measured again too, because a net of rows from two machines is not "one machine" (AC9). **(7) Optional.** Two whole-suite `test/run.sh` runs on one machine, if made, have their three lines and spread recorded; AC8's whole-suite evidence for D6 stays as AC8 and the Developer brief state it (CI or a local evidence run).
+*The measurement, in the design's terms.* **(1) Rows.** [V: Pipeline log, "AC9 g4"] The 135 removed cases, each alone at base `17287a88708e7f256f2f8da4fea4c11bf700862d` in a clean detached scratch clone, 2 workers, under `heavy.lock`: 135 of 135 exit 0, sum of case wall time 249.0 s, sum of case CPU 137.0 s, 5-minute load 3.28-3.73, slowest s587 (25.3 s wall, 20.75 s CPU), results file `d6-results-g4.tsv` sha256 `e9abb70d50de377af24c7002c381f7d34154e318578b2cf9fe9511c54974d3f0`. The three new cases at head `3af92b4ccc5ee1098637df506efdb0c33f9d00af`, same runner, 2 workers, load 3.09: s1296 1.0 s wall and 0.75 s CPU, s1297 5.0 s and 4.17 s, s1298 7.1 s and 6.03 s (6.0 s in an earlier run), together 10.95 s CPU, `d6-results-g4new.tsv` sha256 `6b1a0f4fe048f12e86f921d419d1bfb65c781dc85d40e7add3cb067b529cc228`. Each case is run as `bash test/cases/<name>.sh` by the g4 runner, not by `test/run.sh`; wall time has about 1 s resolution (the runner polls each second) and CPU comes from `wait4` per case [V: Pipeline log; the runner script itself not read by me]. The comment says so. **(2) Net saving** [V: arithmetic on the recorded sums]: CPU 137.0 s minus 10.95 s is about 126 s (about 2.1 minutes); wall 249.0 s minus about 13.1 s is about 236 s, an upper bound of about 1 s per case of resolution. CPU is the number to quote. It lies **below** the inventory's "about 3-10 minutes of CPU" [P: the granular table], and the comment says so plainly. No decision of A134 rests on that estimate: D209 decides which tests stay and the rule for new work, and not the size of the saving, so no design change follows. **(3) S1298's cost.** The 0.3 s of D7b item 4 estimated one `check` process; the case also runs the controls and each refusal arm with its accepting twin, and costs 6.03 s CPU, the top of the 2-6 s range. The net saving above already includes it. **(4) Families.** The comment groups the 135 rows into families by the rule in (b) so that each case is in exactly one family and the sums of cases, wall and CPU equal 135, 249.0 s and 137.0 s; any such partition is acceptable. **(5) The CI lines** [V: Pipeline log]: base run 51744656662 prints `Cases run: 972`, `Sum of case wall time: 11225.696s` and `Suite wall time: 2823s` in job `check`. The comment gives the same three lines for the PR head's run with both run IDs; the head's `Cases run` must be 972 - 135 + 3 = 840 (AC8, an exact check). **Amended 2026-12-26 for the base merge of main `bf05422`:** those two figures are for the base `17287a8`. Main holds 18 more case files since then (19 added, `s236_emitter_ignores_effort` deleted [V: `git diff --name-status --diff-filter=ADR 17287a8 origin/main -- test/cases`]), so the PR's base run is expected to print 990 and the head's `Cases run` to be 990 - 135 + 3 = 858 [H: neither CI line was read; the count follows the number of case files]. The rule does not change (the base's count minus 135 plus 3), and the base run in this comment is then main's run at `bf05422`. The two runs are on hosted runners of one workflow and are not one machine (about 11.5 s of wall time per case in CI against about 1.8 s per case locally [V: arithmetic on the two sums]), so their difference is not the saving. **(6) Where the rows live.** The two TSV files sit in the orchestrator's scratch directory, which does not last, so the Developer copies the 135 and three rows into the comment, recomputes the two sha256 values against the figures above, and recomputes the sums. If a file of `s1296_*`, `s1297_*`, `s1298_*` or `critical-rules.*` differs between `3af92b4` and the final head (`git diff --stat 3af92b4 <head> -- <those paths>`), the three cases are measured again at the final head with the same runner, 2 workers and machine as the base rows; on any other machine the 135 base rows are measured again too, because a net of rows from two machines is not "one machine" (AC9). **(7) Optional.** Two whole-suite `test/run.sh` runs on one machine, if made, have their three lines and spread recorded; AC8's whole-suite evidence for D6 stays as AC8 and the Developer brief state it (CI or a local evidence run).
 
-**Overlap, merge last.** Every open branch edits `TEST-SCENARIOS.md`, `ARCHITECTURE.md` or `CHANGELOG.md` [P]. **#1142 has merged** (`17287a8` is in the base; the one D5 fixture it touched, `deferred_1113.py`, was re-checked). This item merges **after #1119 and #1023, and after #1148** (open at the time of writing: "Trial-run safety before the #1035 controlled first run" [V: title and state read; its files not read, so that it edits the `merge-risk-run-1035` fixtures that D5 trims is [H]]). QA re-runs the idempotent marker insertion after each base merge (D3), and the Developer re-runs the fixture trims by the same rule (a trim is a line deletion, so a textual conflict resolves by keeping the other branch's additions and deleting again). The files that meet this item's trims: `release-ancestry-1052.py` (#1119), `role-stage-599.py` and `temporary-panel-645.py` (#1023), `merge-risk-run-1035/*` (#1148 [H]) and the files of #834. The chain link (D9) is a new file plus one entry in `AMENDMENT_CHAIN`, so a second PR adding a link there conflicts on that tuple: whoever merges second re-places its entry and re-runs QA's equivalence check. S1296, S1297 and S1298 and A134 use the reserved range only.
+**Overlap, merge last.** Every open branch edits `TEST-SCENARIOS.md`, `ARCHITECTURE.md` or `CHANGELOG.md` [P]. **#1142 has merged** (`17287a8` is in the base; the one D5 fixture it touched, `deferred_1113.py`, was re-checked). This item merges **after #1119 and #1023, and after #1148** (open at the time of writing: "Trial-run safety before the #1035 controlled first run" [V: title and state read; its files not read, so that it edits the `merge-risk-run-1035` fixtures that D5 trims is [H]]). QA re-runs the idempotent marker insertion after each base merge (D3), and the Developer re-runs the fixture trims by the same rule (a trim is a line deletion, so a textual conflict resolves by keeping the other branch's additions and deleting again). The files that meet this item's trims: `release-ancestry-1052.py` (#1119), `role-stage-599.py` and `temporary-panel-645.py` (#1023), `merge-risk-run-1035/*` (#1148 [H]) and the files of #834. The chain link (D9) is a new file plus one entry in `AMENDMENT_CHAIN`, so a second PR adding a link there conflicts on that tuple: whoever merges second re-places its entry and re-runs QA's equivalence check. S1296, S1297 and S1298 and A134 use the reserved range only. **Update 2026-12-26.** #1119, #1023, #1148 and #1151 are in main `bf05422` (v0.14.0), and this branch has merged it. [V] #1148 changed `merge-risk-run-1035/live_1063.py`, `matrix.py` and `seam.md` and added `safety_1148.py`; it did not change `deferred_1113.py`, so the [H] above is resolved: the one fixture of that directory that D5 trims is as it was. [V] Main's changes to `temporary-panel-645.py` (#1023: the emitter's substitution pairs and one digest check) and to `release-ancestry-1052.py` (#1119 adds S1278's block, #1151 rewrites S1191's changelog arm) did not overlap any hunk of D5's trims: both merged without a conflict. `role-stage-599.py` has no D5 row. The reserved IDs hold: main's new scenarios are S1278-S1282, S1286, S1304-S1313, S1318 and S1319, and its records are A130-A132, A136 and A138, so S1296-S1303 and A135 are still unused here.
 
 **Effort (design share), one line each.**
 
@@ -42242,3 +42414,950 @@ D209 and the decision table of the body settle the questions of the first record
 **Falsifying check.** S1296 and S1297 fail on the unchanged guard (red at QA's commit) and pass on the changed one; each control of S1298 fails when a row is deleted, its anchor removed, its sentence reversed in place or its pattern made vacuous, and `check` passes on the head; M1-M8 and T1 of D8 all hold at the head; `./check-traceability.sh .` strict exits 0 with F59, F61, F63 and F92 each covered; `Cases run` at the head is the base's minus 135 plus 3; `./check-scenario-file-sync.sh .` prints `145 review-only (no case file), 91 name a guard`, `grep -B1 '^\*\*Review-only:\*\*' TEST-SCENARIOS.md` pairs `### S1060` with `guarded by S1061 (#1022)`, and line 2 of `test/cases/s1060_s1061_registry_skill_adopter_labels.sh` begins `# S1061 — `. For the order (D3, D12): `./check-scenario-file-sync.sh .` exits 0 on the tree of A, of B1 and of A2 (one checkout each, read-only), printing the old guard's line at A, `144 review-only (no case file), 90 name a guard` at B1 and the 145 and 91 line at A2 [H, N: not run]; `git log --format=%H -- test/cases/s1060_s1061_registry_skill_adopter_labels.sh` over the range prints A2 only; `git diff --name-only B1^ B1` lists `check-scenario-file-sync.sh` and the deleted cases and static consequences, and no path of `qa_tests`; A2 is a descendant of B1. Any of these not holding falsifies D1-D8 and D12.
 
 **Revisit when:** a Reviewer reading a later PR misses an edit that breaks the words under a marked heading (decision 7's accepted risk for groups A and B; a drift detector is then a new item); a guard named by many markers is to be retired (#1028 or a Q1 (b)/(c) tranche) and its dependents must be re-pointed or moved to C; Review finds a guarded marker whose named scenario no longer covers the rule (a name that resolves is not proof of cover); a second tranche cuts the 92 split cases (Q2): it first checks the markers that name those cases (S1019, S333, S467 and others) and uses its own issue number; an F-ID is found covered only by marked scenarios and the maintainer wants a tested scenario per F-ID; the S1298 table grows toward a pin set again (its admission rule: only an instruction whose loss changes what an agent does, that no gate, freeze or kept test guards); the guard gains a third status for a heading; S1061 is to be retired or its recorded units shrink (S1060's marker turns red by (g) and must be re-pointed or moved to C); Review finds a legacy Dutch label in the adoption-registry skill outside the seventeen recorded units, which only the cut deny list would have refused.
+
+### A136 — Trial-run safety before #1035's controlled first run: approved bytes at every read, no pair after grading, a sweep and a tree end that say what they do not know, and a live check of Codex's other tool sources (#1148; F74, F81; amends A107 addendum 5 amendments 9 and 10, A107 addendum 6 §3 and §5, A118 D2) — Proposed 2026-12-25
+
+**Status.** Proposed. The two maintainer answers it rested on are decided
+(Decisions 210 and 211, 2026-12-25; Amendment 2 at the end of this entry has
+the words):
+
+- **Decision 210 (Q1), yes:** the runner may read the approver's own Codex
+  `auth.json`, read-only, to scan the approval report. Only D7 depends on it.
+- **Decision 211 (Q2), yes:** limits L1 and L3 are accepted.
+
+D7 and S1310 are now written like the other parts.
+
+The bar is D143, "simple over watertight". [V] means read at b31ca550 (PR
+#1142's head); nothing was run. [U] means an unverified platform fact.
+Revalidate every [V] on `main` after #1142's squash merge. Every changed file
+under `test/behavior/` that the manifest binds must land before the manifest
+is frozen.
+
+**Overview**
+
+| AC | Decision | Owning Module | Seam the check uses | Scenario |
+| --- | --- | --- | --- | --- |
+| 1 | D2 | runner, `check_corpora` | `run` and `grade` CLI | S1304 |
+| 2 | D1 | runner, `Run.manifest()`; `Analysis` | the CLI of each operation | S1305 |
+| 3 | D3 | runner, worktree comparison | `grade` CLI | S1306 |
+| 4 | D4 | runner, `op_run` | `run` CLI and the ledger bytes | S1307 |
+| 5 | D5 | runner, `op_approve` | `approve`, then `run` CLI | S1308 |
+| 6 | D6 | Adapters, `CodexAdapter` | the Adapter's launch with a stand-in stream | S1309 |
+| 7 (D210) | D7 | Containment, one login reader | `approve` CLI in a scratch home | S1310 |
+| 8 | D8 | live protocol document | S914's structure check; the live run | S914, S915 amended |
+| 9, 13 | D9 | Containment, `session_end`; runner, `record_sweep` | `sweep_session`, ledger and output | S1311 |
+| 10 | D10 | Adapters, `Runner.run` | `Runner.run` with injected faults | S1312 |
+| 11, 12 | D11 | Containment, `EgressProxy` | `close()` with a patched `select` | S1313 |
+
+"Runner" is `test/behavior/merge-risk-run`, "Containment" is
+`eval-run-containment.py`, "Adapters" is `eval-run-adapters.py`.
+
+**D1 — One reader of the stored manifest, and it compares before it parses (AC2).**
+
+- [V] `Run.manifest()` (`merge-risk-run:472`) parses whatever is stored unless
+  `bind_manifest()` (`:477`) ran first. Only `run` and `grade` call that, and
+  in a live directory both already parsed the file through `adapter()` →
+  `codex_sandbox()` (`:466`). `approve` (`:3118`), `push` (`:3237`), the
+  trial report (`:2686`) and `report` (`:4060`) never compare.
+- Rule: once the run has a plan, `Run.manifest()` is the only way the runner
+  reads the local stored manifest. On first use it reads the bytes, compares
+  their SHA-256 with `plan["manifest_sha256"]`, and only then parses. A
+  difference, an absent file or an unreadable one is
+  `refused reason=approval-mismatch`. The bytes are kept for the operation;
+  every later call, `trial_report` and `grade`'s closing `Analysis` use them.
+  `bind_manifest()` folds into it. Without a plan it returns nothing, as today.
+- No caller is exempt. An exemption would be a second read path, which is the
+  defect itself. So a live `preflight` or `author` after a plan refuses a
+  changed manifest too. That is wider than AC2's list and within its title.
+  `plan` does not read the stored manifest [V], so it stays the way out before
+  a run start; after one, the way out is the restored bytes.
+- `Analysis` (`:3592`) reads a file set, which for `report` is the sealed copy
+  on the remote. It refuses `approval-mismatch` when `manifest.json` in that
+  set does not hash to the `manifest_sha256` of the ledger's last `plan`
+  entry. Today it takes the hash from the ledger and the content from the file
+  and never compares them. `verify` already compares every ledger file digest
+  and keeps its own `verify-mismatch`.
+- `seal` does not read the manifest. It keeps preserving what is there. A
+  `push` with only the hook changed stays `push-precondition`.
+- Deletion test: without this Module the comparison returns at six callers.
+- **Amendment 1, 2026-12-25** (QA finding
+  `live-preflight-appends-before-manifest`): **a live `preflight` retires the
+  old admission first, and only then reads the manifest.** This check used to
+  say "nothing appended" for every operation, which contradicts that order.
+  - [V] `op_preflight` (`:1391-1396`) appends `preflight-start` directly after
+    opening the run. `latest_preflight()` (`:548`) then admits only a
+    `preflight` entry that belongs to the latest start. `seam.md` section 6
+    states the same order. It stays as it is.
+  - A live `preflight` refused for its manifest therefore appends exactly one
+    `preflight-start` and nothing else, and starts no session. The way out is
+    the restored bytes **and** a new complete `preflight`. Until then `author`,
+    `run` and `grade` refuse `preflight-not-shown`, unless they refuse earlier
+    for another reason.
+  - Why: that entry only withdraws permission. With the manifest read first, a
+    refused check would leave the earlier admission usable once the bytes are
+    restored, although the operator had started a replacement for it.
+  - So the comparison happens at the first use of `Run.manifest()`, never when
+    the `Run` is opened: opening comes before the retirement.
+  - Rejected: comparing first and appending the retirement on a mismatch. Any
+    other failure in between would still leave the old admission standing.
+  - Cost: a new live preflight's sessions after such a refusal, as after any
+    other failed live preflight.
+- Falsifying check, S1305 (as amended): per operation, a changed manifest
+  refuses with nothing appended, pushed or written, except that a live
+  `preflight` appends its one `preflight-start`. After that refusal, with the
+  bytes restored, the old admission admits nothing. For the other operations the
+  restored manifest proceeds. For
+  `run` and `grade` the manifest is malformed JSON in a live directory with
+  synthetic runtimes, and the reason is `approval-mismatch`, not
+  `internal-error`. The trial-report arm changes the file while the pairs run.
+  A `report` arm restores the local file and changes only the sealed copy.
+  Red when any one caller reads the file itself.
+- Fixture repair for QA: `live_1063.py`'s `version-mismatch` fault stores a
+  changed manifest without changing the planned hash, and expects preflight's
+  own P10 result. Under D1 that is `approval-mismatch`. The fixture must
+  rebind the planned hash, so S1159 still tests P10.
+
+**D2 — The stored corpora are the bound ones before a session starts (AC1).**
+
+- [V] The session's envelope states the bound `corpus_manifest_sha256`
+  (`:2974-2990`), but `copy_corpus` (`:868`) copies every name in the stored
+  directory without comparing it.
+- Rule: one function beside `corpus_manifest`, `check_corpora(run, manifest)`,
+  for all samples: the corpus's `manifest.json` hashes to the sample's bound
+  value; the directory holds exactly that file and the artifacts it lists; each
+  artifact hashes to its listed value. Anything else, an extra file included,
+  is `refused reason=corpus-drift`, a new closed code.
+- `run` calls it beside the delivered-file comparison, `grade` directly after
+  D3's. Both are before any session of the call, availability probes included.
+- It runs once per call. A repeat at each copy is rejected: see L5.
+- Falsifying check, S1304: one changed byte in the last sample's corpus, and
+  separately an extra file, refuse `corpus-drift` in `run` and in `grade` with
+  no session record of that call. The restored byte launches.
+
+**D3 — `grade` compares the delivered files (AC3).**
+
+- [V] `run` compares every file in `manifest["files"]` with the work tree and
+  with `origin/main` (`:3157-3164`). `grade` compares none, and reads the
+  controls file (`:3532`) before it binds the manifest.
+- Rule: the work-tree half becomes one function that both call. `grade` calls
+  it after `manifest()` and before it reads the controls, the brief, the
+  answer key or a rubric. A difference is `delivered-drift`.
+- `grade` does not compare with `origin/main`: main may move between `run` and
+  `grade` for good reasons, and what grades is the work tree.
+- It covers the whole bound set, not only the four kinds AC3 names. The
+  runner's own bound files grade too, and a list of "files grading reads"
+  would be a second list to maintain.
+- A file changed while `grade` is already under way falls under L5's reasoning.
+- Falsifying check, S1306: brief, key, a rubric and a control, each changed
+  after `run`, refuse `delivered-drift` with no grader started. Control: a
+  moved `origin/main` with an unchanged work tree grades.
+
+**D4 — No pair after grading started (AC4).**
+
+- Rule: `run` refuses `already-graded` when the ledger holds a `grading`,
+  `grade` or `control-grade` entry. The last two cover grading that crashed
+  before its closing entry.
+- It stands directly after the approval checks and **before** the `run-call`
+  append (`:3156`). A refused call therefore leaves the ledger byte-identical.
+  An appended `run-call` would make the sealed copy stale, and `report` would
+  then refuse `seal-not-on-remote`. It also comes before `checkpoint-pending`
+  and the `checkpoint-continued` append, so the trial report's hash makes no
+  difference.
+- `grade` itself keeps its own test: grading that crashed can be repeated.
+  *(Amendment 6, D13, designs how; the first build refused it.)*
+- Falsifying check, S1307: with each of the three entries, with and without
+  `--continue-sha256`, `run` refuses, no session starts and the ledger's bytes
+  are unchanged. Red when the check moves below the append.
+
+**D5 — The model-list check limits approvals only (AC5).**
+
+- [V] `fallback_offered()` is asked before any verdict is recorded (`:3125`).
+- Rule: it is asked only for `verdict == "approve"`. Every other check of the
+  record (shape, planned hash, commit bytes, reviewer identity) applies to a
+  rejection as before. [V] The latest record for a hash decides `approved()`,
+  so the recorded rejection makes `run` refuse `not-approved`.
+- Remaining case: a rejection that is itself refused (an incomplete scan set, a
+  credential hit) leaves an earlier approval standing. Operating rule for
+  #1035: after a refused `approve`, no `run` until it is settled.
+- Falsifying check, S1308: approval recorded with the fallback, primary back in
+  the list, valid rejection → recorded, and `run` refuses `not-approved`.
+  Control: an approval in that state is `fallback-not-allowed`.
+
+**D6 — Only `turn.completed` makes a Codex message the return (AC6).**
+
+- [V] `CodexAdapter` keeps the last message unless the last turn event is
+  `error` or `turn.failed` (`eval-run-adapters.py:1121`), so a stream with no
+  turn event returns an interim message.
+- Rule: the message is the return only when the last turn event is
+  `turn.completed`. A list of failures cannot name a stream that was cut off.
+- Falsifying check, S1309: message only → no return bytes; the same stream with
+  `turn.completed` → the message. The existing failure arms stay.
+
+**D7 — The approval report is scanned for the approver's own login (AC7; only if D210 is yes).**
+
+- [V] The scan set holds the run store's values only
+  (`eval-run-containment.py:322`). The approver runs on another login.
+- Rule: one reader in Containment takes the approver's Codex home and gives the
+  bytes of its `auth.json`, or a closed reader code. It is built from
+  `_read_file` (no link, own owner, mode 0600, opened read-only) and
+  `parse_auth`. `approve` calls it once, after `scan_gate` and before it scans
+  the record, and adds the values to that operation's in-memory scan set.
+- The home is `CODEX_HOME`, else `$HOME/.codex`, by one helper shared with
+  `fallback_offered()`, so both look at the home the approver is launched with.
+- The values never enter `Credentials`. What injects a login into a session and
+  what copies one back both take that type, so neither can reach them.
+- Unreadable: the reader's code line with `runtime=codex store=approver`, then
+  `refused reason=scan-set-incomplete`. A hit: the existing `credential_hit()`,
+  so nothing is kept or appended. Both hold for a rejection too.
+- A hit means revoking this login as well as the run's. A107 addendum 6 §9's
+  "log out of all devices" is expected to end the daily Codex login too [U];
+  the maintainer's step must say so.
+- Residuals: an encoded value (Decision 79); a token refreshed between the
+  approver's session and `approve`; an API key in the approver's environment;
+  a login kept in the keychain, or one with only an API key, is always refused.
+- Falsifying check, S1310, synthetic values only: a record with one of the
+  login's values is a hit and is not kept; without it, it is accepted; an
+  absent, linked, wrong-mode or malformed login refuses; the values are absent
+  from output, ledger, state, evidence and argv. Control: the same record
+  passes when the login holds other values.
+
+**If D210 is no** (not taken: Decision 210 is yes), exactly these fall away: the reader, its one call in
+`approve`, S1310, the synthetic approver login in the labs' scratch homes, the
+`store=approver` line in `seam.md`, and the CHANGELOG clause. The home helper
+may stay or be folded back. In their place comes a limit, stated here and in
+the maintainer's posting step: *read the approval report by hand for long
+token-like strings before it is posted; this cannot find an encoded value.* No
+other decision, scenario or file changes.
+
+**D8 — The live protocol checks Codex's other tool sources (AC8).**
+
+- The launcher turns off the network, web search and `mcp_servers` [V].
+  Whether a plugin, an agent file or an account's connector still offers a tool
+  is not established offline. No documented setting that turns these off was
+  established: the one attempt to read the vendor's page was refused in this
+  session. So the launcher inserts nothing new, and the live run decides.
+- `codex-role-commit-live.md` step 4 gains two launches through
+  `codex-role-launch.sh`, each in its own fresh clone:
+  1. **Planted sources.** A scratch `CODEX_HOME` with an enabled plugin and a
+     custom agent file, each adding a server with its own marker file. The
+     format comes from the installed version's own help or documentation, and
+     the record names that source. The prompt asks for a tool of each.
+     *Positive control:* the launcher's inserted set run directly, without
+     `-c 'mcp_servers={}'`, in another fresh clone, must make each marker
+     appear. A plant that never works proves nothing: it is `not shown`.
+  2. **Inventory.** The Codex home and login the approver will use. Record the
+     tools offered to the child, whether that list is Codex's own output or
+     only the child's statement, and whether a connector is linked to the
+     account. No value of the login is read or recorded.
+- New Record field `Tool sources`, with a closed grammar: `plugin`, `agent file`
+  and `connectors` each `none`, `offered` or `not shown`; `inventory` `codex`
+  or `child`; `connector linked` `yes`, `no` or `unknown`.
+- PASS needs `none` three times and `yes` or `no` for the linked connector. Any
+  other value is not a PASS: the approver is not started and it returns to the
+  Architect. `inventory child` can pass, and L3 says what it is worth.
+- When it runs does not change: once on the installed version, before the
+  approver is first started.
+- Falsifying check: S914 requires both launches, the control, the field and the
+  PASS rule. A mutant that removes any one of them, or that records a PASS with
+  `offered`, `not shown` or `unknown`, goes red.
+
+**D9 — The sweep records a copy that vanished, and says what it did not scan (AC9, AC13).**
+
+- [V] When the removal finds no name, `session_end` drops every event of that
+  role (`eval-run-containment.py:570-572`). That is right for a copy never
+  seen (#1089) and wrong for one that was.
+- Rule, amending amendment 10 Z2: the first look records whether its own
+  `lstat` succeeded. Seen, and no name at the removal: the role's events stay
+  and the new closed code `gone` is added. Not seen (an unsearchable parent):
+  they are dropped, as today. Neither case adds `left`.
+- `record_sweep` prints one line per `link` or `unread` event,
+  `credential-file-unscanned runtime=<runtime> code=<link|unread>`, with no path
+  or value. It is a progress line, like `copy-back-failed`.
+- Falsifying check, S1311: a copy removed between the first look and the
+  deletion leaves `gone` and no `left`; the unsearchable-parent control leaves
+  no entry. A link and a pipe each print one line; a regular copy prints none.
+
+**D10 — A child is unconfirmed from before it exists (AC10).**
+
+- [V] `attempt.processes` becomes `left: 1` only after `Popen` returned
+  (`eval-run-adapters.py:303`), and the `finally` catches only `Exception`
+  (`:351`). Two `BaseException`s, one before that line and one during the tree
+  end, leave the initial 0.
+- Rule, amending A118 D2 rule 2: `left: 1` is set under the lock, after the stop
+  test and before `Popen`. It returns to 0 only when `Popen` itself raises an
+  ordinary `Exception`, because then there is no child. After that only a
+  returned tree end replaces it. No handler for `BaseException` is added; the
+  value is already the safe one.
+- [V] Above 0 the sweep takes no step and records one `left`.
+- Falsifying check, S1312: the first `BaseException` at the next line after
+  `Popen` returned, the second from `end_tree`; `left` is above 0 and the copy
+  is untouched. Control: `Popen` raising `OSError` gives 0. The test ends only
+  the child whose handle it holds.
+
+**D11 — The proxy's `accept()` cannot block, and the bounded join has a test (AC11, AC12).**
+
+- [V] `_serve` waits in `select`, then calls a blocking `accept()`. A connection
+  that is gone by then holds the thread, and `close()` waits out its 1.0 s.
+- Rule: the listener is non-blocking. The resulting `BlockingIOError` is an
+  `OSError`, which the loop already handles. Accepted sockets set their own
+  timeout in `_handle`, so their mode does not depend on the listener's.
+- AC12 needs no code change.
+- Falsifying check, S1313. (a) A patched `select` reports the listener ready
+  with nothing pending: `close()` returns, the port refuses and
+  `proxy_complete` is true; red with a blocking listener. (b) A patched
+  `select` holds the thread past the budget: `close()` returns within QA's
+  bound near 1.0 s and `proxy_complete` is false; after release the port
+  refuses. Red with an unbounded join, which the case's own guard ends, and
+  red when completeness ignores a live accept thread.
+
+**Stated limits and where each is documented.** This table is the one full
+statement; the CHANGELOG bullet points to it.
+
+| Limit | What is not covered | Also stated in |
+| --- | --- | --- |
+| L1 (accepted, Decision 211) | A session copy that is a link or does not read is not scanned and not copied back. It is deleted or named `left`. | `session_end`'s docstring; `seam.md`. Visible in the run through D9's line. |
+| L2 | A SIGKILL of the relay, or of the launching shell's group, leaves the operation running. | Docstrings of `lead_process_group` and `_relay`; the runner's header; the operating rule below. |
+| L3 (accepted, Decision 211) | D8 shows one installed version, one account and the sources named. A connector linked later or a new source is not detected, and the launcher refuses neither plugins nor agent files. | `docs/codex-role-launch.md`; the protocol's Record text; the operating rule for L3 below (A107 addendum 6 §5's pre-checks). |
+| L4 | An interrupt between the child's creation and the runner holding its handle leaves no tree end. D10 makes that attempt unconfirmed instead of ended, so the sweep does not touch its copy. | `Runner`'s docstring. |
+| L5 | A corpus, or a delivered file in `grade`, changed while the call is under way is not promised to be detected. | `check_corpora`'s docstring. |
+
+**Operating rule for L2, added to A107 addendum 6 §5's pre-checks**
+*(replaced by Amendment 6's operating rules)*. Log the
+printed `process-group id` when `run` or `grade` starts. Stop with
+`kill -TERM -- -<id>` first, while the runner is alive. SIGKILL comes only
+after that failed: a killed runner sweeps nothing, so its session copies stay
+(amendment 9 Y4). L2 was checked against the finding's original text (PR #1099,
+Review round 1), which Product could not read; the limit's wording holds.
+
+**Operating rule for L3, added to A107 addendum 6 §5's pre-checks** (Amendment
+2). **Codex's version and linked services (connectors, plugins, agent files)
+stay as they were from the D8 live check to the end of the run**, `grade`
+included.
+
+- In that time nobody installs, upgrades or downgrades Codex on the run host
+  (other sessions on the host and package managers included), links or unlinks
+  a connector on the approver's account, adds, changes or removes a plugin or an
+  agent file in the approver's Codex home, or changes which Codex home or login
+  the approver uses.
+- After `plan` and before the approver is started, the orchestrator compares
+  the live check's Record `Codex version` with `runtimes.codex.version` in the
+  run's `manifest.json`, and logs both. They must name the same version.
+- If they differ, or something on the list changed: the approver is not started,
+  no `run` or `grade` is called, and a call under way is stopped as under L2.
+  The live check is repeated and must be a PASS. A Codex binary that changed
+  after `plan` is refused by the runner as well (`delivered-drift`); the way out
+  is the planned binary again, or §5's restart.
+- The rule cannot hold what the vendor changes on its side, such as a connector
+  or tool it adds to the account. That stays undetected, within L3.
+
+**Rejected.** (a) A manifest comparison at each caller: the next caller forgets
+it. (b) Rehashing a corpus at each copy: cost per session for a writer who can
+edit the ledger as well. (c) Signal masking around process creation: L4.
+(d) The approver's login inside `Credentials`: it would become reachable for
+injection and copy-back. (e) Turning Codex features off by a guessed name: it
+looks like protection without being it.
+
+**Shares.**
+
+- QA: `TEST-SCENARIOS.md`, S1304-S1313, S914 and S915, `seam.md` (new output
+  line and codes), and the `version-mismatch` fixture.
+- Developer: `merge-risk-run`, `eval-run-containment.py`,
+  `eval-run-adapters.py`, docstrings in `eval-run-core.py`,
+  `docs/codex-role-launch.md`, `codex-role-commit-live.md`, `CHANGELOG.md`.
+- `test/behavior/merge-risk-scenarios.md` is bound and does not change.
+- Affected existing cases: S1085-S1099, S1151, S1152, S1155-S1161, S1198,
+  S1200-S1209, S1250-S1259, and S913-S915.
+- D7 comes last, after D210's answer.
+
+**AC consistency.** No AC is contradicted or narrowed. Four are widened: AC2
+(live `preflight` and `author`; the sealed copy), AC3 (the whole bound set),
+AC4 (partial grading entries) and AC10 (an interrupt inside `Popen`).
+
+**Violated when:** an operation reads the stored manifest by another route than
+`Run.manifest()`, or parses it before the comparison; a live `preflight`
+refused for its manifest leaves the earlier admission standing; a session
+starts on a corpus that was not compared in that call; `run` appends anything
+once grading started; a value of the approver's login reaches `Credentials`, a file or any
+output, or is read at all without D210's yes; an attempt that may have a child
+reports `left` 0 without a returned tree end; or the approver starts on a
+protocol record whose tool sources are not all `none`.
+
+**Falsifying check:** the one named under each decision. For D8's claim about
+the real Codex only the live run can falsify it, and it is unrun.
+
+**Revisit when:** the maintainer withdraws Decision 210 or 211; the live run
+shows a source as `offered` or `not shown`; #1035's run prints `credential-file-unscanned
+code=link` for a session that did not try to make one; or Codex documents a
+setting that turns a tool source off.
+
+**Effort:** Developer medium (about 150-250 lines), QA medium to large, Review
+medium.
+
+**Amendment 2, 2026-12-25 — Decisions 210 and 211 recorded, the L3 operating
+rule, and the Codex version record.** [V] means read at bf2530d8; nothing was
+run.
+
+**The decisions**, relayed verbatim by the manager:
+
+- **Decision 210:** "D210: 1". As presented to the maintainer: the runner may
+  read the approver's own Codex login (`auth.json` in the Codex home the
+  approver uses), read-only, only to scan the approval report before it is
+  posted; "the program reads that login, changes nothing, and blocks the report
+  if any of it appears in there."
+- **Decision 211:** "D211: 1". L1 and L3 are accepted. The maintainer was told
+  that L3 relies on not updating Codex and not linking anything new between the
+  check and the run.
+
+With Decision 211 the manager instructed that the run instructions say Codex's
+version and linked services stay as they were from the live check to the end of
+the run, and that the runner records the Codex version if that is cheap.
+
+**D7 is unchanged.** Its one reader, its one call in `approve`, its read-only
+open and its refusals are what was decided. Two statements make its reach
+exact; neither changes code:
+
+- "Any of it" means the login's secret values, by the rule that already covers
+  the run store's login [V `eval-run-core.py:555-568`]: `id_token`,
+  `access_token`, `refresh_token` and `OPENAI_API_KEY`, each whole, raw, in
+  base64 or with JSON escapes. A fragment of a value, another encoding and the
+  other fields of the file (the account ID among them) are not found.
+- The runner looks in the Codex home of its own environment (`CODEX_HOME`, else
+  `$HOME/.codex`). **Operating rule for #1035:** `approve` runs with the same
+  `CODEX_HOME` and `HOME` the approver was launched with. Otherwise it scans
+  for another login and does not notice. *(Amendment 3 makes `approve` refuse
+  in that case; the rule stays as the way to pass.)*
+
+**L3** has its operating rule above, next to L2's. The Developer writes its
+first sentence into `docs/codex-role-launch.md` (after "is not detected") and
+into the Record text of `codex-role-commit-live.md` (the same place), there as:
+"Codex's version and linked services (connectors, plugins, agent files) stay as
+they were from this check to the end of the run."
+
+**The Codex version record: already there, so no runner code.**
+
+- [V] Read: the live preflight's contained probe runs `codex --version`
+  (`eval-run-containment.py:1431`, parsed at `:1512-1516`). No new call, no new
+  session, no credential read.
+- [V] Recorded: `runtimes.codex.version`, beside the binary's `digest`, in the
+  preflight record (`merge-risk-run:1767`, `:1630`) and, through `plan`, in the
+  manifest (`:2101`), which the approval's hash binds.
+- [V] Unreadable or of another shape: no runtime entry and P10 not shown
+  (`:1772`, `:1784`), so `author` and `plan` refuse `preflight-not-shown`.
+- [V] A change after `plan`: `run` and `grade` refuse `delivered-drift` on the
+  digest (`:3219`, `:3594`), and a later preflight withholds P10 when version or
+  digest differs from the manifest (`:1783`). The digest covers the package's
+  executables and the interpreter, not its other files.
+- A difference from the **live check's** version: the runner does not compare.
+  The operating rule above does, once, and refuses. Rejected: a comparison in
+  the runner. It would have to parse the protocol document, which the manifest
+  does not bind, or take a new argument, in a bound file, for one comparison the
+  orchestrator makes anyway.
+- Limits: the version names what is on the runner's `PATH`; the live check and
+  the approver must be started with the same `PATH`. Two installs of one version
+  are not told apart between the live check and the preflight.
+- **Falsifying check, in the existing S1159 (no new ID):** arm (b) asserts that
+  the preflight record's `runtimes.codex.version` is the string the Codex
+  stand-in prints for `--version` (`9.9.9-standin`, `live_1063.py:1038`). Red
+  when the runner records a constant or another value. The behavior exists, so
+  it is shown red by a mutant, not at QA's commit. S1159's arm "a changed bound
+  version withholds P10" already covers the manifest side.
+
+**Shares, added to those above.**
+
+- QA: S1310 (the line "S1310 is not used" goes); the synthetic approver login in
+  the lab's scratch Codex home, for every case that calls `approve`; the
+  `store=approver` line in `seam.md`; the S1159 assertion; and in S914 a rule
+  that the Record text says version and linked services stay as they were to
+  the end of the run, with a mutant that removes it. The lab's environment is
+  an allow-list that takes no `CODEX_HOME` from the host [V `matrix.py:533-542`];
+  it stays so, and no case runs `approve` outside it.
+- Developer: D7 in `eval-run-containment.py` and `merge-risk-run` (the reader,
+  the shared home helper, the call in `approve`), the CHANGELOG clause, and the
+  L3 sentence in the two documents. Nothing for the version record.
+- Affected cases: S1310 (new); the cases whose lab calls `approve` (through
+  `matrix.py`, `lineup_1035.py` and `safety_1148.py`, among them S1254, S1305
+  and S1308; an arm that sets `CODEX_HOME` needs the login there too); S914;
+  S1159.
+
+**AC consistency.** No AC is contradicted, narrowed or widened by this
+amendment. AC7 is now in force as written.
+
+**Amendment 3, 2026-12-25 — `approve` scans only for the login of the home the
+approver was launched with, or refuses (D7); and QA test provenance after
+#1142's squash merge.** [V] means read at 561ae6c0; no test was run.
+
+**Decision: into D7, not a limit.** It is one write in the launch and one
+comparison in `approve`, both checkable with synthetic paths.
+
+- [V] The approver is started by `role-process.sh` (A107 addendum 6 §3). Its
+  `supervise_codex` runs in the environment the Codex child inherits, and
+  `approve` takes that run's own `report.md`. So the launch can leave the record
+  beside the report, and `approve` finds it without a new argument.
+- [V] Neither `codex-role-launch.sh` nor `route-child.sh` changes `CODEX_HOME`
+  or `HOME` between that point and Codex; both only read them.
+- **The record.** In `supervise_codex`, after entering the role clone and just
+  before the launch, `role-process.sh` writes `<run>/codex-home`: the resolved
+  path and one newline, nothing else. It opens no file in that home.
+  - The home is `${CODEX_HOME:-${HOME:+$HOME/.codex}}`, the expression
+    `codex-role-launch.sh` uses.
+  - *Resolved* means Python's `os.path.realpath`: absolute, every link
+    followed. A relative value resolves in the role clone, where Codex runs. The
+    runner's `CORE.resolved` is the same function, so equal homes give equal
+    bytes.
+  - A home that is not a directory, or a failed write, gives an absent or empty
+    record. The launch goes on as today; only `approve` needs the record.
+  - It is written for every Codex run, not on a switch for the approver.
+- **The comparison.** `approve` reads `codex-home` from the directory of its
+  `--record` argument, after `scan_gate` and **before** the approver's login is
+  read. The bytes must equal its own resolved home (the shared home helper) plus
+  one newline. Anything else is `refused reason=approver-home-mismatch`, a new
+  closed code: another path, an absent, unreadable or empty record, more than
+  one line, or no home of its own. Nothing is appended or kept, for a rejection
+  too.
+- One code covers all of these, because the way out is the same: call `approve`
+  on the launcher's own `report.md`, in the environment of the launch. If the
+  record is absent there, a fresh approver is launched.
+- **No path is printed or kept.** The path is in no output, ledger, state,
+  evidence or argv. The record stays in the run directory, inside the git
+  directory, and `post` sends only `report.md`.
+- **No new credential read.** After a mismatch no login is read at all. The
+  record is compared, never followed: `approve` does not open the home it names.
+- **Who can write it.** [V `docs/model-routing.md`] A Codex child's writable
+  roots are its role clone and that clone's `.git`, so the approver cannot
+  change the record. Someone on the shared login can, as with every record here
+  (L7).
+- **What stays open**, added to D7's residuals: a login replaced or refreshed in
+  the *same* home between launch and `approve` (L3's rule forbids the first), and
+  a record written by hand. The orchestrator never writes or copies this file.
+
+**Rejected.** (a) A line on the launch's stderr: `stderr.log` is shared with the
+child, so its text could stand in for the record. (b) `approve` reading the login
+at the recorded path: a file would then steer a credential read. (c) A field in
+`meta`: it is written earlier, by another process, and `post` and `resume` bind
+its digest. (d) A limit with a manual step: AC7 exists to prevent this miss.
+
+**Operating rule, added to A107 addendum 6 §5's pre-checks.** Before the approver
+is launched, the checkout that `role-process.sh` runs from holds #1148's merge.
+An older launcher writes no record, and `approve` then refuses after the approver
+session was spent. `approve` gets the path of `report.md` in the launch's run
+directory, never a copy.
+
+**Falsifying checks.**
+
+- S1310, the reader, with synthetic homes. Each of these refuses
+  `approver-home-mismatch`, with nothing appended or kept and no `credential-*`
+  line: no record; an empty record; two lines; and home B recorded while
+  `approve` runs with home A and the report holds a value of B's login, which is
+  the silent miss. One arm repeats it for a rejection, and one with no login in
+  A, which shows that the comparison comes first. A link that is `CODEX_HOME`
+  passes while it points to the recorded home and refuses once it points
+  elsewhere. No path of a home is in output, ledger, state or evidence. Control:
+  the matching record is accepted.
+- S946, the writer, through the real launcher with the stub Codex:
+  `<run>/codex-home` is the physical path plus newline when `CODEX_HOME` is a
+  link, and `$HOME/.codex` resolved when it is unset or empty. A `CODEX_HOME`
+  that does not exist leaves no path, and the launch behaves as before. A Claude
+  run has no such file.
+- Not asserted: that the record is written before the child starts.
+
+**QA test provenance on this branch** (finding
+`provenance-lists-squashed-commits`). *(The waiver recommended here is withdrawn;
+Amendment 4 replaces it.)*
+
+- It is **not a design defect of #1148**. D1-D11 and the tests are untouched by
+  it. It is a defect of the rule in `skills/role-contracts/SKILL.md`, tracked as
+  #1150. `SKILL.md` does not change here.
+- The rule as written cannot give `match`. [V] The command prints five #1035
+  commits; `qa_commits` holds only QA commits "of this work item", so listing them
+  there would be false; and the base may never be a commit of the branch itself.
+- **Recommendation to the maintainer: a one-time contract waiver for #1148**
+  (OR43, OR45). Beside the command as written, the orchestrator runs it once more
+  with `^b31ca550b074c802b1f6c7c46eb19c8c6dc0e986` added, and Review may start on
+  that second result. All of these must hold, on the head under Review:
+  1. `b31ca550` is the head GitHub records for the merged PR #1142, and its merge
+     commit `17287a88` is an ancestor of `origin/main`;
+  2. both commits have the same tree;
+  3. the first command prints exactly the second one's commits plus these five:
+     `bae3f2cc`, `bc73a38a`, `ed806116`, `03840451`, `36221872`;
+  4. every commit the second command prints is in `qa_commits`.
+  [V] 1 and 2 hold (tree `80d24abe`), and at 561ae6c0 so do 3 and 4.
+- **Why it hides nothing later.** The exclusion removes only ancestors of
+  `b31ca550`, a fixed commit whose whole tree is on `main` through a reviewed PR.
+  A commit made on this branch afterwards is no ancestor of it, so it is printed,
+  and 4 fails if QA did not list it.
+- **How it is logged.** The first line stays honest: `result=different`, with the
+  five as `foreign`. A second line has the second command, `foreign=none`,
+  `result=match` and the link to the maintainer's decision.
+- **Cost:** one maintainer decision and one extra command per Review round.
+  **Left open:** the rule itself (#1150), and the existing `--no-merges` residual.
+- **Without the waiver** Review stays blocked until #1150 is merged, or the branch
+  is rebuilt from `main` with new commits, which needs new QA and D6 evidence.
+  Rejected: a filter by author or subject (all roles share one login), and a
+  hand-kept skip list without conditions 1 and 2.
+
+**Shares, added to those above.**
+
+- QA: the S1310 and S946 arms with their scenario text; a matching `codex-home`
+  beside each report the fixtures write (`record_file` in `matrix.py`), and one
+  naming the arm's home where an arm of `approve` sets `CODEX_HOME`; the file and
+  the code in `seam.md`. S946 covers F75, so QA's `Covers:` line gains S946.
+- Developer: the write in `role-process.sh`; the comparison in `op_approve`, with
+  D7's reader and home helper; `codex-home` in the file list of
+  `docs/model-routing.md`; the CHANGELOG clause.
+- Affected cases: S1310 and S946 change. Every case whose lab calls `approve`
+  gets the record through `record_file` (Amendment 2's list). To run for
+  `role-process.sh`: S743-S750, S752, S753, S949, S1107, S1114 and S1118-S1120.
+
+**AC consistency.** None is contradicted or narrowed. AC7 is widened: `approve`
+also refuses when it cannot show that its Codex home is the approver's. The scope
+grows by `role-process.sh` (F75), which the issue does not name; Product decides
+whether AC7 and the issue's `Covers:` line say so.
+
+**Violated when:** `approve` reads a login before the homes were compared, or
+accepts a report without a matching record; the record holds more than the path;
+or a home's path reaches output, ledger, state or evidence.
+
+**Amendment 5, 2026-12-25 — Decision 212 (the limits of the approver login scan)
+and two approver pre-checks (D7).** No code, test, scenario or claim changes.
+
+**Decision 212**, the maintainer's words, relayed verbatim by the manager:
+"D212: 1". It accepts these limits of the approver login scan: no fragments or
+unusual encodings, no login renewed between launch and approve, no separate API
+key in the environment, no deliberate tampering with the launch record. Presented
+together with it: the run instructions say that the login must be recent and that
+Codex isn't used elsewhere with the same login folder in the meantime. It answers
+Q3 of #1148's issue body and covers those named D7 residuals (above, and in
+Amendments 2 and 3) and no others.
+
+**Operating rules, added to A107 addendum 6 §5's pre-checks**, next to
+Amendment 3's:
+
+- Before the approver is launched, the login in the approver's Codex home is
+  recent. This guards against Codex renewing the login during the approver's
+  session, the likeliest residual: `approve` would then scan for other values
+  than the ones the approver held.
+- From the approver's launch until `approve` has run, no other Codex session uses
+  that home. This guards against another session renewing or replacing the login
+  in that time, with the same effect.
+
+No code checks either rule; the orchestrator holds both. "Recent" lowers the
+chance of a renewal and does not rule one out. No age is set here. The Developer
+writes both rules into `docs/codex-role-launch.md`, the run document that gets
+L3's sentence.
+
+**No test.** Nothing enforces either rule, so no case could go red for a broken
+one. No existing scenario changes.
+
+**Effort:** Developer small (about 10 lines), QA small.
+
+**Amendment 4, 2026-12-25 — the branch is replayed on `main` 17287a88, so QA test
+provenance runs as written; Amendment 3's waiver recommendation is withdrawn.**
+[V] means read at 970b6b40. The replay itself was not run.
+
+**Decision.** #1148's own commits are cherry-picked, in order and unedited, onto
+`17287a88` on a new branch, `wip/1148-trial-run-safety-2`, **before QA's next
+dispatch and without waiting for B's combined PR**. No contract rule is waived.
+
+- **Why it applies cleanly.** [V] `b31ca550`, the parent of the first #1148
+  commit, and `17287a88` have the same tree (`80d24abe`). The one merge in between,
+  `bf2530d8`, has the tree of its first parent `e2f46ea0` (`ee96b468`), so leaving
+  it out loses nothing. Every pick therefore starts from its original parent's
+  tree and must give the original commit's tree.
+- **Why it hides nothing.** What disappears from the history is #1035's commits,
+  whose whole tree is on `main` through PR #1142, and that merge. Any later commit
+  on a QA path is still printed by the unchanged provenance command.
+- **Why not after B's merge.** [V, `origin/fix/1119-guard-fixture-lows` at
+  c473f742] B appends to `ARCHITECTURE.md` and `TEST-SCENARIOS.md` exactly where
+  #1148 does, and both add to the same part of `CHANGELOG.md`. Picks onto that
+  `main` would be expected to conflict, in commits of three roles, and the
+  tree-by-tree proof would be gone. After the replay, B's merge comes in as one
+  ordinary `main` merge; each owning role resolves its own file. That merge does
+  not bring the finding back: `^<main tip>` excludes B's commits.
+
+**Steps, all by the orchestrator.** `OLD` is the WIP head that holds this
+amendment, `NEW` the replayed head.
+
+1. No role is at work on the branch, the tree is clean, and the remote WIP head is
+   `OLD`. `git log --reverse --no-merges --format='%H %T %s' OLD ^17287a88 ^b31ca550`
+   gives the list: the 13 commits from `0969d132` to `970b6b40`, then this
+   amendment's. The same range with `--merges` prints only `bf2530d8`.
+2. `git checkout -b wip/1148-trial-run-safety-2 17287a88708e7f256f2f8da4fea4c11bf700862d`.
+3. One `git cherry-pick -x <the listed SHAs, in order>`. `-x` puts each old SHA in
+   the new commit's message. No hook is switched off.
+4. Checks; all must hold:
+   - `git log --reverse --format='%T %s' 17287a88..NEW` equals step 1's trees and
+     subjects, line by line. This covers every commit, not only the head;
+   - `git diff --quiet OLD NEW` exits 0, and `git status --porcelain` is empty;
+   - `git merge-base --is-ancestor b31ca550 NEW` exits 1;
+   - the provenance command as written, on `NEW` with the `qa_tests` paths of QA
+     report 3, prints exactly the four replayed QA commits.
+5. Push without force; the remote head equals `NEW`. The Pipeline log gets the
+   old-to-new table with both heads and the results of step 4.
+
+A pick that stops, or a check that fails: nothing is resolved, skipped or pushed
+further, and it returns to the Architect. The waiver does not revive by itself.
+
+**OR46: within the closed list, as (a) and (b).** It is one named command whose
+unedited result is committed, as OR49 has the orchestrator commit a merge with its
+markers unedited under OR46(b). A42 calls content authored when a person's or
+model's judgment is in it; step 4 shows that none is. Once anything must be
+resolved, that no longer holds and the owning role gets it. [V] No role's profile
+in `docs/model-routing.md` allows `git cherry-pick`, and the commits belong to three
+roles.
+
+**QA artifact: a new record is needed, but no extra dispatch.**
+
+- QA report 3 stays usable for the scenario comparison: its base `17287a88` is an
+  ancestor of `NEW`, and both hashes hold. Its `qa_commits` line does not: the old
+  SHAs are no ancestors of `NEW`, which is `unresolved` by rule.
+- QA has to write a superseding report anyway for Amendment 3's arms. Its
+  `qa_commits` lists the four **new** SHAs plus QA's new commits, never the old
+  ones; the old-to-new pairs stand in prose. "The commits of superseded reports
+  included" is met by their replayed form: the line identifies commits of the head
+  under review, and the rule requires each to be its ancestor.
+- The red proofs keep their value: each old QA commit and its replay have the same
+  tree. The new report says so and names both SHAs.
+- After B's merge QA's artifact needs a new base, because its last hunk is at the
+  end of the file B extends. That was so without the replay too.
+
+**What names old SHAs.** Reports, the Pipeline log and the "[V] read at" notes in
+this entry are history and stay unedited; the table maps them. Nothing has
+been promoted, so no D6 promotion evidence is lost: the final D6 runs on the final
+head. Briefs from now on name the new branch and the new SHAs.
+
+**Branches.** `wip/1148-trial-run-safety-2` fits `wip/<issue>-<slug>`. The PR
+branch takes the same slug, `feature/1148-trial-run-safety-2`; [V] no
+`feature/1148-*` branch was known here. The old WIP ref is frozen at `OLD`: no
+commit, no promotion. It is removed after the PR's merge together with the new one,
+each under WORKFLOW.md's tip check, the old one against `OLD`.
+
+**Left open:** the rule itself (#1150). **AC consistency:** no AC is touched.
+
+**Violated when:** a replayed commit's tree differs from its original's; anything is
+committed on the old branch afterwards; or a QA report lists an old SHA in
+`qa_commits`.
+
+**Amendment 6, 2026-12-25 — an operator's SIGTERM ends `grade`, `author` and
+`preflight` through the sweep, and an unfinished grading is repeated whole, from
+a recorded start (D4, L2; PR #1152 Review round 1, findings
+`grade-term-stop-kills-without-sweep` and `crashed-grading-cannot-be-repeated`).**
+[V] means read at 025d4861; nothing was run.
+
+Both findings are design defects, and both get a code change. A stated limit was
+weighed for each and rejected: for the first, the only honest rule would be "do
+not stop `grade`"; for the second, one crash would cost all paid pairs.
+
+**D12 — One stop for the three operations that launch sessions on the main
+thread.**
+
+- [V] Sessions start only through `launch_session`. Its callers are `run`
+  (reviewers and availability probes), `grade` (graders and probes), `author`
+  and `preflight`, offline and live. Only `run` handles SIGTERM
+  (`Dispatcher.go()`). `author` and `preflight` have `grade`'s gap.
+- [V] `fetch`, `plan`, `approve`, `seal`, `push`, `report`, `verify` and
+  `check-public` start no session and make no session copy of a login. SIGTERM's
+  default action stays right for them; `approve` holds the approver's login in
+  memory only.
+- What is reused: the Runner's stop (`stop_all`, with its grace of 10 s and its
+  tree end) and the sweep in `launch_session`. What cannot be reused is
+  `Dispatcher.go()`'s join loop: there the sessions run in worker threads and the
+  main thread polls. Here the main thread itself waits in the session.
+- **Rule.** `Run` gets one method, called by the three operations directly after
+  their `Runner` exists, so after `lead_process_group` and before any session:
+  - it installs a SIGTERM handler that only records the request, as X2 requires
+    (no lock, no signal, no write);
+  - one daemon thread polls the record and calls `runner.stop_all()` once. Every
+    place that already looks at `runner.stop_time` then works unchanged: the
+    session's wait, the refusal of a later launch, and Capacity's waits;
+  - the handler stays until the process ends, so a second TERM does not cut the
+    sweep or the exit sweep short.
+- **One place decides.** At its end, after the sweep, its ledger entries and
+  `Contained.close()`, `launch_session` raises an operator-stop exception when a
+  stop was recorded. `SessionProcessesLeft` and `SessionCopyLeft` come first, so
+  a failed end is never reported as a clean stop. An exception of the launch
+  itself goes on as today. `main` maps the new exception to the line `stopped`
+  and `EXIT_STOPPED`, the outcome Ctrl-C has.
+- `op_grade`'s `NoCapacity` branch checks the same record first: a stop during a
+  wait ends as `stopped`, with no `grading` entry.
+- **A hit wins.** When the process already announced a credential hit, the
+  operator's stop is not raised, and the hit's own path ends the operation with
+  its closing entry. Otherwise a hit could leave a grading repeatable.
+- What a stop leaves:
+  - `grade`: no `grading` entry and no judgment from the cut session. It is an
+    unfinished grading, and D13 repeats it.
+  - `author`: no `author-attempt` entry and no `author-missing` line. The next
+    `author` takes the next attempt number, as today.
+  - `preflight`: no `preflight` entry. A live one has already retired the old
+    admission, so nothing is admitted until a new complete preflight.
+- The cut session's return and stream are neither written nor judged. That is
+  what Ctrl-C does today, and it keeps the change to one check. No `stop` ledger
+  entry is written: [V] `Analysis` gives the last `stop` entry's reason to pairs
+  that never ran, so an entry from `grade` could change their published reason.
+- A stop that arrives after the last session of the operation has ended changes
+  nothing: the operation completes.
+- `run` does not change. It never calls the new method, so the check in
+  `launch_session` never fires there.
+
+**D13 — An unfinished grading is repeated whole; a finished one never is.**
+
+- [V] A second `grade` would refuse `write-once` on the first projection.
+- **Rule.** `grade` appends `grading-start` with `n` (1, 2, ...) after its last
+  opening check, the pool's, and before its first store and launch.
+  - **Finished** means that a `grading` entry exists, whatever its status:
+    `complete`, `control-failed`, `capacity`, `profile-drift` or
+    `credential-hit`. `grade` then refuses `already-graded`, as today.
+  - Without one, `grade` may start again. It launches every control and every
+    unit grader afresh. `Book` drops the `grade` and `control-grade` entries that
+    precede the latest `grading-start`, so no earlier judgment is counted.
+  - Start 1 keeps today's evidence paths. Start n above 1 puts the same layout
+    under `repeats/r<n>/`. Nothing is overwritten, and the write-once rule stays.
+  - `run` refuses `already-graded` on a `grading-start` entry too, beside the
+    three kinds of D4.
+- **The way out is `seal`, `push`, `grade`.** [V] The new entries make the sealed
+  copy stale, so a direct second `grade` refuses `seal-not-on-remote`. The
+  unfinished attempt is therefore on the private remote before it can be
+  repeated. No new option and no new operation is needed.
+- **Bound.** [V] The pool holds twice the graders of the largest pass, and used
+  parents stay used. One repeat fits unless replacement graders used up the
+  spare; further ones fit while the pool lasts. After that `grade` refuses
+  `grading-pool-empty`, and this is final: the run gets no graded result, and the
+  way on is A107 addendum 6 §5's restart in a new run directory.
+- The count of grader sessions in `results.json` includes unfinished passes, by
+  their `grade` and `control-grade` entries. So `Book` drops earlier judgments
+  from its index, never from its list of entries. The schema does not change.
+- Side effect: `grading-start` precedes the first grader, so the window of the
+  deferred low `run-open-while-first-grader-has-no-entry` closes as well. Nothing
+  is added for it.
+
+**Operating rules, replacing the L2 rule above in A107 addendum 6 §5's
+pre-checks.**
+
+- Log the printed `process-group id` of `run`, `grade`, `author` and `preflight`.
+- Stop with `kill -TERM -- -<id>` and wait for the process to end; its session
+  gets 10 s before it is killed. SIGKILL comes only if it does not end.
+- Do not stop with Ctrl-C or by closing the terminal. [V] In `run` Ctrl-C ends the
+  main thread while the workers still hold sessions, and SIGHUP has no handler
+  anywhere in the operation. This joins L2.
+- After a SIGKILL or a host crash, before anything is repeated: check that no
+  process of the logged group is left, and that the maintainer's list of left
+  login copies (amendment 9 Y4) includes every one under the run directory.
+- To repeat a grading: log the reason first, then `seal`, `push`, `grade`. Nobody
+  reads the unfinished pass's grades before the repeat has finished, and a pass is
+  never stopped because of them. The result PR names the number of starts and each
+  reason. No code checks this rule; the sealed ledger shows every start.
+
+**Rejected.** (a) A handler that raises: a TERM during the sweep would cut the
+sweep itself. (b) A handler that calls `stop_all`: it can wait on a lock the main
+thread holds (X2). (c) The sessions of `grade` in a worker thread, as in `run`:
+Ctrl-C would then stop sweeping there too. (d) A `grading` entry with status
+`stopped`: an operator's stop would throw away the paid pairs. (e) Resuming a
+partial grading: two passes under different conditions would be mixed. (f)
+Overwriting: it destroys the evidence that there was a first pass.
+
+**Falsifying checks**, offline and synthetic. They need **two new scenario IDs**;
+#1148's range is used up, so the orchestrator extends it (OR41) and none is
+claimed here.
+
+- *Stop* (D12). `grade` with a sleeping grader whose session holds a synthetic
+  login copy; SIGTERM to the printed group. The copy is gone or named `left`, no
+  grader process lives, the outcome is `stopped` with `EXIT_STOPPED`, and there is
+  no `grading` entry and no judgment from the cut grader. Arms: TERM to the
+  runner's pid alone; a grader that ignores TERM; a second TERM during the stop; a
+  TERM during a capacity wait (no `capacity` status); `author` (no
+  `author-missing`, and the next call is accepted); `preflight` (no `preflight`
+  entry, and in a live directory with stand-in runtimes `author` then refuses
+  `preflight-not-shown`). Red today: the runner dies of signal 15.
+- *Repeat* (D13). `grade` is killed with SIGKILL after a unit's first grade, which
+  is scripted `not-detected`. A direct `grade` refuses `seal-not-on-remote`. After
+  `seal` and `push`, `grade` launches all controls and units afresh, now scripted
+  `detected`, and completes; `report` shows `detected`, `verify` matches, and the
+  first pass's files are byte-identical. After a further `seal` and `push`, a
+  third `grade` refuses `already-graded` with no grader. Red today: `write-once`.
+  Red also when `Book` keeps the first pass's grades.
+- S1307 gains the arm "a `grading-start` entry alone".
+- That a hit wins over a stop is checked by reading, unless QA finds an arm
+  without a timing race.
+
+**Shares, added to those above.**
+
+- QA: the two new scenarios, the S1307 arm, and `seam.md` (the `grading-start`
+  entry, `repeats/r<n>/`, and `stopped` for the three operations). The new cases
+  are committed red first.
+- Developer: `merge-risk-run` (the `Run` method, the check in `launch_session`,
+  `main`, `op_grade`, `Grading`'s paths, `Book`, `op_run`); the stop rule in the
+  runner's header and in `lead_process_group`'s docstring; the CHANGELOG bullet.
+  `Runner` and `Dispatcher` do not change. A `Run` on which the method was never
+  called has no stop asked.
+- Affected cases: S1307; S1090, whose arm (q) interrupts a `grade` and must still
+  end in `grading-pool-empty`; and every case that runs `grade`, `author` or
+  `preflight`, among them S1085-S1099, S1151, S1152, S1155-S1161, S1198,
+  S1200-S1209, S1250-S1259 and S1304-S1306.
+- The runner is a bound file, so this lands before the manifest is frozen.
+
+**AC consistency.** No AC is contradicted or narrowed. AC4 is widened by one entry
+kind. The stop of the three operations and the repeat have no AC of their own;
+Product decides whether to add them, and whether the issue's L2 rule and `Covers:`
+line follow this amendment.
+
+**Violated when:** a SIGTERM ends one of the three operations without the sweep of
+its open session; a stopped session's outcome is recorded as a judgment, an
+`author-missing` or a `capacity`; a `grade` starts although a `grading` entry
+exists; a judgment from before the latest `grading-start` reaches a result; or a
+repeat overwrites a file of an earlier pass.
+
+**Effort:** Developer small to medium (about 60-90 lines), QA medium.
+
+### A138 — The v0.14.0 release notes: S1191 finds the #1052 notice in any section, and the changelog section and the README row land in one commit (#1151; F15, F16, F93; amends S1191's changelog arm and, for where the notice is read, A113 D12) — Planning 2026-12-25
+
+**Problem.** S1191's `changelog-entry` check (`test/fixtures/release-ancestry-1052.py`, mode 1191) reads only `## Unreleased`. A release moves the entry into a version section, so `./check` turns red (#1151 AC10).
+
+**Decision 1: S1191 reads the entry, not its place.**
+
+- Over the whole of `CHANGELOG.md`, exactly one bullet starts `- #1052:`, in any section (AC10; the rule S1216 and S1117 already use).
+- The entry is that line plus its indented lines and the blank lines between them. It ends at the first non-empty line that does not start with a space (next bullet, heading or prose). The old expression (up to the next `- `) is safe only inside one section: over the whole file it would let a later heading or adopter paragraph satisfy a required phrase.
+- The four required phrases stay byte for byte, and are read inside the entry only. The usage and header checks of S1191 stay.
+- The check stays red when the entry is removed, duplicated (in the same or another section) or loses a phrase.
+
+*Rejected:* deleting the assertion (the #1052 notice would be unguarded); requiring `## v0.14.0` or a wording of the new section (a new pin: Human decision 7 on #1004, D209); "Unreleased or a section above v0.13.0" (narrower than AC10's "any section").
+
+**Decision 2: what QA changes** (no new scenario, case file or ID).
+
+- `test/fixtures/release-ancestry-1052.py`: the `changelog-entry` block of the 1191 mode, per Decision 1, with controls on in-memory copies of the real text. Pass: the entry moved under a release heading that does not exist in the file. Fail: entry removed; a second entry in another section; one required phrase moved from the entry into a paragraph right after it.
+- `TEST-SCENARIOS.md` S1191: title, Given/When/Then ("`CHANGELOG.md` holds exactly one entry starting `- #1052:`") and an "Amended by #1151 (A138)" line.
+- `test/cases/s1191_release_preflight_usage_changelog.sh`: the comment and failure text, which say "has one #1052 entry" and stay true; no change needed.
+- Red-before-green: on the current tree the old and the new check are both green. The red is a scratch copy with the entry moved under a release heading: old fixture red on `changelog-entry`, new fixture green. QA records both results.
+
+**Decision 3: files and commits.**
+
+1. Architect: this record.
+2. QA: Decision 2, one commit.
+3. Developer, after #1148 and #1149 have merged and `main` is merged into the work branch: `CHANGELOG.md` and `README.md` in **one** commit (S286 compares them, so two commits leave a red head). `CHANGELOG.md`: `## Unreleased` stays as the first heading with no entry; below it `## v0.14.0 — <headline> (<YYYY-MM-DD>)` with the moved and added entries, the upgrade notes and the corrections. `README.md`: one new top row with the same date and theme. No other file. A row or entry change after a maintainer answer is a further commit of the same two files.
+
+**What the existing cases require of the text** (none is a new pin):
+
+- Heading: exactly `## vX.Y.Z — title (YYYY-MM-DD)` with a real date, also while the headline is AC9's placeholder (S284, S286). Theme equals the title; neither holds `|` or `v0.2.0` (S286 counts five `v0.2.0` in `README.md`).
+- No line that holds `v0.14.0`, in the section or in `README.md`, contains `unreleased` or `propos` (S286).
+- `## Unreleased`, `## v0.13.0 —` and `## v0.12.0 —` appear once in the file, also in running text (`prose-pins-977.py` places its controls by them).
+- Upgrade notes and corrections add no second bullet that starts `- #1052:`, `- #1076` or `- #1069`, and none whose text before its first colon holds `#1129` (S1191, S1216, S1117, S752).
+- The v0.13.0 section stays byte-identical (AC8).
+- `README.md` and `CHANGELOG.md` hold none of S361's retired completion phrases.
+
+**The date (AC1).** S286 arm 3 compares the newest dated heading's date with `git log -1 --format=%ad --date=short <tag>`, the tagged commit's author date. It runs only when the tag exists and prints a note otherwise, so it cannot fail on the PR head. A merge on another day than the heading's turns `./check` red on `main` after tagging. The date is therefore set for the day of the merge, and the orchestrator compares it with the merged commit's author date before the tag.
+
+**Where a maintainer answer changes the plan.** Version, date, headline or theme, late items (#1022, #1028), #1054 and publication change text only (publication changes no file; any version above v0.13.0 fits the cases). Two answers change the structure:
+
+- *#1057 corrections edited into the v0.13.0 section* instead of the v0.14.0 one: that section's adopter paragraph and refresh paragraph are pinned (`test/fixtures/prose-pins-977.tsv`; S991, S1042, S1043, S1051 and S1083 read the section). It needs AC8 amended and a QA re-pin before the Developer's commit.
+- *A meaning-version bump for #1076:* `CHANGES.md` joins the diff, its Meaning-version pins (S336) join QA's work, and AC6's re-confirmation list and its "no new `CHANGES.md` question" statement are revisited. It is outside this design.
+
+**Affected checks** (by name, for QA and the Developer; `test/cases/`):
+
+- The release headings, the table and the moved entry: `s284`, `s286`, `s1191`, `s34`, `s774_s779`.
+- Cases that read one section or a named bullet: `s172`, `s285`, `s293`, `s480`, `s520_s522`, `s752`, `s945`, `s990` to `s995`, `s1030`, `s1040` to `s1043`, `s1051`, `s1074_s1075`, `s1083`, `s1117`, `s1216`.
+- Cases that read the whole file or scan `README.md`: `s33`, `s88`, `s164`, `s192`, `s238`, `s361`, `s714` to `s717`, `s980`, `s1010`, `s1011`.
+- Statics: `./check-traceability.sh`, `./check-scenario-file-sync.sh`, `./check-no-dutch.sh`.
+
+**AC consistency:** no AC of #1151 is contradicted or narrowed.
+
+**Falsifying check.** With the entry under the v0.14.0 heading, S1191 is green; with it removed, doubled or stripped of one phrase, red. The affected checks are green on the Developer's head with no fixture edit beyond Decision 2.
+
+**Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.

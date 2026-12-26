@@ -319,6 +319,25 @@ def read_store(home, issue):
     return creds
 
 
+def approver_home():
+    """The Codex home the approver is launched with, resolved: CODEX_HOME, else $HOME/.codex (an empty value
+    counts as unset), of this process's environment; None without either (#1148 A136 D7, amendment 3).
+    `role-process.sh` records the same expression, resolved the same way, in `<run>/codex-home`."""
+    home = os.environ.get("CODEX_HOME")
+    if not home and os.environ.get("HOME"):
+        home = os.path.join(os.environ["HOME"], ".codex")
+    return os.path.realpath(home) if home else None
+
+
+def read_approver_login(home):
+    """The bytes of `auth.json` in the approver's Codex home, opened read-only; StoreError with the reader's code
+    when it does not read. For `approve`'s scan set only (#1148 A136 D7): they never enter `Credentials`, which
+    is what injection into a session and copy-back take."""
+    data = _read_file(os.path.join(home, "auth.json"))
+    parse_auth(data)
+    return data
+
+
 def scan_set_for(creds, scan):
     """The exact-value scan set (E4, A107 addendum 5 amendment 4 P2) from the operation's one store read
     (amendment 6 R2): the store's Claude token, and the token fields of its codex/auth.json and of every
@@ -489,16 +508,19 @@ def _read_session_copy(path):
         os.close(fd)
 
 
-def _session_file_present(path):
+def _session_file_present(path, seen=None):
     """Whether a name is at `path`, a link included, without following it. Only "does not exist" (ENOENT,
     ENOTDIR) is absence: a name the runner cannot see, for example behind a parent directory the session made
-    unsearchable, counts as present, so the sweep still deletes or names it (#1089 finding 1)."""
+    unsearchable, counts as present, so the sweep still deletes or names it (#1089 finding 1). `seen`, a list the
+    caller owns, gets an entry when the `lstat` itself succeeded."""
     try:
         os.lstat(path)
     except (FileNotFoundError, NotADirectoryError):
         return False
     except OSError:
         return True
+    if seen is not None:
+        seen.append(True)
     return True
 
 
@@ -523,7 +545,11 @@ def session_end(session, creds, home, issue, scan, events, processes_left=0):
     2. Codex only: a valid login that differs from the store's goes back into the store through copy_back;
        if that fails, the role `codex-auth` gets `copy-back-failed`;
     3. the copy is deleted (`_remove_session_file`, both runtimes); a deletion refused twice is `left`. A
-       removal that finds no name means the session had no copy: its role then gets no event (Z2).
+       removal that finds no name, where the first look's `lstat` succeeded, adds `gone` to the role's events
+       (#1148 A136 D9). Where the first look could not see a name, there was no copy: its role then gets no event
+       (Z2, #1089). Neither adds `left`.
+    Limit L1 (#1148 A136): a copy that is a link or does not read is not scanned and not copied back; it is deleted
+    or named `left`.
     Raises only on an unforeseen fault (Y3 is the caller's).
     """
     start = len(events)
@@ -535,7 +561,8 @@ def session_end(session, creds, home, issue, scan, events, processes_left=0):
     if processes_left:
         events.append((role, "left", path))
         return events
-    if not _session_file_present(path):
+    seen = []
+    if not _session_file_present(path, seen):
         return events
     try:
         data = None
@@ -567,7 +594,9 @@ def session_end(session, creds, home, issue, scan, events, processes_left=0):
             removed = _remove_session_file(path)
         except OSError:
             pass
-        if removed is False:
+        if removed is False and seen:
+            events.append((role, "gone"))
+        elif removed is False:
             # Z2: no name at the path, so there was no copy; step 1 could not know that.
             events[start:] = [event for event in events[start:] if event[0] != role]
         elif _session_file_present(path):
@@ -902,6 +931,9 @@ class EgressProxy(object):
         try:
             self.server.bind(("127.0.0.1", 0))
             self.server.listen(64)
+            # #1148 A136 D11: `accept` never blocks, so a connection that is gone by then leaves the accept thread free
+            # for `close`. `_handle` sets each accepted socket's own timeout.
+            self.server.setblocking(False)
             # The accept thread's wake-up: `close` closes the write end, which makes the read end readable.
             self.wake_r, self.wake_w = socket.socketpair()
         except OSError:

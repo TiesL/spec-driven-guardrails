@@ -369,8 +369,10 @@ usage error.
 
 The run directory is `$(git rev-parse --git-common-dir)/sdg-runs/<issue>/<seq>-<stage>-<digest>/`,
 with `prompt.md`, `meta`, `stream.jsonl`, `stderr.log`, `report.md`,
-`tree-before`, `tree-after`, `inputs/` and `clone/` (Codex), `posted/` (once
-posted) and `exit`, written last as the completion sentinel. The run directory is local
+`tree-before`, `tree-after`, `inputs/`, `clone/` and `codex-home` (Codex; the
+resolved path of the launch's Codex home, which `merge-risk-run approve`
+compares with its own), `posted/` (once posted) and `exit`, written last as the
+completion sentinel. The run directory is local
 only: it lives inside the git directory, so it is never committed, and nothing
 in it is posted except `report.md` through `post`, although it holds the child
 transcripts. The supervisor extracts a Claude report from the stream's final
@@ -451,7 +453,7 @@ launch, and log the results.
    and base-branch copies, which the diff does not.
 
    ```bash
-   find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE '^name: *"?security-review"?[[:space:]]*$' {} \; \) -print
+   find -L .claude/skills .claude/commands -name '*.md' \( -path '*/security-review/*' -o -path '*/commands/security-review.md' -o -exec grep -qE "^name:[[:space:]]*[\"']?security-review[\"']?([[:space:]]+#.*)?[[:space:]]*$" {} \; \) -print
    ```
 
    A missing directory gives an error line on stderr, not a finding.
@@ -490,8 +492,12 @@ names under `env` is removed from a Claude role child's environment, even
 when the launching session already holds it (A69 addendum 6), so such a
 user `env` value (an API key, a provider switch, a proxy, a `PATH` entry)
 no longer reaches the child.
-Such a variable belongs in the shell profile or in the `env` of the project's
-`.claude/settings.json` instead.
+To give a role such a variable, remove its name from `env` in the user settings
+file and in `.claude/settings.local.json`, set it in the environment that starts
+`role-process.sh` (for example in the shell profile) before the session that
+launches roles starts, and do not add it to an adopted project's
+`.claude/settings.json`: there that path is a git-ignored link into the shared
+checkout, so an edit changes every project that links it.
 If one of those two settings files exists but cannot be read, is not JSON, is
 not a JSON object or has an `env` that is not an object, no child starts and
 the run fails closed (`failed reason=exit`, with a `stderr.log` line naming

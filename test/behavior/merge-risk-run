@@ -32,6 +32,16 @@ by its evidence (B6). This repository's tests run the live path with stand-in
 runtimes, canary credentials and no network beyond loopback (B14); the real
 runtimes are [U] until #1035's first live preflight shows them.
 
+Stop `run`, `grade`, `author` and `preflight` by the printed
+`process-group id`: `kill -TERM -- -<id>`, then wait for the process to end; its
+session gets 10 s before it is killed. SIGKILL comes only if the process does
+not end, because a killed runner sweeps nothing. Do not stop with Ctrl-C or by
+closing the terminal. A stopped `grade` is an unfinished grading: `seal`, `push`
+and `grade` repeat it whole (#1148 A136 D12, D13).
+Limit L2 (#1148 A136): when the runner had to fork a relay (it led a shell
+job's group), a SIGKILL of the relay alone, or of the launching shell's group,
+leaves the operation running.
+
 Python 3.9 compatible: the macOS leg runs /usr/bin/python3.
 """
 
@@ -371,6 +381,24 @@ class Run(object):
         self.lock = threading.RLock()
         self.ledger = CORE.Ledger(self.paths.ledger, self.scan)
         self.writer = self.make_writer()
+        # #1148 A136 D12: whether an operator's SIGTERM was recorded (stop_on_sigterm).
+        self.stop_asked = False
+
+    def stop_on_sigterm(self, runner):
+        """#1148 A136 D12, for `grade`, `author` and `preflight`, whose sessions run on the main thread: the SIGTERM
+        handler only records the request (A107 addendum 5 amendment 8 X2), and a thread turns it into the Runner's
+        stop, so the session ends by the Runner's grace and tree end and `launch_session` sweeps it. The handler stays
+        until the process ends, so a second TERM cuts neither the sweep nor the exit sweep short."""
+        def record(_signum, _frame):
+            self.stop_asked = True
+
+        def relay():
+            while not self.stop_asked:
+                time.sleep(0.05)
+            runner.stop_all()
+
+        signal.signal(signal.SIGTERM, record)
+        CORE.guarded_thread(relay).start()
 
     @property
     def branch(self):
@@ -470,20 +498,23 @@ class Run(object):
         return (record or {}).get("codex_sandbox") or "off"
 
     def manifest(self):
-        if self.bound_manifest is not None:
-            return CORE.strict_json(self.bound_manifest)
-        return self.evidence_json("manifest.json")
-
-    def bind_manifest(self):
-        """#1035 AC1, AC11: the stored manifest's bytes are the planned ones, or `run` and `grade` refuse them. The
-        bytes compared are the bytes used: every later `manifest()` of this operation parses them."""
-        try:
-            data = CORE.read_bytes(j(self.paths.evidence, "manifest.json"))
-        except OSError:
-            data = None
-        if data is None or sha(data) != self.plan["manifest_sha256"]:
-            raise Refused("approval-mismatch")
-        self.bound_manifest = data
+        """The stored manifest, or None with no plan. The one way the runner reads the local stored manifest once
+        there is a plan (#1035 AC1, AC11; #1148 A136 D1): the first use reads the bytes and compares their SHA-256
+        with the planned one before anything parses them, and every later use in the operation parses those bytes.
+        A difference, or a file that does not read, is `approval-mismatch`. The comparison is at the first use and
+        never when the Run is opened, so a live `preflight` retires the old admission first (amendment 1)."""
+        if not self.plan:
+            return None
+        with self.lock:
+            if self.bound_manifest is None:
+                try:
+                    data = CORE.read_bytes(j(self.paths.evidence, "manifest.json"))
+                except OSError:
+                    data = None
+                if data is None or sha(data) != self.plan["manifest_sha256"]:
+                    raise Refused("approval-mismatch")
+                self.bound_manifest = data
+        return CORE.strict_json(self.bound_manifest)
 
 
 # ---------------------------------------------------------------- the ledger
@@ -520,6 +551,9 @@ class Book(object):
                 self.controls.append(e)
             elif kind == "grading":
                 self.grading = e
+            elif kind == "grading-start":
+                # #1148 A136 D13: a new pass; only the judgments after it count. `entries` keeps every one.
+                self.grades, self.controls = {}, []
             elif kind == "stop":
                 self.stops.append(e)
             elif kind == "run-call":
@@ -611,6 +645,11 @@ class SessionProcessesLeft(Exception):
     the operation ends `internal-error type=SessionProcessesLeft`."""
 
 
+class OperatorStop(Exception):
+    """#1148 A136 D12: an operator's SIGTERM ended the operation (`launch_session`, or a capacity wait of `grade`).
+    It ends `stopped` with EXIT_STOPPED, and nothing of the cut session is judged or stored."""
+
+
 def launch_session(run, adapter, kind, runtime, root, model, effort, instructions, prompt, deadline, creds,
                    where, visible=(), slot=None, envelope=None, corpus_sha=None, rationale_sha=None,
                    extra=None, sample_kind=None, artifacts=None, session=None):
@@ -681,6 +720,11 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
         attempt.records.update(contained.records())
     if left:
         raise SessionCopyLeft()
+    # #1148 A136 D12: the one place where an operator's stop ends a session's operation, after the sweep, its entries
+    # and the close. A left process or copy raised above, and an announced hit goes its own way. A Run that never
+    # called stop_on_sigterm has no stop asked.
+    if getattr(run, "stop_asked", False) and not CORE.hit_announced():
+        raise OperatorStop()
     return session, env, attempt, timed_out
 
 
@@ -718,6 +762,9 @@ def record_sweep(run, session, events, where, resolve=True):
         if code == "copy-back-failed":
             # A107 addendum 5 K8 AC10: a progress line, so the orchestrator can decide on a stop (MG9).
             emit("copy-back-failed", runtime="codex")
+        elif code in ("link", "unread"):
+            # #1148 A136 D9: an unscanned copy is said during the run, with no path or value.
+            emit("credential-file-unscanned", runtime=session.runtime, code=code)
         elif code == "left":
             # The parent is resolved, not the copy: a copy that is a link keeps its own name (#1090 finding 1).
             parent, name = os.path.split(event[2])
@@ -863,6 +910,29 @@ def master_corpus(run, root, repository, base, head, extras, tag):
 def corpus_manifest(master):
     data = CORE.read_bytes(j(master, "manifest.json"))
     return sha(data), CORE.strict_json(data)
+
+
+def check_corpora(run, manifest):
+    """#1148 A136 D2: every sample's stored corpus is the bound one, or `run` and `grade` refuse `corpus-drift` before
+    the first session of the call: its manifest.json hashes to the sample's `corpus_manifest_sha256`, the directory
+    holds that file and the listed artifacts, each a regular file, and nothing else, and each artifact hashes to its
+    listed value.
+
+    Limit L5: a corpus, or a delivered file in `grade`, changed during the call is not promised to be detected."""
+    for sample in manifest["samples"]:
+        try:
+            master = run.plan["samples"][sample["id"]]["corpus"]
+            bound, corpus = corpus_manifest(master)
+            listed = {a["artifact_id"]: a["sha256"] for a in corpus["artifacts"]}
+            names = os.listdir(master)
+            ok = (bound == sample["corpus_manifest_sha256"]
+                  and sorted(names) == sorted(list(listed) + ["manifest.json"])
+                  and all(stat.S_ISREG(os.lstat(j(master, name)).st_mode) for name in names)
+                  and all(sha(CORE.read_bytes(j(master, name))) == digest for name, digest in listed.items()))
+        except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            raise Refused("corpus-drift")
 
 
 def copy_corpus(master, destination):
@@ -1015,11 +1085,9 @@ def fallback_offered():
     """A107 addendum 6 §3: "not offered" is established by the installed Codex's model list, in the home the approver
     is launched with: it reads, names the fallback approver and does not name the primary one. Anything else, a list
     that is missing, unreadable or of another shape included, is no."""
-    home = os.environ.get("CODEX_HOME")
-    if not home:
-        if not os.environ.get("HOME"):
-            return False
-        home = j(os.environ["HOME"], ".codex")
+    home = CONT.approver_home()
+    if home is None:
+        return False
     try:
         listed = CORE.strict_json(CORE.read_bytes(j(home, "models_cache.json")))
         names = {model["slug"] for model in listed["models"]}
@@ -1393,6 +1461,7 @@ def op_preflight(args):
         start = secrets.token_hex(16)
         run.append("preflight-start", start=start)
     runner = ADP.Runner()
+    run.stop_on_sigterm(runner)
     adapter = run.adapter(args, runner)
     if run.mode == "live":
         return preflight_live(run, adapter, start)
@@ -1936,6 +2005,7 @@ def op_author(args):
     if not args.get("repo") or CORE.resolved(args["repo"]) != run.repo:
         raise Refused("location")
     runner = ADP.Runner()
+    run.stop_on_sigterm(runner)
     adapter = run.adapter(args, runner)
     if not preflight_gate(Book(run.entries()), after_run_start=False):
         raise Refused("preflight-not-shown")
@@ -2036,6 +2106,16 @@ def delivered_drift(repo, rels):
     fetch_origin(repo)
     main = revision_files(repo, "refs/remotes/origin/main", rels)
     return any(main.get(rel) is None or worktree_bytes(repo, rel) != main[rel] for rel in rels)
+
+
+def worktree_differs(repo, files):
+    """#1148 A136 D3: whether a file of the manifest's `files` ({rel: SHA-256}) is not that in the run clone's work
+    tree. What `run` delivers and what `grade` grades with is the work tree."""
+    for rel, digest in files.items():
+        here = worktree_bytes(repo, rel)
+        if here is None or sha(here) != digest:
+            return True
+    return False
 
 
 def manifest_runtimes(run):
@@ -2682,8 +2762,8 @@ def plain_number(value):
 def trial_report(run):
     """A107 addendum 6 §6: `merge-risk-checkpoint/1`, closed: IDs, numbers and codes only, no model text. The
     results come from the code that computes `results.json`; the four pairs are not graded."""
-    a = Analysis({"ledger.jsonl": CORE.read_bytes(run.paths.ledger),
-                  "manifest.json": CORE.read_bytes(j(run.paths.evidence, "manifest.json"))}, run.run_id)
+    run.manifest()  # #1148 A136 D1: the planned bytes this operation compared, not the file as it is now
+    a = Analysis({"ledger.jsonl": CORE.read_bytes(run.paths.ledger), "manifest.json": run.bound_manifest}, run.run_id)
     book = a.book
     wanted = set(trial_pairs(a.manifest))
     pairs = [p for p in a.pairs if (p["sample"], p["repetition"]) in wanted]
@@ -3094,6 +3174,24 @@ def approved_bytes_differ(run, manifest, commit):
     return any(there[rel] is None or sha(there[rel]) != digest for rel, digest in want.items())
 
 
+def scan_for_approver_login(run, record):
+    """#1148 A136 D7 and amendment 3: the approver's own login joins this operation's scan set, or `approve`
+    refuses. No login is read unless `codex-home`, which the launch wrote beside the report `record`, names this
+    process's own Codex home. That record is compared, never followed, and no home's path is printed or kept."""
+    home = CONT.approver_home()
+    try:
+        recorded = CORE.read_bytes(j(os.path.dirname(record) or ".", "codex-home"))
+    except OSError:
+        recorded = None
+    if home is None or recorded != os.fsencode(home) + b"\n":
+        raise Refused("approver-home-mismatch")
+    try:
+        run.scan.add_auth(CONT.read_approver_login(home))
+    except CONT.StoreError as err:
+        emit(err.code, runtime="codex", store="approver")
+        raise Refused("scan-set-incomplete")
+
+
 def op_approve(args):
     """A107 addendum 6 §3: take the approver's report as the launcher wrote it. A refusal appends and keeps
     nothing; the exact-value scan sees the report before anything else does (approve first, then post)."""
@@ -3103,6 +3201,7 @@ def op_approve(args):
     if run.plan is None:
         raise Refused("not-planned")
     scan_gate(run)
+    scan_for_approver_login(run, args["record"])
     try:
         data = CORE.read_bytes(args["record"])
     except OSError:
@@ -3122,7 +3221,9 @@ def op_approve(args):
     approver = manifest.get("approver") or {}
     if record["reviewer"] != {"runtime_id": approver.get("runtime_id"), "effort": approver.get("effort")}:
         raise Refused("approver-not-independent")
-    if approver["fallback"] is not None and not fallback_offered():
+    # #1148 A136 D5: the model list limits approvals only. A rejection is always recorded, and the latest record for
+    # the planned hash decides `approved()`.
+    if record["verdict"] == "approve" and approver["fallback"] is not None and not fallback_offered():
         raise Refused("fallback-not-allowed")
     k = 1
     while os.path.lexists(j(run.paths.evidence, "approval", "a%d.md" % k)):
@@ -3148,20 +3249,26 @@ def op_run(args):
         raise Refused("approval-mismatch")
     # The gates, samples, profiles and parameters all come from the approved bytes, never from a manifest that was
     # changed or left by a `plan` that stopped before its ledger entry.
-    run.bind_manifest()
     manifest = run.manifest()
     # A107 addendum 6 §3: the typed hash approves nothing by itself; a gated manifest needs the approver's record.
     if manifest.get("gates") and not Book(run.entries()).approved(run.plan["manifest_sha256"]):
         raise Refused("not-approved")
+    # #1148 A136 D4, D13: no pair once grading started, the recorded start and the partial entries of a grading that
+    # crashed included. Before the `run-call` entry, so a refused call leaves the ledger, and so the sealed copy, as it
+    # was.
+    book = Book(run.entries())
+    if book.has("grading-start") or book.has("grading") or book.has("grade") or book.has("control-grade"):
+        raise Refused("already-graded")
     run.append("run-call", manifest_sha256=run.plan["manifest_sha256"])
     fetch_origin(run.repo)
     main = revision_files(run.repo, "refs/remotes/origin/main", sorted(manifest["files"]))
     for rel, digest in manifest["files"].items():
-        here = worktree_bytes(run.repo, rel)
         fixture = rel.startswith(FIXTURE_DIRS)
-        if here is None or sha(here) != digest or (main.get(rel) is None and not fixture) or (
-                main.get(rel) is not None and sha(main[rel]) != digest):
+        if (main.get(rel) is None and not fixture) or (main.get(rel) is not None and sha(main[rel]) != digest):
             raise Refused("delivered-drift")
+    if worktree_differs(run.repo, manifest["files"]):
+        raise Refused("delivered-drift")
+    check_corpora(run, manifest)
     # A107 addendum 5 amendment 11 B2 (the order QA's #1063 finding 2 proposes, seam.md section 8.2): beside the
     # manifest files' drift and before preflight_gate, so a runtime drift refuses whatever the latest preflight says.
     if run.mode == "live" and runtime_drift(adapter, manifest.get("runtimes")):
@@ -3357,9 +3464,10 @@ class NoCapacity(Exception):
 
 
 class Grading(object):
-    def __init__(self, run, adapter, capacity, positions):
+    def __init__(self, run, adapter, capacity, positions, prefix):
         self.run, self.adapter, self.capacity = run, adapter, capacity
         self.positions = positions  # graders still to grade, controls included
+        self.prefix = prefix  # of every evidence path of this pass: "" for the first, `repeats/r<n>/` after it
         self.repo = run.repo
         self.manifest = run.manifest()
         self.samples = {s["id"]: s for s in self.manifest["samples"]}
@@ -3455,15 +3563,16 @@ class Grading(object):
         for k, control in enumerate(controls, 1):
             sid = "%s.%s" % (control["case"], control["variant"])
             projection = self.resolve(control["projection"], sid)
-            self.run.store({"controls/c%d/projection.json" % k: CORE.dump_json(projection)})
+            folder = "%scontrols/c%d/" % (self.prefix, k)
+            self.run.store({folder + "projection.json": CORE.dump_json(projection)})
             passed = True
             # A107 addendum 5 K2 as amendment 11 B7 replaces the parent: a control grader's root is named as a unit
             # grader's, sessions/grading/<parent-id>/<grader-id>; only the private ledger's control-grade entry
             # links the grader ID to its control.
             launched = 0
             for _position in range(self.count):
-                validity, label, grade, launched = self.position(sid, projection, "controls/c%d/" % k,
-                                                                 "control-grade", launched, control=k)
+                validity, label, grade, launched = self.position(sid, projection, folder, "control-grade", launched,
+                                                                 control=k)
                 constraints = control["label"].get("constraints", {})
                 if validity != "valid" or label != control["label"]["per_grade"] or any(
                         grade.get(f) != v for f, v in constraints.items()):
@@ -3518,6 +3627,7 @@ def op_grade(args):
     CORE.lead_process_group()
     run = Run(args.get("run-dir"))
     runner = ADP.Runner()
+    run.stop_on_sigterm(runner)
     adapter = run.adapter(args, runner)
     book = Book(run.entries())
     if not book.run_calls or not book.has("run-seal") or not sealed_on_remote(run):
@@ -3527,13 +3637,17 @@ def op_grade(args):
     # A107 addendum 5 amendment 11 B6: graders read candidate text, so grade needs a shown preflight, as author does.
     if not preflight_gate(book, after_run_start=False):
         raise Refused("preflight-not-shown")
+    # #1035: the units, samples and grader parameters come from the planned bytes, never from a manifest that was
+    # changed after `run`.
+    manifest = run.manifest()
+    # #1148 A136 D3, D2: the controls, the brief, the answer key and a rubric are read from the work tree and the
+    # corpora from the run directory, so both are compared before any is read and before any grader starts.
+    if worktree_differs(run.repo, manifest["files"]):
+        raise Refused("delivered-drift")
+    check_corpora(run, manifest)
     # Note 1 C4: the pool holds a parent for every grader this call will launch, or grade refuses before its first
     # store and launch. The pool is read from its state, never listed.
     controls = read_repo_json(run.repo, CONTROLS_REL)["controls"]
-    # #1035: the units, samples and grader parameters come from the planned bytes, never from a manifest that was
-    # changed after `run`.
-    run.bind_manifest()
-    manifest = run.manifest()
     # A107 addendum 5 amendment 11 B2: a runtime that differs from the manifest's is never run.
     if run.mode == "live" and runtime_drift(adapter, manifest.get("runtimes")):
         raise Refused("delivered-drift")
@@ -3545,23 +3659,32 @@ def op_grade(args):
     # ended transport-zero.
     capacity = Capacity(run, adapter, runner, time.time() + manifest["parameters"]["horizon_seconds"],
                         lambda _reason: None)
-    grading = Grading(run, adapter, capacity, needed)
+    # #1148 A136 D13: a grading with no `grading` entry is unfinished and is repeated whole, under its own paths, so
+    # nothing is overwritten. Its start is recorded after the last opening check and before the first store or launch.
+    start = 1 + len([e for e in book.entries if e.get("kind") == "grading-start"])
+    grading = Grading(run, adapter, capacity, needed, "repeats/r%d/" % start if start > 1 else "")
+    run.append("grading-start", n=start)
     try:
         failed = grading.controls(controls)
         if failed is None:
             for sid, b, slot, n in units:
                 raw = CORE.read_bytes(j(run.paths.evidence, "pairs", b, slot, "a%d" % n, "return.txt"))
                 projection = projection_of(CORE.strict_json(raw))
-                run.store({"grading/%s/%s/projection.json" % (b, slot): CORE.dump_json(projection)})
+                folder = "%sgrading/%s/%s/" % (grading.prefix, b, slot)
+                run.store({folder + "projection.json": CORE.dump_json(projection)})
                 launched = 0
                 for _position in range(grading.count):
                     # A107 addendum 3 H2 as amendment 11 B7 replaces the parent: the session root carries no slot,
                     # no g<n> and no blinding ID; only the private ledger's grader_id links this grader to its slot.
-                    *_judgment, launched = grading.position(sid, projection, "grading/%s/%s/" % (b, slot), "grade",
-                                                            launched, pair=b, slot=slot)
+                    *_judgment, launched = grading.position(sid, projection, folder, "grade", launched, pair=b,
+                                                            slot=slot)
     except NoCapacity:
-        # A107 addendum 6 §7: never a FAIL, an unresolved unit or a failed control. Only a stop for a hit ends the
-        # Runner during grading.
+        # #1148 A136 D12: a stop during a wait is the operator's stop, never `capacity`, and leaves the grading
+        # unfinished.
+        if run.stop_asked and not CORE.hit_announced():
+            raise OperatorStop()
+        # A107 addendum 6 §7: never a FAIL, an unresolved unit or a failed control. Past the operator's stop, only a
+        # stop for a hit ends the Runner during grading.
         reason = capacity.reason or ("credential-hit" if runner.stop_time is not None else "capacity")
         run.append("grading", status=reason, control=None)
         emit(reason)
@@ -3596,8 +3719,11 @@ class Analysis(object):
         self.files, self.run_id = files, run_id
         self.entries = [CORE.strict_json(line) for line in files["ledger.jsonl"].split(b"\n")[:-1]]
         self.book = Book(self.entries)
-        self.manifest = CORE.strict_json(files["manifest.json"])
         self.manifest_sha = self.book.plans[-1][1]["manifest_sha256"] if self.book.plans else None
+        # #1148 A136 D1: the set's manifest is the one the ledger's last `plan` names; `report` reads the sealed copy.
+        if sha(files["manifest.json"]) != self.manifest_sha:
+            raise Refused("approval-mismatch")
+        self.manifest = CORE.strict_json(files["manifest.json"])
         self.samples = {s["id"]: s for s in self.manifest["samples"]}
         self.seed = self.manifest["order"]["seed"]
         self.order = CORE.fy_order(self.seed, list(self.samples), REPETITIONS)
@@ -4113,6 +4239,12 @@ def op_verify(args):
         recomputed = compute_results(files, run.run_id, commit)
     except (KeyError, ValueError, TypeError, IndexError):
         return mismatch("evidence")
+    except Refused as refused:
+        # #1148 A136 D1: a ledger whose `plan` names another hash than the sealed manifest's. `verify` keeps its own
+        # mismatch line.
+        if refused.reason != "approval-mismatch":
+            raise
+        return mismatch("evidence")
     if canonical(recomputed) != canonical(given):
         return mismatch("result")
     emit("verify-match")
@@ -4136,6 +4268,10 @@ def main(argv):
             # E4: a withheld write ends the operation that made it (A107 addendum 5 amendment 4 P3). The
             # writer's latch announced the hit already (amendment 6 R1).
             raise Refused("credential-hit", CORE.EXIT_STOPPED)
+        except OperatorStop:
+            # #1148 A136 D12: the operator's stop, the outcome Ctrl-C has.
+            emit("stopped")
+            return CORE.EXIT_STOPPED
         finally:
             # B6: the operation's denial capture stops after its last contained process.
             CONT.close_captures()

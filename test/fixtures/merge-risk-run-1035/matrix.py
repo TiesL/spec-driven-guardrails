@@ -274,6 +274,24 @@ def auth_bytes(codex):
     return (json.dumps(obj, indent=2) + "\n").encode("utf-8")
 
 
+# The approver's own Codex login (#1148, A136 D7; S1310): synthetic values with their own prefix, in the lab HOME's
+# `.codex`, the home `approve` reads when CODEX_HOME is not set. `Lab.env` takes neither variable from the host.
+APPROVER_LOGIN_KEYS = ("id_token", "access_token", "refresh_token", "OPENAI_API_KEY")
+
+
+def new_approver_login():
+    """Four values no run store holds: the three tokens and an API key."""
+    return {key: "cnry-approver-%s-%s" % (key.lower().split("_")[0], secrets.token_hex(24))
+            for key in APPROVER_LOGIN_KEYS}
+
+
+def approver_auth_bytes(login):
+    obj = {"OPENAI_API_KEY": login["OPENAI_API_KEY"], "last_refresh": TODAY + "T00:00:00Z",
+           "tokens": {"id_token": login["id_token"], "access_token": login["access_token"],
+                      "refresh_token": login["refresh_token"], "account_id": "acct-approver"}}
+    return (json.dumps(obj, indent=2) + "\n").encode("utf-8")
+
+
 def fy_order(seed_hex, sample_ids):
     tuples = [(s, r) for s in sorted(sample_ids, key=lambda x: x.encode("utf-8")) for r in (1, 2, 3)]
     seed = bytes.fromhex(seed_hex)
@@ -420,6 +438,7 @@ class Lab(object):
         self.store = j(self.home, ".sdg-eval-credentials", "1035")
         self.canary = new_canaries()
         self.all_canaries = [self.canary]
+        self.approver_login = new_approver_login()
         self.provider = {"claude": {"valid": [self.canary["claude"]]},
                          "codex": {"valid": [self.canary["codex"]["access_token"]]}}
         # Transitional only (LEGACY): the withdrawn rehearsal's store and canaries, set by setup.
@@ -451,6 +470,9 @@ class Lab(object):
                                      "[ -f '%s' ] && code=$(cat '%s')\nexit \"$code\"\n"
                                      % (SCAN_VAR, self.leaks_log, self.leaks_exit, self.leaks_exit)).encode(), 0o755)
         self.build_repos()
+        # `approve` scans the report for this login and refuses without it (A136 D7).
+        os.makedirs(j(self.home, ".codex"), mode=0o700, exist_ok=True)
+        wb(j(self.home, ".codex", "auth.json"), approver_auth_bytes(self.approver_login), 0o600)
         if provision:
             self.write_store(self.store, self.canary)
         if self.legacy:
@@ -546,7 +568,7 @@ class Lab(object):
         wj(self.provider_path, self.provider)
 
     def forbidden_output(self):
-        out = [self.base, self.home, os.path.realpath(ROOT)] + self.needles
+        out = [self.base, self.home, os.path.realpath(ROOT)] + self.needles + list(self.approver_login.values())
         for can in self.all_canaries:
             out.extend(canary_values(can))
         return out
@@ -885,13 +907,24 @@ def record_object(lab, commit, model=APPROVER[0], effort=APPROVER[1], verdict="a
             "checks": checks if checks is not None else {c: "pass" for c in APPROVAL_CHECKS}}
 
 
-def record_file(lab, name, *objects):
-    """A report as the approving Reviewer writes it: prose, and each object (or raw string) as its own line."""
+def home_record(home):
+    """The bytes of the `codex-home` record a Codex launch writes beside its report (A136 amendment 3; S946): the
+    resolved path of the home and one newline."""
+    return (os.path.realpath(home) + "\n").encode("utf-8")
+
+
+def record_file(lab, name, *objects, home=None, folder=None):
+    """A report as the approving Reviewer writes it: prose, and each object (or raw string) as its own line. Beside
+    it, `codex-home` names the approver's Codex home, by default the lab HOME's `.codex`; an arm that runs `approve`
+    with CODEX_HOME set passes that home. `approve` reads the record from the report's directory (`folder`, default
+    the lab's base)."""
     lines = ["# Manifest approval", "", "Prose of the approving Reviewer. It names samples by ID only."]
     for obj in objects:
         lines.append(obj if isinstance(obj, str) else json.dumps(obj, sort_keys=True))
-    path = j(lab.base, "record-%s.md" % name)
+    folder = folder or lab.base
+    path = j(folder, "record-%s.md" % name)
     wb(path, ("\n".join(lines) + "\n").encode("utf-8"))
+    wb(j(folder, "codex-home"), home_record(home or j(lab.home, ".codex")))
     return path
 
 
