@@ -43953,3 +43953,50 @@ Files: QA the test files and `TEST-SCENARIOS.md`; Developer `skills/role-contrac
 **Violated when:** a second security checklist exists; a trigger row changes or a question starts the deeper review; the text limits the checklist to trigger changes; a script blocks on the report line; the threat model calls T3 or T4 closed.
 
 **Effort:** Architect small; QA medium (the freeze pair, the S849 copy, one or two cases, S1349); Developer small; Reviewer small, plus one line per later round.
+
+#### A146 addendum 1 — The checklist and the threat model are reviewed, not tested by wording; the freeze link stands after #1022 (#1169; follows #1022's rule and #748) — Planning 2026-12-26
+
+**Why.** After A146 was written, `main` got the rule in `write-spec`, "Which criteria get a test" (#1022), and `docs/threat-model.md` with S1349 (#748). A146's Seams 1 and 3 and the last bullet of Decision 4 ask for tests that this rule rules out. The checklist text, its place, the report line and Decisions 1, 2, 3 and 5 stand unchanged.
+
+**1. Contract text (replaces Seam 1): group B, no test case.** The checklist is an instruction with an effect. The effect is not on the rule's closed list of high effects (scenario artifact, test provenance, test oracle, a review-only scenario's group and guard), so the whole-file freeze may guard it. S849 is that guard: it compares `skills/role-contracts/SKILL.md` byte for byte with the allowed text, so a lost or reversed sentence turns it red.
+
+- QA writes one scenario for AC1 to AC5, with `**Review-only:** no test case; guarded by S849 (#1169)` on the line after its heading. It holds A146's text as the accepted words.
+- What Seam 1 listed as assertions and controls is now what the Reviewer reads for. That includes "no second checklist in `skills/`", which no script can recognise.
+- No row in `test/fixtures/critical-rules.tsv`: that table is for group C.
+- Red before green comes from the freeze: S849 is red at QA's head, with the pair registered, and green once the Developer adds the text.
+
+**2. Samples (Seam 2 stands, made precise).** Both sample diffs and QA's walk-through stand in QA's Test report, marked as samples. They are not files in the repository, since no test would read them.
+
+**3. Threat model (replaces Seam 3 and the last bullet of Decision 4): group A, no test case.** The document is information.
+
+- QA writes one scenario for AC7, with `**Review-only:** no test case (#1169)`. It holds the content that Decision 4 lists.
+- S1349 gets no new assertion. QA only takes `#1169` out of its list of planned items, in the case and in the scenario's Then line, and "or checklist" out of its counterexample: the checklist is then in place, so requiring "planned" beside its number would be a wrong oracle. S1349's other wording checks (finding `s1349-pins-information-wording`) stay with #1173.
+
+**4. Threat model text, for the Developer (adds to Decision 4).** Three sentences on `main` become untrue or incomplete with this change:
+
+- The introduction says the checks in place are those at `0ada4de` "plus the check that #748 adds". It must also name the checklist (#1169).
+- T3 says that no check looks in incoming text for injected instructions. That stays true only for an automated check, and for text outside the change under review.
+- T3's "each planned to narrow part of this" speaks of two items; only #1171 is left.
+
+The other deferred findings on this document stay with #1173.
+
+**5. The byte freeze.** #1022 added a link and a place control after A146 was written. `AMENDMENT_CHAIN` lists #1169 once, directly after #1022 and before #1047. That keeps every place rule that S849 asserts. In `backlog-698-exact.py` the #1169 step starts from `expected_1022`, the #1076 step starts from its result, and the omission controls of #1010 and #1022 apply the #1169 pair too. The anchor line still occurs once in the contract, and in no pair file.
+
+**6. Affected checks (replaces A146's list).** #1022 removed `s207`, `s285`, `s989`, `s1013` and `s1014`.
+
+- The freeze and its chain: `s725`, `s849`, `s855`, `s1015`, `s1050`, `s1111`, `s1189`, `s1215`, `s534`, `s544`, `s548`, `s593`, `s626`, `s627`, `s659`, `s709`, `s764`, `s847`.
+- The contract's other readers: `s154`, `s158` to `s160`, `s164`, `s180`, `s203`, `s238`, `s343`, `s378`, `s742`, `s805`, `s980`, `s981`, `s1214`, `s1270`, `s1271`, `s1298`.
+- The document: `s1349`, `s1350`.
+- The review-only markers: `s147`.
+- The changelog entry: `s284`, `s286`, `s1191`.
+- Statics: `./check --no-tests`.
+
+The other cases that load `merge-risk-646.py` or `release-ancestry-1052.py` test merge behavior, not this text; CI runs them.
+
+**AC consistency:** none contradicted or narrowed. AC1 to AC5 and AC7 are met by Review against the accepted words, with S849 as the guard of the contract text.
+
+**Falsifying check.** With one checklist sentence removed or reversed in the contract, S849 is red. `check-scenario-file-sync.sh` accepts both markers. S1349 is green on a document that names #1169 as in place.
+
+**Violated when:** a test asserts wording of the checklist or of the T3 and T4 text; S1349 gains an assertion here; the #1169 pair is missing from the freeze while the scenario names S849 as its guard.
+
+**Effort:** QA small to medium (the freeze pair, the S849 copy, two review-only scenarios, one removal in S1349); the rest as in A146.
