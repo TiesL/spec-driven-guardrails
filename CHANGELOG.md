@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1160: A suite run now removes its own temporary files. Everything a run makes
   lies in one `sdg-test.*` directory below `TMPDIR`; a case's part goes when the
   case ends, before its worker starts the next one, and a watcher in its own
@@ -24,8 +23,7 @@ point.
   run names its directory. The harness never works inside a git repository: when
   `TMPDIR` lies in one, a run or case uses the user's temporary directory or
   `/tmp` instead, or stops.
-- #1148: Trial-run safety before the #1035 controlled first run. A changed
-=======
+
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
 This release closes a gap that made the merge guard skip all its checks without
@@ -75,7 +73,6 @@ model-record command. The merge-risk panel is in preparation and not active.
   blocks (`check-no-quote-break.sh`, #228).
 - #1148: Trial-run safety before the #1035 controlled first run. The merge-risk
   panel stays in preparation, not active. A changed
->>>>>>> origin/main
   stored corpus starts no session (`corpus-drift`). Every operation that reads
   the planned manifest compares it first (`approval-mismatch`), and `report`
   also compares the sealed copy. `grade` refuses changed delivered files
