@@ -23,6 +23,9 @@ def run(document, gh='stable'):
             (root / name).mkdir(parents=True)
         for name in ('test/lib.sh', 'lib/git-env.sh', 'adapters/codex/INSTRUCTIONS.md', 'test/fixtures/permission-baseline-flags.tsv'):
             shutil.copyfile(ROOT / name, root / name)
+        # lib.sh sources this file (A143 amendment 4); guarded so the copy holds before it exists.
+        if (ROOT / 'test/remove-tree.sh').exists():
+            shutil.copyfile(ROOT / 'test/remove-tree.sh', root / 'test/remove-tree.sh')
         shutil.copyfile(SOURCE, root / 'test/cases/s380.sh')
         (root / 'adapters/codex/permission-baseline.md').write_text(document)
         # Tools needed by S380/lib.sh, deliberately excluding installed gh.
