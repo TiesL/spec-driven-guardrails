@@ -44019,6 +44019,127 @@ The base named at the top stays the one the design was read at. The points below
 - **Calls of `mktemp` without a template (Work split):** #1163 removed the S191 and S210 case files. S192, S238, S239 and `agent-dispatch-helpers.sh` remain.
 - **Affected cases (Work split):** #1163 removed the S1209 case file, so the merge-risk range S1197-S1209 ends at S1208.
 
+#### Amendment 7, 2026-12-26 — The cases do less: a leak report in the runner, S274 with the lint alone, a sync validator without a process per item, and K4 (#1165 AC1-AC8; D225)
+
+Read at `0da3d95122aab3767c9f35c8a1bc3e5e2cc61a82`, which contains #1160. [V] is read there or in `out/1165-data/`; (recalled) is platform knowledge not run here. Nothing was built, run or timed for this entry.
+
+D225 approves C1 with the `mktemp` stand-in kept, the milder C2, C4 and K4. C3 and the full C2 are out. This amendment replaces A143 D1's rule that no `mktemp` shim goes on `PATH`.
+
+**C1: the leak report.** All of it is in `test/run.sh`, with no new file, so the copies of the harness need nothing new.
+
+*The stand-in.* After the run directory is made and before any case starts, the runner writes `<run directory>/shim/mktemp` and puts that directory first on `PATH` for the cases only, not for itself, `xargs` or the watcher.
+
+- The real `mktemp`'s absolute path is written into the script. It reads no variable for it, because cases clear their environment.
+- It changes only S1109's two forms, `mktemp` and `mktemp -d`, and only when `TMPDIR` is a directory that can be written and searched. Then it makes the file below `TMPDIR`, with the template `tmp.XXXXXXXXXX`. Every other call reaches the real `mktemp` unchanged.
+- The `TMPDIR` test keeps what BSD `mktemp` does with an unusable `TMPDIR`. S736 A3-3 probes exactly that and would otherwise take its other branch [V].
+- If the real path is not found, or `mktemp` does not resolve to the stand-in with its directory first, the run exits non-zero and starts no case. A blind report is never green.
+
+*The report.* After a case ends and before the worker removes anything, `run_one` lists the case's `TMPDIR`.
+
+- Any entry is a leftover, and so is a listing that fails. A `TMPDIR` that the case removed is clean.
+- A leftover adds one line to the case's log, `FAIL: <name> left in its TMPDIR: <up to five entries, then the number of others>`, and turns a status of 0 into 1. A status that is already non-zero stays. Timing and status are written after this.
+- The end report and its summary lines are unchanged, so the evidence script reads what it reads today.
+- The listing is one look at the case's end, with no wait and no retry. A process that a case leaves writing there is that case's defect.
+- A worker that dies writes no status, and the run is red already.
+
+*Kept runs* (`TEST_KEEP_SANDBOX=1`, `MRR_KEEP`) are not judged, because keep leaves every sandbox in `TMPDIR`. The runner's keep line says so.
+
+*Nested runs.* A nested runner is the same runner. It judges its own cases, with its own stand-in (on top of the outer one, which is harmless) and its run directory inside the outer case's `TMPDIR`. It waits for its watcher before it returns. A case that stops a nested run waits for the files to go, as S1336 does.
+
+*One switch, `TEST_LEAK_REPORT=off`.* The probe cases of S1334, S1338 and S1339 leave files on purpose and those scenarios assert the verdicts of their runs [V]. With the report on, they go red.
+
+- The switch turns off the verdict of that run only. The runner says so on stderr.
+- The runner unsets it before it starts a case, so no nested run inherits it.
+- Its only user is `r1160_run` in `test/fixtures/run1160.sh`. No probe, assertion or scenario text of the three changes.
+- The evidence script starts the suite with `env -i` [V], and no CI workflow sets the switch.
+
+*S1109 afterwards.* It no longer runs the set again. It still fails when fewer than fifteen of the set's case files exist, and each of them still runs once as its own case, with the stand-in and a fresh `TMPDIR` as before. The rewritten scenario says fifteen, not sixteen.
+
+- Its controls run through a copy of the real harness in the sandbox, with `TEST_JOBS=1`, so the report that judges them is the runner's own.
+- That nested run gets a `PATH` without any entry below a `sdg-test.*` directory. Otherwise the outer stand-in would catch a bare `mktemp` even if the runner made none.
+- Planted, each in its own case: `mktemp -d`; `mktemp`; Python `tempfile`; a `test/lib.sh` sandbox whose trap is removed; a leak in a case that also exits 3; and a clean case. It asserts the runner's exit, the verdicts, the leftover named per case, and none for the clean one.
+- A kept run and a switched-off run of a leaking control pass and say why.
+
+*What is not known.* How many cases turn red. The case traps I read either call `sandbox_destroy` or remove their own files [V, a search for `EXIT` traps], so reds would mostly come from production scripts and tools, and only a run shows them. Make one full discovery run before P5; the PR's CI runs the whole suite on both platforms. Each red is fixed in its case or fixture. A cause in a production script, or a tool that writes a cache into `TMPDIR`, goes to the maintainer (AC5).
+
+*Blind spots,* the same as S1109's stand-in today: `/usr/bin/mktemp`, `mktemp -t` (recalled), a case that resets `PATH` or unsets `TMPDIR`. No tracked code calls `mktemp` with `-t`, `-p`, `-q` or `-u` [V]. That `xcrun` keeps its cache outside `TMPDIR` is recalled; S1109's fresh directories stayed empty in the run at `6520992` [V].
+
+**C2: S274 judges each fault with the lint alone.**
+
+- A second helper runs `python3 "$SANDBOX/tree/lib/one-definition-lint.py" "$SANDBOX/tree"` with `PYTHONDONTWRITEBYTECODE=1`, the command `check` uses. `red` and `green` use it and keep their three assertions: non-zero, the category, exactly one line for category and path.
+- The three `check` calls: green on the unchanged copy; red on the first planted fault, with its `one-definition: pattern: scratch-429.sh:` line, besides its lint call; green at the end on the tree with the allowed messages and examples, which also carries `this lint can be evaded`.
+- Ten faults, each red through the lint and green after its removal. The loop of five forms has no green between them today; AC6 asks for it, so it gets one.
+
+**C4: where the time goes.** `check-scenario-file-sync.sh` starts a process for every item: `basename` and `sed` for each case file, `printf | tr` for each header token, and a `grep` for each claimed ID. With about 870 case files and 1119 headings, 145 of them review-only [V], that is some thousands of processes. This is read from the code, not profiled. Alone it takes 11.55-12.06 s (P4 [V]); my own timing was refused.
+
+**Decision: the same script, structure and output order; four places use bash builtins for ordinary input and keep today's command for everything else.** Unusual input then behaves as today because it runs today's command.
+
+| Today | Builtin, for ordinary input | Today's command stays for |
+|---|---|---|
+| `basename "$f"` | `${f##*/}` | nothing; every match ends in `.sh` |
+| `sed -n '2p' "$f"` | two `IFS= read -r` | a path that is not a readable regular file |
+| `printf … \| tr -d '[:space:]'` | `${token// /}` | a token with anything but ASCII letters, digits, spaces and hyphens |
+| `grep -qE "^$id " "$heading_ids"` | `case "$known_ids" in *" $id "*)` | an ID with anything but ASCII letters and digits, which `grep` reads as a pattern |
+
+The two reads of `TEST-SCENARIOS.md`, the `uniq` pipelines and the `grep` calls that only build an error message stay. `read` drops NUL bytes and can depend on the locale for invalid bytes (recalled). Do not set `LC_ALL` for the whole script, which would change the `tr` and `sort` that stay; the comparison cases settle both. Expected: under 2 s alone (estimated). If the median of three runs is above 3 s, the Developer stops and reports.
+
+**C4: the comparison (AC7).** `test/fixtures/sync-compare-1165.sh <old> <new>`, written by QA. It is evidence, not a test case: the suite does not run it, so it does not freeze the validator for later work. Old is `git show 0da3d95…:check-scenario-file-sync.sh`.
+
+- For each case it builds one directory. It copies first the old and then the new script to the same path, so `$0` is equal, runs each with the same arguments, and compares exit status, stdout and stderr with `cmp`. Once under `LC_ALL=en_US.UTF-8` and once under `LC_ALL=C`.
+- Outcomes: the repository at the head (success line with counts); a tree without markers (plain line); no argument; a missing directory; no `TEST-SCENARIOS.md`; no `test/cases`.
+- One case for each of the other twelve messages: bad range start; bad range end; near-miss marker; misplaced marker; guard named twice; guard without heading; guard without a claiming file; claimed ID without heading; marked and claimed; heading without file; ID claimed twice; duplicate heading. Also a `pending_excluded` entry written into both scripts, and one tree with all faults.
+- Inputs at the edges: a token with `.`, `*` or `[`; with a tab, U+00A0 or an invalid byte; a lone lead byte before the newline of line 1, and of line 2; CRLF; a NUL byte in line 2; a one-line file without newline; an empty file; a header without ` — `; an unreadable file; a directory named like a case file; a name with a space; a mixed-prefix and a reversed range.
+- Planted differences: it also compares old with two changed copies of new, one with a changed message word and one that always exits 0, and fails unless both are reported, or if a change did not apply.
+- Record, on the PR and linked from the Pipeline log: the command, both `git hash-object` values, the bash and macOS versions, one result per case and locale, and the two planted results. Make it from the candidate before the commit that replaces the script, and again when the script's hash changes.
+
+**K4.** `Lab.env()` in `matrix.py` adds `CHECK_SKIP_SHELLCHECK` to the names it passes through. The suite sets it (A123), so S1096's three `check` call sites skip shellcheck, and a case run by hand without it behaves as today. Only `s1096` calls `check` there, and the runner under test calls none [V]. Shown once, not asserted in the suite: S1096 with the variable set and a recording `shellcheck` first on `PATH` records no call.
+
+**Seams for QA.** All exist: the real `test/run.sh` with probe cases in a copied harness (S1109); `check-scenario-file-sync.sh [dir]` with its status and both streams (S147, S1296, S1297, the comparison); S274's own two commands; `Lab.env()` through S1096. No test hook beyond the switch.
+
+**Scenarios.** S1109 (text and case rewritten) and S274 (text and case). No other scenario text changes, and no new ID is needed. Fixtures: one line in `run1160.sh`, one in `matrix.py`, and the comparison script.
+
+**Per AC.**
+
+| AC | Shown by |
+|---|---|
+| AC1 | P1 and P5, below |
+| AC2 | user plus system seconds of the same two runs; the worker default unchanged in the diff; S1109's nested run at `TEST_JOBS=1` |
+| AC3 | the diff (two scenario texts, two fixture lines, assertions kept) and a green full run |
+| AC4 | S1109's controls, S274's ten faults; the other controls are untouched |
+| AC5 | S1109's arms, then a green full run |
+| AC6 | S274's diff; red with the lint unwired from `check`, and with the lint made to exit 0 |
+| AC7 | the comparison record; S147, S1296 and S1297 unchanged and green |
+| AC8 | S1096 green with its assertions unchanged, and the one-off record of no `shellcheck` call |
+
+**AC1 is measured** by the orchestrator, under `heavy.lock`, both runs on the same day, in a scratch clone with full history: `/usr/bin/time -p /bin/bash test/run.sh`, `TEST_JOBS` and `TEST_SHARD` unset, at the PR's merge base (P1) and at the PR head with that base (P5). Record the SHA, UTC times, load before and after, exit code, `Suite wall time`, `Sum of case wall time` and user plus system seconds. Both time ratios at most 0.90, CPU not above the baseline. If a ratio is within 3 points of 0.90, repeat both and report all four. Start P5 only after a green discovery run.
+
+**AC1 is at risk, more than the card shows.** On the card's baseline of 19141 s, 90% needs about 1900 s. C1, C2 and K4 give about 1250-1350 s (estimated). C4 must give the other 550-650 s. S147's seven direct full-tree runs of the validator give about 70 s of it (estimated). The rest falls on about 57 remaining `check` calls (the card's 72, less 15): about 9-10 s a call inside a run, or about 6 s on a call run alone (a call in S274 takes about 1.5 times as long inside a run). Run alone, `check` takes 16.2 s and the sync validator, also alone, 11.6 s [V]. 90% needs what is left of `check` to take under about 10 s. Its other steps run one `bash -n` per shell script (979 tracked `*.sh`) and one Python per `*.py` file (99) [V counts, not timed], and I do not know whether they stay under that. **Measure the best case before anything is built** (about two minutes, orchestrator): `CHECK_SKIP_SHELLCHECK=1 ./check --no-tests <copy>`, three times each, with the copy's `check-scenario-file-sync.sh` executable and not executable (`check` then skips it). If the difference is under 6 s, do not expect 90%: tell Product and the maintainer then. Making other steps of `check` faster is not approved.
+
+**Rejected.**
+
+- *C1:* no stand-in (loses bare `mktemp` on macOS); a stand-in or a report only for S1109's set (AC5 is every case); probe cases that clean up (empties S1334's check); judging only the outermost run (S1109 needs the real report in a nested one).
+- *C4:* a rewrite in Python or one `awk` pass (every message and parsing quirk written twice, and `check` runs this validator without `python3` too); running the items in parallel (AC2); cached results.
+- *K4:* setting the value at the three call sites (also skips it in a run by hand).
+
+**Work split.**
+
+- *QA:* S1109 rewritten, red first; S274 (green before and after; its falsifiers above); the line in `run1160.sh`; K4; the comparison script.
+- *Developer:* `test/run.sh` (about 40 lines), `check-scenario-file-sync.sh` (about 30), the comparison record, the CHANGELOG bullet.
+- *Affected cases:* S147, S170, S274, S375, S736, S838-S841, S895, S896, S1052-S1055, S1068, S1069, S1096, S1100-S1109, S1111, S1113, S1114, S1130, S1132, S1134, S1236, S1296, S1297 and S1334-S1340.
+
+**AC consistency (Product decides).**
+
+1. **AC5, "every run through `test/run.sh`":** narrowed. A kept run and a switched-off run are not judged. Without the switch, AC5 contradicts AC3 on S1334, S1338 and S1339. I read it as no exemption of any case of the suite; if Product reads it as one, it goes to the maintainer.
+2. **AC5, bare `mktemp` on macOS:** seen only where the stand-in is reached; see the blind spots.
+3. **AC7, "the record exists before the old validator is removed":** met by recording before the replacing commit; it is posted on the PR when that opens.
+4. **F117:** its limit on a bare `mktemp` in a production script no longer holds inside a run, and no PRD text says yet that a leftover turns a case red.
+
+AC1, AC2, AC3, AC4, AC6 and AC8 are not contradicted; AC1 has the risk above.
+
+**Violated when:** a case that leaves something in its `TMPDIR` is green in a run without keep and the switch; a case or a file name is exempted; the stand-in changes any call but the two forms with a usable `TMPDIR`; a case inherits the switch; S1109's controls are judged by a copy of the report; S274 has other than three `check` calls or a fault the lint does not judge; the old and new validator differ on a comparison case, or the record is for another hash.
+
+**Effort:** Developer medium (about 70 lines and the record); QA medium (S1109, S274, the comparison).
+
 ### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
 
 [V] is read at 0ada4de; (recalled) is platform knowledge not run here.
