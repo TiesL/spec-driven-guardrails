@@ -43592,3 +43592,290 @@ the four operations by signal; or a `grade` that announced a hit ends without a
 **Falsifying check.** With the entry under the v0.14.0 heading, S1191 is green; with it removed, doubled or stripped of one phrase, red. The affected checks are green on the Developer's head with no fixture edit beyond Decision 2.
 
 **Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.
+
+### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
+
+[V] is read at 0ada4de; (recalled) is platform knowledge not run here.
+
+**Decision 1: where it runs.** One step, "Personal data report (report-only)", in
+the `check` job of `.github/workflows/ci.yml`, directly after the checkout and
+before `./check`. `secret-scan.yml` stays byte-identical. S145 and S146 stay true
+unchanged.
+
+Why it cannot run for the private repository or another caller: [V] the shared
+part is `secret-scan.yml` alone (`workflow_call`), and it does not name the check.
+`ci.yml` has no `workflow_call`, so no repository can call it. No `if:` and no
+comparison of repository names is needed: the boundary is the file, not a
+condition that can be wrong.
+
+The step, not a job of its own: the job already has the full-history checkout that
+the check needs, a second `ubuntu-latest` job in `ci.yml` breaks S222 (exactly one),
+and an extra job or workflow can turn a pull request red by losing its runner,
+against AC5. Before `./check`, so that a red `./check` does not skip it.
+
+*Falsifying check (AC6):* `secret-scan.yml` differs from the merge base; it, or any
+workflow with a `workflow_call` trigger, names the check; or `ci.yml` gets that
+trigger. Live, after the merge: the first run in the private repository shows the
+Gitleaks job and no `personal-data:` line (the orchestrator records it on #748;
+that repository calls `@main`, so it cannot be seen earlier).
+
+**Amended in A56 addendum 9 §2.** "A future rule file or extra scanner is added in
+that one workflow" holds only for a scan meant for both repositories. "#748's later
+checks reach eval pushes automatically" does not hold for this check: Decision 218
+keeps it in this repository and in CI. #1170 and #1171 are also for this repository
+only, so they cannot go in `secret-scan.yml` either; where they run is their own
+design. They download a tool, so this step is no precedent for them.
+
+**Decision 2: the Module.** `.github/personal-data/report.py`, Python 3 standard
+library only, with its list `allow.tsv` beside it. Not under `lib/`, `policy/`,
+`templates/` or `skills/`: adopted projects get those. The Interface is one call:
+
+    python3 -I .github/personal-data/report.py <base-sha> <head-sha>
+
+Everything else (range, diff reading, patterns, list, masking, output) is behind
+it. It runs only local `git`, and calls no network, service or model (AC8).
+
+- **Range.** The added lines of `git diff <merge-base of the two> <head>`, rename
+  detection on, no external diff or text conversion. The workflow passes, through
+  `env:` and never inside `run:` text, `pull_request.base.sha` and
+  `pull_request.head.sha` on a pull request, and `event.before` and `github.sha` on
+  a push to `main`. One rule serves both. A line added and removed again within the
+  range is not seen; each pushed head of a pull request gets its own run.
+- **Reading.** Hunk line counts decide what is content, so an added line that looks
+  like a diff header is still scanned. Line numbers are those of the new file. No
+  path is excluded, tests included. Bytes that are not UTF-8 are replaced, not
+  fatal. A binary file is not read, and is counted.
+- **Kinds** (each match is one finding):
+  - `home-path`: `/Users/<name>` or `/home/<name>`, case-sensitive, where the first
+    slash does not follow a letter, digit, `_`, `-`, `.`, `}`, `)` or `>`, and the
+    name starts with a letter, digit or `_`. [V] So `$X/home/.codex`,
+    `<sandbox>/home/.Trash` and `/Users/<name>` itself, forms that tracked files
+    use, are not matches.
+  - `home-path-encoded`: `-Users-<name>` or `-home-<name>`, where the first dash
+    does not follow a letter, digit, `_`, `.` or `-`. [V] So the refusal code
+    `approver-home-mismatch` is not a match. The name ends at the next dash.
+  - `email`: a local part, `@`, and a dotted domain whose last label is two or more
+    letters. So an action or package version after `@` is not a match.
+
+**Output (AC4, AC5).** Fixed forms, on stdout:
+
+    personal-data: finding file=<path> line=<n> kind=<kind>
+    personal-data: done home-path=<n> home-path-encoded=<n> email=<n> binary-files-not-read=<n>
+    personal-data: did not run: <fixed reason>
+
+- The matched text is never printed, nor the line. The path is printed as `git`
+  quotes it (so it holds no line break), and each path component in which a kind
+  matches is replaced by `<masked>`: a file name can hold the data too.
+- `done` is printed only after the whole range was read; then exit 0, with or
+  without findings. Everything else is `did not run`, exit 2, with no count: wrong
+  arguments, an unknown or all-zero commit, no merge base, `git` failing, an
+  unreadable or malformed list, any other exception. Reasons are fixed texts. No
+  traceback and no `git` error text is shown, because both can hold data.
+- With `GITHUB_ACTIONS=true` the last line is printed once more as a workflow
+  annotation: `::notice::` for `done`, `::warning::` for `did not run`. The step is
+  green either way, so without this nobody sees the result. `gh run view` shows
+  annotations (recalled), and OR15 already puts that output in each Review brief.
+- **The step** has `continue-on-error: true` and `timeout-minutes: 5`, and ends in
+  `|| echo` of a `personal-data: did not run` line, for a missing script or
+  interpreter. A step stopped by its timeout prints no `done` line, so it does not
+  read as clean either. The job result stays that of its other steps.
+
+**Decision 3: the one list (AC3).** `.github/personal-data/allow.tsv`: `#` comment
+lines, and rows of three tab-separated fields, `<form>`, `<value>`, `<reason>`. The
+reason may not be empty. An unknown form or another field count is malformed. There
+are no wildcards or regular expressions, and the script holds no allowed value of
+its own.
+
+| Form | Matches | First values |
+| --- | --- | --- |
+| `email-domain` | that domain and its subdomains, case-insensitive | `example`, `test`, `invalid`, `localhost`, `example.com`, `example.net`, `example.org`, `users.noreply.github.com` |
+| `email-address` | the whole address, case-insensitive | GitHub's own `noreply` address at `github.com` |
+| `email-local` | the exact part before `@` | `git` (clone addresses), `url.git` (the same in a `git config` key, [V] used in this repository) |
+| `home-name` | the exact name in both path kinds | `lab` ([V] used in the fixtures), `runner` (GitHub's runner account), `example`, `user` |
+
+A new row is an ordinary reviewed change. A row that allows a real person's address
+or name is wrong: the list would then publish it.
+
+**Decision 4: nothing else changes (AC7).** `hooks/pre-push`, `templates/ci.yml`,
+`adopt.sh` and `secret-scan.yml` have an empty diff against the merge base. That is
+evidence for this pull request (QA and the Reviewer record it), not a suite test:
+later work may change those files. No `CHANGES.md` entry, since adopters get nothing.
+`./check` does not call the check: it takes no commit range, and its result must not
+depend on this.
+
+**Decision 5: planted samples (AC10).** A test joins each sample from parts at run
+time, inside a scratch repository. This change adds no whole home path, encoded path
+or address outside the allowed forms, and no key-shaped literal; it needs no made-up
+key. The check then also reports nothing on its own pull request. If GitHub refuses
+a push: no bypass, and the message goes to the manager without the value.
+
+**Decision 6: the security document (AC1, AC9)** is `docs/threat-model.md`, not
+`SECURITY.md`, which GitHub presents as the way to report a vulnerability. `docs/`
+does not go to adopters. The Developer writes it from #748's table. It holds:
+
+1. T1 to T7, each with who is hurt, the check that exists, where it runs (pre-push,
+   GitHub on push, CI, per Review, per release) and what is not covered. Only what is
+   on `main` with this change counts as in place; #1169, #1170, #1171 and #887 are
+   named as planned.
+2. Decision 219: secret scanning and push protection, for this repository only, not
+   adopters, and made-up or unrecognised key forms do not test it. The anonymous
+   address is the default for new commits on the maintainer's Mac only; history is
+   untouched. GitHub's e-mail block is not confirmed as switched on, and looks only
+   at the author address of the most recent commit in a push; tags are not documented.
+   Neither e-mail protection covers home paths, file content or comments.
+3. This check's limits: added lines in CI only, so after the push; not comments,
+   commit data, history, binary files, a line removed again in the same change,
+   Windows paths, or escaped or split forms. It is a help against accidents, not
+   against someone who hides data. A pull request can change the script or the list
+   itself; Review covers that.
+4. The Gitleaks and Betterleaks dependency risk, as in #748's facts.
+5. AC9's rule for blocking, in full: at least 20 merged pull requests, at most 1
+   false alarm among them, the planted samples still caught, then a maintainer
+   decision that is its own work item. Runs on `main` repeat a pull request's lines
+   and are not counted again.
+
+**Seams for QA.** Two, both existing kinds; no new test hook or variable.
+
+1. The script's call, on a scratch repository: the four AC2 samples, each alone,
+   with exact file, line and kind; every allowed form, and the non-matches named
+   above; a domain that only ends in an allowed text is reported; the matched text
+   absent from stdout and stderr, also when it is in the file name; the closing
+   counts, zero included; each `did not run` cause, with no `done` line; an added
+   line shaped like a diff header; a base that has moved on, whose own lines are not
+   reported; both annotations. For list errors, a scratch copy of the two files.
+2. The workflow text, comments dropped: the step is in the `check` job, after the
+   checkout and before `./check`, with `continue-on-error: true`, a timeout, the
+   SHAs through `env:` and no `if:`; the boundary as in Decision 1; the check's
+   path is absent from `hooks/pre-push`, `templates/`, `adopt.sh` and
+   `secret-scan.yml`. The document's presence, its seven threats and AC9's numbers.
+
+Existing scenarios that read these files, all to stay green unedited: S145, S146,
+S1096 (E17: no non-comment `gitleaks` in `ci.yml`), S219-S222 (one Ubuntu job, no
+non-comment `macos`), S48 (a `- run:` line may only call `check`, so the step starts
+with `- name:`), S80, S83, S853. An edit needed in one of them is a conflict to
+route (OR19).
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests`; this item's
+new cases; the cases of the scenarios just named; and, for the `CHANGELOG.md` entry
+under `## Unreleased`, S284, S286 and S1191. Then one real run on the pull request:
+the step's log ends in a `done` line, and `gh run view` shows the annotation.
+
+**Rejected.** (a) A step in `secret-scan.yml` with a repository condition: breaks
+S146. (b) An input from the caller: the condition is still an `if:`, in YAML or in
+the script, and a new caller is one wrong value from running it. (c) A workflow of
+its own: sound on the boundary, but adds a runner that can fail a pull request. (d)
+A Gitleaks rule file: changes Gitleaks' arguments, and its findings block. (e)
+Excluding test files: that is where samples leak. (f) `grep` in the step: no diff
+line numbers, masking or "did not run" without the same code in shell.
+
+**Risks.**
+
+- That a timed-out or failed step with `continue-on-error` leaves the job green is
+  (recalled). The Developer's real run does not show it, as nothing fails there.
+- Two runs (pull request, then `main`) report the same lines.
+- False alarms from a new test address: use a reserved domain, or add a row.
+- [V] Tracked files already hold home data beyond `ARCHITECTURE.md` line 12512:
+  `docs/completion-live-evidence.json` has encoded home paths. The check does not
+  report them until such a line is changed. Whether they stay belongs with the
+  maintainer's open decision; not decided here.
+
+**AC consistency.** None contradicted or narrowed. AC5's "the CI job" is the `check`
+job. AC6 names `secret-scan.yml` as what both repositories call; the check meets it
+by not being there.
+
+**Violated when:** the check is named in a workflow others can call; a finding, a
+crash or a timeout changes the `check` job's result; any output holds matched text;
+a count appears after an incomplete run; an allowed form lives outside `allow.tsv`;
+or the check becomes blocking without its own work item.
+
+**Effort:** design small (this entry; no further share expected). Developer small,
+about 150 lines plus the document. QA small to medium.
+
+### A144 addendum 1 — A file name is shown whole or not at all; a masked one is found by its blob id (#748 AC4; finding `home-path-across-components`, Review round 1 on PR #1172) — Planning 2026-12-26
+
+**Defect (design).** A144 Decision 2 masked each path component in which a kind
+matches. A home path contains slashes, so no single component can match it, and the
+report printed it. Running the same patterns on the whole path is not enough
+either: they skip a match whose first slash follows a letter (a tree under a
+directory) or is missing (a tree at the repository root).
+
+**Decision. Replaces the second sentence on the path in A144 Decision 2, "Output",
+first bullet** ("each path component in which a kind matches is replaced"). The rest
+of Decision 2 stands: the finding patterns, the counts and the other line forms.
+
+1. **Whole or not at all.** If a path is *suspect*, all of it is replaced:
+
+       personal-data: finding file=<masked:<blob>> line=<n> kind=<kind>
+
+   `<blob>` is the full id of the file's new content, from the diff's own `index`
+   line (`--full-index`). Any other path is printed as before.
+2. **Suspect** is one test, wider than the finding patterns on purpose. Put `/`
+   before the path. It is suspect if any of these occurs anywhere in it:
+   - `/Users/` or `/home/`, then a letter, digit or `_`;
+   - `-Users-` or `-home-`, then a letter, digit or `_`;
+   - one character that a local part may hold, `@`, and a dotted domain as in the
+     `email` kind.
+
+   There is no condition on the character before, and **no look at `allow.tsv`**.
+   "Letter" and "digit" mean the same as in the finding patterns.
+3. **Tested on two texts:** the real name (escapes undone) and the text as `git`
+   quotes it, which is what would be printed. Either one makes the path suspect. The
+   first catches data an escape hides; the second, a match an escape creates.
+4. A hunk without a readable `index` line is `did not run`, never a shown path or a
+   mask without an id.
+
+**Why no matched text can get out.** Every text a finding pattern can match holds
+one of the three forms in point 2. So a printed path that contained any matched
+text, from this line or another, would be suspect by the second text in point 3,
+and would not be printed. What replaces it is hexadecimal, and holds no `/`, `-` or
+`@`. The other fields are a number and a fixed word. A later change to a finding
+pattern must keep this: whatever it matches, the suspect test matches too.
+
+**Why the report stays useful.** `git ls-tree -r <head>` and the blob id give the
+file; the line number is unchanged. If two files share the id, they hold the same
+line. [V] At 04259cc no tracked path is suspect, so ordinary reports do not change.
+
+**Limit, accepted.** A person's name alone in a path, with no home form before it,
+is not matched text and is shown. AC4 is about the matched text.
+
+**Seam for QA.** Seam 1 of A144, the script's call on a scratch repository; nothing
+new. Case: `test/cases/s1344_personal_data_kinds_reported.sh`.
+
+*Falsifying check.* Each layout below is a file with a sample on one line. The
+made-up name or address is on stdout or stderr, or the finding lacks its line, its
+kind or a blob id equal to `git rev-parse <head>:<path>`:
+
+- a macOS home tree nested under a directory; the same at the repository root; a
+  Linux home tree at the root (so the path starts with `home/`), and nested;
+- a dash-encoded form directly after a letter inside a component;
+- an address as a component, and one in a name that `git` quotes;
+- a home tree whose folder name goes on after a space: no part of it is shown;
+- a home tree with a name that `allow.tsv` allows: masked as well.
+
+And, against masking too much: an ordinary path, one with a space, and one with a
+directory called `home` that is followed by a name starting with a dot, are shown.
+
+**Existing scenario that must change (QA):** S1344 only. Its "a matching part of a
+file name reads `<masked>`" and the two expected lines of its "masked names" block
+follow the old rule. S1345 to S1350 stay as they are.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests` and the cases
+of S1344 to S1350.
+
+**Rejected.** (a) Masking only the matched span: a name pattern stops at a space or
+a dash, so the rest of a folder name would be shown. (b) Masking the components from
+the home form on: keeps some context, but needs a mapping from the unescaped to the
+quoted text, where the next mistake would be. (c) Comparing each path with the texts
+matched in the run: exact, but says nothing about a name that differs by one
+character, and needs all findings held first. (d) A bare `<masked>`: safe, but the
+reader cannot find the file. (e) The file's position in the diff: depends on the
+rename settings of whoever counts.
+
+**AC consistency.** None contradicted or narrowed. AC4 asks for "file, line and
+kind, and not the matched text"; for a suspect path the file is given by its id.
+
+**Violated when:** part of a suspect path is printed; the suspect test reads
+`allow.tsv` or misses a text that a finding pattern matches; or a masked finding
+has no blob id.
+
+**Effort:** Developer small, about 20 lines. QA small.

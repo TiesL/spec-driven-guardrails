@@ -1,0 +1,24 @@
+# The one list of forms that report.py lets through (#748, A144).
+# One row per form: <form> TAB <value> TAB <reason>. Values are exact text,
+# never wildcards or patterns. Forms:
+#   email-domain   that domain and its subdomains, any case
+#   email-address  the whole address, any case
+#   email-local    the exact part before the at sign
+#   home-name      the exact user name in a home path, plain or dash-encoded
+# A row that allows a real person's address or name is wrong: this file would
+# then publish it.
+email-domain	example	reserved for examples (RFC 2606)
+email-domain	test	reserved for testing (RFC 2606)
+email-domain	invalid	reserved as never valid (RFC 2606)
+email-domain	localhost	reserved for the local host (RFC 2606)
+email-domain	example.com	reserved for examples (RFC 2606)
+email-domain	example.net	reserved for examples (RFC 2606)
+email-domain	example.org	reserved for examples (RFC 2606)
+email-domain	users.noreply.github.com	GitHub's anonymous account addresses
+email-address	noreply@github.com	GitHub's own sender address, no person's
+email-local	git	clone addresses of the form git, at sign, host
+email-local	url.git	the same clone address inside a git config key
+home-name	lab	made-up user in this repository's test fixtures
+home-name	runner	account of GitHub's hosted runners
+home-name	example	placeholder name
+home-name	user	placeholder name
