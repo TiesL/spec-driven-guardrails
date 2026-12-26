@@ -13,13 +13,11 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on
   pull requests, after the push. A run ends in a `done` line with counts, or
   says `did not run`. Nothing changes for adopters.
-=======
 - #1169: The Reviewer contract gains a security checklist of three questions
   under "Security review triggers". A Claude or a Codex Reviewer answers it in
   every Review round, whether or not a trigger category is touched, and reports
@@ -31,7 +29,6 @@ point.
   notice at session start until it checks its answer and adds `(meaning v5)` to
   its row. The notice blocks nothing. Projects that only use `pre-merge-review`
   get no checklist and no notice about it.
->>>>>>> origin/main
 - #748: This repository's CI now reports home folder paths and e-mail addresses
   on the lines a change adds. It names file, line and kind, never the text, and
   is report-only: it blocks nothing and runs after the push. The allowed forms

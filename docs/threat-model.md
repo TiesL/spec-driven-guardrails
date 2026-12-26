@@ -5,16 +5,10 @@ that check runs and what it does not cover (#748). It is about this repository
 and, where said, about projects that adopt it. Nothing here is a guarantee.
 
 The checks named as in place were read from the repository at commit
-<<<<<<< HEAD
-`0ada4de`, plus the check that #748 adds and the report-only trial that #1170
-adds. The GitHub settings and the
-maintainer's own settings were recorded on 2026-12-26 and were not re-read for
-this document.
-=======
-`0ada4de`, plus the check that #748 adds and the Reviewer security checklist
-that #1169 adds. The GitHub settings and the maintainer's own settings were
-recorded on 2026-12-26 and were not re-read for this document.
->>>>>>> origin/main
+`0ada4de`, plus the check that #748 adds, the Reviewer security checklist that
+#1169 adds and the report-only trial that #1170 adds. The GitHub settings and
+the maintainer's own settings were recorded on 2026-12-26 and were not re-read
+for this document.
 
 "Where it runs" means: pre-push, GitHub on push, CI, per Review, per release,
 or nowhere.
