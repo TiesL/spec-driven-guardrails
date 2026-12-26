@@ -44817,8 +44817,7 @@ patterns, and `allow.tsv` keeps its rows.
   the text cannot tell which. Reporting both would report every encoded path of an
   allowed name that goes on, against S1345. The finding's own check accepts a statement
   in **both** the list and the threat model. So the comment on `home-name` in
-  `allow.tsv` must say it too; no row changes. That needs Product's word, because #1183
-  puts `allow.tsv` out of scope. Without it the finding stays open.
+  `allow.tsv` must say it too (AC1); no row changes.
 - **`home-path-after-tag-missed`: out of this item.** A fix looks possible without
   weakening S1345: `>` can leave the look-behind, and a compiler flag can be told from a
   plain letter. [V] No tracked file outside `test/` holds a home path in either form.
@@ -44883,7 +44882,7 @@ script, so its red proof is those two scratch copies, recorded in QA's report.
 
 **Required checks (OR48(2)).** Developer: `./check --no-tests`; S1344 to S1348, S1350;
 S1356 to S1359; for the comment in `zizmor.yml` also S742; for the `CHANGELOG.md` entry
-S284, S286 and S1191. QA: those of its own changes, S849 for the fixture, and S1296,
+S284, S286 and S1191. QA: those of its own changes, and S1296,
 S1297 and `check-scenario-file-sync.sh` for the review-only markers. On the pull
 request: the report's `done` line and the trial's `done` line. No `CHANGES.md` entry:
 adopters get nothing.
