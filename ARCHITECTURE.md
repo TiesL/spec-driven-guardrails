@@ -43088,7 +43088,7 @@ A trap alone could therefore have missed all five. The larger design (D6-D8) wou
 
 **E4. What is left is reported, not swept.** At its start the runner names on stderr every other `sdg-test.*` directory in `<base>`: "another run's directory, live or left by a reboot; not removed". A name is enough for a report, because nothing is removed on it.
 
-**E5. One removal rule, no new Python file.** `remove_tree` is a shell function in a small file that `run.sh` and `lib.sh` both source:
+**E5. One removal rule, no new Python file.** (Amendment 4 replaces the four lines below and names the file.) `remove_tree` is a shell function in a small file that `run.sh` and `lib.sh` both source:
 
     rm -rf "$1" 2>/dev/null
     [ -e "$1" ] || return 0
@@ -43146,3 +43146,45 @@ It changes modes of real directories only, never of links or files: `find` does 
 - A gain named before the change is built is an estimate, and the card says so. Saved case time shortens the leg only as far as it lies in the slowest shard, divided by about the number of workers.
 
 **Violated when:** a GitHub gain rests on one shard's job or step rows, or a card does not say whether a figure was measured or estimated.
+
+#### Amendment 4, 2026-12-26 — `remove_tree` opens its root first, and lives in `test/remove-tree.sh` (#1160 AC9; QA findings `e5-removal-mode0-start` and `harness-copiers-miss-new-file`)
+
+**Finding.** On macOS, `find <dir> -type d -exec chmod …` runs nothing when `<dir>` itself has mode 000: it cannot open its starting point. E5 as printed therefore leaves such a tree. QA saw this with `/usr/bin/find` (status 1, mode unchanged).
+
+**Decision: fix the rule; the variant stays in scope.** AC9 promises removal of a tree with directories of mode 0, and a sandbox's own root is one of them. The Python function already opens its root first. `remove_tree` becomes:
+
+    remove_tree() {
+      rm -rf "$1" 2>/dev/null
+      if [ ! -e "$1" ] && [ ! -L "$1" ]; then return 0; fi
+      if [ -d "$1" ] && [ ! -L "$1" ]; then
+        chmod u+rwx "$1" 2>/dev/null
+        find "$1" -type d -exec chmod u+rwx {} \; 2>/dev/null
+      fi
+      rm -rf "$1"
+    }
+
+- **Links.** `chmod` follows a link that it gets as its argument, so the root is opened only when it is a real directory. Without the `-L` test, a root that is a link in a read-only parent would change the outside directory. Below the root, `find` without `-L` or `-H` gives only real directories to `chmod`, as before.
+- **Hard links.** No file gets a mode change, so a hard-linked outside file keeps its mode.
+- **Failure.** The last `rm` keeps its message and its status. A link that cannot be removed, dangling or not, now reaches that `rm` too; E5's `-e` test alone would have called a dangling one gone.
+- **Rejected.** `chmod -R` also changes files, and with them hard-linked outside files. `find -L` follows links. Dropping the variant from S1339 would leave a case run by hand with a sandbox that AC5 and AC9 say is gone.
+
+**The file is `test/remove-tree.sh`.** It defines `remove_tree` and does nothing else when sourced.
+
+- Not in `test/lib.sh`: the runner would have to source that file, which clears the git environment, exports variables and sets an `EXIT` trap.
+- Not in `lib/`: that directory holds the shipped code, and this function serves the test harness only.
+- `test/run.sh` sources it from its own directory before it makes any file, and exports the function to its workers. `test/lib.sh` sources it from `$TEST_REPO_ROOT/test/`. When the file is missing, each stops with status 1 and names it, as `lib.sh` does for `lib/git-env.sh`.
+
+**Copies of the harness that need the file.** It lies in `test/`, so every copy of `run.sh` or `lib.sh` that is run needs it beside them:
+
+| Copies | Where |
+|---|---|
+| `run.sh` | `s375_check_nested_suite_skips_shellcheck.sh`, `s840_runner_nested.sh`, `s1236_suite_skips_nested_shellcheck.sh` |
+| `lib.sh` | `s1286_s1152_case_runs_s1152_only.sh`; in `test/fixtures/`: `role-contract-mutations-611.py`, `override-616.py` (two places), `permission-baseline-cases.py`, `s480_release_note_oracle_mutations.py`, `s520-diagnostic-prose.py` |
+
+The last two were not in QA's list. `runner829.sh` and `run1160.sh` copy `test/*.sh`, and copies of the whole tree hold the file already, so they need nothing. S168 copies both files only to scan their text, and needs nothing.
+
+**Work split.** *QA:* the nine files above; in S1339 `direct`, one more root: a link to the outside directory, in a parent without write permission. `remove_tree` must return non-zero, leave the link, and leave the outside directory as it was. The mode-000 variants stay as they are. *Developer:* `test/remove-tree.sh` and the two places that source it, within the estimate of amendment 2.
+
+**AC consistency.** None is contradicted or narrowed.
+
+**Violated when:** a tree whose root has mode 000 stays although its parent is writable; the root is opened without the `-L` test; `run.sh` or `lib.sh` goes on without the file; or a second copy of the shell rule appears.
