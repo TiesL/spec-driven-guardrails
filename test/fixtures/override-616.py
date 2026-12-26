@@ -151,7 +151,7 @@ def wording(tmp):
 
 
 def witnesses(tmp):
-    comment ='\n'.join(line for line in (ROOT / 'test/run.sh').read_text().splitlines() if line.startswith('#'))
+    comment = '\n'.join(line for line in (ROOT / 'test/run.sh').read_text().splitlines() if line.startswith('#'))
     def attributed(text):
         return 'assumed 4 vCPU (Linux) and 3 (macOS)' in text or ('GitHub' in text and 'runner specs' in text)
     check(attributed(comment), 'S499/vCPU attribution control')
