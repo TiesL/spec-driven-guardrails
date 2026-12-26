@@ -204,7 +204,7 @@ def report(timings, out):
         if Fraction(3 * sums[largest], total) > THRESHOLD:
             text = "shard %s CPU sum is %s times the mean of the three (threshold %s)" % (
                 largest, ratio(sums[largest], total), limit)
-            lines.append("**Verdict: drift.** %s." % text.capitalize())
+            lines.append("**Verdict: drift.** The CPU sum of %s." % text.replace(" CPU sum", "", 1))
             warning = "::warning::macOS shard drift: " + text
         else:
             lines.append("**Verdict: balanced.** No shard CPU sum is above %s times the mean of the three." % limit)
