@@ -13,6 +13,16 @@ point.
 
 ## Unreleased
 
+- #885: The macOS CI of this repository now keeps every case's timing. With
+  `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
+  shard, wall time, CPU time and exit code there. Each macOS shard uploads that
+  file (30 days), and a separate workflow, `CI macOS shard report`, reports the
+  balance of the three shards after the run: a warning above 1.25 times the
+  mean, the 75 slowest cases and a candidate weights file. It is never a check
+  on a pull request and fails nothing. `test/shard-report.sh weights` builds
+  `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
+  `docs/macos-shard-balance.md`. Shard assignment does not change. Nothing
+  changes for adopters.
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on
