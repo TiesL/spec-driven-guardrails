@@ -33,8 +33,8 @@ the readers of the freeze.
 Every row below names its decision record and its repository paths in full. Every path in
 a "Paths" or "Held at R in" column exists at R
 (`git cat-file -e bf05422a82c5b402f196a1e4062581be15ab570c:<path>`), except
-`test/fixtures/backlog-698-exact.py` as it stood at the PR base (named in the S849 row of
-the kept links). Where the text below says `SKILL.md` alone, it means
+`test/fixtures/backlog-698-exact.py` as it stood at B (`git cat-file -e B:<path>`; B is
+stated once, in the derivation section below). Where the text below says `SKILL.md` alone, it means
 `skills/role-contracts/SKILL.md`.
 
 ### Dropped links (21 links, 88 pairs; one pair file each)
@@ -87,7 +87,7 @@ The record now holds eight paths with empty lists, plus the pair-only entry.
 ### Dropped inline groups
 
 Each group is a store of pairs that sat in a fixture beside the chain. The decision record
-is the one the group's source comment names at the PR base `8827944`. S593's groups were
+is the one the group's source comment names at B. S593's groups were
 in `test/fixtures/temporary-panel-645.py`; S626's group in `test/fixtures/merge-risk-646.py`.
 
 | Group | Decision record (its source comment) | Paths its pairs edit | Pairs | Held at R in |
@@ -156,8 +156,7 @@ S849's copies of the kept links' pairs: #1022 (A134 D9 and D10) 2 pairs and #116
 decision 1, addendum 1) 1 pair, all on `skills/role-contracts/SKILL.md`, written out a
 second time in `test/fixtures/backlog-698-exact.py` with their place, omission, reverse and
 extra-byte controls. They went with S849 (A142 D7, addendum 4) although the links stay. The
-copies were not at R; the fixture is named at the PR base
-`6c9ad154fdf9745213abaaae700076c1bdd2c139`, where `git cat-file -e` finds it. The shared
+copies were not at R; the fixture is read at B, where `git cat-file -e B:<path>` finds it. The shared
 consumers (S725, S626, S659) hold the links' bytes through the chain. Known limit: a change
 to the checklist text in `SKILL.md` together with `new` in the pair file is accepted, as for
 every link after a restart; the pair file's diff and S1352's fenced block are what Review reads.
@@ -212,6 +211,56 @@ that rewords the paragraph and changes `SKILL.md` with it passes every case, and
 file's diff, read at thorough Review, is what stops it. Adding rows to S1298 for the two
 paragraphs would make that stop mechanical; it costs two rows and is the maintainer's call,
 not part of this decision.
+
+### Derivation of everything this reset dropped (A142 addendum 7, #1028)
+
+The tables above are the AC7 view of the stores. This section is the completeness view:
+every file, scenario and named guard that the diff between B and the head drops or changes
+has one row, derived by three single `git` commands, never listed by hand.
+
+**B** is `git merge-base origin/main H`, stated here once as a full SHA:
+`1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Everywhere else the ledger says "B". H is the
+head that is reviewed; the keys below were derived at
+`6e7abfc7b40e710373fdc072a3d315f1ac4ee85f`. A later commit that touches only this file
+(status `A`, so never a key) or an entry of `TEST-SCENARIOS.md` that no K2 command removes
+prints the same keys.
+
+Commands (E1 and E3 of addendum 7; replace B and H by the SHAs above):
+
+1. `git merge-base origin/main H`
+2. K1, files: `git diff --name-status B...H -- test/`, statuses `D`, `M` and the old side of
+   `R`. Status `A` is no key (`s1326`, `s1327`, this file and `freeze-synthetic-1028.py`).
+3. K2, retired scenarios: the S-number of each deleted `test/cases/s<n>_*.sh` in K1, and of
+   each `### S<n>` heading that `git diff -U0 B...H -- TEST-SCENARIOS.md` removes.
+4. K3, lost guards: `git grep -n -w -E 'S(849|1015|1050|1111|1189|1215)' B -- TEST-SCENARIOS.md test policy skills hooks`
+   (the K2 numbers), minus hits in retired files (the deleted K1 files) and in the entries of
+   the retired scenarios. A hit in `TEST-SCENARIOS.md` is assigned to its naming scenario by
+   the line ranges of `git grep -n -E '^### S[0-9]+' B -- TEST-SCENARIOS.md`. Key:
+   `<naming S-number or path> names S<n>`. K3 runs at B, so no file this PR adds appears.
+5. Presence: `git grep -n -o -F -e '<key 1>' -e '<key 2>' ... -- test/fixtures/freeze-resets.md`
+   with every printed key as a pattern; a key that is not printed is missing, and each match
+   is read for its place in the first column.
+
+Counts: K1 48 keys (33 `D`, 15 `M`, no `R`); K2 6 scenarios; K3 23 keys (15 naming
+scenarios in `TEST-SCENARIOS.md`, 8 naming files). The `TEST-SCENARIOS.md` diff removes no
+`### S<n>` heading. Its one removed heading line is the old side of S1298's changed heading
+(39 rows became 52), and S1298 stays, so it is changed and not retired; its case is a K1 `M`
+key. A cell may hold several keys of one file or scenario; a deleted case's cell holds its
+path and its S-number.
+
+K2: S849, S1015, S1050, S1111, S1189, S1215 (the deleted cases `s849_`, `s1015_`, `s1050_`,
+`s1111_`, `s1189_` and `s1215_`).
+
+The Compared column is QA's reading of the removed text at B (the whole file for `D`, the
+`-` lines of `git diff -U0 B...H -- <path>` for `M`): its `fail` labels and plant or control
+names, the texts it held as copies of frozen or contract text and where those live, and every
+other path it read as an oracle. Pair files (`test/fixtures/*substitutions*.json`) are stores:
+their rows name the store and what guards it now, and their content is not read as copies or
+oracles. Named limits (addendum 7 E4): the Compared column is a reading and not proved
+complete; a file that reads a changed `M` fixture is not a key, and is named in that
+fixture's row only where the reading found it consumed the removed part; checks outside
+`test/`, guard names in decision prose and issue and PR comments are not searched; a guard
+that names a retired scenario other than by its `S<n>` token is not found.
 
 ### Re-pinned digests (S548's snapshots)
 
