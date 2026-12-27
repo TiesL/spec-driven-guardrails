@@ -44266,6 +44266,27 @@ AC2, AC3, AC4 and AC6 are not contradicted.
 
 *Work.* QA: the changed line in `side`, the `blind` arm (red first: today the case starts and the run is green), and S1109's text and "Not asserted" list. Developer: the check and its message as in 2. No AC is contradicted or narrowed. *Violated when* a run whose cases do not reach the stand-in starts a case.
 
+**Addition, 2026-12-28, after QA's round 3: the two reds of the discovery run.** Read at `e843c70b3ba62e7af73d1ce642e238d26ea2dfd9`; nothing was run. The files named here are the same on `main` at `1aa7220`. The findings are in [QA's report](https://github.com/TiesL/spec-driven-guardrails/issues/1165#issuecomment-8105774627). The report, what it judges and the named blind spots stay as they are, and no case or path is exempted.
+
+*1. S571, `s571-compiler-leaves-temp-dirs`: in the fixture, by QA, in #1165.* The two-arch `cc` call leaves four empty directories in `TMPDIR`. The compiler is not ours to fix, so the fixture that starts it owns what it leaves.
+
+- In `test/fixtures/epic-651.py`, the `cc` call alone gets a new directory of its own as `TMPDIR`, and the fixture removes that directory as soon as the build is done, also when it fails. The library and its source stay where they are.
+- No other process gets that `TMPDIR`: not the probe, not a gate run, not the case. Whatever they leave is still reported. Nothing is removed by name or pattern, and not at the end of the case.
+- *Red and green:* `bash test/run.sh s571` is red today on the four `s571-eperm-*` names. After the change it is green, with the same arms run and the same "did not run" lines as before.
+
+*2. S573, `s573-killed-scan-leaves-temp-file`: in the production script, as a bug item of its own.* [V] `model-record-gate.sh:449` makes a file in every mode, and only an `EXIT` trap removes it. A scan (`--epic-evaluate`) that the supervisor stops with SIGKILL never runs that trap. The leak is real for users too: a gate run on an epic release PR can leave empty files behind when it stops early.
+
+- [V] A scan never uses the file. Its only uses are in the loop over the closing issues (`:455-469`), and in this mode that list is empty (`:324`). **So the script makes the file, and sets its trap, only outside `--epic-evaluate`.** What a scan never makes, no kill can leave behind.
+- Not chosen: the parent, `lib/model-record-epic.py`, owning and removing the files. It would need a new agreement between two files about a path, for a file with no reader.
+- The kill itself stays SIGKILL, without a grace period: A52's cleanup depends on it.
+- *Its own item,* because #1165 changes no production script (its Limits, and "What the Reviewer judges" above). It branches from `main` and merges before #1165's next discovery run; #1165 then takes `main` in.
+- *Red and green, without timing.* An arm calls the gate directly with `--epic-evaluate` on a small context, in a process group of its own. On `PATH` it puts a `mktemp` that records each path the real one printed, and a `sort` that leaves a mark and then blocks. [V] In this mode the first `sort` is at `:474`, after the file is made. Once the mark is there, the arm kills the group with SIGKILL and asserts that no recorded path still exists. Today one does, every time. The arm first shows that its `mktemp` records, or an empty record would prove nothing, and it removes what a red run leaves. It judges by itself, because `main` has no leak report yet.
+- In #1165, repeated runs of `bash test/run.sh s573` under the report are green, with the arms and the fixture as `main` has them.
+
+*What may still show.* Bash 3.2 writes a here-string to a file in `TMPDIR` and removes its name at once (recalled). A SIGKILL between the two would leave an `sh-thd*` file. QA saw none in three runs. If one shows, report it; do not exempt it.
+
+*Work.* QA: S571's build call, here; the arm, in the bug item. Developer: the condition in the gate and a CHANGELOG bullet, in the bug item. Both small. No AC is contradicted or narrowed: AC5 holds, for S573 once the bug item is on `main`. *Violated when* a process other than that `cc` call gets the build's `TMPDIR`; a scan makes a file through `mktemp`; or #1165's own diff touches the gate.
+
 ### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
 
 [V] is read at 0ada4de; (recalled) is platform knowledge not run here.
