@@ -311,6 +311,42 @@ cases, and its pair file's diff, read at thorough Review, is what stops it.
 | `test/cases/s1214_role_base_merge_contract_wording.sh`; K3 `test/cases/s1214_role_base_merge_contract_wording.sh names S1215`, `test/cases/s1214_role_base_merge_contract_wording.sh names S849` | Removed: only a comment line (the name `backlog-1076-substitutions.json`, now "the #1076 pair file"). Its checks (E14's four edits written out in `test/fixtures/d180-wording-1076.py`, each variant reported by name) are unchanged. Its header comment (lines 10 and 14) still names S1215's pair file and S849's whole-file freezes as live, which the K3 keys show; the Review finding `kept-pair-provenance-names-dropped-stores` (round 2, `code`, low) lists that line. | A119 addendum 1 E14 (heading: #1076 AC13, AC14, AC15) | S1214 itself, with its own exact copy of E14. A comment is no guard: nothing. The stale comment lines are not edited by this run (the dispatch names the ledger and `TEST-SCENARIOS.md` as the files to change). |
 | `test/cases/s1298_shared_rule_check_meaning_and_controls.sh` | Removed: the heading's `39` and `EXPECTED_ROWS=39` (now 52): the count oracle of `critical-rules.tsv`. | A134 D7b and D14 (heading: #1022 AC1, AC3, AC11); the twelve rows by Review round 1 | S1298 itself, with 52 rows. |
 
+#### Pair files (K1: 23 `D` and `wip-706-substitutions.json` `M`; stores, their content is not read as copies or oracles)
+
+In this table a bare `SKILL.md`, `ORCHESTRATOR.md` or `orchestrator-rules.tsv` is under
+`skills/role-contracts/`, `orchestrator-scenarios.md` is under `test/behavior/` and
+`orchestrator-core-pins.tsv` under `test/fixtures/`. The bytes of the edited paths are held at
+R as stated above the tables: `SKILL.md` by S725, S626 and S659; the other four files by S725
+and S548's digests; `hooks/pre-commit` by S725 (S593 pins `hooks/`); `skills/pre-merge-review/SKILL.md` by S593.
+The pairs themselves are held by nothing once the store is dropped (the limit above).
+
+| Key (pair file) | Store (what it held) | Decision record (the Dropped links, Base table and Dropped inline groups tables above) | Guards now |
+|---|---|---|---|
+| `test/fixtures/backlog-724-substitutions.json` | #724, 7 pairs on `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `orchestrator-scenarios.md` | A65 | the three files' bytes: S725 and S548 |
+| `test/fixtures/backlog-726-substitutions.json` | #726, 2 pairs on `SKILL.md` | A68 | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-782-substitutions.json` | #782, 1 pair on `SKILL.md` | decision D2 on issue 779 (A68 area) | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-787-substitutions.json` | #787, 2 pairs on `SKILL.md` | A68 addendum 2 | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-684-substitutions.json` | #684, 21 pairs (20 under `changes`, 1 under `fold_into_link2`) on `SKILL.md`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `orchestrator-scenarios.md` | A72 | `SKILL.md`: S725, S626, S659; the other three: S725 and S548 |
+| `test/fixtures/backlog-698-substitutions.json` | #698, 4 pairs on `SKILL.md` | A78 | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-807-substitutions.json` | #807, 1 pair on `SKILL.md` | A80 | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-832-substitutions.json` | #832, 4 pairs on `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `orchestrator-scenarios.md` | A82 | the three files: S725 and S548 |
+| `test/fixtures/backlog-695-substitutions.json` | #695, 2 pairs on `SKILL.md` and `hooks/pre-commit` | A77 D4, addendum 2 D8 | `SKILL.md`: S725, S626, S659; the hook: S725 |
+| `test/fixtures/backlog-735-substitutions.json` | #735, 8 pairs on `ORCHESTRATOR.md`, `SKILL.md`, `orchestrator-rules.tsv`, `orchestrator-core-pins.tsv` | A95, A97 | `SKILL.md`: S725, S626, S659; the other three: S725 and S548 |
+| `test/fixtures/backlog-699-substitutions.json` | #699, 5 pairs on `ORCHESTRATOR.md`, `SKILL.md`, `orchestrator-scenarios.md`, `orchestrator-core-pins.tsv` | A96, A97 addendum 6 section 8 | `SKILL.md`: S725, S626, S659; the other three: S725 and S548 |
+| `test/fixtures/backlog-953-substitutions.json` | #953, 5 pairs on `ORCHESTRATOR.md` | A97 addendum 7 | `ORCHESTRATOR.md`: S725 and S548 |
+| `test/fixtures/backlog-988-substitutions.json` | #988, 1 pair on `SKILL.md` | D988-1 | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-762-substitutions.json` | #762, 1 pair on `SKILL.md` | A92 D3, D4, D5' | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-1010-substitutions.json` | #1010 (with #1108), 4 pairs on `SKILL.md` | A128 D2, D5 item 5, D205 | `SKILL.md`: S725, S626, S659 |
+| `test/fixtures/backlog-1047-substitutions.json` | #1047, 2 pairs on `ORCHESTRATOR.md` | A96 addendum 1 decisions 6-7 | `ORCHESTRATOR.md`: S725 and S548 |
+| `test/fixtures/backlog-1131-substitutions.json` | #1131, 1 pair on `ORCHESTRATOR.md` | A127 D1 | `ORCHESTRATOR.md`: S725 and S548 |
+| `test/fixtures/backlog-1076-substitutions.json` | #1076, 4 pairs on `ORCHESTRATOR.md` (1) and `SKILL.md` (3) | A119 addendum 1 | `ORCHESTRATOR.md`: S725 and S548; `SKILL.md`: S725, S626, S659; the wording: S1214's own copy |
+| `test/fixtures/backlog-1065-substitutions.json` | #1065, 1 pair on `SKILL.md` | A108 addendum 10, decisions 149 and 156 | `SKILL.md`: S725, S626, S659; its meaning by paragraph: S1298 rows `s741.3` to `s741.14` |
+| `test/fixtures/backlog-1052-substitutions.json` | #1052, 5 pairs on `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `orchestrator-scenarios.md` | A113 D11 | the three files: S725 and S548 |
+| `test/fixtures/backlog-981-substitutions.json` | #981, 7 pairs on `SKILL.md`, `ORCHESTRATOR.md`, `orchestrator-rules.tsv`, `orchestrator-scenarios.md` | A93 addendum 1 | `SKILL.md`: S725, S626, S659; the other three: S725 and S548; the three D6 sentences' meaning: S1044 to S1047 |
+| `test/fixtures/backlog-979-substitutions.json` | #979, 3 pairs on `hooks/pre-commit` | A104 decision 3 (maintainer decision 32) | the hook: S725 (S593 pins `hooks/`) |
+| `test/fixtures/backlog-762-pmr-substitutions.json` | #762's merge-risk store, 2 pairs on `skills/pre-merge-review/SKILL.md` (read by `test/fixtures/temporary-panel-645.py`; S593's `SKILL762` group is the same store) | A92 D5 and addendum 3 (the comment of `SKILL762`: "#762 (A92 D5 and addendum 3)") | `skills/pre-merge-review/SKILL.md`: S593 against R |
+| `test/fixtures/wip-706-substitutions.json` (status `M`) | The #706 base table, 20 pairs (`hooks/rules.sh` 3, `hooks/git-guardrails` 1, `hooks/pre-commit` 1, `SKILL.md` 6, `ORCHESTRATOR.md` 2, `orchestrator-rules.tsv` 5, `orchestrator-scenarios.md` 2), emptied; the record now holds the new base, `tag`, `date`, `base_provenance`, eight empty path lists and `pair_only` | A64 | the paths' bytes at R: S725 (and S548, S626, S659 as above); the record: S1326 (fields) and S725 (the pair-only entry is non-empty and carries no chain pair) |
+
 ### Re-pinned digests (S548's snapshots)
 
 SHA-256 of `git show bf05422a82c5b402f196a1e4062581be15ab570c:<path>`:
