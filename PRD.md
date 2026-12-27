@@ -4246,6 +4246,20 @@ A suite run and a case's sandbox are never made inside a git repository: when `T
 
 **Out of scope for F117:** leftovers from before this behaviour; removing what remains after a reboot, after a kill of the process that does the cleanup for a stopped run, or because a process outside the run's process group keeps writing; the sandbox of a single case run by hand and then ended by `KILL` or a reboot; files that a production script under test creates with a bare `mktemp` on macOS; a background sweeper.
 
+### F118 — macOS case timings are kept and shard drift is reported, never acted on (#885)
+
+
+**Serves:** #885 AC1-AC10; A150.
+**Status: decided, built.**
+
+On request, the test runner writes every case's timing to a file that says which selection it covers and whether it is complete; asking for it changes nothing else about a run. Each macOS shard keeps that file as a run artifact for a limited time.
+
+After a `CI macOS` run, a separate report run shows the balance of the three shards and the slowest cases, offers a candidate weights file, and warns when the largest shard CPU sum is more than 1.25 times the mean. Missing or incomplete data is named and gives no verdict. A repository command makes a weights file from the median of three complete runs.
+
+The report is advice only: it turns no pull request check red, changes no merge verdict, moves no case between shards and writes nothing to the repository. A person rebalances by hand, in a reviewed pull request, by the documented rule.
+
+**Out of scope for F118:** automatic rebalancing, shard assignment at run time, timings of the Linux suite, trend storage or a dashboard. The GitHub limits in #885 AC3 and AC8 apply.
+
 ## Non-functional characteristics
 
 ### Security
