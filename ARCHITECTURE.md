@@ -44934,6 +44934,52 @@ D223 and D224 are not touched: D224's S627 bullet already says that the table's 
 
 **Effort:** Architect small (this addendum). QA medium (run D2, write the derivation table and its rows, including S1050, S1215 and S1110). Developer small (the PR description's base and head section and its copy of the table).
 
+#### A142 addendum 7 — Three key sets that single git commands print; what each deleted or changed file compared is QA's reading in its row; the indirect readers are a named limit (#1028; F115; QA run 108 finding `k5-self-test-item-d6-chain-981-cannot-print`; replaces addendum 6 D2 K4-K7, D4's runner and commands, D5 and its falsifying check; keeps addendum 6 D1's B and K1, D3's row fields and the base-merge rule) — Planning 2026-12-28
+
+**Status.** QA stopped addendum 6 at its self-test (OR19, A12). Read at head `65769c504479fc2276991bb92dcc75d748c51455`, B `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`; nothing was run.
+
+**Finding ruling.** [V, from QA's lookups] Design defect, CONFIRMED, medium. Addendum 6's falsifying check required K5 to print a `skills/role-contracts/SKILL.md` copy for `test/fixtures/d6-chain-981.py`, whose `OLD` sentences are split over source lines or carry a dict key, while its own D5(2) states that K5 misses split copies. The check and the rule disagreed; a correct run could not pass. Widening K5's normalization (joining adjacent literals) would fix this one fixture but keep a scan of about 2,900 removed lines that QA's profile cannot run (below). The fix is the simpler form below (maintainer preference D143, relayed as input).
+
+**E1 Key sets.** Only three, each printed by one plain command:
+- K1 files: `git diff --name-status B...H -- test/`, statuses `D`, `M` and the old side of `R`. Files with status `A` (here `s1326`, `s1327`, the ledger `freeze-resets.md` and `freeze-synthetic-1028.py`) are not keys.
+- K2 retired scenarios: the S-number of each deleted `test/cases/s<n>_*.sh` in K1, and of each `### S<n>` heading that `git diff -U0 B...H -- TEST-SCENARIOS.md` removes.
+- K3 lost guards: `git grep -n -w -E 'S(<K2 numbers>)' B -- TEST-SCENARIOS.md test policy skills hooks`, minus hits in retired files and retired entries. A hit in `TEST-SCENARIOS.md` is assigned to its naming scenario by the line ranges of `git grep -n -E '^### S[0-9]+' B -- TEST-SCENARIOS.md`. Key: `<naming S-number or path> names S<n>`. Because K3 runs at B, files added by this PR (the ledger included) never appear.
+
+K4 to K7 of addendum 6 are withdrawn as key sets.
+
+**E2 Rows.** Every key is in the first column of the derivation table. One cell may hold several keys of the same file or scenario: a deleted case's K1 path with its K2 number, an `M` file's K1 path with its K3 keys, or the pair files of one chain. Besides addendum 6 D3's fields (what was compared and against what, the decision record, what guards it now or "nothing" with its limit), a row for a case or fixture code file (`.sh`, `.py`, `.tsv`, `.txt`) carries a **Compared** column. In it QA records, from one reading of the file's removed text at B, its `fail` labels and plant or control names, the texts it held as copies of frozen or contract text and where those live, and every other repository path it read as an oracle. Pair files (`test/fixtures/*substitutions*.json`) are stores: their row names the store and what guards it now, and their content is not read as copies or oracles.
+
+**E3 Coverage check.** Every step is one plain command, so QA's profile can run it and the Reviewer can re-run it:
+1. `git merge-base origin/main H`, stated once as a full SHA.
+2. The K1, K2 and K3 commands of E1, written verbatim above the table.
+3. Presence: one `git grep -n -o -F -e '<key 1>' -e '<key 2>' … -- test/fixtures/freeze-resets.md` with every printed key as a pattern. A key not printed is missing. QA confirms by reading that each match is in the table's first column.
+4. No stale row: QA reads the first column against the printed list.
+
+QA records the counts per key set, the commands and the result above the table and in its stage report; the PR description carries the table with B and H. A base merge that changes K1 or the `TEST-SCENARIOS.md` diff before the merge makes QA re-run E3 and update B. No script is committed and no profile changes.
+
+**E4 Named limits.** The derivation proves that every dropped file, scenario and named guard has a row. It does not prove: (1) that the Compared column is complete: it is QA's reading, checked by the Reviewer against the removed text; (2) indirect readers: a file that reads a changed `M` fixture is not a key. The `M` fixture's own row records what it lost, and a reader that consumed the removed part is named in that row's Compared column when QA's reading finds it; (3) checks outside `test/`, guard names in decision prose (`ARCHITECTURE.md`, `PRD.md`, `CHANGELOG.md`), and issue and PR comments; (4) a guard that names a retired scenario other than by its `S<n>` token.
+
+**Falsifying check (replaces addendum 6's).** At B...H of this PR the derivation is wrong (stop, A12, report) unless all of these hold:
+- K1 prints `test/fixtures/d6-chain-981.py`, `test/fixtures/d180-chain-1076.py` and `test/fixtures/m7-chain-1065.py` with status `D`, and the S1050 and S1215 cases with status `D`.
+- K2 prints S1050 and S1215.
+- K3 prints `S1110 names S1111` and `S741 names S1111`.
+- Presence (E3 step 3) prints every key, and no row is stale.
+- The Compared column names a `skills/role-contracts/SKILL.md` copy in the rows of `d6-chain-981.py` and `d180-chain-1076.py`, `test/fixtures/temporary-role-resources-149.txt` in the row of `m7-chain-1065.py`, and `test/fixtures/d6-texts-981.py` and the written-out pairs in S1050's row, with S1215's written-out pairs in its row.
+
+The first three items are mechanical and fail if a command's scope is wrong. The last item is the two review rounds' known gaps, which the Reviewer checks as positives against the reading.
+
+**Would K1 to K3 have caught the two rounds' gaps?** [V, from QA's counts in run 108] Yes, each now gets a mandatory row. Round 1's S741 subsection guard is the K3 key `S741 names S1111`. Round 2's S1050 and S1215 written-out pairs sit in deleted case files that K1 prints and K2 numbers, and the Compared column must state them. S1110's naming of S1111 is a K3 key. What a reading can still miss is limit E4(1). The mechanical K4 to K6 scan would narrow that limit but not close it: addendum 6 D5(1) to (3) already named its misses.
+
+**Runnability, and the reserved options.** All of E1 and E3 are single `git` commands with `-e` patterns, which QA's profile accepts (run 108 ran them). None of the reserved options is needed: no committed derivation script against Q3, no profile change, and no orchestrator run of a scratch script.
+
+**AC consistency.** [A] AC7: none contradicted or narrowed. The derivation table remains a superset of AC7's rows. AC13 is served by the PR description, as in addendum 6. No other AC moves.
+
+**Violated when:** a key printed by E1 has no row; a row's key is not printed; a case or fixture code row has no Compared column; B is stated twice or abbreviated; or the section reaches `main` without the E3 commands and their result.
+
+**Revisit when:** a Review round finds a drop that a Compared reading missed (then reconsider a mechanical K4 to K6 scan, which needs a committed script or a profile change: a spec question and a maintainer question); or the later verifier item (#1028 out of scope, Q3) is opened.
+
+**Effort:** Architect small. QA medium (E3, about 77 keys before cells are shared, plus one reading per deleted or changed code file). Developer small, unchanged.
+
 ### A143 — Every file a suite run makes lies in one run directory; each case's part goes when the case ends, and a watcher outside the run's process group removes the rest when the run ends, also by a kill (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
 
 Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open). (No longer true since 2026-12-26; Amendment 6 also names the files below that `main` has since removed.)
