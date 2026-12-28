@@ -1,0 +1,30 @@
+macos (2)	Set up job	2026-12-20T09:59:55.0000000Z Current runner version: '2.330.0'
+macos (2)	Run tests	2026-12-20T10:00:00.0000000Z Running the suite on the platform tools
+macos (2)	Run tests	2026-12-20T10:00:15.0000000Z   ok    s5_b
+macos (2)	Run tests	2026-12-20T10:00:35.0000000Z   ok    s600_d
+macos (2)	Run tests	2026-12-20T10:00:45.0000000Z   ok    s112_a
+macos (2)	Run tests	2026-12-20T10:01:05.0000000Z   ok    s602_f
+macos (2)	Run tests	2026-12-20T10:01:15.0000000Z   ok    s601_e
+macos (2)	Run tests	2026-12-20T10:01:40.0000000Z   ok    s92_c
+macos (2)	Run tests	2026-12-20T10:01:41.0000000Z Tests: 6 passed.
+macos (2)	Upload case timings	2026-12-20T10:01:45.0000000Z Uploaded 1 file
+macos (0)	Set up job	2026-12-20T09:59:50.0000000Z Current runner version: '2.330.0'
+macos (0)	Run tests	2026-12-20T10:00:00.0000000Z Running the suite on the platform tools
+macos (0)	Run tests	2026-12-20T10:00:20.0000000Z   ok    s2_y
+macos (0)	Run tests	2026-12-20T10:00:40.0000000Z   ok    s39_z
+macos (0)	Run tests	2026-12-20T10:01:10.0000000Z   ok    s400_a
+macos (0)	Run tests	2026-12-20T10:01:30.0000000Z   ok    s401_b
+macos (0)	Run tests	2026-12-20T10:01:40.0000000Z   ok    s124_x
+macos (0)	Run tests	2026-12-20T10:02:10.0000000Z   ok    s402_c
+macos (0)	Run tests	2026-12-20T10:02:11.0000000Z Tests: 6 passed.
+macos (0)	Upload case timings	2026-12-20T10:02:15.0000000Z Uploaded 1 file
+macos (1)	Set up job	2026-12-20T09:59:52.0000000Z Current runner version: '2.330.0'
+macos (1)	Run tests	2026-12-20T10:00:00.0000000Z Running the suite on the platform tools
+macos (1)	Run tests	2026-12-20T10:00:10.0000000Z   ok    s503_d
+macos (1)	Run tests	2026-12-20T10:00:30.0000000Z   ok    s121_p
+macos (1)	Run tests	2026-12-20T10:00:50.0000000Z   ok    s32_q
+macos (1)	Run tests	2026-12-20T10:01:00.0000000Z   ok    s500_a
+macos (1)	Run tests	2026-12-20T10:01:20.0000000Z   ok    s501_b
+macos (1)	Run tests	2026-12-20T10:02:00.0000000Z   ok    s502_c
+macos (1)	Run tests	2026-12-20T10:02:01.0000000Z Tests: 6 passed.
+macos (1)	Upload case timings	2026-12-20T10:02:05.0000000Z Uploaded 1 file

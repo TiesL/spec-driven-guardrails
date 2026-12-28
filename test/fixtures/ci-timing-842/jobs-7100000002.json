@@ -1,0 +1,17 @@
+{"jobs": [
+  {"name": "macos (2)", "status": "completed", "conclusion": "success", "startedAt": "2026-12-21T09:00:20Z", "completedAt": "2026-12-21T09:12:20Z", "steps": [
+    {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1, "startedAt": "2026-12-21T09:00:20Z", "completedAt": "2026-12-21T09:00:30Z"},
+    {"name": "Run tests", "status": "completed", "conclusion": "success", "number": 2, "startedAt": "2026-12-21T09:00:30Z", "completedAt": "2026-12-21T09:12:10Z"},
+    {"name": "Complete job", "status": "completed", "conclusion": "success", "number": 3, "startedAt": "2026-12-21T09:12:10Z", "completedAt": "2026-12-21T09:12:20Z"}
+  ]},
+  {"name": "macos (0)", "status": "completed", "conclusion": "success", "startedAt": "2026-12-21T09:00:40Z", "completedAt": "2026-12-21T09:16:40Z", "steps": [
+    {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1, "startedAt": "2026-12-21T09:00:40Z", "completedAt": "2026-12-21T09:01:00Z"},
+    {"name": "Run tests", "status": "completed", "conclusion": "success", "number": 2, "startedAt": "2026-12-21T09:01:00Z", "completedAt": "2026-12-21T09:16:20Z"},
+    {"name": "Complete job", "status": "completed", "conclusion": "success", "number": 3, "startedAt": "2026-12-21T09:16:20Z", "completedAt": "2026-12-21T09:16:40Z"}
+  ]},
+  {"name": "macos (1)", "status": "completed", "conclusion": "success", "startedAt": "2026-12-21T09:00:30Z", "completedAt": "2026-12-21T09:10:30Z", "steps": [
+    {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1, "startedAt": "2026-12-21T09:00:30Z", "completedAt": "2026-12-21T09:00:40Z"},
+    {"name": "Run tests", "status": "completed", "conclusion": "success", "number": 2, "startedAt": "2026-12-21T09:00:40Z", "completedAt": "2026-12-21T09:10:20Z"},
+    {"name": "Complete job", "status": "completed", "conclusion": "success", "number": 3, "startedAt": "2026-12-21T09:10:20Z", "completedAt": "2026-12-21T09:10:30Z"}
+  ]}
+]}

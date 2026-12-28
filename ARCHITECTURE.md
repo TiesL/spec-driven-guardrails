@@ -46507,6 +46507,91 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
+### A154 — The timing helper reports every job of a run, and `log` mode measures each job's cases from that job's lines alone (#842; the manager's decision of 2026-12-25 within D217; amends the "Until #842" bullet of A143 Amendment 3) — Planning 2026-12-26
+
+Tags: [V] read at origin/main 1aa7220, or read at 8827944 with the file unchanged to 1aa7220 (`git diff --stat 8827944 1aa7220`); [O] read on GitHub or relayed, not re-read; [A] a design choice; [N] not checked here, needs one live read or run.
+
+**Context.** The helper is `docs/measure-ci-timing.sh`. Its `runs` mode takes `["jobs"][0]` of each successful run and no other job (line 55) [V]. Its `log` mode reads a whole run's log (`gh run view --log`, line 77), splits each line into three tab-separated fields (line 86), and computes one set of markers, `ok` lines and per-case times for every job at once. Its `span = max(...)` raises when the log has no `ok` line (line 118) [V]. `CI macOS` is one job, `macos`, with `shard: [0, 1, 2]` [V: `macos.yml`], named `macos (0)`, `macos (1)`, `macos (2)` [O: PR #837's checks]. `CI` has job `check` and a call to `secret-scan.yml`, whose job `gitleaks` has no `name:` [V]. That a `CI` run on main lists `check` and `secret-scan / gitleaks` is [O]: run 51997185413 (head 8827944), read by the orchestrator and recorded in #842's body by Product run 92. AC1 and AC3 of the issue depend on it (see AC consistency).
+
+The parser's line shape (field 1 is the job, field 3 is `<timestamp>Z <text>`) is partly settled. That every `--log` line of that `CI` run starts with its job name, 174 of them with `secret-scan / gitleaks`, is [O], the same relayed read. The timestamp shape of field 3 is still [N]: no fixture or document in the tree shows a `--log` line, and no line in the tree has a tab before an ISO timestamp [V]. Decision 2 rests on field 1 being the job name.
+
+The base is origin/main 1aa7220, which holds #885 (#1179; A150). This record was first written against 8827944 and re-checked against 1aa7220 on 2026-12-28. `git diff --stat 8827944 1aa7220` lists no change to the helper, `ci.yml` or `secret-scan.yml` [V]; the helper was last changed by 9bbbab1 [V]; every line cited above is the same at 1aa7220 [V]. `macos.yml` did change (the #885 overlap below), but keeps its job id, names and matrix [V]. The section below records what #885 adds.
+
+**Module and depth.** The Module is `docs/measure-ci-timing.sh`. Its Interface is the three modes, the output lines and the exit statuses in Decision 3. Behind it, the per-job split and the per-job summary are the Depth: callers get per-job figures with no new option (Leverage), and the knowledge of GitHub's job list and log shape stays in this one file (Locality). Deletion test: without the split, the grouping would return inside the summary; without the shared summary, the figures would be written twice, once for a one-job log and once per block.
+
+**Decision 1: `runs` reports each job of a multi-job run; a one-job run is unchanged.**
+- A run with one job: rows and labels exactly as today (AC2).
+- A run with more than one job: one row, `job wall (longest job total)`, the longest of its jobs' `completedAt` minus `startedAt`. Then, for each job in byte order of its name: `<job>: queue (run created -> job started)`, `<job>: job total`, and `<job>: step: <step>` for each step. For such a run the unprefixed `queue`, `job total` and `step:` rows are not printed. The run-level rows keep their labels and values.
+- The table keeps `%-44s`. Rejected: widening the label column to the longest label. That changes the padding of the run-level rows in any table holding job rows, and AC1 says those rows are unchanged. Cost: a label over 44 characters pushes its own figures to the right.
+- Rejected: a new mode or a flag for per-job output. The Interface would grow for output the existing modes can carry.
+- Rejected: GitHub's order of the jobs. The table would depend on an order the helper does not define.
+- A run with no job contributes its run-level rows only (today an `IndexError`).
+
+**Decision 2: `log` splits the lines by job, and one summary function reports each job.**
+- The split keeps a line whose third field is a timestamp and text (as today), and takes the job from its first field. It is the only code that knows the line shape.
+- The summary is today's body (markers, region, `Tests:`, `ok` lines, FAIL lines, the duration rules, the warnings), moved into one function. Its print order does not change: FAIL lines in the order met, then the summary lines. Rejected: a second summary for blocks. The figures would live in two places, and a fix would be made twice.
+- A log with one job: no header, and the output is today's (AC2). A log with several jobs: a header line `job: <name>`, then that job's summary. The blocks follow in byte order of the names.
+- In a block, the negative-duration warning gains ` in job <name>` after its count. The one-job text does not change.
+- A job whose lines hold no `ok` line prints `no cases: this job's log has no ok line` and nothing else; the exit status is unaffected. AC3's sentence is stated for any log in `log` mode, so it covers a one-job log too, where today the helper stops.
+- A log with no job line at all: `measure-ci-timing: the log has no job lines` on stderr, exit 1 (today a traceback).
+- WORKERS is the caller's argument for every block. The helper does not infer it per job (the issue's out-of-scope note).
+- Rejected: reading the shard number from `(0)`. The helper needs only the job name, so the same code serves any multi-job run.
+
+**Decision 3: the output is the Interface.** The Interface is the three modes and their arguments (unchanged), the output lines of Decisions 1 and 2, and the exit statuses: 0 on success; 1 for a `gh` failure (unchanged) or a log with no job line; 2 for a bad mode (unchanged). The Usage block, which the helper prints on a bad mode, keeps its bytes. Only the description at the top of the file may change.
+
+**Decision 4: the seam is `gh` on PATH; no new seam.** The helper's only network dependency is the `gh` command. The real `gh` and the test's stub are two adapters, so the seam is real under the two-adapter rule. Rejected: a variable naming the executable; PATH already gives the same substitution without a change to the helper. Rejected: moving the Python out of its heredocs into a file, which would be a new module with one caller.
+
+**Decision 5: the AC2 oracle is origin/main's own output, recorded before the change.** The goldens come from the helper at the base commit of the work branch, run through the stub on each fixture, and record stdout, stderr and status. The case compares bytes with `cmp`. No copy of the old helper enters the tree. If origin/main's helper changes before QA records the goldens, they are recorded again.
+
+**Decision 6: no `gh` call, workflow, step or matrix changes.** The helper keeps its three call shapes: `run list`, `run view … --json jobs`, and `run view … --log`, with `--attempt` only when an attempt is given. `gh api` stays in `counts` only. #842 changes no file under `.github/`, so `s219_s222_macos_ci_leg`, which pins `macos.yml`, is not affected.
+
+**Decision 7: the "Until #842" bullet is superseded by this record, not edited.** A143 Amendment 3's bullet (line 43896) describes the helper before #842 and stays as history, as the earlier addenda in this file do. After the merge, `runs` reports each job and `log` reports each job's block.
+
+**Seams for QA.**
+1. The stub `gh`. Build it as `build_fake_gh` does in `test/cases/s154_review_depth_classifier.sh`: an array of lines joined with `printf`, never a heredoc inside `$(...)`, the bash 3.2 bug that case's comment records. Match the exact argv of the three call shapes, with `-R` as the helper passes it. Append each argv to a calls file. Any other argv exits 99 and writes it to stderr. A case asserts the calls: `runs` makes one `run list`, one `run view … --json jobs` per run and no `--log`; `log RUN_ID "" 3` makes one `--log` call and no `--attempt`.
+2. Fixtures in `test/fixtures/ci-timing-842/`: run and job JSON (a three-job macOS set with two runs; a one-job set; a two-job `CI` set, whose job list is [O] on run 51997185413); log text (a three-shard log; one log per shard; a log in which one shard has a negative duration; a CI-shaped log whose second job has no `ok` line; a one-job log with the `check: test suite` marker and one without; a one-job log with a FAIL line); and `golden/` (origin/main's output for each one-job fixture and for each shard's own log). A golden is never edited by hand; it is recorded again from the base.
+3. Oracles: the AC1 and AC3 expected figures are worked out by hand from the fixtures' timestamps and written into the case. They are never taken from the new helper's output.
+4. The first fixture recorded is a live read: one `--json jobs` of a current `CI` run, one `--log` excerpt of a `CI macOS` shard, and one `gh run list --workflow 'CI macOS'`. It settles the [N] items above and effect (4) of the #885 overlap.
+5. Fixture hygiene: no runner home path (`/Users/runner/…`) and no e-mail address. The report-only personal-data check (A144) reads the lines a change adds.
+6. Red first: on QA's head the AC1 and AC3 cases fail, since no per-job rows and no blocks exist. The AC2 cases pass, since they pin today's output.
+
+**Falsifying checks per AC.**
+- AC1. (a) Where `macos (2)` has the longest job total and is not first in the list, `job wall (longest job total)` equals `macos (2)`'s total. Kills: `jobs[0]` still in use. (b) Each job's `job total`, `queue` and `step` rows exist under its name, and their min, median, max and spread equal the hand-worked figures. Kills: rows that combine jobs or carry another job's values. (c) No row label names two jobs. (d) The header line and the `wall` row equal origin/main's golden for the same multi-job fixture. Kills: a moved run-level row. (e) A multi-job run prints no unprefixed `queue`, `job total` or `step:` row. Kills: the `jobs[0]` rows kept.
+- AC2. (a) `runs` on a one-job fixture: stdout, stderr and status equal the golden. Kills: any added prefix or row. (b) `log` on the one-job fixtures (with and without the marker, with a FAIL line, with a negative duration) equals each golden. Kills: a changed print order, or a warning that names a job. (c) `log` with an attempt argument on a one-job fixture equals its golden. (d) A bad mode prints the Usage block and exits 2, as origin/main does. Kills: a changed Usage block.
+- AC3. (a) Each shard's block, without its header, equals origin/main's golden for that shard's own log. Kills: figures taken from another shard, and a changed order rule. (b) Each block's `cases:` count is its shard's count, and no block carries the whole-log count. Kills: grouping that does not separate jobs. (c) The shard whose completion order differs from byte order is covered by (a); its golden follows the WORKERS-at-a-time rule. (d) Negative durations in shard 1 only: the warning sits in `job: macos (1)` and names it; no other block warns. Kills: an unnamed warning, or one in the wrong block. (e) A CI-shaped log whose second job has no `ok` line: exit 0; that job's block has the `no cases:` line; the first job's block equals origin/main's output on the whole log, when the second job's lines hold no marker, `Region:`, `Tests:` or FAIL line. Kills: the zero-case branch removed (the helper then exits 1 with a traceback). (f) `log RUN_ID "" 3` makes no `--attempt` call. Kills: an empty attempt passed as an argument. (g) Blocks come in byte order of their names: `check` before `secret-scan / gitleaks`, and `macos (0)`, `(1)`, `(2)`.
+
+**The #885 overlap (#885 is merged: #1179, A150 at 1aa7220).** #885 changes no job name, matrix value or stdout line that this helper parses [V: `git diff --stat 8827944 1aa7220`, `macos.yml`, `test/run.sh`].
+- `macos.yml` keeps the job id, the names and the matrix [V]. Each shard job gains one step, `Upload case timings` (`if: ${{ !cancelled() }}`, `continue-on-error: true`), and the test step gains `TEST_TIMINGS_OUT` [V].
+- `test/run.sh` writes its timing file beside the run. Its only new output is a stderr line when that write fails [V: line 296].
+- `macos-shard-report.yml` is a separate workflow, "CI macOS shard report", started by `workflow_run` [V]. It adds no job to `CI macOS`, as A150 says (its paragraph headed "#842") [V]. `test/shard-report.sh` takes the downloaded timing files and makes no `gh` call [V: the only `gh` in it is a comment, line 14].
+- The helper reads no #885 file: no TSV, no weights file, no shard-report output.
+
+Effects the helper does not have to handle: (1) `runs` gains a row group `macos (N): step: Upload case timings`, with samples only from runs since the merge, and the table prints no sample count. (2) Each shard's job total then includes the upload step's seconds, so a before-and-after comparison of job totals must say that the upload step sits inside the later figure. (3) The upload step's lines fall into each shard's block and carry no `ok`, `Tests:`, `Region:` or `check:` line, so no figure moves. (4) `runs` on `CI` does not see the shard report's runs. `runs` passes `--workflow` (line 41) and A150 states that the helper selects runs by workflow [V]. The report workflow's name, `CI macOS shard report`, differs from `CI macOS`; that `gh run list --workflow 'CI macOS'` does not also list its runs is [N] (recalled: `gh` takes a workflow name, id or file name), and the live read in Seams item 4 settles it.
+
+#885 changed ARCHITECTURE.md, TEST-SCENARIOS.md and CHANGELOG.md, and #842 will add to the first two. Another open branch may still conflict there; a textual conflict is resolved by keeping both entries, never by renumbering. QA takes the next free S number across main and all open origin refs; #885's S1364 to S1368 are on main.
+
+**Risks.**
+1. The timestamp shape of `--log` field 3 and the `name` field of `--json jobs` are [N]; that field 1 is the job name is [O] (run 51997185413). If a field is not as assumed, Decision 2 is wrong, and the goldens, which record today's parser, would not show it. QA's first fixture (Seams item 4) closes this.
+2. AC2's bytes: the summary moves into a function. The goldens cover each printed branch, so a changed print order fails.
+3. Mixed run shapes in one `runs` window: one-job runs print no prefix, and the table prints no sample count, so a reader cannot see which runs fed a row. Not fixed here. A sample count could be added only to tables that hold job rows, which leaves one-job output alone.
+4. Labels over 44 characters push their figures right (Decision 1).
+5. A job with a null timestamp, such as a skipped job, stops `runs` with a traceback, as `jobs[0]` does today. No workflow here skips a job, so no skip rule is added.
+6. Bash 3.2 and macOS: the stub and any new shell code follow the file's header rules (no `mapfile`, no `declare -A`). The Python keeps the syntax the file already uses; the macOS runner's `python3` is the image's.
+7. If `docs/measure-ci-timing.sh` changes on main before QA records the goldens, the goldens are recorded again from the new base.
+
+**Affected checks** (`test/cases/`, from reading, not run in Planning). New cases only: no case on main names the helper [V: `git grep` at 1aa7220, #885's cases included]. QA numbers them (OR41). `s219_s222_macos_ci_leg` pins `macos.yml`, which #842 does not change. Statics: `./check --no-tests`; its shellcheck step is warn-only [V]. The report-only personal-data check (A144) reads the fixtures' added lines.
+
+**AC consistency** (against #842's body as updated by Product run 92):
+- AC1, "a CI run with its two jobs", and AC3's named example (`secret-scan / gitleaks`): the premise is settled. Product kept it on run 51997185413 [O]. The design works per job either way.
+- AC1, "For `CI macOS` this is the leg's longest job total, with runner queue not counted": this is the row Decision 1 implements. No difference.
+- AC1, "the run-level rows … are unchanged": met literally, since the label width does not change (Decision 1).
+- AC2 and AC3 agree: a one-job log has no header, and AC3's no-case sentence applies to it too (Product run 92 kept that reading and left the sentence unchanged [O]).
+- No AC is contradicted or narrowed.
+
+**Violated when:** a one-job output differs by one byte from its golden; a row or block combines two jobs, or a job's figures come from another job's lines; the first job of a list or a log decides a figure; a job with no `ok` line stops the helper; the helper reads a #885 file or a weights file, or calls `gh api`; #842's diff touches a workflow, a step or a matrix; the Usage block's bytes change.
+
+**Effort:** Architect small (this record). QA medium: one live read, goldens at the base, per-shard logs and about six cases with the stub. Developer medium: the summary moves into one function, and the split and the per-job rows are new; no new file. Reviewer small.
+
 ### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
 
 Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or

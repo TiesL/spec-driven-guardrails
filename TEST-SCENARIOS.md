@@ -21241,6 +21241,64 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: `test/cases/s1368_shard_report_workflow.sh`.
 - Red-before-green: red because the workflow does not exist.
 
+## #842 — the timing helper reports every job of a run (A154; F43)
+
+### S1388 — `runs` reports each job of a multi-job run in rows that name it, and the longest job total as `job wall` (#842 AC1; A154 decision 1)
+**Covers:** F43
+- Given: `docs/measure-ci-timing.sh` with a stub `gh` on `PATH`; a `CI macOS` set of two runs of three shard jobs, listed in different orders, whose longest job is never listed first; a `CI` run of two jobs, `secret-scan / gitleaks` listed before `check`; a run whose job list is empty.
+- When: `runs "CI macOS" 20` and `runs CI 20` report them.
+- Then: each job has the rows `<job>: queue (run created -> job started)`, `<job>: job total` and `<job>: step: <step>` for each step, with min, median, max and spread worked out by hand from the timestamps; the row `job wall (longest job total)` holds the longest job total of each run (the longest one is not the first listed), and prints with the table's own `%-44s` padding; no per-job row lacks its job name (the unprefixed `queue`, `job total` and `step:` rows are not printed) and no label names two jobs; the rows of the jobs follow in byte order of their names, not in GitHub's order; the header line, the column heading and the `wall` row are those of origin/main's output on the same fixtures; `run list` is called once, `run view … --json jobs` once per run, nothing else. A run with no job gives its `wall` row, exit 0 and no traceback.
+- Counterexamples: `["jobs"][0]` still read; rows that carry another job's values; a `job wall` that is the first job's total; the unprefixed rows kept next to the prefixed ones.
+- Seam: `test/cases/s1388_measure_ci_timing_runs_per_job.sh`.
+- Not asserted: GitHub's live job list for a `CI` run and the exact shape of its JSON (A154 [N] items; the fixtures are synthetic, built on the shape the helper already parses).
+- Red-before-green: red because the helper reads `jobs[0]` only: no per-job row and no `job wall` row exist, the unprefixed rows are printed, and a run with no job stops with an `IndexError`.
+
+### S1389 — `runs` on a one-job run and the Usage block on a bad mode are what origin/main prints (#842 AC2; A154 decisions 1, 3, 5, 6)
+**Covers:** F43
+- Given: two `CI` runs of one job each; the helper with a mode it does not know; goldens recorded from the helper at the base commit (`test/fixtures/ci-timing-842/golden/`, made by `record-goldens.sh`, never edited by hand).
+- When: `runs CI 20` runs, and `bogus` runs.
+- Then: stdout, stderr and exit status of `runs` equal the golden byte for byte; no row names a job and no `job wall` row exists; the calls are one `run list` and one `run view … --json jobs` per run. A bad mode prints the Usage block on stderr, exits 2 and calls no `gh`, as the golden does.
+- Counterexamples: a job-name prefix on a one-job run; a `job wall` row added for one job; a changed Usage block.
+- Seam: `test/cases/s1389_measure_ci_timing_one_job_runs_unchanged.sh`.
+- Red-before-green: preservation, not new behaviour: green on the base and on every later head. It fails only if the one-job output or the Usage block changes.
+
+### S1390 — `log` measures each job's cases from that job's lines alone and reports one block per job in byte order (#842 AC3; A154 decision 2)
+**Covers:** F43
+- Given: a stub `gh` serving the log of a `CI macOS` run (`run view … --log`, every job's lines), three shards of six cases each, shard 2 listed first, completion order not equal to byte order in any shard; WORKERS 3 and an empty ATTEMPT.
+- When: `log RUN_ID "" 3` reports it.
+- Then: the output holds the headers `job: macos (0)`, `job: macos (1)`, `job: macos (2)` in that order; each block, without its header, equals origin/main's output on that shard's own log, and carries the hand-worked figures (shard 0: 6 cases, per-test sum 260 s, busy workers 2.36 of 3, and `s124_x` 80 s, `s2_y` 0 s, `s39_z` 20 s; shard 1: 250 s, 2.27; shard 2: 195 s, 2.29); no block reports the 18 cases of the whole log; the names are taken in byte order, WORKERS at a time, as today; exit 0 and no stderr; one `run view … --log` call and no `--attempt` argument.
+- Counterexamples: one set of figures for the whole log; the cases of the three shards counted together; a block for a shard that holds another shard's cases; an empty ATTEMPT passed to `gh` as an argument.
+- Seam: `test/cases/s1390_s1391_measure_ci_timing_log_blocks.sh`.
+- Not asserted: the live shape of a `--log` line (A154 [N] items; the fixture lines are three tab-separated fields, job, step, `<timestamp>Z <text>`, as the helper's parser already reads them).
+- Red-before-green: red because the helper takes the whole log as one job: no `job:` header and no block exist, and the figures are those of 18 cases.
+
+### S1391 — A negative-duration warning names the job it comes from, and only that job's block has one (#842 AC3; A154 decision 2)
+**Covers:** F43
+- Given: the same three-shard log with shard 1's last case in byte order finishing first, so that its duration is negative; shards 0 and 2 as in S1390.
+- When: `log RUN_ID "" 3` reports it.
+- Then: the block `job: macos (1)` holds `cases: 6; sum of per-test time: 230 s; busy workers: 2.09 of 3; negative durations: 1` and the warning `WARNING: 1 negative durations in job macos (1): the glob-order assumption failed …` (the one-job text with ` in job <name>` after its count); the whole output has one `WARNING` line; the blocks of shards 0 and 2 equal origin/main's output on their own logs.
+- Counterexamples: a warning without the job name; a warning in a block of another job; a warning in the whole output but outside every block.
+- Seam: `test/cases/s1390_s1391_measure_ci_timing_log_blocks.sh`.
+- Red-before-green: red because no block exists to hold the warning, and the helper's warning names no job.
+
+### S1392 — A job whose lines hold no case says so and does not stop `log`; a log with no job line stops with one message (#842 AC3; A154 decisions 2, 3)
+**Covers:** F43
+- Given: a `CI`-shaped log, with job `secret-scan / gitleaks` (no `ok` line, no marker, `Region:`, `Tests:` or FAIL line) listed before job `check` (four cases, the `check: bash -n`, `check: shellcheck` and `check: test suite` markers, WORKERS default); a one-job log with no `ok` line, with and without the `check: test suite` marker; a log of which no line has the shape job, step, timestamp, text.
+- When: `log RUN_ID` reports each.
+- Then: the `CI`-shaped log exits 0 with `job: check` before `job: secret-scan / gitleaks`; the `check` block equals origin/main's output on the whole log and carries 4 cases, per-test sum 130 s, busy workers 2.17 of 4; the block of the other job is the one line `no cases: this job's log has no ok line`. The one-job log with no case prints that line alone, with no header, exit 0, nothing on stderr. The log with no job line prints `measure-ci-timing: the log has no job lines` on stderr and nothing on stdout, and exits 1, with no traceback.
+- Counterexamples: the zero-case branch removed (a traceback, exit 1); a header on a one-job log; the no-case line followed by the marker figures.
+- Seam: `test/cases/s1392_measure_ci_timing_log_no_cases.sh`.
+- Red-before-green: red because the helper ends in `max()` of an empty set for any job without an `ok` line, and prints no block for any job.
+
+### S1393 — `log` on a one-job log is what origin/main prints, with or without the marker, a FAIL line, a negative duration or an attempt (#842 AC2; A154 decisions 2, 5, 6)
+**Covers:** F43
+- Given: one-job logs: macOS-style (no marker), with the `check: test suite` marker, with a FAIL line, with a negative duration; goldens recorded from the helper at the base commit.
+- When: `log RUN_ID "" 3`, `log RUN_ID` and `log RUN_ID 2 3` report them.
+- Then: stdout, stderr and exit status equal each golden byte for byte; no `job:` header; the FAIL line comes first, as before; the negative-duration warning has the one-job text, with no job name; the stub sees one `run view … --log` call, and `--attempt 2` only when the attempt is 2.
+- Counterexamples: a changed print order; a warning that names a job; a header on a one-job log; the attempt dropped.
+- Seam: `test/cases/s1393_measure_ci_timing_one_job_logs_unchanged.sh`.
+- Red-before-green: preservation, not new behaviour: green on the base and on every later head. It fails only if a one-job log's output or the `gh` call changes.
+
 ## #1187 — a failed evidence run keeps its suite output; the hung-fetch arms report their timing (A158; F80, F66)
 
 ### S1384 — A failing suite leaves a byte-exact copy of its output, readable by the owner alone (#1187 AC4; A158 Decision 1)
