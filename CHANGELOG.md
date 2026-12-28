@@ -79,6 +79,11 @@ point.
   run names its directory. The harness never works inside a git repository: when
   `TMPDIR` lies in one, a run or case uses the user's temporary directory or
   `/tmp` instead, or stops.
+- #1028: The contract-text freeze of spec-driven-guardrails itself now
+  restarts at each release: its base moves to the released commit and the
+  chain of approved changes made up to it is emptied, with no frozen byte
+  changed. `release-branch-workflow` gains a step for this. Adopting
+  projects have no such freeze and do not have to do anything.
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
