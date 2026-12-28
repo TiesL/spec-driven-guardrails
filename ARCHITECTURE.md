@@ -46507,6 +46507,7 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
+<<<<<<< ours
 ### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
 
 Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
@@ -47051,3 +47052,461 @@ of workflow files at that head.
 no token.
 
 **Effort:** Developer trivial in size, a few lines. QA none. Reviewer small.
+=======
+### A166 — Two S1298 rows hold the meaning of #762's Shared paragraphs, and one case runs D6's `states`, `flag` and `limit` groups on the live tree with mutants and twins (#1198; F9, F37, F38, F76; D233; follows A134, A141, A142 and PR #1186) — Planning 2026-12-28
+
+[V] is read in the tree at 43d8021; (recalled) is knowledge not run here. No test was
+run.
+
+**Context.** PR #1186 restarted the contract-text freeze and retired six cases. The
+freeze still holds the bytes of the contract files, but a link that rewrites a rule and
+registers the new text in its own pair file passes it. Two sets of rules lost the check
+of what they mean [V: `test/fixtures/freeze-resets.md`, the two group judgments]:
+(1) the two Shared paragraphs of #762 in `skills/role-contracts/SKILL.md` (S1013,
+S1014; S1015's `d4` group is gone), and (2) D6's `states`, `flag` and `limit` groups of
+`test/fixtures/d6-texts-981.py` (S1044, S1046, S1047; S1050's case was their only
+runner, and S1045 runs only `phrase`). D233: add small tests so that a rewrite of such a
+rule goes red, registered or not. The manager settled Question 1 as option A (D233, on
+Product's recommendation, 2026-12-28), with two conditions: the failure line names the
+scenario (S1044, S1046 or S1047) next to the group, and the case reads the real tree's
+text.
+
+**Modules and Interface.** No new Module. `critical-rules.py` is deep already: one
+Interface, `check(rows, read)`, with two adapters (the repository reader, an in-memory
+reader) [V]. `d6-texts-981.py` is deep too: `check GROUP ROOT` prints one problem per
+line, and ROOT is the Seam, with two adapters here as well: the live tree
+(`$TEST_REPO_ROOT`) and a sandbox copy of the three files [V]. The deletion test: a
+module per rule, or a loader that reads a pair file to find the text, would only move
+the complexity to every caller and would bring back the per-link case that S1326 and
+F115 item 6 refuse. So the work is rows in one table and one case that calls an
+existing Interface.
+
+**Decision 1: #762 gets two rows in `critical-rules.tsv`, `s1013.1` and `s1014.1`**
+(the table's `s<scenario>.<n>` form [V]), one per paragraph. One pattern holds all
+facts of a paragraph, as `s741.5` and `s741.9` do, so more rows are not needed. Shape,
+not final wording; QA fixes the text with `list` and the controls:
+
+- Anchors: `p:**A read restriction stops the work` and `p:**Run guardrails scripts by
+  their literal path`. Each occurs once in the file and its paragraph ends at the blank
+  line [V], so the section is the paragraph, and control (b) sees `section not found`
+  when the line is removed.
+- Key terms are short phrases, each carrying one fact, and every negation word stands
+  inside a key term, because the free text may hold none (S1298, D14). Between key
+  terms there are only `.{0,n}` gaps, never literal free words, which control (e)
+  would refuse. Paragraph A, in this order: `a setting`, `a permission rule or a hook`,
+  `refuses`, `an input file or a skill`, `stop the work`, `report the path`, `the tool`,
+  `the refusal text`, `never read that file through another tool`, `never change a
+  setting`, `or add a directory`. Paragraph B: `type the variable's value`, `never the
+  variable or any other \$ expansion`, `a read-restricted project`, `refuses or asks
+  about such a command`, `take the value from your dispatch prompt`, `or run printenv
+  spec_driven_guardrails_dir once`, `do not look for the checkout another way`, `stop
+  that step`, `report that the variable is empty`, `naming the script`. Deleting any
+  clause removes a key term, so the pattern fails and the row is named. A reversal
+  (`never read` to `may read`; `never the variable` to `also the variable`; `do not
+  look` to `look`) leaves the pattern without its key term. A reworded paragraph that
+  keeps every fact and changes words between the key terms passes.
+- Gap widths: the widest free stretch of the live text plus slack, except the stop
+  chain of paragraph B (`do not look for the checkout another way`, `stop that step`,
+  `report that the variable is empty`, `naming the script`), whose gaps are at most 6
+  characters. The tight chain turns an alternative inserted into the stop clause red
+  (see Decision 2).
+- The count moves from 52 to 54 [Addendum 1: 55, here and wherever A166 says 54]: the heading of S1298 in `TEST-SCENARIOS.md`, its
+  `list` line count and `EXPECTED_ROWS` in its case [V: line 57]. Nothing else in the
+  case or the checker changes. The #1186 ledger's "Reset 1" text keeps its 52 (AC11).
+
+*Rejected.* (a) One row for both paragraphs: the two paragraphs are two anchors, and a
+reversal in one would hide behind the other's match. (b) One row per fact: the same
+anchor many times, with no gain, because a pattern with every fact already fails when
+any one goes. (c) Groups in `read-block-762.py` run by a case: a new case and a read
+of a fixture for two paragraphs, against AC3, and it is the shape #1186 retired.
+(d) Reading the paragraph through the S725 pair: a registered rewrite changes what it
+reads.
+
+**Decision 2: the five forbidden tokens of S1015 (`readlink`, `find`,
+`.guardrails/source`, a Codex branch, a read of the checkout) are not held as such.**
+They are absence pins on one wording of a violation, and a row is a presence pattern.
+The meaning is the clause `do not look for the checkout another way`, with its
+negation inside a key term, so reversing or deleting it is red, and the tight stop
+chain makes an alternative inserted into it red. The fifth token (a read of the
+checkout) is that clause. [Superseded by Addendum 1, to the end of this paragraph: the
+five forms are held, by row `s1014.2` and one kept case.] What stays unheld: a new sentence elsewhere in the paragraph
+that adds a fallback (`readlink`, a `find`) and leaves the clause alone. A tail anchor
+(`$`) would hold an appended sentence, but it would also turn a harmless appended
+sentence red, which AC1's accepting twin forbids. This is the one place where the
+guard is weaker than S1015 was: see the report to the manager. AC2 allows this ("states
+why").
+
+**Decision 3: one scenario, one case, three groups on the live tree** (option A). The
+case is `test/cases/s<new>_...sh` (QA names it and the scenario), sources
+`test/fixtures/d6-texts-981-cases.sh` after `test/lib.sh`, and holds no copy of a
+sentence, no pair file, no loader variable and no chain. Order:
+
+1. *Live arms.* `d981_real states S1044/states`, `d981_real flag S1046/flag` and
+   `d981_real limit S1047/limit`. `d981_real` runs `check GROUP "$TEST_REPO_ROOT"` [V],
+   so it reads the PR's own bytes of the three files in place, read-only, and prints
+   `fail "<ID> — <problem>"` for each problem line [V]. The ID argument is the
+   scenario next to the group, which meets the manager's condition 1; the problem line
+   adds the unit (`shared:`, `or46:`, `policy:`, `or48:`). `lib.sh`'s `fail` does not
+   print the case name [V], so the ID carries it. A rewrite in a PR changes the bytes
+   these arms read, so registration cannot hide it (condition 2, AC7).
+2. *A copy of the live files.* One new helper in the shared helper file,
+   `d981_live ID`, builds `$SANDBOX/good` from the three live files (`mkdir -p` and
+   `cp`, no `git`, nothing outside the sandbox, bash 3.2 syntax). It does what
+   `d981_good` does for `sample` and leaves `d981_fresh`, `d981_plant`,
+   `d981_plant2`, `d981_caught` and `d981_positive` unchanged, so they work from it.
+   `d981_positive GROUP ID` then shows that the copy passes (the control that the copy
+   is satisfiable).
+3. *Mutants.* `d981_plant ID GROUP EXPECT LABEL OP ARGS` and `d981_plant2` with the
+   existing ops `put`, `edit`, `after` [V], each on a fresh copy of the live files, each
+   with the problem text the group prints [V] as EXPECT. They are AC5's list, grouped by
+   scenario: S1044 for `states` (state (a) removed from each of the three texts: EXPECT
+   `state (a)`; one other condition removed from each contract text, and the other
+   conditions moved inside the flag's parentheses: EXPECT `other condition missing outside
+   the flag's group`); S1046 for `flag` (a second flag added to each contract file, as
+   `after` on the unit and `edit` elsewhere in the file: EXPECT `names the flag 2 times`;
+   the condition dropped from each contract text: EXPECT `carries no condition`; the
+   policy's flag sentence naming it twice: EXPECT `names the flag more than once`); S1047
+   for `limit` (the exception removed: EXPECT `no exception for the whole ./check`; the
+   flag planted in the OR48(2) sentence: EXPECT `names the flag`; each of the two clauses
+   broken: EXPECT `the limit lost a clause`). QA may fold two plants that test the same
+   line.
+4. *Twins.* One per group, a reworded text that keeps every fact: a second new helper,
+   `d981_twin ID GROUP LABEL OP ARGS`, does `d981_fresh`, the op, then `fail`s with the
+   group's output when the group prints anything. The twin changes a word that no group
+   reads (for example `static check` in each contract unit, `CI runs it` in OR48(2)) and
+   for `flag` also a reword without parentheses, so the groups are shown to read facts
+   and not one wording, and a group that reports everything fails here.
+
+Where a mutant's key (the `edit` argument) comes from: the live sentence, as a short
+fragment that is a fact the group holds (`defines that mode`, the none-to-run clause,
+the exception clause). The facts are the stable part; a fragment that stops occurring
+once in the unit makes the helper print `the plant failed: <label>` and the case red, by
+name, which is the signal that a live sentence changed and a person must look. That is
+the cost of starting from the real files (AC5); see Risks.
+
+*Rejected.* (a) Option B, a case per group: three cases and three scenario edits for
+the same Interface; the manager decided against it. (b) Option C, S1298 rows: a row
+cannot say `once per file`, `outside the flag's group` or `names no flag` (AC4's
+reason). (c) A new op `copy` in `d6-texts-981.py`: the checks stay as they are (AC4),
+and the helper file already holds the case-side builders. (d) Mutants from `sample`:
+stable against a live reword, but they test the sample, not the live sentence (AC5);
+the live arms would still read the tree, so this is a cost trade, see Risks.
+
+**Decision 4: markers and entries** (QA's edits of its own artifacts). S1044, S1046,
+S1047 keep `Review-only` and gain the new scenario's ID in the marker list, e.g.
+`guarded by S<new>, S725, S548 (#1022)`; S1297 accepts the marker because the new case
+claims the ID [V: its refusals (f) and (g)]. S1013 and S1014 become `guarded by
+S725, S1298 (#1022)`, and their group changes from B to C in the entry text (write-spec:
+an effect and a guard that tests the meaning). The stale `Seam` lines naming a case that no longer
+exists (`s1013_...`, `s1014_...`, and the S1044, S1046 and S1047 lines) are corrected:
+the first two name rows `s1013.1` and `s1014.1`, the others name the new case and
+`check states|flag|limit`. S1013's "The exact bytes are pinned by S1015 and S725" loses
+S1015. The S1298 entry gains a #1198 bullet like its #1028 bullet.
+
+**Decision 5: AC8's evidence run is dropped for both families.** AC8 allows it when
+the design shows that S1327 and AC7 already prove it. The proof: the rows read their
+file through the repository reader of `critical-rules.py`, and the groups through
+`ROOT/<path>`; neither imports, names or is given a loader, a pair file, a chain or a
+base SHA, and S1326 arm 2 refuses a case or fixture that does. So a rewrite that
+registers its new text changes the bytes the new checks read, and the registration
+(S1327) has no path to them. The mutant is the proof (AC8's first sentence). If a
+reviewer wants the run anyway it is one evidence comment of QA, no code.
+
+**Decision 6: AC9 (QA's walk) uses these two mechanisms and no third.** [Superseded by Addendum 2: AC9's walk may use more than these two; see Addendum 2.] A row QA
+includes follows Decision 1 (a presence pattern with its negation in a key term) or
+Decision 3 (an existing group on the live tree). [Superseded by Addendum 2: these are the usual mechanisms, not the only ones.] A rule whose meaning neither can hold
+(an absence pin, a count, a place) is reported to the manager as not held and with
+that reason, not given a new mechanism (D143, S1326, F115 item 6). [Superseded by Addendum 2: a new mechanism is allowed when QA states what and why first, and a "not" goes in QA's AC9 table.] Growth beyond two
+rows and one case is stated by QA before it is written (AC10). [Superseded in its count by Addendum 1 and Addendum 2: the expected size is three rows and two small cases.] On Product's first
+reading I agree with the "Likely not" rows; the S1111 tokens are absence pins
+that `s741.3` to `s741.14` already replace by meaning.
+
+**Seams for QA.** (1) `critical-rules.py check|controls|list` on the real tree
+(54 rows) and, with `--root`, on a scratch root where one clause of each paragraph is
+deleted in turn and where one key term is reversed (the row is named, exit 1), and on a
+scratch root with a reworded paragraph that keeps every fact (exit 0). (2) The D6 case
+as in Decision 3. (3) S1297 on the three changed markers. All with no network, no
+model and no `git`; scratch copies live in `$SANDBOX`, outside any repository (F117).
+
+**Existing cases that must change (QA).** S1298's case (the count, in two places and
+its heading comment [V]); `test/fixtures/d6-texts-981-cases.sh` (two functions added;
+S1045's case uses the helper and stays green unedited). `TEST-SCENARIOS.md`: the entries
+of Decision 4. To stay green unedited: S725, S626, S659, S548, S1045, S1297, S1326,
+S1327, S721, S722, and the S1298 arms apart from the count. Note S1326 arm 2 scans
+the new case and helper text: neither may name a loader variable or a pair file, and
+their comments name the sentences and the issue, not a link's place.
+
+**Required checks for the Developer (OR48(2)).** There is no product code. The
+Developer's step confirms D6 on the exact head: `./check --no-tests`; the new case;
+the S1298 case; S1045, S1297, S1326, S1327; AC11's `git diff <base>...<head> -- <path>`
+over the 24 frozen paths and `test/behavior/orchestrator-diff.stamp`.
+
+**Risks.**
+
+1. *A mutant key goes stale on a legitimate reword.* The live arms stay green and the
+   case goes red at the plant, by label. The cost is one edit of a short fragment, and
+   it falls exactly when a rule sentence changes. The alternative (Rejected d) costs
+   the live link; the manager or Product may choose it, and nothing else changes.
+2. *A unit is found by its start* ("D6 requires", "D6:", "Full ./check"; `d6-texts-981.py`
+   [V]). A reword that changes the start makes every group report `no sentence starts
+   with ...`, red and by name. That is an existing property of the checks, which
+   AC4 keeps.
+3. *S1298's strength.* Meaning by key terms against the reversal, not an understanding
+   of the sentence (S1298's own limit). A free word replaced by its opposite is caught
+   only where that word is a key term; QA chooses them and `list` shows them.
+4. *The absence pins* (Decision 2).
+5. *Suite time.* About 20 plants and 3 twins, each a copy of three small files and one
+   or two `python3 -I` runs; seconds.
+6. *Wording of a row inside a key term.* A harmless change of a key term's own words
+   (`the refusal text` to `the refusal message`) is red and the row is edited. Short
+   key terms keep this rare.
+
+**AC consistency (Product decides).**
+
+- **AC2**: [superseded by Addendum 1: the five forms are held; AC2 is met, not
+  narrowed] narrowed by Decision 2. The five forbidden tokens are not held as absence
+  pins; the clause `do not look for the checkout another way` is. *Recommendation:*
+  accept, and say so in S1014's entry as a limit.
+- **AC4**: says the groups run "on a copy of the three real files, through `d981_real`".
+  `d981_real` reads the tree in place, read-only. *Recommendation:* read AC4 as "on the
+  real files"; the copy serves the mutants, twins and the satisfiability control. No
+  effect on what goes red.
+- **AC8**: the evidence run is dropped as AC8 itself allows (Decision 5).
+- **AC5**: followed as written, with Risk 1.
+- **AC3, AC6, AC7, AC9 to AC12**: no difference. AC10's "two to four rows and one small
+  case" is two rows, one case and two functions in the existing helper file.
+- No AC changes what a rule means.
+
+**Falsifying check per AC** (the observable condition a correct build meets).
+
+- **AC1**: in a scratch root, deleting each clause of paragraph A in turn (trigger,
+  stop, report path/tool/refusal text, no other tool, no setting, no directory) and
+  reversing `never read` and `never change` each make `critical-rules.py check --root
+  <scratch>` exit 1 naming `s1013.1`; the live tree and a reword that keeps the facts
+  exit 0.
+- **AC2**: the same for `s1014.1`: each clause deleted, `never the variable` reversed,
+  `do not look` reversed, a word inserted into the stop chain beyond its gap, each red
+  naming the row; a reword keeping the facts is green. [Superseded by Addendum 1:
+  an added fallback sentence in the paragraph is red, naming `s1014.2`.] Stated limit: an added
+  fallback sentence elsewhere in the paragraph is green.
+- **AC3**: `check`, `controls` and `list` exit 0 with 54 rows, every listed span with at
+  least two bracketed key terms and a differing flipped span; the S1298 heading,
+  `list` count and `EXPECTED_ROWS` say 54; `git diff` shows no new case file and no new
+  fixture file for #762; S1297 is green with S1013 and S1014 naming S1298.
+- **AC4**: the three live arms print nothing at the head; the copy passes
+  `d981_positive`; one clause removed from the live sentence in a scratch tree (state
+  (a) from OR46(e)) makes the group print its problem and the case fail with
+  `S1044/states —` in the line.
+- **AC5**: each mutant of Decision 3 item 3 makes its group print EXPECT, and its twin
+  prints nothing; a mutant that the group does not report fails the case with
+  `<ID>/neg — ... by group <group>`.
+- **AC6**: S1044, S1046 and S1047 each name the new scenario in their marker; S1297
+  accepts them; deleting the new case file turns the three dependent headings red.
+- **AC7**: `grep` of the new case and the helper finds no loader variable, no pair
+  file, no chain, no base SHA; S1326 arms 1 and 2 stay green.
+- **AC8**: Decision 5's argument holds as long as AC7's grep is empty; if it is not,
+  the run returns.
+- **AC9**: one table in QA's report, every row of the "Guards now: nothing" list and
+  of the ledger tables with include or not and a reason; every included rule held by
+  Decision 1 or 3, or reported as not held. [Superseded by Addendum 2: an included rule is held by an S1298 row, an existing group or a small kept case, or a stated addition (AC10).]
+- **AC10**: the diff adds two table rows, one case, one scenario and two functions;
+  QA states beforehand any addition beyond that. [Superseded by Addendum 1 and Addendum 2: three rows, two small cases.]
+- **AC11**: `git diff <base>...<head> -- <path>` is 0 lines for each frozen path and
+  the stamp; S725, S626, S659, S548, S1045, S1326, S1327, S1297 stay green and S1298's
+  assertions are unchanged apart from the count; the ledger's "Reset 1" section has no
+  diff.
+- **AC12**: no `curl`, `gh`, `git` or model call in the new case, helpers or rows
+  (a failing stub on `PATH` for `git` does not fire); scratch copies only under
+  `$SANDBOX`.
+
+**Violated when:** a new check names or reads a pair file, a loader, a chain or a base
+SHA; a mutant starts from `sample` while the live arms are missing; a live arm reads
+a copy and not the tree; a failure line names the group but not the scenario (or the
+reverse); a row has a negation word in its free text or a literal free word; or a rule
+text is edited in this item.
+
+**Effort:** design done here. QA small to medium (two rows, about 25 plants and twins
+in one case, two helper functions, five entries). Developer: nothing to build; D6 and
+promotion only.
+
+#### Addendum 1 (#1198, 2026-12-28): the five absence pins of S1014 are held by a third row, `s1014.2`, and one kept case
+
+[V] is read in the tree at 10d02e1; (recalled) is knowledge not run here. No test was
+run. This addendum supersedes the sentences of A166 marked above (Decision 2 from "What
+stays unheld", the AC2 line of "AC consistency", the AC2 "Stated limit", and the count 54,
+which reads 55). Nothing else of A166 changes.
+
+**Why.** The manager withdrew the earlier limit ("S1298 rows or the existing groups" was
+an example, not the maintainer's words). What binds is D233: "I don't want to be
+convicted to thorough reviews to catch this." Decision 2 left the bypass that #762 was
+written against able to return in one new sentence (`readlink`, a `find`, `.guardrails/source`,
+a Codex branch, a read of the checkout), seen only by Review. That is the dependence D233
+refuses, so option 1 (state the limit) is rejected. Option 3 (anchor the tail of
+`s1014.1`) turns a harmless appended sentence red as well, which breaks the accepting
+twin of AC1 and teaches editors to loosen the row; rejected. Option 2 is chosen, in its
+smallest form.
+
+**Mechanism.** A third row in `critical-rules.tsv`, `s1014.2`, with the same anchor as
+`s1014.1` (`p:**Run guardrails scripts by their literal path`). A row stays a regex over
+the normalized section, so the absence list is a zero-width negative lookahead at the
+start of its pattern: `\A(?!.*(?:<the five forms>))`, then two key terms taken from the
+first sentence of the paragraph (the heading phrase and `where a skill or contract
+writes`) with a short `.{n,m}?` gap that holds no negation word. The lookahead consumes no
+character, so it adds no free text; the five forms stand in one non-capturing group, so
+they are not key terms. The key terms are only there so that the row passes S1298's
+rules (two key terms, a flip, no empty match); `flip_term` and `flip_to` reverse the
+first. QA fixes the exact text with `list`, `check` and `controls`.
+
+*Code reused.* `critical-rules.py` is unchanged, as is the table's seven columns:
+`locate` and the `p:` anchor already find the paragraph (the anchor line to the next blank
+line), so the scope is that one paragraph and nothing is added to find it. Of
+`read-block-762.py` nothing that does this remains [V]: #1186 (43d8021) removed
+`AC7_FORBIDDEN`, `forbid_problems`, `low` and the paragraph locator with the `d4` group;
+the file now holds only the `policy` and `policy-text` groups. What is reused is the
+list: the five regexes of `AC7_FORBIDDEN` (`git show fad9c76:test/fixtures/read-block-762.py`,
+the last version that has it), joined as one alternation. Restoring the group instead
+would bring back a locator, a `mutate` branch and a case that duplicate `locate`
+(deletion test: the complexity is already in `critical-rules.py`).
+
+**The five forms**, on the normalized text (lower case, backticks and asterisks stripped),
+as S1015 held them [V: fad9c76]: `readlink`; `\bfind\b`; `\.guardrails/source` (no `\b`
+before the dot, which would never match after a space); `\bcodex\b`; and
+`\b(?:cat|ls|read) .{0,160}?checkout\b`. The live paragraph holds none of them [V: lines
+847-852]; `read-restricted` has a hyphen, so the fifth form does not see it.
+
+**Why a row of its own.** (1) A red names `s1014.2`: a reader sees "a fallback was added"
+and not "a clause was lost" (`s1014.1`), where both say `pattern does not match the
+section`. (2) `s1014.1` stays pure presence, with S1298's controls on it unchanged and its
+tight stop chain (Decision 1). (3) The short span keeps the negation words of the paragraph
+(`never`, `do not`) out of the free text, which they would enter if the lookahead rode on
+`s1014.1`'s long span.
+
+**What guards the lookahead.** S1298's controls (a), (b), (c) and (e) delete, reverse or
+reword the matched span; none of them can see the lookahead weakened or dropped. So the
+list is guarded only by a kept case. That case is not S1298's: S1298's case states that
+no line of it finds or replaces a span of a live file, and these arms must (A134 D14 item
+6). QA may make it S1014's own case again (its entry already says "each of those planted
+in a scratch copy is reported by name", and its marker then names the case next to S725
+and S1298) or give it a new scenario; the choice is QA's.
+
+**Mutants and twin.** In `$SANDBOX`, outside any repository: a copy of the live
+`skills/role-contracts/SKILL.md`; a scratch table made of the header and the live rows
+`s1014.1` and `s1014.2`, cut from the live table without change (so the case reads the
+live pattern and holds no copy of it). One control: the unchanged copy gives exit 0 for
+both rows. Five mutants, each the copy with one sentence appended to the end of the
+paragraph (the last words `naming the script.` replaced once, as the D6 mutants do, so a
+reworded paragraph makes the case say `the plant failed: <label>` and turn red by name),
+and each sentence carries exactly one form: `If that prints nothing, run readlink on
+.claude/settings.json.`; `Else find the path with find.`; `Else read .guardrails/source.`
+(this holds `.guardrails/source` and neither `readlink`, `find` nor Codex); `Codex roles
+do something else.`; `Or cat a file in the checkout.` Each makes `critical-rules.py check
+--root <scratch> --table <scratch table>` exit 1, name `s1014.2` and not `s1014.1`. The
+twins: a harmless sentence appended (`Name the script in the report.`) gives exit 0; and
+one with near-miss words (`Finding the path is the dispatcher's job.`) gives exit 0, so
+the forms are whole words and not substrings. A checker or row that is red for
+everything fails the twins, and a row without its lookahead fails the five mutants.
+
+**Within S1326 and F115 item 6.** The case reads the live `SKILL.md` and the live table
+and nothing else: no loader variable, no pair file, no chain, no base SHA, no place in a
+chain (the paragraph is found by its own heading text through the row's anchor), no `git`,
+no network. S1326 arm 2 stays green over the new case.
+
+**AC consistency (Product decides).**
+
+- **AC2**: met within AC3's mechanism (an S1298 row), so "states why" is not used and
+  S1014's entry carries no limit for these five forms.
+- **AC3**: "one row per paragraph as the floor, more only where one pattern cannot hold the
+  facts" holds: an absence cannot be a key term, so `s1014.2` is the third row. "No new
+  case" differs: one small case for the mutants of `s1014.2`, because S1298's own case may
+  not edit a live span. The row count in S1298's heading, `list` line count and
+  `EXPECTED_ROWS` is 55. The S1298 entry's #1198 bullet says that a lookahead states an
+  absence, that the generated controls do not exercise it, and which case does.
+- **AC10**: "two to four rows and one small case" becomes three rows and two small cases
+  (the D6 case and this one); stated here before it is written, as AC10 asks.
+- **AC1, AC4 to AC9, AC11, AC12**: no difference.
+
+**Limits that remain, stated.** (1) Only this paragraph: a fallback in a new paragraph, in
+another file, or in the policy sentence of step 3 of `policy/WORKFLOW.md` (whose own
+forbidden list went at fad9c76, #1163, and which S1019 holds only for sync of copies) is
+not seen; the policy sentence is outside D233's two Shared paragraphs, so QA's AC9 walk
+judges it. (2) A fallback worded outside the five forms is not seen. (3) A harmless
+appended sentence that holds one of the five words as a whole word (`find`, `codex`) goes
+red and the row is edited; S1015 had the same cost. (4) The check was not run here.
+
+**Falsifying check.** In a scratch copy, each of the five sentences makes `check --root`
+exit 1 naming `s1014.2` and not `s1014.1`; the two twins and the unchanged copy exit 0;
+removing one form from the row's alternation in the scratch table turns that form's mutant
+green and the case red naming it; `check`, `controls` and `list` exit 0 on the live tree
+with 55 rows and `s1014.2` listed with two bracketed key terms.
+
+**Independence.** The D6 case (Decision 3), `s1013.1` and `s1014.1` do not depend on this
+addendum. Only the row count does: QA may author those first at 54 and move the count to
+55 once with `s1014.2`.
+
+**Effort.** One row and one small case more than A166: QA small. Developer: nothing to
+build.
+
+#### Addendum 2 (#1198, 2026-12-28): what AC9's walk may use when a rule needs a meaning check
+
+No test was run. This is design text only. It supersedes the sentences of Decision 6 marked
+in place above, and nothing else of A166 changes.
+
+**Why.** On 2026-12-28 the manager withdrew "S1298 rows or the existing groups" as a
+constraint. It was the manager's example of something simple, not the maintainer's words
+(Addendum 1 records the same withdrawal). What binds is D233: "I don't want to be convicted
+to thorough reviews to catch this." AC10 of #1198, as Product amended it, says: "If QA needs
+more for AC9, it states what and why before it writes it." Decision 6 closed that route with
+"not given a new mechanism". This addendum restores the route and changes no other limit.
+
+**What AC9's walk may use.** For a rule that needs a meaning check, the walk may use:
+
+1. **S1298 rows** in `test/fixtures/critical-rules.tsv`, as Decision 1 and Addendum 1 use
+   them: a presence pattern with its negation inside a key term or, for an absence, a row
+   with a lookahead (`s1014.2`).
+2. **The existing groups**, run as they are on the live bytes of the files they check, as
+   Decision 3 runs D6's `states`, `flag` and `limit`.
+3. **A small kept case**, like Addendum 1's: one case for the rule. It reads the live file
+   and its live rows, builds any copy in `$SANDBOX` at run time, and stores none.
+4. **Anything beyond those**, which QA states with its reason before it writes it, in its
+   stage report on #1198 (AC10). Growth past AC10's expected size (three S1298 rows and two
+   small cases, as Addendum 1 records) is stated the same way.
+
+**The limits stay (D143, S1326, F115 item 6).** Whichever of the four a check uses:
+
+- it has no per-link case: one row or one case for a rule, never one per link of a chain
+  or per pair file;
+- it names no link, pair file, loader variable or place, in its row, case or helper;
+- it reads the live bytes of the real files only, with no pair file, chain, loader variable
+  or base SHA (AC7);
+- it stores no written-out copy (AC10);
+- it runs no `git`, uses no network and no model (AC12).
+
+S1326 arm 2 scans every new case and helper for loader and pair-file names.
+
+**AC9's "not" stands as AC9 defines it.** A row is "not" only for the reasons AC9 gives. QA
+records each include or not, with its reason, in the AC9 table of its report.
+
+**Marked, not deleted.** In Decision 6, these are superseded: the heading sentence ("uses
+these two mechanisms and no third"); the sentence that lists Decision 1 and Decision 3 as
+the mechanisms a row follows; the sentence that refuses a new mechanism and reports a rule
+"as not held"; and the growth sentence's count, which Addendum 1 moved to three rows and two
+small cases. The growth sentence's rule and the rest of Decision 6 stand.
+
+**AC consistency (Product decides).**
+
+- **AC9**: the design no longer narrows it. AC9 says an included rule follows AC3 or AC4,
+  D143 and the AC7 rule; AC10 says what happens when QA needs more. Read together, they give
+  the four items above. No difference is left.
+- **AC10**: restated, not changed. Expected size: three rows and two small cases; more is
+  stated first.
+- **AC1 to AC8, AC11, AC12**: no difference from this addendum. A rule held under item 4 gets
+  the same mutant proof as the others (AC8).
+- No AC changes what a rule means.
+
+**Falsifying check.** With the bracketed markers removed, Decision 6 reads as it did at
+9743fb9. `git diff 9743fb9 -- ARCHITECTURE.md` has hunks only in Decision 6 and at the end of
+the file.
+
+**Effort.** Design only. No new QA work: the three rows and two small cases already planned
+fit items 1 to 3. Item 4 costs one statement before it is written, and only if it is used.
+>>>>>>> theirs
