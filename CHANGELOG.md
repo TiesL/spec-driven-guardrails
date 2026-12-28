@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< ours
 - #1187: A local macOS evidence run that started the suite and published no
   record now keeps the suite output, in
   `$HOME/Library/Logs/local-macos-evidence/`, readable by you alone; stderr
@@ -26,7 +25,6 @@ point.
 - #1190: A context scan of the merge gate (`--epic-evaluate`) no longer makes a
   temporary file, so a scan that is killed leaves none behind in your temporary
   directory. Every other gate run is unchanged.
-=======
 - #1183: The report on home paths and e-mail addresses in this repository's CI
   now masks a file name that holds `##[`, an old-style runner command, the same
   way it masks a suspect path. `docs/threat-model.md` now says which home paths
@@ -34,7 +32,6 @@ point.
   the Reviewer contract calls for `security-review`, and which token the zizmor
   job's steps get. What the report matches is unchanged. Nothing changes for
   adopters.
->>>>>>> theirs
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that
