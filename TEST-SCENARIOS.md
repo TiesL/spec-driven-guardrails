@@ -21227,39 +21227,6 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: `test/cases/s1368_shard_report_workflow.sh`.
 - Red-before-green: red because the workflow does not exist.
 
-<<<<<<< HEAD
-### S1420 — S942 holds when its commit-list request is slower than the arm's first deadline (#1199 AC3, AC4; A168)
-**Covers:** F80
-- Given: a tracked copy of the repository whose fake `gh` serves the first commit-list request of S942's deadline arm 5 seconds late, before it records it; every other read and every other arm as before.
-- When: S942 runs in the copy.
-- Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
-- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1420_lmv_slow_commit_read.sh`.
-- Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
-
-### S1421 — S923's comments arm ends only after the comments request reached the fake (#1199 AC8, AC9; A168 addendum 1)
-**Covers:** F80
-- Given: a tracked copy whose fake `gh` serves the first comments request of S923's deadline arm 5 seconds late, before it records it.
-- When: S923 runs in the copy.
-- Then: it passes; the comments request reaches the fake, and the arm made at least two `verify` runs.
-- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1421_lmv_slow_comments_read.sh`.
-- Red-before-green: red because the arm passes although the comments request never reached the fake.
-
-### S1422 — S923 fails when its deadline always ends a read before the comments read (#1199 AC6; A168 addendum 1)
-**Covers:** F80
-- Given: a tracked copy whose fake `gh` serves the login read of S923's deadline arm 60 seconds late in every `verify` run, which is above the arm's last deadline.
-- When: S923 runs in the copy.
-- Then: it fails, and every failure line names the comments read, among them that the comments read was never requested.
-- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1422_lmv_comments_never_requested.sh`.
-- Red-before-green: red because S923 passes.
-
-### S1423 — S942 holds when the reads before the commit list outlast the arm's first deadline (#1199 AC2, AC4; A168)
-**Covers:** F80
-- Given: a tracked copy whose fake `gh` serves the login read of S942's deadline arm 4 seconds late in every `verify` run.
-- When: S942 runs in the copy.
-- Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
-- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1423_lmv_slow_earlier_read.sh`.
-- Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
-=======
 ## #1187 — a failed evidence run keeps its suite output; the hung-fetch arms report their timing (A158; F80, F66)
 
 ### S1384 — A failing suite leaves a byte-exact copy of its output, readable by the owner alone (#1187 AC4; A158 Decision 1)
@@ -21296,4 +21263,35 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Then: the first gives survivor failures with `grace_expired=yes` and `cleanup` of at least 1.9 s; the second gives the bound failure with `elapsed=>14.00`, `grace_expired=no`, `startup` of at least 5 s, `tail=absent` and a measured `cleanup`. In both, every `FAIL` message keeps the check's name and ends with the fields, and one `hung-arm <label> detail:` line gives `exit=`, `sentinel=`, `processes=`, `stdout=` and `stderr=`.
 - Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
 - Red-before-green: red because no line is printed and no failure carries a field.
->>>>>>> origin/main
+
+### S1420 — S942 holds when its commit-list request is slower than the arm's first deadline (#1199 AC3, AC4; A168)
+**Covers:** F80
+- Given: a tracked copy of the repository whose fake `gh` serves the first commit-list request of S942's deadline arm 5 seconds late, before it records it; every other read and every other arm as before.
+- When: S942 runs in the copy.
+- Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1420_lmv_slow_commit_read.sh`.
+- Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
+
+### S1421 — S923's comments arm ends only after the comments request reached the fake (#1199 AC8, AC9; A168 addendum 1)
+**Covers:** F80
+- Given: a tracked copy whose fake `gh` serves the first comments request of S923's deadline arm 5 seconds late, before it records it.
+- When: S923 runs in the copy.
+- Then: it passes; the comments request reaches the fake, and the arm made at least two `verify` runs.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1421_lmv_slow_comments_read.sh`.
+- Red-before-green: red because the arm passes although the comments request never reached the fake.
+
+### S1422 — S923 fails when its deadline always ends a read before the comments read (#1199 AC6; A168 addendum 1)
+**Covers:** F80
+- Given: a tracked copy whose fake `gh` serves the login read of S923's deadline arm 60 seconds late in every `verify` run, which is above the arm's last deadline.
+- When: S923 runs in the copy.
+- Then: it fails, and every failure line names the comments read, among them that the comments read was never requested.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1422_lmv_comments_never_requested.sh`.
+- Red-before-green: red because S923 passes.
+
+### S1423 — S942 holds when the reads before the commit list outlast the arm's first deadline (#1199 AC2, AC4; A168)
+**Covers:** F80
+- Given: a tracked copy whose fake `gh` serves the login read of S942's deadline arm 4 seconds late in every `verify` run.
+- When: S942 runs in the copy.
+- Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1423_lmv_slow_earlier_read.sh`.
+- Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
