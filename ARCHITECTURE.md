@@ -45088,3 +45088,185 @@ are unchanged.
 **Violated when**, added: the runner makes a file outside the run directory other
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
+
+### A162 — After the suite, the local evidence run asks git from a copy of the git directory made before the suite, never from the clone's own `.git` (#1196; F80; needed by #887 whichever mechanism it takes; follows A87's D860-3 and the role-clone view of N3; A83, A84, A88 and the record unchanged) — Planning 2026-12-28
+
+[V] is read at 1aa7220, or at c084e98 for #1191; (recalled) is git's behaviour from
+its documentation or source, not run here. No git probe and no test was run for this
+entry. Line numbers are those of 1aa7220.
+
+**The idea.** N3 had to build a view from a clone that was already untrusted. This
+script made the clone itself, so there is a moment when all of it can be trusted:
+after the preflight, before the identity check runs the first tested code. It keeps
+a copy of `.git` from that moment, and every later git call names that copy. No list
+of dangerous settings is needed, because the clone's own settings are never read.
+
+**Decision 1: the trusted copy.** Directly after the preflight and the case count
+(`:1487-1491`), before section 4, the script makes in `$WORK`, outside the clone:
+
+- `trusted.git`: a `cp -R` of the clone's `.git`. A real copy: no hard link, no
+  symbolic link and no alternate to the clone's objects, since the suite can write
+  those. It carries `HEAD` (detached at M), the remote as `gh` wrote it, and the
+  file-mode, case and Unicode settings that `git clone` chose for this disk.
+- its `index`, removed and made anew with `read-tree M`. It holds no file times or
+  sizes, so the later check reads the content of every tracked file, also when the
+  suite restored a time stamp (recalled).
+- its `info/attributes`, one line: `* -text -ident -filter !working-tree-encoding`.
+  This file outranks every `.gitattributes` (recalled), so files compare byte for byte.
+- `ignore`: a copy of the root `.gitignore` of the just verified tree, or an empty
+  file when M has none.
+- in a shell variable, the output of `ls-files -s` on the new index: M's list of
+  modes, blobs and paths.
+
+A step that fails is `die 1`. So is an entry of mode 160000 in that list: for a
+submodule `git status` starts a second git that reads the submodule's own settings
+(recalled). M has no `.gitmodules` today [V].
+
+**Decision 2: is the tree still M?** Two calls, both with `--git-dir=<trusted.git>`,
+`--work-tree=<clone>` and, as `cgit` does now, no system or global config:
+
+1. `status --porcelain --untracked-files=no`: changed, deleted or re-moded tracked files;
+2. `ls-files --others --exclude-from=<ignore>`: every other file that M's own root
+   rules do not ignore. With this form git reads no `.gitignore` of the work tree, no
+   `info/exclude` and no `core.excludesFile` (recalled), so an untracked `.gitignore`
+   that ignores itself is listed like any other file.
+
+The tree is M only when each call exits 0 **and** prints nothing on stdout or stderr.
+Stderr counts because git exits 0 after a warning that it could not open a directory
+(recalled). This closes Product's finding 1.
+
+The same check runs once before the suite, right after Decision 1. If it cannot pass
+on the untouched tree (say, M gains a converting `.gitattributes`), the run stops at
+once and not after 45 minutes. The existing preflight stays as it is.
+
+**Decision 3: is the clone's own git state still at M?** Decision 2 no longer looks
+at the clone's `.git`, so on its own it would accept what is refused today (an empty
+commit, a staged leftover) and what AC4 must refuse. This part reads files, and gives
+git only one of them, as data:
+
+- `.git` is a directory and no link; `.git/HEAD` and `.git/index` are regular files
+  and no links;
+- `.git/HEAD` equals `trusted.git/HEAD` byte for byte (`cmp`);
+- a copy of `.git/index`, read through the trusted copy (`GIT_INDEX_FILE`) with
+  `ls-files -s`, exits 0 and prints the saved list. The index bytes themselves may
+  differ: a `git status` in a test rewrites them. Assume-unchanged and skip-worktree
+  bits are not in the list, and Decision 2 ignores them because it has its own index.
+
+These replace the two `rev-parse` calls at `:1556`. Any failure is `die 1`.
+
+**Decision 4: the remote.** `remote_merge_sha` runs `ls-remote origin` with
+`--git-dir=<trusted.git>` and `$WORK` as its directory. The caller's system and
+global config still apply, so authentication and the fixtures' `insteadOf` keep
+working. An unreadable remote gives an empty answer, which is not M: a refusal, as now.
+
+**Shape** (the Developer may restructure it if the checks below hold; about 35 lines):
+
+```bash
+tgit() { # git on the tested files, with the git directory from before the suite
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+    git -C "$CLONE" --git-dir="$TRUSTED" --work-tree="$CLONE" "$@"
+}
+tree_is_m() {
+  local out
+  out="$(tgit status --porcelain --untracked-files=no 2>&1)" && [ -z "$out" ] &&
+    out="$(tgit ls-files --others --exclude-from="$WORK/ignore" 2>&1)" && [ -z "$out" ]
+}
+clone_state_is_m() {
+  local g="$CLONE/.git" out
+  [ -d "$g" ] && [ ! -L "$g" ] && [ -f "$g/HEAD" ] && [ ! -L "$g/HEAD" ] &&
+    [ -f "$g/index" ] && [ ! -L "$g/index" ] && cmp -s "$g/HEAD" "$TRUSTED/HEAD" &&
+    cp "$g/index" "$WORK/clone-index" &&
+    out="$(GIT_INDEX_FILE="$WORK/clone-index" tgit ls-files -s 2>/dev/null)" &&
+    [ "$out" = "$INDEX_OF_M" ]
+}
+```
+
+**Module and seams.** No new Module and no new Interface: `run <pr>`, its exit codes
+and its output stay. The complexity sits behind three functions in the script. QA
+tests through the existing Seam only: `run 7` with the fixture suite
+(`test/fixtures/lme-857.py`, a new suite mode per plant), the fake `gh`, the real git,
+and the caller's `$HOME/.gitconfig` that maps the remote to a local repository. No
+test setting is added.
+
+**Ownership.** QA: scenarios, cases, fixture modes and the `**Covers:**` line. The
+Developer: `local-macos-evidence.sh`, its `--help` and header comment, and the
+`CHANGELOG.md` bullet. `PRD.md` does not change.
+
+**Text for `--help` (AC7)**, a paragraph of its own under `run`; wording is free, the
+three statements are not: the checks after the suite use a copy of the git directory
+made before it, not the clone's own git settings, hooks, ignore files or index; a
+check that cannot be done refuses the run; this does not isolate the suite and does
+not prove an honest run. `LIMIT_TEXT` stays as it is: it is part of the record comment.
+
+**Falsifying checks.** `run` deletes its clone at exit, so the control needs a copy:
+the fixture suite plants, then copies the whole clone to its out directory, and the
+control runs the ordinary git command there after `run` ended, with a marker of its own.
+
+| AC | The design is wrong when | On today's script (read, not run) |
+| --- | --- | --- |
+| AC1 | any of the seven plants leaves its marker during `run`, or its control leaves none. A plant only in `.git` must also still publish; one that adds an untracked file must refuse | red |
+| AC2 | any of the listed ways to hide an added, modified, deleted or re-moded file ends in exit 0 or a posted comment, or its control does not read clean. Add: a same-size edit with the old time stamp put back; an untracked file in an unreadable directory | red for the listed ways |
+| AC3 | with `remote.origin.url`, and separately `url.*.insteadOf`, planted and the real merge ref moved, a record is posted | red |
+| AC4 | a garbage index, a missing index, no `.git`, a `.git` file or link to a repository with a clean M, or an empty commit ends in anything but exit 1 without a record | red for the garbage index and the pointer; the others are controls that may be green |
+| AC5 | a suite that writes only `.DS_Store`-like files under M's committed root rules, or runs `git status` itself, does not publish the same record fields; or S875 to S890 or S936 to S940 changes or fails | green, must stay green |
+| AC6 | `local-macos-evidence.sh run <this PR>` on the final head does not exit 0 | to be run |
+| AC7 | `--help` lacks one of the three statements | red |
+
+For AC6 the plain `run` is the check: it applies the new code to the real suite's
+clone. It takes about 45 minutes and the lock, and posts its log and record on the
+pull request, as every run does. The orchestrator schedules it.
+
+Mutants that QA's cases must catch: `trusted.git` made after the suite; its objects
+linked to the clone's; `--exclude-standard` in place of `--exclude-from`; an exit
+status ignored in Decision 2 or 3; the `info/attributes` line dropped (an untracked
+`.gitattributes` in a directory that M ignores, with a tracked file below it);
+`ls-remote` run in the clone.
+
+**Interaction with #1191** [V, c084e98]. No conflict in meaning, and none of its lines
+is touched. Its EXIT trap keeps `suite.out` whenever the suite started and `PUBLISHED`
+is not 1. Every new refusal after the suite is a `die 1` before `PUBLISHED=1`, so the
+output is kept, which is what a maintainer needs then. A failure in Decision 1 comes
+before `suite.out` exists, so nothing is kept. The trap runs no git and removes
+`$WORK`, with the copy in it. Both change `--help` under `run`: the new paragraph goes
+after #1191's. QA and the Developer start from the main that contains #1191.
+
+**Rejected.** (a) `-c` overrides or a list of forbidden keys: the set is open (A87).
+(b) N3's view, with objects and refs linked to the clone: right where no trusted moment
+existed; here the suite could change the objects that M is compared with. (c) Compare
+`.git` before and after, as F1-B does: an honest test that runs `git status` rewrites
+the index, and `.gitignore` and `.gitattributes` in the work tree stay unsolved. (d) A
+second clone after the suite: network and time, and M may have moved. (e) Hashing each
+file in a loop: git's modes, links and quoting written again. (f) Deleting `.git` or
+moving it away during the suite: the tests use it.
+
+**Limits and risks.**
+
+- The copy lies beside the clone and the suite runs as the same user, so a suite that
+  looks for it can change it. That is "outside the clone", a non-goal here. **#887 must
+  keep `$WORK/trusted.git` and `$WORK/ignore` out of the suite's reach**; its mechanism
+  then needs nothing else from this script's git calls.
+- A suite that restores the tree, a process that writes later, a forged output, and
+  programs on `PATH` stay as they are (#1196, Non-goals).
+- As today, git does not report empty directories, anything inside a directory named
+  `.git`, or a change of letter case only on a case-insensitive disk (recalled).
+- With a `reftable` repository `HEAD` is a fixed placeholder (recalled), so `cmp` would
+  not see an empty commit there. Decision 2 still holds the files to M.
+- The run needs disk space for one more copy of `.git`, and a few seconds.
+- Side effect: `ls-files --exclude-from` does not read the user's default ignore file
+  either. The preflight still does. Product's finding 2 stays its own item.
+- Main risk: a recalled git behaviour is wrong. Each one that carries a decision is
+  under a falsifying check above, and a wrong one about honest trees fails S875 first.
+
+**AC consistency.** No AC is contradicted. **AC5 is narrowed in one case that does not
+occur today:** "committed ignore rules" means M's root `.gitignore`. That is the only
+tracked one [V]. If M gains a nested `.gitignore`, files that only it ignores make the
+run refuse; it never passes wrongly. *Recommendation:* accept; Product decides. Also
+note for AC4: `run` refuses a missing `.git` today already, so that arm need not be red.
+
+**Violated when:** a git call after the identity check starts runs without
+`--git-dir=<trusted.git>`; the copy is made or refreshed after tested code ran, or
+shares files with the clone; the exit status or stderr of a tree check is dropped; or
+the copy's `config` is taken from anywhere but the untouched clone.
+
+**Effort:** design done here. Developer small (about 35 lines plus text). QA medium: the
+plants with their controls are most of the work.
