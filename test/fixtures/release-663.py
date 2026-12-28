@@ -96,7 +96,8 @@ def release_pending(t, workflow, text, label, now):
                               + (f' as v{old} to v{now}' if want else '') + f', got {lines!r}')
 
 
-def dependency_hang(t, e, missing, early_exit=False):
+def dependency_hang(t, e, missing, early_exit=False, faults=()):
+    # faults is private to S1386/S1387 (#1187): (old, new) substitutions on the gate copy, each old text once.
     label = missing + (" early-parent-exit" if early_exit else " live-parent")
     clone = t.sandbox / ('hung-' + label.replace(' ', '-'))
     (clone / 'skills/pre-merge-review').mkdir(parents=True)
@@ -107,6 +108,13 @@ def dependency_hang(t, e, missing, early_exit=False):
         (clone / 'lib' / lib.name).symlink_to(lib)
     gate = clone / 'skills/pre-merge-review/model-record-gate.sh'
     shutil.copyfile(t.root / 'skills/pre-merge-review/model-record-gate.sh', gate)
+    if faults:
+        text = gate.read_text()
+        for old, new in faults:
+            if text.count(old) != 1:
+                t.failures.append(f'{label}: the gate copy holds {old!r} {text.count(old)} times, expected once')
+            text = text.replace(old, new)
+        gate.write_text(text)
     saved = t.env['PATH']
     if missing == 'python':
         no_python = t.sandbox / ('hung-no-python-' + str(early_exit)); no_python.mkdir()
