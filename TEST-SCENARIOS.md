@@ -21278,6 +21278,7 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
 - Red-before-green: red because no line is printed and no failure carries a field.
 
+<<<<<<< ours
 ### S1369 — A context scan killed with SIGKILL leaves no temporary file of its own (#1190 AC1, AC2; A151)
 **Covers:** F66
 - Given: `model-record-gate.sh` with a `mktemp` on `PATH` that runs the real one and records every path it returns, and a `sort` that leaves a mark and then blocks. First the recorder proof: one gate run outside scan mode, through the same recorder, with a stubbed `gh` and a closing reference that answers HTTP 404.
@@ -21344,3 +21345,45 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
 - Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1423_lmv_slow_earlier_read.sh`.
 - Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
+=======
+## #1196 — git after the suite does not trust the tested clone's own `.git` (A162; F80)
+
+Every arm is one `run 7` whose fixture suite plants something in its own clone and then copies that clone out, since `run` deletes it. "Control" is an ordinary git command on that copy after the run; it shows that the plant is live. "Refused" is exit 1 with no record, no log comment and no `record_comment_url=`. M has a root `.gitignore` (`.DS_Store`, `build/`) and a tracked `build/keep.txt`. Driver: `test/fixtures/lme-1196.py`, on the #857 fixture.
+
+### S1404 — Git after the suite runs no program that the tested clone names (#1196 AC1; A162 Decisions 1, 2 and 4)
+**Covers:** F80
+- Given: a passing suite that separately plants a marker program as `core.fsmonitor`; as `.git/hooks/post-index-change`; as that hook through `core.hooksPath`; as a clean filter selected by `.git/info/attributes`, and by an untracked `.gitattributes`; as `remote.origin.uploadpack`; as `core.sshCommand` with an SSH remote; as `core.fsmonitor` in an included file; and an identity check that plants `core.fsmonitor`.
+- When: `run 7` executes.
+- Then: git started by the script leaves no marker in any arm; the run publishes one record, except with the untracked `.gitattributes`, which is refused; each control (`git status`, or `git ls-remote origin` for the two remote settings) leaves its marker.
+- Counterexamples: a denylist of keys; a copy of `.git` made after the suite, or after the identity check; `ls-remote` run in the clone.
+- Seam: public `run <pr>` with the A84 fake `gh`, the real git and a fixture `HOME`; case `test/cases/s1404_lme_no_planted_program.sh`.
+- Red-before-green: red because the script's own `git status` and `git ls-remote` run the planted program.
+
+### S1405 — Nothing in the tested clone hides a changed tree (#1196 AC2; A162 Decisions 1 and 2)
+**Covers:** F80
+- Given: a passing suite that separately leaves an added file hidden by `.git/info/exclude`, by `core.excludesFile`, and by an untracked `.gitignore` that ignores itself; a modified file marked assume-unchanged; a deleted file marked skip-worktree; a modified file with `core.worktree` at an unchanged copy; one hidden by a clean filter; line endings hidden by `core.autocrlf`; a file mode hidden by `core.fileMode`; a same-size edit with its old time stamp put back (`core.trustctime` false, `core.checkStat` minimal); line endings of `build/keep.txt` hidden by an untracked `build/.gitattributes`; an added file in an unreadable directory.
+- When: `run 7` executes.
+- Then: every arm is refused; each control, `git status --porcelain --untracked-files=all`, exits 0 and prints nothing.
+- Counterexamples: `--exclude-standard` in place of M's root `.gitignore`; the clone's index or its time stamps reused; the attributes line of the copy dropped; stderr of a tree check dropped.
+- Seam: as S1404; case `test/cases/s1405_lme_no_hidden_change.sh`.
+- Red-before-green: red because the check after the suite reads the clone's own settings, index and ignore files, so each arm publishes.
+
+### S1406 — A redirected remote hides no moved merge ref, and a clone that cannot be checked is refused (#1196 AC3, AC4; A162 Decisions 3 and 4)
+**Covers:** F80
+- Given: a passing suite that moves the PR's merge ref on the real remote, head and base unmoved, and points the clone at a repository that still shows M, by `remote.origin.url` and separately by `url.*.insteadOf`; and, separately, one that leaves a garbage index, no index, no `.git`, a `.git` file or a `.git` link to another repository at M, or an empty commit on M.
+- When: `run 7` executes.
+- Then: every arm is refused; the control `git ls-remote origin` still shows M for both redirections; the control `git status` fails for the garbage index and the missing `.git`, is not clean without an index, and is clean for the others, with `HEAD` at M for the file and the link.
+- Counterexamples: a failed `git status` read as a clean tree; a check that follows the clone's `.git`; a check of the files alone, which accepts the empty commit.
+- Seam: as S1404; case `test/cases/s1406_lme_remote_and_damage.sh`.
+- Red-before-green: red because both redirections, the garbage index, the `.git` file and the `.git` link publish; the missing index, the missing `.git` and the empty commit are refused already and must stay so.
+
+### S1407 — An unchanged tree still publishes, from a copy that shares no file with the clone, and `--help` states the limit (#1196 AC5, AC7; A162 Decisions 1, 2 and 4)
+**Covers:** F80
+- Given: a passing suite that writes only files which M's root `.gitignore` ignores and runs `git status` itself; a caller git config whose `insteadOf` names the remote, while the merge ref at the unmapped address moves; a suite that empties the clone's object files in place and leaves the tree unchanged; `--help`.
+- When: `run 7` executes in the first three, and `--help` once.
+- Then: each run publishes one record with exactly the v1 fields and M's identity; the controls show that the caller's config decides which merge ref is read and that ordinary `git status` fails on the emptied clone; one paragraph under `run <pr-number>` says that the checks after the suite use a copy of the git directory made before it, not the clone's own git settings, hooks, ignore files or index, that a check that cannot be done refuses the run, and that this does not isolate the suite and does not prove an honest run.
+- Counterexamples: a tree check that refuses ignored files; `ls-remote` without the caller's config; a copy whose objects are hard links, symbolic links or alternates to the clone's; the evidence-limit text alone.
+- Not asserted here: AC6, the real suite's clone, is one real `run` on this item's PR.
+- Seam: as S1404, plus `--help`; case `test/cases/s1407_lme_honest_run_and_help.sh`.
+- Red-before-green: red because the emptied clone is refused and `--help` has no such paragraph; the first two arms are green and must stay so.
+>>>>>>> theirs
