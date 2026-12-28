@@ -45088,3 +45088,178 @@ are unchanged.
 **Violated when**, added: the runner makes a file outside the run directory other
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
+
+### A164 — The personal-data report also sees a macOS home path after `>` and a home path attached to `-I` or `-L`, and does not take eight file extensions for a domain (#1184; F17; amends A144 Decision 2 "Kinds" and Decision 6 items 3 and 5; follows A156 Decision 1) — Planning 2026-12-28
+
+[V] is read at d4fabe1e3ffc6e0f041ec693362d5d2457526531, the head of PR #1185 (not
+merged). (recalled) is knowledge not looked up here. Nothing was run.
+
+**Shape.** No new Module, Interface or Seam. All of it stays behind the one call of
+`.github/personal-data/report.py`. Few false alarms go before catching every form
+(D143): what the text cannot decide stays silent and is named in the limits.
+
+**Decision 1: `home-path` (AC1, AC2, AC3).** The rest of the pattern stays: the two
+roots, case-sensitive, and the name with its first and last character. Only what may
+stand before the first slash changes. A match needs one of these:
+
+| | Before the slash | Root |
+|---|---|---|
+| a | today's rule: not a letter, digit, `_`, `.`, `-`, `}`, `)` or `>` | both |
+| b | `>` | `/Users` only |
+| c | `-I` or `-L` (capitals), and before that the start of the line, a space, a tab, `"`, `'` or a backtick | both |
+
+As one pattern with one group for the name (the Developer may write it otherwise, with
+the same matches):
+
+    (?:(?<![\w.})>-])/(?:Users|home)
+      |(?<=>)/Users
+      |(?:(?<=^-[IL])|(?<=[ \t"'`]-[IL]))/(?:Users|home)
+    )/(\w(?:[\w.-]*\w)?)
+
+Python's look-behind takes a fixed width only, so the start of the line needs its own
+look-behind.
+
+- *Nothing gets weaker.* Row a is unchanged. The rows exclude each other, so one path
+  gives one finding. A match holds no slash after its root's, so a new match cannot
+  swallow an old one.
+- *No new repetition*, so no new backtracking.
+- *`>`, not a tag pattern.* `<cwd>` and `<placeholder>` look the same, so checking for a
+  whole tag prevents no such false alarm. It would only lose real paths, such as one
+  after a shell redirect.
+- *Accepted:* a made-up name in `<placeholder>/Users/<name>` is reported. AC1 asks for
+  that form. [V] No tracked file has it with a name the pattern can read.
+
+**Decision 2: `email` (AC4).** The pattern stays. A match is dropped when the last
+label of its domain, in lower case, is `png`, `jpg`, `jpeg`, `gif`, `svg`, `webp`,
+`tgz` or `gz`: one constant in `report.py`.
+
+- *The check comes after the match, never inside the pattern.* With a negative
+  look-ahead the search steps back to a shorter domain: `<local>@<a>.<bb>.png` would be
+  reported as an address at `<a>.<bb>`.
+- *Only the last label counts*, so an address with such a word earlier in its domain
+  is still reported. A label that only starts with one (`pngs`) is not on the list.
+- *Not in `allow.tsv`.* That list holds values let through although they are an address
+  or home path. This says what an address is, as "two or more letters" does. S1345's
+  rule that the script holds no allowed value stays true.
+- None of the eight is a top-level domain (recalled). If one becomes one, it leaves the
+  list.
+
+**Decision 3: the suspect test for file names does not change (AC6).** `SUSPECT_PATH`
+has no condition on the character before and no extension list, so it still matches
+whatever the finding patterns match (addendum 1). A file name with one of the eight
+extensions after an `@` therefore stays masked, as today. Narrowing that would put a
+second copy of Decision 2 in the rule that keeps data out of the log.
+
+**Decision 4: "Its limits" in `docs/threat-model.md` (AC7).** The bullet on the
+character before a home path is replaced and three are added. The others stay,
+the one on an accented letter before `@` included. Together they say, in the
+Developer's words:
+
+1. A home path is not reported directly after a letter, a digit or one of `_` `.` `-`
+   `}` `)`, nor without its first slash. The exception is `-I` or `-L` at the start of
+   a line or after a space, a tab, a quote or a backtick. So a path attached to another
+   flag is skipped, and so is one after `-I` or `-L` that follows another character,
+   such as `=`.
+2. A Linux home path directly after `>`, so after a tag, is not reported, because a
+   placeholder looks the same.
+3. A macOS home path with a lowercase `users` is not reported.
+4. An address with a letter outside ASCII in the first part of its domain is not
+   reported; in a later part it can be missed too.
+5. A match that ends in one of the eight extensions, all named, is not reported, nor is
+   an address joined to such a file name by one of `.` `_` `%` `+` `-`.
+
+**Decision 5: the count (AC8).** "When the report may block" says that a merged pull
+request counts only if its last report run used the check as #1184 leaves it. In
+practice that run is #1184's own or started after #1184 was merged: the job checks
+out the pull request merged with `main`'s state at that time (recalled), so an older run
+used the older check, also when its pull request is merged later. The numbers (20 and
+1), the planted samples and who decides stay as they are.
+
+**Whose call AC8 is.** Product's. The count is AC9 of #748, a Product criterion.
+Decision 218 sets 20 merged pull requests for the two scanners, not for this report
+[V, #748's body]. AC8 only says which runs are evidence, and can only make the
+maintainer's decision come later, never earlier or by itself. Without it, one
+false-alarm rate is made of two checks, which is what this item exists to prevent. The
+maintainer is told and need not be asked; they can still judge earlier. The text sets no
+general rule for later pattern changes, because AC8 does not ask for one.
+
+**Ownership.** QA: scenarios, cases and `test/fixtures/personal-data-fixture.sh`.
+Developer: `report.py`, `docs/threat-model.md` and a `CHANGELOG.md` entry under
+`## Unreleased`. Nobody changes `allow.tsv`, `ci.yml` or `CHANGES.md`.
+
+**Seams for QA.** Seam 1 of A144 only: the script's call on a scratch repository, with
+samples joined at run time. No new hook.
+
+| AC | Falsifying check | On the merge base |
+|---|---|---|
+| AC1 | a macOS path after an opening and after a closing tag, also with a tag after the name: not exactly one `home-path` each | red |
+| AC2 | both flags with both roots, at the line start and after a space, a tab and each of the three quote marks: not exactly one each | red |
+| AC3 | each listed look-alike, and `-I` after `=`: any finding | green |
+| AC4 | each extension, one in capitals, the `.tar.gz` form, and a domain with a letters-only label before the extension: any finding | red |
+| AC4 | the same line with an address after a space; an address with `png` as an earlier label; one ending in `pngs`: not reported | green |
+| AC6 | a file name that holds an AC1 or AC2 form: not masked by its blob id | green |
+| AC7 | each limit of Decision 4, run as a sample: a finding | green, except the extensions |
+
+Green rows need a red proof on a changed scratch copy (`pd_copy_module`): row b with
+both roots; row c without its condition on the character before the flag; the extension
+check on any label; the extension check as a look-ahead inside the pattern (red on the
+letters-only label).
+AC7's and AC8's wording is information: Review reads it, by the `write-spec` rule.
+
+**AC5, evidence for the pull request, not a suite case.** In a scratch repository, an
+empty commit and then one with all files of the merge base. Run the merge base's
+`report.py` and the new one, each with its own `allow.tsv`, on those two commits.
+Compare the finding lines as sorted lists with duplicates kept. The Developer reports
+every line that only one side has. [V] A search of the tracked files at d4fabe1 found no
+form of row b or c with a readable name and no file name of Decision 2, so both
+differences should be empty.
+
+**AC9.** The new report on the pull request's own range ends in `done` with zeros. S1350
+reads only the cases S1344 to S1350, so it does not cover the new ones.
+
+**On top of #1185.** QA and code start after it is on `main` and this branch has taken
+`main` in.
+
+- `report.py`: #1185 changes the docstring, the comment above `SUSPECT_PATH` and that
+  pattern's last form. `HOME_PATH`, `EMAIL` and `kinds_in` are as on `main`. No overlap.
+- `docs/threat-model.md`: Decision 4 replaces the bullet that #1185 adds ("directly after
+  a letter, a digit or one of ... `>`"), so it can only be written after the merge.
+- `ARCHITECTURE.md`: the one expected conflict. #1185 adds A156 and this branch adds
+  A164, both at the end of the file. Keep both, A156 first. A144 addendum 2 merges by
+  itself.
+- `CHANGELOG.md`: both add under `## Unreleased`. No conflict if the entry is written
+  after the merge.
+- If #1185 merges with a head other than d4fabe1, reread the two patterns, `kinds_in`
+  and the limits first.
+
+**Existing scenarios.** S1344 to S1348 and S1350 stay green unedited [V by reading]:
+S1345's `>` example has a name that starts with a dot, and it has no flag form.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests`; the new cases;
+S1344 to S1348 and S1350; for the `CHANGELOG.md` entry S284, S286 and S1191; the AC5
+comparison; and on the pull request the report's `done` line.
+
+**Rejected.** (a) `>` for both roots: reports `<sandbox>/home/<name>`, against AC3. (b)
+Any flag of one letter, or `-isystem` and the like: more look-alikes, against the short
+list. (c) A flag after `=`, `,` or `(`: not in AC2, and named as a limit. (d) Any
+last label with a digit before it as a file name: silences real domains. (e) Searching
+again inside a dropped match, for an address joined to a file name: a second search loop
+for a form nobody writes.
+
+**AC consistency.** None contradicted. Readings for Product to confirm:
+
+- **AC1** is met a little wider: any `>` before a macOS path, not only a tag's.
+- **AC2:** "a space or a quote" includes a tab and a backtick, the quote mark of this
+  repository's own documents.
+- **AC4:** "the address is still reported" does not hold for an address joined to the
+  file name without a separator (Decision 4 item 5).
+- **AC7:** Decision 4 names three limits more than AC7 asks for: a flag after another
+  character, a letter outside ASCII in a later part of a domain, and the joined address.
+
+**Violated when:** a Linux path after `>` is reported; the extension check sits inside
+the pattern or in `allow.tsv`; `SUSPECT_PATH` misses a text that a finding pattern
+matches; a limit is named that the report does catch; or the document changes the 20,
+the 1 or who decides.
+
+**Effort:** Architect done here. QA small to medium. Developer small, about 15 lines of
+code plus the limits. Reviewer small.
