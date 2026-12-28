@@ -13,6 +13,16 @@ point.
 
 ## Unreleased
 
+- #885: The macOS CI of this repository now keeps every case's timing. With
+  `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
+  shard, wall time, CPU time and exit code there. Each macOS shard uploads that
+  file (30 days), and a separate workflow, `CI macOS shard report`, reports the
+  balance of the three shards after the run: a warning above 1.25 times the
+  mean, the 75 slowest cases and a candidate weights file. It is never a check
+  on a pull request and fails nothing. `test/shard-report.sh weights` builds
+  `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
+  `docs/macos-shard-balance.md`. Shard assignment does not change. Nothing
+  changes for adopters.
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on
@@ -66,6 +76,11 @@ point.
   run names its directory. The harness never works inside a git repository: when
   `TMPDIR` lies in one, a run or case uses the user's temporary directory or
   `/tmp` instead, or stops.
+- #1028: The contract-text freeze of spec-driven-guardrails itself now
+  restarts at each release: its base moves to the released commit and the
+  chain of approved changes made up to it is emptied, with no frozen byte
+  changed. `release-branch-workflow` gains a step for this. Adopting
+  projects have no such freeze and do not have to do anything.
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
