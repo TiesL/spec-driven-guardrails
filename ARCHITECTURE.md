@@ -46190,103 +46190,6 @@ tool reads only in part, without saying so, stays invisible.
 
 **Effort:** Developer about 40 lines more; QA about eight cases more.
 
-<<<<<<< HEAD
-### A156 — Deferred lows of #1173, #1180 and #1182: no change to what the personal-data report matches; the threat model's structure is reviewed, not tested (#1183; F17; follows A144, A146 and A148) — Planning 2026-12-26
-
-[V] is read at 8827944; (recalled) is knowledge not looked up here. AC4's design is
-A144 addendum 2.
-
-**Decision 1: the three `design` findings.** `report.py` keeps its three finding
-patterns, and `allow.tsv` keeps its rows.
-
-- **`encoded-name-prefix-allowed`: accepted as a limit, to be stated.** The encoded
-  form writes a dash both for a slash and for a dash inside a name. So an allowed name
-  followed by a dash is either that account with a folder, or a longer account name, and
-  the text cannot tell which. Reporting both would report every encoded path of an
-  allowed name that goes on, against S1345. The finding's own check accepts a statement
-  in **both** the list and the threat model. So the comment on `home-name` in
-  `allow.tsv` must say it too (AC1); no row changes.
-- **`home-path-after-tag-missed`: out of this item.** A fix looks possible without
-  weakening S1345: `>` can leave the look-behind, and a compiler flag can be told from a
-  plain letter. [V] No tracked file outside `test/` holds a home path in either form.
-  But the finding closes only with both, and the flag part is a new rule with its own
-  look-alikes.
-- **`email-pattern-accuracy`: out of this item.** Its false alarms are image names with
-  `@2x` before the extension and package file names with a version after `@`. A144
-  Decision 2 says a package version after `@` is not a match; that is true of a bare
-  version, not of an archive's file name. Telling them apart needs a list of file
-  extensions, and some extensions are also real top-level domains.
-
-The last two belong together in one item on the patterns. It should come before the
-maintainer judges the 20 pull requests of A144 Decision 6 item 5, because a change of
-the patterns halfway makes one count out of two different checks. Whether that count
-then restarts is that item's question.
-
-**Decision 2: S1349 becomes review-only.** Everything it asserts is text in an
-information document. The headings, labels and threat numbers are the form of that one
-document, not a rule about the whole tree, and no script reads them. Recommended to QA,
-who proposes the group: group B, guarded by S1348 and S1350, and the case file goes.
-
-| What S1349 asserts | After this item |
-|---|---|
-| Threats, entries, Decision 219 limits, Gitleaks, the accepted locations, "planned" | Information: Review |
-| Blocking does not start by itself (AC9 of #748) | S1348: the step must stay report-only |
-| No home path text in the document | S1350 runs the report on it |
-
-No behavior of F17 is named by S1349 alone; S1344 to S1348 hold the report's behavior.
-Accepted loss: S1349's own search was wider than the report's patterns, so a path in a
-skipped form in this document is now Review's to see, as in every other file.
-
-**Decision 3: A148 needs no addendum.** It says that no token is left on disk and that
-none is named in the file, and never that the job has none. The two texts that go
-further are corrected (AC7), and QA takes "credential-free" out of S1359's heading and
-its case header. What holds: the checkout step gets the job's read-only token (its
-default; recalled), `persist-credentials: false` keeps it off the disk, and the scan
-step is passed none. In `zizmor.yml` only the comment changes.
-
-**Decision 4: what T6 may claim (AC2).** [V] from the cases. No more than this:
-
-| Workflow | Case | What it checks |
-|---|---|---|
-| `epic-auto-close.yml` | S603 | exactly its three named permissions |
-| `macos.yml` | S219 | the whole file, permissions included |
-| `zizmor.yml` | S1359 | trigger, `contents: read` alone, no secret or expression |
-| `ci.yml` | S80, S1348 | two read permissions are present; the report step has no expression in `run:` |
-| `secret-scan.yml` | S146 | the Gitleaks step is there and unconditional |
-
-Not covered, and to be said: no case limits the permissions of `ci.yml` or
-`secret-scan.yml`, none requires an action pinned by commit, and none looks for event
-text in the scripts of every workflow. They run in CI through `./check`. The document's
-introduction says at which commit checks were read; this list was read at 8827944.
-
-**Decision 5: AC8.** One case on Seam 1 of A148, no new hook. Beside an ordinary
-workflow file that has a finding stand, in turn, a `.yml` link to a file outside the
-workflows directory and a `.yml` link to a directory. The reason is exactly
-`not a regular file file=<path>`, and the link's target is never scanned. The ordinary
-file is needed: without it, a dropped link to a directory ends in `no workflow file`
-instead of a clean `done`. The link to a file goes red without the check in `run`, the
-link to a directory without the one in `workflow_paths`. The case is green on today's
-script, so its red proof is those two scratch copies, recorded in QA's report.
-
-**Required checks (OR48(2)).** Developer: `./check --no-tests`; S1344 to S1348, S1350;
-S1356 to S1359; for the comment in `zizmor.yml` also S742; for the `CHANGELOG.md` entry
-S284, S286 and S1191. QA: those of its own changes, and S1296,
-S1297 and `check-scenario-file-sync.sh` for the review-only markers. On the pull
-request: the report's `done` line and the trial's `done` line. No `CHANGES.md` entry:
-adopters get nothing.
-
-**AC consistency.** None contradicted. Differences recommended to Product: AC1 also
-covers the comment in `allow.tsv` and the e-mail gap (an address whose part before `@`
-ends in a letter outside ASCII is missed); AC3 keeps "Claude only"; AC7 says that a
-claim limited to the scan step is allowed.
-
-**Violated when:** a finding pattern or a row of `allow.tsv` changes in this item; a
-test asserts the wording of the threat model; a text says that the trial's job has no
-token; or #1173 is closed while a finding of Decision 1 is open without another home.
-
-**Effort:** Architect small (this entry). QA small to medium. Developer small.
-Reviewer small.
-=======
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
 [V] is read in the tree at 4a763c13; (recalled) is platform knowledge not run here.
@@ -46603,4 +46506,143 @@ are unchanged.
 **Violated when**, added: the runner makes a file outside the run directory other
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
->>>>>>> origin/main
+
+### A156 — Deferred lows of #1173, #1180 and #1182: no change to what the personal-data report matches; the threat model's structure is reviewed, not tested (#1183; F17; follows A144, A146 and A148) — Planning 2026-12-26
+
+[V] is read at 8827944; (recalled) is knowledge not looked up here. AC4's design is
+A144 addendum 2.
+
+**Decision 1: the three `design` findings.** `report.py` keeps its three finding
+patterns, and `allow.tsv` keeps its rows.
+
+- **`encoded-name-prefix-allowed`: accepted as a limit, to be stated.** The encoded
+  form writes a dash both for a slash and for a dash inside a name. So an allowed name
+  followed by a dash is either that account with a folder, or a longer account name, and
+  the text cannot tell which. Reporting both would report every encoded path of an
+  allowed name that goes on, against S1345. The finding's own check accepts a statement
+  in **both** the list and the threat model. So the comment on `home-name` in
+  `allow.tsv` must say it too (AC1); no row changes.
+- **`home-path-after-tag-missed`: out of this item.** A fix looks possible without
+  weakening S1345: `>` can leave the look-behind, and a compiler flag can be told from a
+  plain letter. [V] No tracked file outside `test/` holds a home path in either form.
+  But the finding closes only with both, and the flag part is a new rule with its own
+  look-alikes.
+- **`email-pattern-accuracy`: out of this item.** Its false alarms are image names with
+  `@2x` before the extension and package file names with a version after `@`. A144
+  Decision 2 says a package version after `@` is not a match; that is true of a bare
+  version, not of an archive's file name. Telling them apart needs a list of file
+  extensions, and some extensions are also real top-level domains.
+
+The last two belong together in one item on the patterns. It should come before the
+maintainer judges the 20 pull requests of A144 Decision 6 item 5, because a change of
+the patterns halfway makes one count out of two different checks. Whether that count
+then restarts is that item's question.
+
+**Decision 2: S1349 becomes review-only.** Everything it asserts is text in an
+information document. The headings, labels and threat numbers are the form of that one
+document, not a rule about the whole tree, and no script reads them. Recommended to QA,
+who proposes the group: group B, guarded by S1348 and S1350, and the case file goes.
+
+| What S1349 asserts | After this item |
+|---|---|
+| Threats, entries, Decision 219 limits, Gitleaks, the accepted locations, "planned" | Information: Review |
+| Blocking does not start by itself (AC9 of #748) | S1348: the step must stay report-only |
+| No home path text in the document | S1350 runs the report on it |
+
+No behavior of F17 is named by S1349 alone; S1344 to S1348 hold the report's behavior.
+Accepted loss: S1349's own search was wider than the report's patterns, so a path in a
+skipped form in this document is now Review's to see, as in every other file.
+
+**Decision 3: A148 needs no addendum.** It says that no token is left on disk and that
+none is named in the file, and never that the job has none. The two texts that go
+further are corrected (AC7), and QA takes "credential-free" out of S1359's heading and
+its case header. What holds: the checkout step gets the job's read-only token (its
+default; recalled), `persist-credentials: false` keeps it off the disk, and the scan
+step is passed none. In `zizmor.yml` only the comment changes.
+
+**Decision 4: what T6 may claim (AC2).** [V] from the cases. No more than this:
+
+| Workflow | Case | What it checks |
+|---|---|---|
+| `epic-auto-close.yml` | S603 | exactly its three named permissions |
+| `macos.yml` | S219 | the whole file, permissions included |
+| `zizmor.yml` | S1359 | trigger, `contents: read` alone, no secret or expression |
+| `ci.yml` | S80, S1348 | two read permissions are present; the report step has no expression in `run:` |
+| `secret-scan.yml` | S146 | the Gitleaks step is there and unconditional |
+
+Not covered, and to be said: no case limits the permissions of `ci.yml` or
+`secret-scan.yml`, none requires an action pinned by commit, and none looks for event
+text in the scripts of every workflow. They run in CI through `./check`. The document's
+introduction says at which commit checks were read; this list was read at 8827944.
+
+**Decision 5: AC8.** One case on Seam 1 of A148, no new hook. Beside an ordinary
+workflow file that has a finding stand, in turn, a `.yml` link to a file outside the
+workflows directory and a `.yml` link to a directory. The reason is exactly
+`not a regular file file=<path>`, and the link's target is never scanned. The ordinary
+file is needed: without it, a dropped link to a directory ends in `no workflow file`
+instead of a clean `done`. The link to a file goes red without the check in `run`, the
+link to a directory without the one in `workflow_paths`. The case is green on today's
+script, so its red proof is those two scratch copies, recorded in QA's report.
+
+**Required checks (OR48(2)).** Developer: `./check --no-tests`; S1344 to S1348, S1350;
+S1356 to S1359; for the comment in `zizmor.yml` also S742; for the `CHANGELOG.md` entry
+S284, S286 and S1191. QA: those of its own changes, and S1296,
+S1297 and `check-scenario-file-sync.sh` for the review-only markers. On the pull
+request: the report's `done` line and the trial's `done` line. No `CHANGES.md` entry:
+adopters get nothing.
+
+**AC consistency.** None contradicted. Differences recommended to Product: AC1 also
+covers the comment in `allow.tsv` and the e-mail gap (an address whose part before `@`
+ends in a letter outside ASCII is missed); AC3 keeps "Claude only"; AC7 says that a
+claim limited to the scan step is allowed.
+
+**Violated when:** a finding pattern or a row of `allow.tsv` changes in this item; a
+test asserts the wording of the threat model; a text says that the trial's job has no
+token; or #1173 is closed while a finding of Decision 1 is open without another home.
+
+**Effort:** Architect small (this entry). QA small to medium. Developer small.
+Reviewer small.
+
+### A156 addendum 1 — After the merge of `main` 43d8021, T6 also names S1368 and the workflow that starts after another one (#1183 AC2; F17; amends Decision 4; follows A150) — Planning 2026-12-28
+
+[V] is read at 43d8021 or in the merge 50af991. No test was run.
+
+**Why.** Decision 4 lists the cases that read this repository's workflow files, as read
+at 8827944. #885 (A150) has since added a sixth workflow, `macos-shard-report.yml`,
+and a case that reads it, S1368. T6 as merged names neither, so it no longer meets AC2.
+
+**Decision 4 gets one more row**, with the same rule, no more than this:
+
+| Workflow | Case | What it checks |
+|---|---|---|
+| `macos-shard-report.yml` | S1368 | its one trigger, `workflow_run` of `CI macOS`; exactly `contents: read` and `actions: read`; no repository secret; no expression in `run:` |
+
+- *Token.* The download step is passed the job's token by name [V], so T6 may say "no
+  repository secret" and not "no token".
+- *Trigger.* "No `pull_request_target` trigger" stays true [V]. But `workflow_run` also
+  runs on the default branch's commit after a run that a fork can cause (A150 Decision
+  4), so that sentence alone reads as more than it says. T6 names this one workflow
+  beside it, and says that it takes files from that run as data and checks out the
+  default branch.
+- *Introduction.* It says that S1368 was read at `43d8021`; the other cases keep
+  8827944.
+
+**What still holds** [V]. The other five rows: of their cases only S219 changed, and it
+still pins the whole of `macos.yml`. The three "not covered" sentences: S1368 looks for
+expressions in its own workflow only, and requires tags, not commits. The five
+`actions/checkout@v4` lines in T6 are a dated result at a named commit and stay. No
+tracked file outside `test/` holds a home path after a tag or a compiler flag. #1186
+touches no workflow, no file of the report and none of this item's cases.
+
+**Roles.** Developer: the T6 text and the introduction in `docs/threat-model.md`,
+nothing else for this addendum. QA: no new or changed case or scenario; the wording is
+Review's (Decision 2). Required checks for the Developer: those of A156, plus S1368 and
+S219. On the pull request, the trial's `done` line now shows `files=6`, or the number
+of workflow files at that head.
+
+**AC consistency.** None contradicted or narrowed; AC2 already asks for this.
+
+**Violated when**, added: T6 leaves out S1368, or says that the shard report's job gets
+no token.
+
+**Effort:** Developer trivial in size, a few lines. QA none. Reviewer small.
