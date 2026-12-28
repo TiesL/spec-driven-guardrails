@@ -17482,9 +17482,9 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 
 ### S923 — failed, garbled or slow lookups and bad merge identities block (#858 AC3; A88)
 **Covers:** F80
-- Given: on the cover path, each of the repository, PR, checks, runs, jobs, annotations, classic protection, ruleset, merge commit, tree, login and comments reads failing with HTTP 502, and separately returning HTML instead of JSON; the checks read failing with no network; a tree with `truncated: true`; a run with two jobs named `macos (1)`, and one without `macos (2)`; no macOS run for H, and only a run for another head (only the Linux check reported); a mergeable PR without `merge_commit_sha`; an unreachable `merge_commit_sha`; `mergeable` null; `mergeable` false; a merge commit with parents `[H, B]`; a merge tree without `local-macos-evidence.sh`; a closed PR; no checks reported; and a comments read that sleeps 40 seconds under a 3-second test deadline.
+- Given: on the cover path, each of the repository, PR, checks, runs, jobs, annotations, classic protection, ruleset, merge commit, tree, login and comments reads failing with HTTP 502, and separately returning HTML instead of JSON; the checks read failing with no network; a tree with `truncated: true`; a run with two jobs named `macos (1)`, and one without `macos (2)`; no macOS run for H, and only a run for another head (only the Linux check reported); a mergeable PR without `merge_commit_sha`; an unreachable `merge_commit_sha`; `mergeable` null; `mergeable` false; a merge commit with parents `[H, B]`; a merge tree without `local-macos-evidence.sh`; a closed PR; no checks reported; and a comments read that sleeps 25 seconds past the test deadline (3 seconds; while the comments read was never requested and the result is `lookup.timeout`, this arm is repeated with 12 and then 48 seconds).
 - When: `verify 7` runs.
-- Then: each failing or garbled read is `blocked` with its code: `lookup.repository`, `lookup.pr`, `lookup.checks`, `lookup.runs`, `lookup.jobs`, `lookup.annotations`, `lookup.base-rules` (both rule reads), `lookup.merge-ref`, `lookup.tree`, `lookup.login`, `lookup.comments`; no network is `lookup.checks`; truncation is `lookup.tree`; both job-identity faults are `jobs.ambiguous`; no run for H is `capacity-pending` `jobs.run-absent`; a missing `merge_commit_sha` is `blocked` with a `lookup.*` or `merge.*` code; unreachable is `lookup.merge-ref`; null is `capacity-pending` `merge.computing`; false is `merge.conflict`; wrong parents is `merge.parents` with `waiter=continue`; no runner is `merge.no-runner`; closed is `pr.not-open`; no checks is `checks.none`; the deadline gives `blocked` `lookup.timeout` within 30 seconds. Every `lookup.*` result has `waiter=stop`.
+- Then: each failing or garbled read is `blocked` with its code: `lookup.repository`, `lookup.pr`, `lookup.checks`, `lookup.runs`, `lookup.jobs`, `lookup.annotations`, `lookup.base-rules` (both rule reads), `lookup.merge-ref`, `lookup.tree`, `lookup.login`, `lookup.comments`; no network is `lookup.checks`; truncation is `lookup.tree`; both job-identity faults are `jobs.ambiguous`; no run for H is `capacity-pending` `jobs.run-absent`; a missing `merge_commit_sha` is `blocked` with a `lookup.*` or `merge.*` code; unreachable is `lookup.merge-ref`; null is `capacity-pending` `merge.computing`; false is `merge.conflict`; wrong parents is `merge.parents` with `waiter=continue`; no runner is `merge.no-runner`; closed is `pr.not-open`; no checks is `checks.none`; the deadline gives `blocked` `lookup.timeout`, with the comments read requested and without waiting for that read to finish (accepted weakening, #1199: a `verify` that ends the read on time and then takes 30 to 150 seconds to exit passes here). Every `lookup.*` result has `waiter=stop`.
 - Seam: public `verify <pr>`, fake `gh` faults, `LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS`; case `test/cases/s923_lmv_unknown_blocks.sh`.
 
 ### S924 — every record field mutation blocks, digest stale or recomputed (#858 AC4, AC5; A88, A84)
@@ -17622,9 +17622,9 @@ S895 and S896 are preservation scenarios like R1–R9: they are green on the unc
 
 ### S942 — `verify` fails closed, reads the commit list only on the run-hint path, and is otherwise unchanged (#884 AC13, AC14; A88 addendum point 1)
 **Covers:** F80
-- Given: a capacity cancel and no record on an own PR, with, in turn: each S936 field variant; each S939 data variant (251 as `ahead_by` on page 1); the commit-list call failing (HTTP 502), printing HTML, or sleeping past a 3-second verify deadline. Separately an own PR with no record, and with only a stale record. Separately, no commit-list read expected: a hosted-green PR with `head.repo` `null` and no `user`; a hosted-green PR from another repository; a PR from another repository with a current valid record; condition 1 failing; condition 2 failing; an own PR whose shard is queued 19 minutes; an own PR with a started failure.
+- Given: a capacity cancel and no record on an own PR, with, in turn: each S936 field variant; each S939 data variant (251 as `ahead_by` on page 1); the commit-list call failing (HTTP 502), printing HTML, or sleeping 25 seconds past the verify deadline (3 seconds; while the commit list was never requested and the result is `lookup.timeout`, this arm is repeated with 12 and then 48 seconds). Separately an own PR with no record, and with only a stale record. Separately, no commit-list read expected: a hosted-green PR with `head.repo` `null` and no `user`; a hosted-green PR from another repository; a PR from another repository with a current valid record; condition 1 failing; condition 2 failing; an own PR whose shard is queued 19 minutes; an own PR with a started failure.
 - When: `verify 7` runs.
-- Then: each field and data variant gives `blocked` `pr.not-runnable` with the S941 reason and `waiter=stop` (no commit-list read for a field variant; one read for 251); the failed call and the HTML give `blocked` `lookup.commits`, `waiter=stop`; the expired deadline gives `lookup.timeout`; each within 30 seconds; the own PR gives `capacity-pending` `record.missing`, and with a stale record `record.stale`, both still naming `local-macos-evidence.sh run 7`, after exactly one commit-list read of `repos/TiesL/spec-driven-guardrails/compare/<B>...<H>?per_page=100&page=1`; the no-read group keeps `hosted-green`, `hosted-green`, `local-valid`, gives `pr.not-runnable` twice, `jobs.queued` and `jobs.started-failed`, and the call log has no `commits` read.
+- Then: each field and data variant gives `blocked` `pr.not-runnable` with the S941 reason and `waiter=stop` (no commit-list read for a field variant; one read for 251); the failed call and the HTML give `blocked` `lookup.commits`, `waiter=stop`, each within 30 seconds; the expired deadline gives `blocked` `lookup.timeout`, `waiter=stop`, with the commit list requested and without waiting for the slow read to finish (accepted weakening, #1199: a `verify` that ends the read on time and then takes 30 to 150 seconds to exit passes here); the own PR gives `capacity-pending` `record.missing`, and with a stale record `record.stale`, both still naming `local-macos-evidence.sh run 7`, after exactly one commit-list read of `repos/TiesL/spec-driven-guardrails/compare/<B>...<H>?per_page=100&page=1`; the no-read group keeps `hosted-green`, `hosted-green`, `local-valid`, gives `pr.not-runnable` twice, `jobs.queued` and `jobs.started-failed`, and the call log has no `commits` read.
 - Seam: `verify <pr>`, fake `gh` call kinds; case `test/cases/s942_lmv_not_runnable_reads.sh`.
 
 ### S943 — the waiter and the merge guard relay `pr.not-runnable` and start nothing (#884 AC15; A88 addendum point 1)
@@ -21278,6 +21278,7 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
 - Red-before-green: red because no line is printed and no failure carries a field.
 
+<<<<<<< ours
 ### S1369 — A context scan killed with SIGKILL leaves no temporary file of its own (#1190 AC1, AC2; A151)
 **Covers:** F66
 - Given: `model-record-gate.sh` with a `mktemp` on `PATH` that runs the real one and records every path it returns, and a `sort` that leaves a mark and then blocks. First the recorder proof: one gate run outside scan mode, through the same recorder, with a stubbed `gh` and a closing reference that answers HTTP 404.
@@ -21310,3 +21311,38 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Not asserted: a fallback in another paragraph or file, or one worded outside the five forms.
 - Seam: `test/fixtures/critical-rules.py check --root --table`; no git, no network. Case: `test/cases/s1413_literal_path_paragraph_forbidden_forms.sh`.
 - Red-before-green: the check passes on the tree, so the red is each plant (`S1413 [s1014.2] find -> critical-rules: s1014.2: pattern does not match the section`), and with `\bfind\b` removed from the row's alternation the case fails with `S1413/find — not refused (exit 0): the row s1014.2 lets 'Else find the path with find.' through`. Exact commands and results are in the Test report.
+=======
+## #1199 — S942's and S923's deadline arms no longer depend on machine speed (A168; F80)
+
+### S1420 — S942 holds when its commit-list request is slower than the arm's first deadline (#1199 AC3, AC4; A168)
+**Covers:** F80
+- Given: a tracked copy of the repository whose fake `gh` serves the first commit-list request of S942's deadline arm 5 seconds late, before it records it; every other read and every other arm as before.
+- When: S942 runs in the copy.
+- Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1420_lmv_slow_commit_read.sh`.
+- Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
+
+### S1421 — S923's comments arm ends only after the comments request reached the fake (#1199 AC8, AC9; A168 addendum 1)
+**Covers:** F80
+- Given: a tracked copy whose fake `gh` serves the first comments request of S923's deadline arm 5 seconds late, before it records it.
+- When: S923 runs in the copy.
+- Then: it passes; the comments request reaches the fake, and the arm made at least two `verify` runs.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1421_lmv_slow_comments_read.sh`.
+- Red-before-green: red because the arm passes although the comments request never reached the fake.
+
+### S1422 — S923 fails when its deadline always ends a read before the comments read (#1199 AC6; A168 addendum 1)
+**Covers:** F80
+- Given: a tracked copy whose fake `gh` serves the login read of S923's deadline arm 60 seconds late in every `verify` run, which is above the arm's last deadline.
+- When: S923 runs in the copy.
+- Then: it fails, and every failure line names the comments read, among them that the comments read was never requested.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1422_lmv_comments_never_requested.sh`.
+- Red-before-green: red because S923 passes.
+
+### S1423 — S942 holds when the reads before the commit list outlast the arm's first deadline (#1199 AC2, AC4; A168)
+**Covers:** F80
+- Given: a tracked copy whose fake `gh` serves the login read of S942's deadline arm 4 seconds late in every `verify` run.
+- When: S942 runs in the copy.
+- Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
+- Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1423_lmv_slow_earlier_read.sh`.
+- Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
+>>>>>>> theirs

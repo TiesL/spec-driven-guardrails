@@ -13,6 +13,11 @@ point.
 
 ## Unreleased
 
+- #1199: S942 and S923 no longer assume that `verify` reaches the slow read
+  within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
+  then 48 s) until that read was requested, and S923 now checks that it was. A
+  `verify` that ends the read on time and then takes 30 to 150 s to exit now
+  passes them. Test-only; nothing changes for adopters.
 - #1187: A local macOS evidence run that started the suite and published no
   record now keeps the suite output, in
   `$HOME/Library/Logs/local-macos-evidence/`, readable by you alone; stderr
