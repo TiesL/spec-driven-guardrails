@@ -1429,7 +1429,16 @@ def s928():
           "blocked by the marker check: exit %s, %s" % (h.rc, tail(h.err)))
     with open(os.path.join(ROOT, ".github", "workflows", "macos.yml"), encoding="utf-8") as f:
         wf = f.read()
-    check("continue-on-error" not in re.sub(r"(?m)^\s*#.*$", "", wf), "macos.yml sets continue-on-error")
+    # #885: only the timing upload step may set continue-on-error. The planted lines prove the check sees the job, the
+    # identity step and the suite step.
+    check(not s928_tolerated(wf), "macos.yml sets continue-on-error outside the timing upload step: %s"
+          % s928_tolerated(wf))
+    for label, anchor in (("the job", "    runs-on: macos-latest\n"),
+                          ("the identity step", "        run: /bin/bash test/platform-identity.sh\n"),
+                          ("the suite step", "        run: /bin/bash test/run.sh\n")):
+        indent = " " * (4 if label == "the job" else 8)
+        planted = wf.replace(anchor, anchor + indent + "continue-on-error: true\n", 1)
+        check(planted != wf and s928_tolerated(planted), "a continue-on-error on %s goes unseen" % label)
     check(re.search(r"(?m)^name: CI macOS$", wf) and re.search(r"shard: \[0, 1, 2\]", wf),
           "macos.yml no longer runs the visible CI macOS matrix of three shards")
 
@@ -1451,6 +1460,26 @@ def stub_calls(log):
 
 
 STUB_BLOCKED = (["verdict=blocked", "code=record.digest", "waiter=stop", "reason=stub verdict for SDG PR 7"], 5)
+
+
+def s928_tolerated(wf):
+    """The non-comment lines of macos.yml that name continue-on-error anywhere but as a key inside a step that
+    uses actions/upload-artifact (#885: the timing upload may fail, the job, identity and suite steps may not)."""
+    lines = [l for l in wf.split("\n") if not l.lstrip().startswith("#")]
+    found, step = [], []
+    steps = []
+    for line in lines:
+        if re.match(r"^      - ", line):
+            step = []
+            steps.append(step)
+        elif line.strip() and len(line) - len(line.lstrip()) < 8:
+            step = None
+        if step is not None and steps:
+            step.append(line)
+        if "continue-on-error" in line:
+            found.append((line, step if steps else None))
+    return [line.strip() for line, owner in found
+            if not owner or not any(re.match(r"^      (- |  )uses: actions/upload-artifact@", l) for l in owner)]
 
 
 def s928_repository_binding(proj, url, foreign_red, foreign_green):

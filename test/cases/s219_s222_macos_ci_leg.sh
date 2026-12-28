@@ -85,7 +85,18 @@ jobs:
       - name: Full test suite (bash 3.2)
         env:
           TEST_SHARD: ${{ matrix.shard }}
+          TEST_TIMINGS_OUT: ${{ runner.temp }}/macos-timings-shard-${{ matrix.shard }}.tsv
         run: /bin/bash test/run.sh
+      - name: Upload case timings
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-timings-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/macos-timings-shard-${{ matrix.shard }}.tsv
+          retention-days: 30
+          overwrite: true
 PINNED
   # D1: byte alphabet, checked on the raw file before anything else.
   bad_lines="$(LC_ALL=C grep -an '[^ -~]' "$macos_yml" | LC_ALL=C cut -d: -f1 | head -3)"
@@ -200,6 +211,13 @@ if [ -z "${S219_ARMS_INNER:-}" ] && [ -f "$SANDBOX/expected.yml" ]; then
          print "        continue-on-error: true" }' \
     "$arm_dir/pinned-copy.yml" > "$arm_dir/identity-continue-on-error.yml"
   s219_pinned_mutant_red "identity step continue-on-error" "$arm_dir/identity-continue-on-error.yml"
+
+  # #885: only the timing upload may fail without failing the job.
+  awk '{ print }
+       $0 == "        run: /bin/bash test/run.sh" {
+         print "        continue-on-error: true" }' \
+    "$arm_dir/pinned-copy.yml" > "$arm_dir/suite-continue-on-error.yml"
+  s219_pinned_mutant_red "suite step continue-on-error" "$arm_dir/suite-continue-on-error.yml"
 
   # D856-2: the pin allows exactly `fail-fast: false` on the matrix strategy
   # (before `matrix:`) and no other new key.

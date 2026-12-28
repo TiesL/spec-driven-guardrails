@@ -37,7 +37,8 @@ from tracked_copy import copy_tracked  # noqa: E402  (A76: tracked files only)
 import runpy
 WIP706 = runpy.run_path(str(ROOT / 'test/fixtures/wip-706-substitutions.py'))
 ASSETS = ROOT / 'test/fixtures/merge-risk-v2'
-A = '51178851a1f6fba76e87d046788339c02f874f03'
+# The freeze's one base (A141 D1, #1028): the record's full SHA, read through the loader; no base literal of its own.
+A = WIP706['BASE']
 # #735 (A95, A97 addendum 3; D9): S659's B subset compares the three ordinary
 # floor and marker sources with a literal sha256, not with `git show A:<path>`:
 # #735 changes all three, and a WIP commit as the reference would not survive a
@@ -1223,87 +1224,31 @@ mutate(675,'qualification','qualification-source-missing')
 
 
 # Structural observations are explicitly separate from actual model/runtime runs.
-ROLE_CONTRACTS_LINK2=(
-    b"**Link 2 (only when this project's `WORKFLOW-ADOPTION.md` answers `traceability-link-2` yes).**\n"
-    b"QA's Test-stage report, and every report that supersedes it, holds exactly one column-0\n"
-    b"`**Covers:**` line for the work item's issue. That line keeps every token of the issue's current\n"
-    b'`**Covers:**` line and adds every scenario ID QA assigned or changed, each as a single token, with\n'
-    b'no ranges and no prose (the `write-spec` grammar). After each such report, the orchestrator runs\n'
-    b"`$SPEC_DRIVEN_GUARDRAILS_DIR/covers-apply.sh <issue> <qa-report-comment>` from the project's\n"
-    b'checkout as an OR46 (a) step, before it dispatches the Developer. A refusal is reported and routed\n'
-    b"as the script's `route=` says, never repaired; exit 6 (the body changed between its reads) is\n"
-    b'rerun. In any other project this paragraph does not apply.'
-    )
-ROLE_CONTRACTS_SUBSTITUTIONS=(
-    (b'under `wip/multi-agent-development/`, not in your',
-     b'under `prep/multi-agent-development/`, not in your'),
-    (b'issue/PR comment (or a `wip/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)',
-     b'issue/PR comment (or a `prep/<slug>/<ROLE>-REPORT.md` file during a co-thinking session, per A6)'),
-    # A71 addendum 1 D2 (#767): the QA-entry Link 2 paragraph, as committed.
-    (b'QA writes no test code.\n\n**Evidence / gates it produces:** test strategy',
-     b'QA writes no test code.\n\n'+ROLE_CONTRACTS_LINK2+b'\n\n**Evidence / gates it produces:** test strategy'),
-    (b'A finding names the defect, its class and a falsifying check,',
-     b'**Filing deferred lows.** The bundle issue OR40 files carries the label `deferred-lows` and is\n'
-     b'a sub-issue of the open epic for its theme. With no fitting theme it goes under the open epic\n'
-     b'labelled both `epic` and `deferred-lows`, which holds about 10 open issues at most. A bundle that\n'
-     b'sweeps deferred lows starts with a triage pass that closes lows made stale by later changes.\n\n'
-     b'A finding names the defect, its class and a falsifying check,'))
-# A72 addendum 1 D7 (#684, maintainer Q1): the one #684 pair inside the Link 2 pair's
-# new text is folded into it, count 1; the pair's old text (base bytes) is unchanged.
-for _old,_new in json.loads((Path(__file__).with_name('backlog-684-substitutions.json')).read_text())[
-        'fold_into_link2']['skills/role-contracts/SKILL.md']:
-    _old,_new=_old.encode(),_new.encode()
-    assert ROLE_CONTRACTS_SUBSTITUTIONS[2][1].count(_old)==1, '#684 Link 2 fold source not unique'
-    ROLE_CONTRACTS_SUBSTITUTIONS=(*ROLE_CONTRACTS_SUBSTITUTIONS[:2],
-        (ROLE_CONTRACTS_SUBSTITUTIONS[2][0],ROLE_CONTRACTS_SUBSTITUTIONS[2][1].replace(_old,_new,1)))
-
-
-def role_contracts_partial(skip=None,wrong=None):
-    """The expected bytes with substitution `skip` reverted, or `wrong` applied
-    with one byte flipped in its new text: each must fail the B constraint."""
-    data=role_contracts_expected()
-    for index,(old,new) in enumerate(ROLE_CONTRACTS_SUBSTITUTIONS,1):
-        check(data.count(new)==1,'role-contracts partial mutant source count')
-        if index==skip: data=data.replace(new,old,1)
-        if index==wrong:
-            pos=len(new)//2
-            data=data.replace(new,new[:pos]+bytes([new[pos]^1])+new[pos+1:],1)
-    return data
-
-
-def role_contracts_partials():
-    n=len(ROLE_CONTRACTS_SUBSTITUTIONS)
-    return ([('all-but-substitution-'+str(i),role_contracts_partial(skip=i)) for i in range(1,n+1)]
-            +[('substitution-'+str(i)+'-wrong',role_contracts_partial(wrong=i)) for i in range(1,n+1)])
-
-
+# #1028 (A141 D4, D6; A142 D4, D6): the pins of the role contract's own substitutions (the Link 2 paragraph, the
+# deferred-lows paragraph and the two role-name rename pins) are gone: the base commit already carries them. The
+# expected bytes are the base commit's SKILL.md plus the pairs of the links merged after it, through the loader's
+# controls. A variant that only one chain state can refuse is not kept: the unmodified-base variant is one (while the
+# chain holds a link it differs from the expected bytes, and when the chain is empty it equals them).
 def role_contracts_expected():
     original=subprocess.check_output(['git','-C',str(ROOT),'show',A+':skills/role-contracts/SKILL.md'])
-    expected=original
-    for old,new in ROLE_CONTRACTS_SUBSTITUTIONS:
-        check(expected.count(old)==1,'role-contracts pin substitution count')
-        expected=expected.replace(old,new,1)
-    for old,new,count in ((b'Fullstack\n  Developer',b'Developer',2),
-                          (b'Fullstack Developer',b'Developer',10)):
-        check(expected.count(old)==count,'role-contracts rename pin count')
-        expected=expected.replace(old,new)
-    return WIP706['controls']('skills/role-contracts/SKILL.md', expected)
+    return WIP706['controls']('skills/role-contracts/SKILL.md', original)
 
 
 def role_contracts_assert(data,scenario):
     check(data==role_contracts_expected(),'S'+scenario+' role-contracts B constraint')
 
 
+def role_contracts_variants(expected):
+    """What the B constraint must refuse in any chain state: one extra byte and one flipped byte."""
+    pos=len(expected)//2
+    return [('extra-byte',expected+b'!'),
+            ('one-byte',expected[:pos]+bytes([expected[pos]^1])+expected[pos+1:])]
+
+
 def role_contracts_mutants(scenario):
-    original=subprocess.check_output(['git','-C',str(ROOT),'show',A+':skills/role-contracts/SKILL.md'])
     expected=role_contracts_expected()
     role_contracts_assert(expected,scenario)
-    variants=[('unmodified-A',original)]
-    for index,(old,new) in enumerate(ROLE_CONTRACTS_SUBSTITUTIONS,1):
-        check(original.count(old)==1,'role-contracts one-substitution mutant source count')
-        variants.append(('substitution-'+str(index)+'-only',original.replace(old,new,1)))
-    variants.append(('extra-byte',expected+b'!'))
-    variants+=role_contracts_partials()
+    variants=role_contracts_variants(expected)
     for name,data in variants:
         check(data!=expected,'role-contracts mutant must differ: '+name)
         try: role_contracts_assert(data,scenario)
@@ -1360,7 +1305,7 @@ def ordinary_source_mutants(scenario):
 
 def role_contracts_wiring_mutant(scenario):
     # Run the actual scenario from a scratch tree with only its structural
-    # role-contracts call removed. The existing four byte mutants must then
+    # role-contracts call removed. The byte mutants must then
     # detect that the scenario no longer reads the scratch role-contracts file.
     with tempfile.TemporaryDirectory(prefix='mr646-role-wiring-') as tmp:
         root=Path(tmp)/'repo'
@@ -1369,12 +1314,7 @@ def role_contracts_wiring_mutant(scenario):
         expected=role_contracts_expected()
         check(role_path.read_bytes()==expected,'S'+scenario+'/role-contracts scratch control')
         structure_assert(root,scenario)
-        original=subprocess.check_output(['git','-C',str(ROOT),'show',A+':skills/role-contracts/SKILL.md'])
-        variants=[('unmodified-A',original),('extra-byte',expected+b'!')]
-        for index,(old,new) in enumerate(ROLE_CONTRACTS_SUBSTITUTIONS,1):
-            check(original.count(old)==1,'S'+scenario+'/role-contracts scratch substitution source')
-            variants.append(('substitution-'+str(index)+'-only',original.replace(old,new,1)))
-        variants+=role_contracts_partials()
+        variants=role_contracts_variants(expected)
         for name,data in variants:
             check(data!=expected,'S'+scenario+'/role-contracts scratch mutant differs '+name)
             role_path.write_bytes(data)
