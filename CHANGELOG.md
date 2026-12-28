@@ -13,6 +13,7 @@ point.
 
 ## Unreleased
 
+<<<<<<< ours
 - #1187: A local macOS evidence run that started the suite and published no
   record now keeps the suite output, in
   `$HOME/Library/Logs/local-macos-evidence/`, readable by you alone; stderr
@@ -22,6 +23,11 @@ point.
   arms of S572, S583 and S584 also report their elapsed and cleanup time; no
   limit changes. The cause of the one S572 failure is still unknown. Nothing
   changes for adopters.
+=======
+- #1190: A context scan of the merge gate (`--epic-evaluate`) no longer makes a
+  temporary file, so a scan that is killed leaves none behind in your temporary
+  directory. Every other gate run is unchanged.
+>>>>>>> theirs
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that

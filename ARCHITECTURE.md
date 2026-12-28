@@ -46476,6 +46476,7 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
+<<<<<<< ours
 ### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
 
 Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
@@ -46650,3 +46651,234 @@ been seen to tell H1 from H2.
 posted or read by `verify`; the script removes a file that does not match its
 name shape; a limit, wait or assertion of the arms changes; a mark starts a
 process or goes into the production gate; or an unmeasured value prints as 0.
+=======
+### A151 — A context scan of the merge gate makes no temporary file: `model-record-gate.sh` makes `issue_error_file` and sets its `EXIT` trap only outside `--epic-evaluate` mode (#1190; F66; follows A52; A143 amendment 8's addition of 2026-12-28 places the fix here) — Planning 2026-12-28
+
+Read at `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. [V] is read there; (recalled) is
+platform knowledge not run here. No test was run.
+
+**Why.** [V] `skills/pre-merge-review/model-record-gate.sh:449-450` makes a file with
+`mktemp` in every mode that gets that far, and only an `EXIT` trap removes it. On a
+failure the supervisor kills the other context scans with SIGKILL
+(`lib/model-record-epic.py`, `kill_descendants`), and that runs no trap. [V] A scan
+has no use for the file: its only uses are inside the loop over the closing issues
+(`:455-469`), and `--epic-evaluate` sets that list to empty (`:324`; `:425` does not
+refill it).
+
+**Decision.** `:449` and `:450` both run only when `epic_mode` is not 1. They stay
+where they are. The condition adds no message and no output, and it leaves no
+non-zero status that the script could end on. Nothing else in the script changes.
+
+- *Module and Interface.* The fix lies inside the gate script, where the file's
+  only reader is. The call `--epic-evaluate <context>`, its output lines and its
+  status stay as they are. No new Seam: no flag, variable or path passes between
+  the gate and its supervisor.
+- *The loop stays.* In a scan it reads one empty line and skips it, so
+  `issue_error_file` is never expanded there, also under `set -u`.
+- *Every other mode is unchanged byte for byte:* output, status and messages. A
+  gate run outside a scan makes the file and removes it on exit as before.
+- *A scan changes in one case only.* When `mktemp` itself fails, a scan today
+  prints "could not capture closing-issue status" with a `role-play-unchecked:`
+  line and exits 0, and the traversal does not end as checked. Afterwards a scan
+  does not call `mktemp`, so that failure cannot happen in it. With a working
+  `mktemp`, a scan's output and status are byte for byte the same.
+- *Result:* a scan killed by SIGKILL leaves no file of its own making, because it
+  made none.
+- *Unchanged:* `lib/model-record-epic.py`; the kill stays SIGKILL with no grace
+  period (A52's cleanup depends on it).
+
+**Not chosen.** (a) The supervisor makes and removes the files: a new agreement
+between two files about a path, for a file that has no reader. (b) SIGTERM before
+SIGKILL: changes A52's cleanup and still depends on timing. (c) A shell variable in
+place of the file in all modes: changes how modes that have no defect read the
+HTTP status.
+
+**Remaining risk, reported and not exempted.** Bash 3.2 writes a here-string to a
+file in `TMPDIR` and removes its name at once (recalled, not checked). A SIGKILL
+between the two would leave an `sh-thd*` file. This design does not close that: the
+scan keeps its here-strings. If such a file shows, report it; no case, path or name
+pattern is exempted from a leak report for it.
+
+**Test Seam (QA).** The gate's own command line, with `mktemp` and `sort` taken
+from `PATH`. One scan is started directly; the supervisor is not part of the arm.
+
+- *Context:* the files `kind`, `detail`, `comments`, `reviews` and `issues`.
+  `detail` needs a title line and then a `time<TAB>body` line, or the scan returns
+  at `:422` before it reaches the hold point. The others may be empty.
+- *Recorder:* a `mktemp` first on `PATH` that runs the real one, appends each path
+  it printed to a record, and prints that path.
+- *Recorder proof, before the kill arm:* one gate run outside scan mode, with a
+  stub `gh` and a closing reference that answers HTTP 404, through the same
+  recorder. The record is not empty, the gate prints its "does not exist and was
+  ignored" line, and no recorded path is left after it ends. So an empty record in
+  the kill arm cannot pass for a recorder that is not reached, and the removal
+  outside scan mode (AC3) is checked too.
+- *Kill arm, with a fresh record:* a `sort` first on `PATH` leaves a mark and then
+  blocks; in a scan the first `sort` is at `:474`, after `:449-450` [V]. The scan
+  runs in a process group of its own. Once the mark is there, the arm kills the
+  group with SIGKILL, waits for the scan, and asserts that no recorded path exists.
+  A scan that ends without the mark fails the arm. A bound on the wait for the mark
+  may only fail the arm, never pass it.
+- *Red and green:* at `1aa7220` one recorded file is left on every run, and the arm
+  names it. With the fix the record is empty. No sleep, race or load level decides
+  the result.
+- The arm judges by itself, without a leak report, and removes what a red run
+  leaves.
+
+**Must stay green, with no assertion or fixture changed.** S573, and the other epic
+traversal cases on the same fixture (S549-S574, S578-S584, S588); S565 among them
+holds the legacy bytes, and the legacy path also runs a scan. The gate cases: S130,
+S183, S186, S189, S196, S202, S230, S231, S237, S257-S264, S266, S377, S962, S976,
+S982, S984, S985. S400 (bundle parity). On macOS, S571 and S573 can be red under
+#1165's leak report for the known leaks; on `main`, without that report, they are
+judged as they stand.
+
+**AC consistency (Product decides).**
+
+- **AC1, AC2:** met. Neither is contradicted or narrowed.
+- **AC3:** narrowed in one edge: "exit status, stdout and stderr are the same" does
+  not hold for a scan whose `mktemp` fails, which now runs to its normal result.
+  *Recommendation:* accept it; the old line reported the failure to make a file
+  that nothing reads.
+- No other AC is contradicted or narrowed.
+
+**Violated when:** a scan makes a file or directory through `mktemp`; the parent
+takes over the file; a mode other than `--epic-evaluate` changes its output, status
+or messages; or a leak of an `sh-thd*` file is exempted instead of reported.
+
+**Effort:** design done here. Developer small (two lines in the gate and a CHANGELOG
+bullet). QA small (one case with two arms).
+
+#### A151 amendment 1 (Architect, Planning, PR #1195 CI, 2026-12-28): #1190's gate change against S415 AC7 and S593 — RESERVED-PROTECTION EDIT, maintainer approval pending
+
+Conflict step (OR19) after CI on PR #1195 at `03990b8f87f074acae5d29d86969a794b3398c79`.
+Class `design`: A151 changed the gate and did not say how two existing pins on it
+accept the change, the gap A89 addendum 2 and A90 addendum 1 closed for #828 and
+#759. The code follows A151, and the tests are correct for what they claim. A151's
+text above is not edited. [V] is read or taken from the CI evidence; [A] is this
+decision; [M] is the maintainer's. The gate is `skills/pre-merge-review/model-record-gate.sh`.
+
+**Measured.** [V]
+
+- The change is one hunk: two code lines gain two spaces of indentation, inside a new
+  `if`/`fi`, below two new comment lines.
+- S415 AC7 compares whole code lines with the merge base, indentation included, so
+  both lines count as edited.
+- S593 compares the whole file with its base plus the pairs in `SUBSTITUTIONS`
+  (`test/fixtures/temporary-panel-645.py`). S819 arm B runs S593 and fails with it.
+
+**The gate stays as it is at `03990b8`.** [A] No form of an edit to this file passes
+S593, because S593 pins every byte. Leaving the two lines unindented inside the `if`
+would satisfy S415 only: it misformats a merge guard to suit a line comparison and
+still needs the S593 pair. Moving the fix to the supervisor stays rejected (A151,
+"Not chosen" (a)). The Developer changes nothing.
+
+**S415 AC7: decided.** [A] Its closed list may follow a change that a design entry
+names line by line; that is not reserved to the maintainer (A89 addendum 2; used
+again in A90 addendum 1 D2). What the pin protects is the record reader and
+classifier. These two lines are older than #599 (`9a0b9da`), but they only make and
+remove the file for the closing-issue status; they read and classify no record. QA
+adds exactly these two merge-base lines to `allow`, once each, labelled
+`#1190 (A151 amendment 1)`:
+
+```
+issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+trap 'rm -f "$issue_error_file"' EXIT
+```
+
+Every other merge-base line must still survive, and all controls stay. S415's Then
+clause names the two lines next to the #759 lines.
+
+**S593: the route, not decided here.** [M] The rule, from A62 addendum 1: "this
+addendum changes a protection that A54 D6 reserves to the maintainer (S593's byte pin
+on `hooks/` and `skills/pre-merge-review/`)". A89 addendum 2 applies it to this file:
+"Neither pin is QA's to update when the gate changes legitimately." The route is the
+one #828, #759 and #735 took: one registered exact pair, `GATE1190`. The gate stays
+byte-pinned, is not released, and no base moves. *Recommendation: approve.*
+Releasing the gate from the pin is rejected again: an added early `exit 0` would then
+pass S593.
+
+Old text (two lines, each with its newline):
+
+```
+issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+trap 'rm -f "$issue_error_file"' EXIT
+```
+
+New text (six lines, each with its newline):
+
+```
+# A context scan reads no closing issue and can be killed with SIGKILL, which
+# runs no trap: it makes no file (A151).
+if [ "$epic_mode" -ne 1 ]; then
+  issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+  trap 'rm -f "$issue_error_file"' EXIT
+fi
+```
+
+[V] The old text occurs once at `b22b476` (`:433-434`) and once at `bf05422`, the
+`v0.14.0` commit that #1186 makes the base (`:449-450`). The gate has the same bytes
+at `bf05422` and at `1aa7220`, and the pair is the whole difference from `1aa7220` to
+`03990b8`. So the same pair is right under either base.
+
+*Reserved-protection record, for the merge card of PR #1195:* "Approve that S593's
+byte pin on `skills/pre-merge-review/model-record-gate.sh` accepts one more exact
+change, #1190's: the two lines of the old text above become the six lines of the new
+text above, and nothing else in the file may change." The card shows both texts. The
+PR does not merge without that approval. If it is refused, A151 cannot land as
+designed, and the item comes back to the Architect.
+
+**Order with #1186.** [A] QA registers the pair **after** `main`, with #1186 in it, is
+merged into this branch. #1186 empties `SUBSTITUTIONS` and removes the older gate
+groups. Registering first would put the pair in a list that #1186 deletes, and the
+merge would then conflict in reserved text.
+
+- [V] When this was written, `gh pr view 1186` gave `OPEN`, `mergedAt` null and head
+  `f159acb`, so the merge is to be confirmed first.
+- With #1186 in: `SUBSTITUTIONS` holds one entry, the gate's path with `GATE1190`. The
+  pair does not enter the #706 chain or its table, which S593 keeps disjoint, and
+  `freeze-resets.md` is not edited: it lists what a restart dropped.
+- If #1190 must go first: append `GATE1190` after `GATE759` in the gate's entry. #1186
+  then keeps the pair when it merges `main`, because its base does not hold this
+  change. Dropping it turns S593 red.
+
+**QA does, in one commit after that merge:** the two `allow` lines and S415's wording;
+`GATE1190` with a comment that cites this amendment and A54 D6; and one S593 bullet
+"Amended by #1190 (A151 amendment 1; RESERVED-PROTECTION EDIT, A54 D6)" that gives the
+pair and says the maintainer's approval is asked on the merge card of PR #1195. It
+does not say the approval was given. The existing per-pair, one-byte, extra-byte and
+early-`exit 0` controls apply to the pair; no new control is needed. Then D6 on the
+new head and a fresh Review; the approval at `03990b8` does not carry over.
+
+**Must stay green, added to A151's list.** For S415 and S593 this amendment replaces
+"with no assertion or fixture changed".
+
+- Pins on the gate's bytes or lines: **S415**, **S593**, **S819** (runs S534, S548,
+  S593 and S626).
+- Rules over the gate's source text: S192, S235, S548 (S534 runs it; S587 follows its
+  oracle), S735, S960, S980.
+- Cases that run the gate or a copy of it and were not listed: S204, S206, S236,
+  S1042. S263 puts a stub in the gate's place and is listed already.
+- With #1186 in: S1326 and S1327 (the freeze's registration), and S725.
+
+[V] At `03990b8` CI had 879 passes and 3 failures: S415, S593 and S819.
+
+**#1165, reported only.** [V] At `f205af7` its diff from `1aa7220` touches nothing
+under `hooks/`, `skills/`, `lib/` or `test/behavior/`, and neither
+`pipeline-override.sh` nor `orchestrator-core-pins.tsv`. S593 and S725 pin only such
+paths, so it has no exposure to either. A later commit on that branch needs the same
+look.
+
+**AC consistency.** No AC of #1190 is contradicted or narrowed further than A151
+says.
+
+**Falsifiers.** On the new head S415, S593 and S819 pass; a gate copy with another
+merge-base line edited fails S415; one byte changed outside the pair, or the pair left
+out, fails S593.
+
+**Violated when:** the pair is taken from other bytes than `03990b8`'s; the gate is
+released from the pin or a base moves for this change; S415's list gains a third line
+for #1190; or the PR merges without the maintainer's approval of the pair.
+
+**Effort:** QA small (two fixtures and two scenario texts). Developer none.
+>>>>>>> theirs
