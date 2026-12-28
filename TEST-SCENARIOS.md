@@ -9534,7 +9534,7 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 ### S583 — Missing helper bounds a hung initial fetch
 **Covers:** F66
 - Given: an eligible release with its helper unavailable and a hung initial gh that spawns a detached descendant; both a live-parent arm and an early-parent-exit arm retain response pipes; its survival marker is scheduled at 12.5 seconds, strictly beyond the 10-second watchdog plus 2-second grace.
-- When: the real copied gate runs under an independent 14-second test watchdog.
+- When: a copy of the real gate, which differs from it only by four `:` marks that record the watchdog and cleanup instants (#1187, A158; S1386), runs under an independent 14-second test watchdog.
 - Then: unchecked without a leaked block within 10 seconds plus 2-second cleanup grace and 2-second scheduling tolerance; all injected descendants are gone and the marker remains absent when observed after its delay, even after an early gate return. Both arms check recorded PIDs and PGIDs after the marker delay; the unrelated sentinel and test supervisor survive. Within-bound survival is unchecked; RED cleanup kills fixture groups and its sentinel only.
 
 ### S584 — Missing Python bounds a hung initial fetch
