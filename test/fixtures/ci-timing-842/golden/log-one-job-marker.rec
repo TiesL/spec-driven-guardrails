@@ -1,0 +1,10 @@
+--- stdout
+region eu-west-1; Tests: 5 passed.
+static checks before shellcheck: 12 s; outer shellcheck: 33 s
+test suite: 80 s; static share of ./check: 36.0%
+cases: 5; sum of per-test time: 205 s; busy workers: 2.73 of 4; negative durations: 0
+the 14 check-calling cases (s124 s112 s39 s2 s121 s40 s41 s32 s5 s92 s274 s35 s1 s93): 15 s = 7% of the sum
+  s2_c                                         15 s
+other 4 cases: mean 47.5 s, median 50.0 s
+--- stderr
+--- status 0

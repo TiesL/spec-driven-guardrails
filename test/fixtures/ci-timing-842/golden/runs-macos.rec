@@ -1,0 +1,11 @@
+--- stdout
+runs: 2 (7100000002, 7100000001, ...); events: pull_request=1, push=1
+seconds                                         min median    max  spread
+wall (run created -> updated)                  1200   1500   1800     600
+queue (run created -> job started)               20     25     30      10
+job total                                       600    660    720     120
+step: Set up job                                 10     10     10       0
+step: Run tests                                 580    640    700     120
+step: Complete job                               10     10     10       0
+--- stderr
+--- status 0
