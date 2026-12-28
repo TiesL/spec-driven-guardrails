@@ -21264,6 +21264,8 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
 - Red-before-green: red because no line is printed and no failure carries a field.
 
+## #1199 — S942's and S923's deadline arms no longer depend on machine speed (A168; F80)
+
 ### S1420 — S942 holds when its commit-list request is slower than the arm's first deadline (#1199 AC3, AC4; A168)
 **Covers:** F80
 - Given: a tracked copy of the repository whose fake `gh` serves the first commit-list request of S942's deadline arm 5 seconds late, before it records it; every other read and every other arm as before.
