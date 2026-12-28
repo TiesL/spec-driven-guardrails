@@ -1,0 +1,7 @@
+{"jobs": [
+  {"name": "check", "status": "completed", "conclusion": "success", "startedAt": "2026-12-23T08:10:06Z", "completedAt": "2026-12-23T08:13:06Z", "steps": [
+    {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1, "startedAt": "2026-12-23T08:10:06Z", "completedAt": "2026-12-23T08:10:12Z"},
+    {"name": "Run ./check", "status": "completed", "conclusion": "success", "number": 2, "startedAt": "2026-12-23T08:10:12Z", "completedAt": "2026-12-23T08:13:00Z"},
+    {"name": "Complete job", "status": "completed", "conclusion": "success", "number": 3, "startedAt": "2026-12-23T08:13:00Z", "completedAt": "2026-12-23T08:13:06Z"}
+  ]}
+]}
