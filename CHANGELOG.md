@@ -13,13 +13,11 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1199: S942 and S923 no longer assume that `verify` reaches the slow read
   within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
   then 48 s) until that read was requested, and S923 now checks that it was. A
   `verify` that ends the read on time and then takes 30 to 150 s to exit now
   passes them. Test-only; nothing changes for adopters.
-=======
 - #1187: A local macOS evidence run that started the suite and published no
   record now keeps the suite output, in
   `$HOME/Library/Logs/local-macos-evidence/`, readable by you alone; stderr
@@ -29,7 +27,6 @@ point.
   arms of S572, S583 and S584 also report their elapsed and cleanup time; no
   limit changes. The cause of the one S572 failure is still unknown. Nothing
   changes for adopters.
->>>>>>> origin/main
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that
