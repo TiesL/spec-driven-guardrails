@@ -46636,3 +46636,121 @@ every attempt, S942 fails naming this arm.
 **Violated when:** the arm judges an attempt that never reached the read while a
 rung is left; it retries an attempt that did reach it; or it decides "did not
 wait" from elapsed time.
+
+### A168 addendum 1 — S923's comments arm climbs the same ladder, in one helper shared with S942's arm (#1199; F80; class `test`; AC6-AC9; adds one arm, no production code and no fake; changes no A168 decision for S942) — Planning 2026-12-28
+
+Read at `0b3c81a1f4e3446149e59585b115fed0822cf06c`. No test was run.
+
+**Scope.** A168's title, problem statement and "changes that one arm" now also
+cover S923's arm "a lookup outlives the 3 s test deadline"
+(`lme-858.py:766-770`), called the comments arm here. This addendum replaces
+A168's "The same pattern elsewhere, not covered".
+
+**Problem.** The comments read is the last call before `select_record`
+(`local-macos-evidence.sh:1041`), under the same single budget. The arm checks
+only `lookup.timeout` and the elapsed time, so a budget that ends on an earlier
+read passes: it fails the other way from S942, as a coverage gap.
+
+**Decision 1: one helper for both arms.** The ladder now has two real callers.
+Without the helper, its rungs, its inconclusive rule and its two observations
+would be written twice and could drift apart.
+
+```text
+expired_read_arm(label, kind, what, stdout, new_world)   # new_world(D): a fresh World, no fault set
+for D in (3, 12, 48):
+    w = new_world(D); w.s["fail"] = {kind: {"sleep": D + 25, "stdout": stdout, "exit": 0}}
+    r = run_caller(w, [MODULE, "verify", str(w.pr)], w.dir, timeout=150,
+                   extra={"LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS": str(D)})
+    requested = a `kind` entry in w.started()
+    if requested or r.f.get("code") != "lookup.timeout": break
+expect(r, label, "blocked", "lookup.timeout", waiter="stop")
+check(requested, "<label>: the <what> was never requested")
+check(no `kind` entry in r.calls, "<label>: verify waited for the slow read to finish")
+```
+
+| Argument | S942 | S923 |
+|---|---|---|
+| `label` | "AC13 the commit-list read outlives the test deadline" | "the comments read outlives the test deadline" |
+| `kind` | `commits` | `comments` |
+| `what` | "commit list" | "comments read" |
+| `stdout` | `{}` and a newline | `[]` and a newline |
+| `new_world(D)` | `run_world("s942-x-timeout-<D>", ["capacity", "success", "success"])` | `valid_world("s923-deadline-<D>")` |
+
+For S942 this is A168's pseudocode with the four varying values as arguments:
+same rungs, worlds, observations and first message.
+
+**Decision 2: the comments arm's observations.** "Requested" is a `comments`
+entry in `w.started()`, a check S923 does not make today. "Not waited out" is no
+`comments` entry in `r.calls`. The fake needs no change: `fault()` writes
+`.started` for any sleeping read (`lme-858-gh.py:181-188`).
+
+In this arm the call log is the only thing that catches a `verify` that waits.
+After the `[]` it goes on to the commit-list read (`:891`, `:1010`) with no
+budget left, and answers `blocked` `lookup.timeout` `waiter=stop`, the expected
+result.
+
+The `reason` text holds only the first two `gh` arguments
+(`local-macos-evidence.sh:335-351`), so for this read it says `gh api
+--paginate`. It stays a diagnostic; no check reads it.
+
+**How the comments arm catches each defect of AC6.**
+
+| Defect | What the arm sees | Time to fail, unslowed |
+|---|---|---|
+| (a) waits for the slow read | a completed `comments` call | about 30 s |
+| (b) wrong verdict, code or waiter, `pending` included | `expect` fails | about 3 s |
+| (d) `lookup.timeout`, comments never requested | three inconclusive attempts, then `requested` is false | about 63 s at most |
+| (e) never returns | group kill, exit 124, `expect` fails | 150 s |
+
+**Against today.** Narrower, and accepted by the manager for both arms: a
+`verify` that ends the read on time and then takes 30 to 150 s to exit fails
+today and passes now. S942's and S923's scenario texts both state it. Stricter:
+a machine on which even 48 s does not reach the comments read now fails S923.
+Every other `verify` run of S923 already has to finish under the default 45 s.
+
+**S939 stays out** (holding pen). Its 3 s covers one read, and the ladder does
+not fit without new design: its fake records each call once, before serving it
+(`lme-857-gh.py:368-369`), so nothing shows whether the read completed; its 30 s
+limit (`lme-857.py:1126`) would fail a correct 48 s attempt; and `run` prints no
+`code=` line for the inconclusive rule.
+
+**Seams for QA.**
+
+1. `lme-858.py <tree> 923` with `SANDBOX` set, on a copy of the repository: the
+   exit status and the `FAIL: S923` lines. On `main` the red evidence is AC6 (d):
+   S923 passes although it should fail. The delays of AC7, AC8 and AC9 also pass
+   on `main`, so exit status proves nothing there. Read the deadline world's
+   `calls.jsonl.started`: `s923-deadline` on `main`, the highest
+   `s923-deadline-<D>` after the change.
+2. The copy's `test/fixtures/lme-858-gh.py`. Limit every delay to the comments
+   arm with `(state.get("fail", {}).get("comments") or {}).get("sleep")`; S923's
+   other arms fault `comments` without `sleep`. This holds before and after the
+   change. A delay on an earlier read, such as `user` (AC7; AC6 (d) with more
+   than 48 s), goes before `fault()`'s early return, since that read has no
+   fault. A slow responder on the comments read (AC8) goes before the `.started`
+   write, for `kind == "comments"` only. "One run only" (AC9) needs a marker
+   file.
+3. The copy's `local-macos-evidence.sh`, for AC6 (a), (b) and (e). AC6 (d) can
+   also be a mutant that raises `lookup.timeout` in place of `lookup_comments`
+   when the test deadline is set; it fails in seconds.
+
+**Files.** As in A168, with S923 added. QA: the comments arm's wording in S923,
+and the weakening in both scenarios. Developer: `s942()`, `s923()` and the helper
+in `test/fixtures/lme-858.py`. A168's affected checks already cover S923.
+
+**AC consistency:** the design meets AC6 to AC9, and keeps A168's answer for AC1
+to AC5. S923's "within 30 seconds" keeps its purpose and loses the number.
+*Recommendation:* S923 says `blocked` `lookup.timeout`, `waiter=stop`, the
+comments read requested, and no wait for the slow read to finish.
+
+**Effort.** QA: A168's medium, plus the S923 scratch runs. Developer small: one
+helper and two calls. Reviewer small.
+
+**Falsifying check.** With the comments read delayed by 5 s before the fake
+records it, in the first attempt only, S923 passes and the sandbox holds a second
+deadline world. With the `user` read delayed by more than 48 s on every attempt
+of this arm, S923 fails naming it.
+
+**Violated when:** S923 passes without a recorded comments request; one arm's
+ladder or rule differs from the other's; or either arm decides "did not wait"
+from the verdict or from elapsed time.
