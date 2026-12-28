@@ -46476,7 +46476,6 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
-<<<<<<< ours
 ### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
 
 Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
@@ -46651,7 +46650,7 @@ been seen to tell H1 from H2.
 posted or read by `verify`; the script removes a file that does not match its
 name shape; a limit, wait or assertion of the arms changes; a mark starts a
 process or goes into the production gate; or an unmeasured value prints as 0.
-=======
+
 ### A151 — A context scan of the merge gate makes no temporary file: `model-record-gate.sh` makes `issue_error_file` and sets its `EXIT` trap only outside `--epic-evaluate` mode (#1190; F66; follows A52; A143 amendment 8's addition of 2026-12-28 places the fix here) — Planning 2026-12-28
 
 Read at `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. [V] is read there; (recalled) is
@@ -46881,4 +46880,3 @@ released from the pin or a base moves for this change; S415's list gains a third
 for #1190; or the PR merges without the maintainer's approval of the pair.
 
 **Effort:** QA small (two fixtures and two scenario texts). Developer none.
->>>>>>> theirs
