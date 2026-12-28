@@ -46475,3 +46475,164 @@ are unchanged.
 **Violated when**, added: the runner makes a file outside the run directory other
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
+
+### A168 — S942's timeout arm climbs a ladder of deadlines until the commit list was requested, and reads "not waited out" from the fake `gh` call log (#1199; F80; class `test`; AC4 route A; changes that one arm, no production code and no fake) — Planning 2026-12-28
+
+Read at `43d8021d05c236b07748cbfd09407d43c7654405`. No test was run.
+
+**Problem.** `verify` has one wall-clock budget for the whole run (`DEADLINE`,
+`local-macos-evidence.sh:243-244`, `:331-354`) and reads the commit list last.
+The arm gives it 3 s and needs the commit read to be the call that expires. On a
+slow machine the budget ends on an earlier read, or after `verify` started the
+commit read and before the fake recorded it.
+
+**Decision 1: route A, by retrying an attempt that never reached the read.** No
+single deadline is right on every machine, and `verify` offers no way to start the
+clock at one read. So the arm does not assume that 3 s is enough; it observes
+whether it was.
+
+- The arm makes at most three attempts, with deadlines of 3, 12 and 48 s.
+- An attempt is **inconclusive** when the fake recorded no commit-list request and
+  the result is `code=lookup.timeout`. Only then does the next rung run.
+- Every other attempt is **conclusive** and is judged at once, pass or fail. So is
+  the 48 s attempt, whatever it shows.
+- Each attempt has its own `World` (`s942-x-timeout-<D>`), so nothing a killed
+  fake left, its state file included, reaches the next one.
+
+Both places where 3 s can end too early give the same observation (no record,
+`lookup.timeout`), so one rule covers both.
+
+The last rung is above `verify`'s default of 45 s, under which every other
+`verify` run of S942 already has to finish. The arm therefore adds no speed limit
+tighter than the rest of the case. 48 s is the cap that AC4 allows: it turns a
+read that is never reached into a failure.
+
+**Decision 2: what the fake records, and when. The fake does not change.**
+
+| Record | Written | Means |
+|---|---|---|
+| `calls.jsonl.started` (`World.started()`) | in `fault()`, just before the sleep | the request reached the fake |
+| `calls.jsonl` (`Result.calls`) | after dispatch, in `finally` | the fake ran to its end; a killed fake writes nothing |
+
+"The commit list was requested" is a `commits` entry in the first. "`verify` did
+not wait for the slow read" is **no** `commits` entry in the second. That
+replaces `r.elapsed < 30`, which measured the machine as much as the read.
+
+The fake sleeps **D + 25 s** (28, 37, 73), not a fixed 40 s. Its clock starts at
+the request, and `verify` has at most D left then. So the read completes only if
+`verify` let it live more than 25 s past its deadline. Slow reads before it do not
+count. This also catches a `verify` that ignores the test setting and uses 45 s,
+as `r.elapsed < 30` does today. What the machine can still affect is only whether
+one kill comes more than 25 s late.
+
+**Decision 3: a hang is ended by group kill.** Each attempt runs `verify` through
+`run_caller` (`[MODULE, "verify", str(w.pr)]`, `cwd=w.dir`, `timeout=150`), not
+through `verify()`. `verify()` uses `subprocess.run`, whose timeout raises past
+the arm and kills only the shell, not the `python3` under it. 150 s is above the
+longest sleep, so a waiting `verify` returns and is judged by the call log. A
+return code of 124 is conclusive.
+
+**The arm, complete.** It becomes its own function, called by `s942()` for what is
+now the third row of the fault loop. The other two rows (HTTP 502, HTML) keep
+their inputs, world names, `verify()` call and all three checks, the 30 s one
+included.
+
+```text
+for D in (3, 12, 48):
+    w = fresh run_world; fail.commits = sleep D+25, stdout "{}", exit 0
+    r = run_caller(w, verify, deadline=D, timeout=150)
+    requested = a "commits" entry in w.started()
+    if requested or r.f.get("code") != "lookup.timeout": break
+expect(r, label, "blocked", "lookup.timeout", waiter="stop")
+check(requested,           "... the commit list was never requested")
+check(not commit_reads(r), "... verify waited for the slow commit-list read")
+```
+
+Each message carries the label, the last D and `r.f.get("reason")`, which names
+the `gh` call the deadline ended. The label no longer says "3 s".
+
+**How the arm catches each defect of AC1.**
+
+| Defect | What the arm sees | Time to fail, unslowed |
+|---|---|---|
+| (a) waits for the slow read | a completed `commits` call | about 30 s |
+| (b) wrong verdict, code or waiter | `expect` fails; a code other than `lookup.timeout` ends the ladder | about 3 s |
+| (c) `pending` with a run hint | `expect` fails on `capacity-pending` | about 3 s |
+| (d) `lookup.timeout`, list never requested | three inconclusive attempts, then `requested` is false | about 63 s at most |
+| (e) never returns | group kill, exit 124, `expect` fails | 150 s |
+
+Unchanged code on an unslowed machine needs one attempt of about 3 s, as today.
+
+**Narrower than today, and accepted.** Today's arm fails a `verify` that ends the
+read on time and then needs 30 to 150 s to exit; this arm passes it. None of
+AC1's defects is of that kind, and catching it needs a bound on the whole run,
+which is what failed here.
+
+**No change** to `local-macos-evidence.sh` (the test side meets the criteria), to
+`lme-858-gh.py`, or to the `verify()` and `run_caller` helpers.
+
+**#1191** (open at reading) changes `local-macos-evidence.sh` in the `run` path
+and does not touch `verify`, `lme-858.py` or `lme-858-gh.py`. It changes nothing
+here.
+
+**Seams for QA.**
+
+1. `lme-858.py <tree> 942` with `SANDBOX` set, on a copy of the repository: the
+   exit status and the `FAIL: S942` lines. With the delays of AC2, AC3 or AC4 it
+   is red on `main` for the reason "the commit list was never requested".
+2. The copy's `test/fixtures/lme-858-gh.py`. A delay on one of the reads before
+   the commit list (AC2; AC1 (d) with a delay above 48 s), or a delay in `fault()`
+   before the `.started` write for `commits` (AC3). To limit a delay to the
+   timeout arm, test that `state["fail"]["commits"]` holds `sleep`, which is so
+   before and after the change. For "one run only" (AC4) use a marker file in the
+   copy: each attempt has a fresh world, so its state carries no count.
+3. The copy's `local-macos-evidence.sh`, for AC1 (a), (b), (c) and (e). For (a),
+   a `p.wait()` without the kill keeps the verdict right and leaves only the call
+   log to catch it, so it is the sharpest mutant.
+
+No scenario selector is added to run the arm alone. A permanent check therefore
+costs a whole S942 run (60 to 120 s); one that delays only the first attempt
+covers the ladder.
+
+**Files.** QA: `TEST-SCENARIOS.md` (the timeout arm's wording in S942, and
+S1420-S1423 as needed) and new case files with their helpers. Developer:
+`s942()` and the new function in `test/fixtures/lme-858.py`. QA leaves that file
+alone, so it stays a file the Developer may edit.
+
+**Affected checks:** every case that loads `lme-858.py`: `s920` to `s931`,
+`s933`, `s934`, `s941` to `s945`; then `./check --no-tests`.
+
+**AC consistency:** the design meets AC1 to AC4, and AC5 allows the two wording
+changes.
+The issue's third point, "`verify` returns within 30 s, so it did not wait out
+the sleeping read", keeps its purpose and loses the number (see "Narrower than
+today"). *Recommendation:* S942 says "without waiting for the slow read to
+finish" for the expired deadline, and keeps "within 30 seconds" for the failed
+call and the HTML.
+
+**The same pattern elsewhere, not covered.** S923's comments arm
+(`lme-858.py:766-770`) has the same cause and the same fake, but fails the other
+way: it passes although the comments read was never requested. This ladder with
+kind `comments` would fit it. S939's `run` arm (`lme-857.py:1115-1126`) shares
+only the assumption: its 3 s covers one read, and it uses another fake with its
+own log. Neither changes here.
+
+*Rejected:* a longer single bound (route B: still a number about the machine, and
+it needs hosted measurements); a test setting in `verify` that starts the clock at
+a chosen read (production code for one arm); taking the `reason` text as proof of
+the request (the code under test would be its own witness); measuring the machine
+first (a later delay in one run still fails); more than three rungs (only adds run
+time to defect (d)).
+
+**Effort.** QA medium: the scratch runs for AC1 to AC4 are the bulk, and (d) and
+(e) take minutes each. Developer small: one function, about 30 lines. Reviewer
+small.
+
+**Falsifying check.** With the fake's commit-list read delayed by 5 s before it
+records, in the first attempt only, S942 passes and the sandbox holds a second
+timeout world. With a read before the commit list delayed by more than 48 s on
+every attempt, S942 fails naming this arm.
+
+**Violated when:** the arm judges an attempt that never reached the read while a
+rung is left; it retries an attempt that did reach it; or it decides "did not
+wait" from elapsed time.
