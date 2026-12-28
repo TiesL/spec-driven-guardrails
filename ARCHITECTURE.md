@@ -46507,7 +46507,6 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
-<<<<<<< ours
 ### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
 
 Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
@@ -47052,7 +47051,7 @@ of workflow files at that head.
 no token.
 
 **Effort:** Developer trivial in size, a few lines. QA none. Reviewer small.
-=======
+
 ### A166 — Two S1298 rows hold the meaning of #762's Shared paragraphs, and one case runs D6's `states`, `flag` and `limit` groups on the live tree with mutants and twins (#1198; F9, F37, F38, F76; D233; follows A134, A141, A142 and PR #1186) — Planning 2026-12-28
 
 [V] is read in the tree at 43d8021; (recalled) is knowledge not run here. No test was
@@ -47509,4 +47508,3 @@ the file.
 
 **Effort.** Design only. No new QA work: the three rows and two small cases already planned
 fit items 1 to 3. Item 4 costs one statement before it is written, and only if it is used.
->>>>>>> theirs
