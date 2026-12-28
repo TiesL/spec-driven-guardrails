@@ -21278,7 +21278,6 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
 - Red-before-green: red because no line is printed and no failure carries a field.
 
-<<<<<<< ours
 ### S1369 — A context scan killed with SIGKILL leaves no temporary file of its own (#1190 AC1, AC2; A151)
 **Covers:** F66
 - Given: `model-record-gate.sh` with a `mktemp` on `PATH` that runs the real one and records every path it returns, and a `sort` that leaves a mark and then blocks. First the recorder proof: one gate run outside scan mode, through the same recorder, with a stubbed `gh` and a closing reference that answers HTTP 404.
@@ -21345,7 +21344,7 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Then: it passes; the commit-list request reaches the fake, and the arm made at least two `verify` runs.
 - Seam: the copy's fake `gh`, wrapped by `test/fixtures/lme-1199.py`; case `test/cases/s1423_lmv_slow_earlier_read.sh`.
 - Red-before-green: red because the arm has one 3-second run and reports that the commit list was never requested.
-=======
+
 ## #1196 — git after the suite does not trust the tested clone's own `.git` (A162; F80)
 
 Every arm is one `run 7` whose fixture suite plants something in its own clone and then copies that clone out, since `run` deletes it. "Control" is an ordinary git command on that copy after the run; it shows that the plant is live. "Refused" is exit 1 with no record, no log comment and no `record_comment_url=`. M has a root `.gitignore` (`.DS_Store`, `build/`) and a tracked `build/keep.txt`. Driver: `test/fixtures/lme-1196.py`, on the #857 fixture.
@@ -21386,4 +21385,3 @@ Every arm is one `run 7` whose fixture suite plants something in its own clone a
 - Not asserted here: AC6, the real suite's clone, is one real `run` on this item's PR.
 - Seam: as S1404, plus `--help`; case `test/cases/s1407_lme_honest_run_and_help.sh`.
 - Red-before-green: red because the emptied clone is refused and `--help` has no such paragraph; the first two arms are green and must stay so.
->>>>>>> theirs
