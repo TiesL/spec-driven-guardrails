@@ -8,7 +8,8 @@
 # preservation assertion: green on the merge base by construction; its
 # teeth are a planted mutant (the gate without its yes check), which must
 # turn the comparison red. The repo-level part is red at the merge base
-# (no row). #784 D3: the orchestrator files equal 16ad3aa plus the shared pairs.
+# (no row). #784 D3, moved by #1028: the orchestrator files equal the freeze base (the record's) plus the pairs
+# of the links merged after it; the three arms above keep 16ad3aa.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -36,14 +37,18 @@ if ! git -C "$TEST_REPO_ROOT" cat-file -e "$base_rev^{commit}" 2>/dev/null; then
   test_done
 fi
 # #784 D3 (maintainer, reserved protection): the two orchestrator files are
-# compared with the merge base plus the shared #706/#724 pairs (the WIP706
-# TABLE and controls S725 uses, never copied). Valid control passes; an
-# omitted-pair mutant and a one-extra-byte mutant are each rejected.
-python3 -I - "$TEST_REPO_ROOT" "$base_rev" <<'PY' || fail "S764 — orchestrator files differ from the merge base plus the #706/#724 pairs"
+# compared with the freeze's one base (the record, read through the loader as BASE)
+# plus the shared pairs of the links merged after it (the WIP706 TABLE and
+# controls S725 uses, never copied). #1028 (A141 D1, D220): this arm moved from
+# the merge base to the record's base; the gate, guard and session arms below keep
+# `base_rev`. Valid control passes; an omitted-pair mutant and a one-extra-byte
+# mutant are each rejected.
+python3 -I - "$TEST_REPO_ROOT" <<'PY' || fail "S764 — orchestrator files differ from the freeze base plus the pairs of the links after it"
 from pathlib import Path
 import runpy, subprocess, sys
-root, base = Path(sys.argv[1]), sys.argv[2]
+root = Path(sys.argv[1])
 a = runpy.run_path(str(root/'test/fixtures/wip-706-substitutions.py'))
+base = a['BASE']
 bad = 0
 for path in ('skills/role-contracts/ORCHESTRATOR.md', 'skills/role-contracts/orchestrator-rules.tsv'):
     before = subprocess.check_output(['git', '-C', str(root), 'show', base+':'+path])
@@ -51,7 +56,6 @@ for path in ('skills/role-contracts/ORCHESTRATOR.md', 'skills/role-contracts/orc
     accepts = lambda data: data == expected
     assert accepts(expected), 'S764/D3 valid control failed: '+path
     pairs = a['TABLE'].get(path, [])
-    assert pairs, 'S764/D3 no sanctioned pairs for '+path
     for omit in range(len(pairs)):
         value = before
         for n, (old, new) in enumerate(pairs):
@@ -63,7 +67,7 @@ for path in ('skills/role-contracts/ORCHESTRATOR.md', 'skills/role-contracts/orc
     assert not accepts(expected+b'\n'), 'S764/D3 extra byte survived: '+path
     print('KILLED: S764/D3 '+path+' extra byte')
     if not accepts((root/path).read_bytes()):
-        print('FAIL: S764 — '+path+' differs from the merge base plus the #706/#724 pairs')
+        print('FAIL: S764 — '+path+' differs from the freeze base plus the pairs of the links after it')
         bad = 1
 sys.exit(bad)
 PY
