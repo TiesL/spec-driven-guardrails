@@ -46731,9 +46731,9 @@ over the 24 frozen paths and `test/behavior/orchestrator-diff.stamp`.
   the run returns.
 - **AC9**: one table in QA's report, every row of the "Guards now: nothing" list and
   of the ledger tables with include or not and a reason; every included rule held by
-  Decision 1 or 3, or reported as not held.
+  Decision 1 or 3, or reported as not held. [Superseded by Addendum 2: an included rule is held by an S1298 row, an existing group or a small kept case, or a stated addition (AC10).]
 - **AC10**: the diff adds two table rows, one case, one scenario and two functions;
-  QA states beforehand any addition beyond that.
+  QA states beforehand any addition beyond that. [Superseded by Addendum 1 and Addendum 2: three rows, two small cases.]
 - **AC11**: `git diff <base>...<head> -- <path>` is 0 lines for each frozen path and
   the stamp; S725, S626, S659, S548, S1045, S1326, S1327, S1297 stay green and S1298's
   assertions are unchanged apart from the count; the ledger's "Reset 1" section has no
