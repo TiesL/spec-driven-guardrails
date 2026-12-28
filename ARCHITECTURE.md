@@ -46682,7 +46682,6 @@ posted or read by `verify`; the script removes a file that does not match its
 name shape; a limit, wait or assertion of the arms changes; a mark starts a
 process or goes into the production gate; or an unmeasured value prints as 0.
 
-<<<<<<< ours
 ### A151 — A context scan of the merge gate makes no temporary file: `model-record-gate.sh` makes `issue_error_file` and sets its `EXIT` trap only outside `--epic-evaluate` mode (#1190; F66; follows A52; A143 amendment 8's addition of 2026-12-28 places the fix here) — Planning 2026-12-28
 
 Read at `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. [V] is read there; (recalled) is
@@ -47788,7 +47787,7 @@ of this arm, S923 fails naming it.
 **Violated when:** S923 passes without a recorded comments request; one arm's
 ladder or rule differs from the other's; or either arm decides "did not wait"
 from the verdict or from elapsed time.
-=======
+
 ### A162 — After the suite, the local evidence run asks git from a copy of the git directory made before the suite, never from the clone's own `.git` (#1196; F80; needed by #887 whichever mechanism it takes; follows A87's D860-3 and the role-clone view of N3; A83, A84, A88 and the record unchanged) — Planning 2026-12-28
 
 [V] is read at 1aa7220, or at c084e98 for #1191; (recalled) is git's behaviour from
@@ -47970,4 +47969,3 @@ the copy's `config` is taken from anywhere but the untouched clone.
 
 **Effort:** design done here. Developer small (about 35 lines plus text). QA medium: the
 plants with their controls are most of the work.
->>>>>>> theirs
