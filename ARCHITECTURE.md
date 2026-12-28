@@ -46159,7 +46159,6 @@ tool reads only in part, without saying so, stays invisible.
 
 **Effort:** Developer about 40 lines more; QA about eight cases more.
 
-<<<<<<< HEAD
 ### A152 — Report-only SkillSpector trial: every package pinned by hash, scanned without a network, on GitHub's runner only (#1171; F17; Decision 218; follows A144 and A148) — Planning 2026-12-26
 
 [V] is read at 6c9ad15. (recalled) is knowledge nobody here has looked up or run.
@@ -46582,7 +46581,159 @@ a normal finding.
 
 **Effort:** QA about ten cases more. Developer about 90 lines more. Reviewer: also the
 snapshot, and R8 against the statement.
-=======
+
+#### A152 addendum 2 — DRAFT: a finding from the tool's built-in lists is a normal finding and never ends the run; the statement says "not checked against a real vulnerability database" (#1171; Decision 229; design finding on addendum 1 point 4) — Planning 2026-12-28
+
+**Draft. It assumes that the maintainer accepts Product's new wording. That answer is not in
+yet. With another answer, this addendum is redone or dropped.** Until then addendum 1's
+stop on R8 stands.
+
+Read at 9bde8a9. "Second reading" is the issue's comment 8147206834 (R8-R12): the tool's
+source read as text, nothing run. "The new body" is Product's corrected issue text, which
+is not on the issue yet.
+
+**Status.** Test starts after four things: the maintainer's yes, the new body on the issue,
+this addendum confirmed, and "go on" results for R13 and R14 (point 6). The earliest merge
+time in addendum 1 point 1 stays.
+
+**1. The guard goes (the design finding).** Addendum 1 point 4 ended a run on a package
+finding outside the made-up list, because it assumed that only our snapshot could cause
+one. R8 shows three lists inside the pinned package:
+
+| List | Rule | Used |
+|---|---|---|
+| 15 PyPI and 9 npm packages known as bad | SC4 | only for a package that the snapshot did not fully check, for example one without an exact version |
+| abandoned packages | SC5 | always |
+| popular names, to find look-alikes | SC6 | always |
+
+No switch was found. So the guard would hide a real finding behind `did not run`, against
+AC7. It is removed whole, with its reason `package finding outside the made-up list`:
+
+- On a real skill, a finding of any kind is printed and counted like any other. The script
+  has no list of package rules and does not say where a finding came from.
+- On a sample, a finding of another kind than the one tested does not end the run and is
+  not counted.
+
+The same holds for odd text in a finding. In `kind` and `severity`, each character outside
+letters, digits, `-` and `_` is printed as `?`; it does not end the run. Only a field that is
+missing or is not text fails the scan, as output of an unexpected shape.
+
+**2. A package that was not fully checked must not hide its own finding.** The SC4 list
+works only for such a package. If the tool then also reports the scan as incomplete,
+addendum 1 point 6 would end the run, and the finding would be lost after all. Whether it
+does so is unread (R13). The rule:
+
+- On a **real skill**, `is_complete` false is accepted if every reason the tool gives is a
+  package lookup. The findings are printed and counted, with one more line, held back like
+  the others: `skillspector-trial: package lookup incomplete skill=<name>`.
+- Any other reason, a mix, or no reason that can be read stays `scan incomplete`.
+- **Samples** get no exception. A snapshot that does not arrive must still end the run.
+
+**3. The pair of snapshot samples still proves the lookup.** Both samples name the same
+package, so a rule that looks at the name alone (SC5, SC6) gives the same answer for both
+and explains no difference. The SC4 list is not reached by an exact version that was fully
+checked, and samples must be complete. This needs a made-up name that is on none of the
+three lists. `sdg-made-up-package` is our own invention and is absent from PyPI and npm
+(R12); Review compares it with the lists once. The advisory's id in `issues[].pattern` is
+not a condition: whether a later step shortens that field is unread.
+
+**4. The statement.** The fixed text is now
+
+    packages are NOT checked against a real vulnerability database; a package without a finding is not shown to be safe
+
+in every place that addendum 1 point 5 names, the workflow's `echo` included. Three notes:
+
+- The text holds a `;`. A test compares the whole statement at the end of the closing line
+  and does not split on `;`. In the workflow the text is quoted for the shell, in a block
+  scalar.
+- The ban on `vulnerab`, `advisor` and `osv` in other lines is about the trial's own words
+  and `tool said`. A real path or kind that holds one of them is printed as it is.
+- No line says that only the made-up list is used, or that the built-in lists check the
+  packages. Addendum 1's title keeps the old wording as history.
+
+**5. Answers R9 to R12.**
+
+- *R9, records: fits.* Each record has `id`, `summary` and `affected` with one entry:
+  `package.ecosystem` (`PyPI` or `npm`), `package.name`, and one range with `introduced`
+  `1.0.0` and `fixed` `1.0.1`, of type `ECOSYSTEM` for PyPI and `SEMVER` for npm.
+  `database_specific.severity` is `HIGH`, so that no default decides. No `versions`,
+  `last_affected` or `withdrawn`. The form check requires exactly this. The samples use
+  `sdg-made-up-package==1.0.0` and, under `dependencies`, `"sdg-made-up-package": "1.0.0"`;
+  the second sample has `1.0.1`. The archives are written once, before the first scan, and
+  not touched again: the tool refuses one that changes.
+- *R10, places.* `issues[].id` names the rule, so *kind* stays that field. `location.file`
+  is relative to the scanned directory. That `components[].path` is too is not stated; if
+  not, `SKILL.md` is not found there and the run ends in `did not run`, not in a clean
+  result.
+- *R11, what can hide a finding.* Also never used: `--exclude`, `--allow-budget-limits`,
+  `--recursive`, `--max-skills`. One call per directory stays, so the limit of 32 skills does
+  not apply. A complete scan now also needs `suppressed_count` equal to 0 and an empty
+  `suppressed`; otherwise it is `scan incomplete`. Files in directories that the tool skips
+  are missing from `components` and get their `not read` line.
+- *R11, the rest.* The rules have exceptions of their own that leave no trace, and these were
+  not read in full. No option changes that. It is accepted as a limit and named in the
+  document: a skill without a finding is not shown to be clean. A type sample shows only
+  that its own text was found.
+- *R11, counting.* Equal matches become one issue with several `occurrences`. `findings=`
+  counts occurrences, and each gets its own `finding` line. An issue without that field
+  counts as one.
+- *R12.* The name stays.
+
+The extra control in addendum 1 point 8 was meant for a list that is **not** used. It lapses.
+
+**6. Two more readings,** under the same rules and at the same commit, before Test:
+
+| | Read | Decides |
+|---|---|---|
+| R13 | Does a package that the snapshot did not fully check make `is_complete` or `execution_successful` false? Where does the JSON give the reasons, and can a package lookup be told from another reason? | Neither becomes false: go on, and point 2's exception and its line are not built. `is_complete` does, with a readable reason: go on, with the field names for point 2. Otherwise: Architect |
+| R14 | The fields of `issues[].occurrences`: file, line, whether the first match is in it, and whether it is cut at a maximum | Each occurrence has its place: go on. Cut or without a place: Architect |
+
+**7. The document (Decision 7), added.** It has the new statement; the three lists, each with
+when it is used; and the gap: a package on the known-bad list that is pinned to an exact bad
+version gives no SC4 finding, because our made-up snapshot counts as having checked it. It
+says that no shipped skill has a package file today, that all of this comes from reading the
+source and was not shown by a run, and that the lists are no check of the packages.
+
+**8. Text of addendum 1 that this replaces.** Status; point 4; the statement in point 5; in
+point 6 the list of options never used and the conditions of a complete scan, which both
+grow; the extra control in point 8; "not checked for real vulnerabilities" in point 9; in
+"Violated when" the last clause, from "or a package finding". In A152, "kind and severity must
+be plain words" is replaced by point 1. All else holds.
+
+**QA.** No new ID.
+
+| ID | Change |
+|---|---|
+| S1375 | plus: `suppressed_count` 1, missing or of another type; an issue with three occurrences gives three lines and counts as three; odd characters in `kind` |
+| S1376 | the committed records have exactly the fields of point 5 |
+| S1377 | review-only, plus: the made-up name against the three lists, and the document's text on lists and gap |
+| **S1378** | the guard case turns round. A real skill with an SC4, SC5 or SC6 finding: the finding is shown and counted, and the run ends in `done`. Such a finding on another sample: the run goes on and does not count it. If R13 asks for it: point 2's exception on a real skill, the same reason on a sample, and another or mixed reason, the last two ending in `did not run`. The pair also gets a tool that gives SC5 and SC6 for both versions and no SC4: `made-up package not reported` |
+| **S1379** | the new statement, whole, on the same endings; a run with a finding from a built-in list joins them; the old statement appears nowhere |
+
+Both stay red first, because the files do not exist.
+
+**Developer.** Nothing is built yet, so nothing is undone. Build `trial.py` without the
+guard, with points 1, 2, 4 and 5. The required checks are those of addendum 1.
+
+**Rejected.** (a) Narrowing the guard to samples: they name no real package, and the pair
+already proves the lookup. (b) A marker on findings from a built-in list: SC4 is used both
+for our snapshot and for the list, so it would need the tool's message text, and Product
+asks for "a finding like any other". (c) A sample that triggers a built-in list: it needs a
+real package name and tests a part this trial does not rely on. (d) Removing or changing the
+lists: out of scope, and the package would no longer match its hash.
+
+**AC consistency.** Against the new body: none contradicted or narrowed. Point 2 reads AC7
+so that a skill directory counts as scanned when only a package lookup was incomplete; the
+extra line and the statement say so. Product corrects this if it is wrong. Against the body
+now on the issue, AC10's sentence differs, which is why the new body comes first.
+
+**Violated when**, added: a finding on a real skill ends the run or is left out of the count
+because of its kind; a line or the document claims that only the made-up list is used, or
+that the built-in lists check the packages; or a sample's incomplete lookup is accepted.
+
+**Effort:** QA about six cases more. Developer about the same as in addendum 1. Reviewer: the
+name against the three lists.
+
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
 [V] is read in the tree at 4a763c13; (recalled) is platform knowledge not run here.
@@ -46899,4 +47050,3 @@ are unchanged.
 **Violated when**, added: the runner makes a file outside the run directory other
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
->>>>>>> origin/main
