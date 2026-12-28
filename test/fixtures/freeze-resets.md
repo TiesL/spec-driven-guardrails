@@ -237,8 +237,9 @@ Group judgment for the `states`, `flag` and `limit` scans of #981's three D6 sen
 Reviewer to check). The three scans are groups of `test/fixtures/d6-texts-981.py` that
 `d6-chain-981.py` ran on a copy of the real tree through S1050's case. S1044, S1046 and S1047
 are review-only and have no case; S1045's case runs the group `phrase` alone
-(`d981_real phrase S1045`), and `git grep -n 'd6-texts-981' HEAD -- test` finds no other
-reader. After S1050 is retired, no case runs `states`, `flag` or `limit`. What each checked:
+(`d981_real phrase S1045`), and `git grep -n 'd6-texts-981' HEAD -- test`, minus this ledger,
+finds no reader but S1045's case and its helper file `d6-texts-981-cases.sh`. After S1050 is
+retired, no case runs `states`, `flag` or `limit`. What each checked:
 
 - `states`: in the Shared D6 sentence and in OR46(e), that a project with no `./check` yet has
   none to run (state (a)); that the other conditions stand outside the flag's group (a clean
@@ -256,9 +257,9 @@ requires. So none is group A. The effect is not high: it is not on the scenario 
 test provenance, the test oracle or a review-only scenario's group and guard, and Review
 sees it in the pair file's diff, in the three files and in the commands that OR46(e) has
 logged at each promotion. A whole-file freeze is a guard for an effect that is not high, so
-the three are group B, "guarded by" what their markers name: the bytes by S725 and S548
+the three are group B, guarded by the scenarios named here: the bytes by S725 and S548
 (`ORCHESTRATOR.md`) and S725, S626 and S659 (`SKILL.md`), the policy paragraph by S721, the
-condition phrase in both contract units by S1045, and OR46's and OR48(2)'s duty lines by
+condition phrase in both contract units by S1045, and the duty lines of OR46 and OR48 by
 S722. The limit is the one every link carries after a restart, with one addition: S1045 is
 satisfied by any contract text that keeps D6's condition phrase in the group of the flag, so
 a link that drops state (a), an other condition or OR48(2)'s exception, or adds a second
