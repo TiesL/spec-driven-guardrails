@@ -2,6 +2,8 @@
 # S1349 — docs/threat-model.md lists T1-T7 with check, place and gap, the D219
 # limits, the Gitleaks dependency risk, this check's limits, the rule for
 # blocking and the accepted existing home paths (#748 AC1, AC9, AC11; A144).
+# Also what its SkillSpector section says about file types, limits and the job's
+# token (#1171; A152 addendum 3 point 3).
 # Covers: F17
 
 set -uo pipefail
@@ -141,6 +143,70 @@ roots = "(?:%s|%s)" % ("Us" "ers", "ho" "me")
 for n, l in enumerate(lines, 1):
     if re.search(r"/%s/\w|(?<![\w.-])-%s-\w" % (roots, roots), l):
         print("AC11: line %d holds home path text" % n)
+
+# #1171 (A152 addendum 3 point 3): the section on the SkillSpector trial only.
+trial, inside = [], False
+for l in lines:
+    if re.match(r"^##\s", l):
+        inside = "skillspector" in l.lower()
+    if inside:
+        trial.append(l)
+trial_blocks, chunk = [], []
+for l in trial + [""]:
+    if not l.strip() or re.match(r"^\s*([-*+] |\d+\. |#|\|)", l):
+        if chunk:
+            trial_blocks.append(flat(" ".join(chunk)).strip())
+        chunk = []
+    if l.strip():
+        chunk.append(l)
+section = " ".join(trial_blocks)
+sentences = [x for b in trial_blocks for x in re.split(r"(?<=\.)\s+", b)]
+if not trial:
+    print("#1171: no section on the SkillSpector trial")
+
+# The file types, with the result the first run on GitHub showed for each.
+results = [b for b in trial_blocks if "reported=yes" in b]
+for name, pattern in (("md", r"(?<![\w.])\.md\b"), ("sh", r"(?<![\w.])\.sh\b"),
+                      ("tsv", r"(?<![\w.])\.tsv\b"),
+                      ("no-extension", r"\bno[- ]extension\b|\bwithout an extension\b"),
+                      ("py", r"(?<![\w.])\.py\b"), ("json", r"(?<![\w.])\.json\b")):
+    if not any(re.search(pattern, b) for b in results):
+        print("#1171: the file type %s is not named with reported=yes" % name)
+for b in results:
+    named = set(re.findall(r"(?<![\w.])\.([a-z][a-z0-9]{0,7})(?![\w/])", b))
+    for other in sorted(named - {"md", "sh", "tsv", "py", "json"}):
+        print("#1171: names .%s beside reported=yes, and the first run showed no such type" % other)
+
+# The limits of the block and of the hook.
+for pattern, what in (
+        (r"\blocal sockets?\b", "services reached through a local socket are outside the block"),
+        (r"\bfiles?\b[^.]*\blater step\b|\blater step\b[^.]*\bfiles?\b",
+         "files that a later step uses are outside the block"),
+        (r"\bcompiled code\b", "unseen: compiled code"),
+        (r"\.pth\b|\bstart-?up code\b|\bcode\b[^.]*\bat start-?up\b",
+         "unseen: start-up code of a package"),
+        (r"\bnew python (process|interpreter)\b", "unseen: a new Python process"),
+        (r"\bchild\b[^.]*\b(error output|stderr)\b|\b(error output|stderr)\b[^.]*\bchild\b",
+         "unseen: a child process with its own error output"),
+        (r"\bno attempt was seen\b|\bnot that there was none\b",
+         "a done run says only that no attempt was seen")):
+    if not re.search(pattern, section):
+        print("#1171: the limit is not named: " + what)
+claim = re.search(r"\bscan has no network\b(?! interface)|\bkernel blocks it\b", section)
+if claim and not (re.search(r"\blocal sockets?\b", section) and re.search(r"\blater step\b", section)):
+    print("#1171: says '%s' without the limits of the block" % claim.group(0))
+for x in sentences:
+    if re.search(r"\b(attempt|program)", x) and re.search(r"\bends the run\b", x) \
+            and not re.search(r"\bsees\b|\bseen\b", x):
+        print("#1171: says that any attempt or program start ends the run, not only a seen one: " + x)
+
+# The job has a read-only token; only the scan step gets none.
+no_token = re.search(
+    r"\bjob\b(?:(?!\bstep\b)[^.;])*?\b(?:gets?|has|holds?|receives?) no (?:token|credential)\b"
+    r"|\bno step (?:gets|has|holds|receives|is given) (?:a|an|any) (?:token|credential)\b"
+    r"|\b(?:every|each) step\b[^.;]*\b(?:no|without a) (?:token|credential)\b", section)
+if no_token:
+    print("#1171: says that the job or every step has no token: " + no_token.group(0))
 
 # AC1: nothing planned is shown as in place
 for b in blocks:

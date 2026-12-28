@@ -2,7 +2,8 @@
 # S1376 — The trial has a workflow of its own with a read-only, credential-free
 # job; its five files have the designed form; nothing else runs it (#1171 AC2,
 # AC3, AC4, AC5, AC7, AC9; A152 Decisions 1 and 2, addendum 1 point 2, addendum
-# 2 point 5).
+# 2 point 5). Also: the comments in the module and the workflow, and the
+# changelog entry, claim no more than holds (addendum 3 point 3).
 # Covers: F17
 
 set -uo pipefail
@@ -14,7 +15,7 @@ sandbox_create
 trap sandbox_destroy EXIT
 
 python3 -I -B - "$TEST_REPO_ROOT" > "$SANDBOX/problems" <<'PARSE'
-import glob, hashlib, json, os, re, sys
+import ast, glob, hashlib, json, os, re, sys
 root = sys.argv[1]
 sys.path.insert(0, os.path.join(root, "test", "fixtures"))
 import skillspector_trial_fixture as s
@@ -168,6 +169,54 @@ if "snapshot.json" in held:
                       % (ecosystem, given))
         if records[0].get("id") == records[1].get("id"):
             print("both snapshot records have one id")
+
+# --- What the comments and the changelog claim (A152 addendum 3 point 3) --------------
+NETWORK = (r"\b(?:without|no) (?:a )?network\b(?! (?:interface|namespace))"
+           r"|\bkernel blocks\b|\bblocks the network\b")
+EVERY = (r"\bfirst network attempt\b|\b(?:every|any) (?:network )?attempt\b"
+         r"|\b(?:attempt|program start)\b[^.]*\bends the run\b")
+NO_TOKEN = (r"\bjob\b(?:(?!\bstep\b)[^.;])*?\b(?:gets?|has|holds?|receives?) no (?:token|credential)\b"
+            r"|\bno step (?:gets|has|holds|receives|is given) (?:a|an|any) (?:token|credential)\b"
+            r"|\b(?:every|each) step\b[^.;]*\b(?:no|without a) (?:token|credential)\b")
+
+
+def flat(said):
+    return " ".join(said.replace("`", "").split()).lower()
+
+
+said = {}
+if "launch.py" in held:
+    said[s.MODULE + "launch.py, the text at the top"] = ast.get_docstring(ast.parse(held["launch.py"])) or ""
+if "trial.py" in held:
+    for node in ast.parse(held["trial.py"]).body:
+        if isinstance(node, ast.ClassDef) and node.name == "Sandbox":
+            said[s.MODULE + "trial.py, on Sandbox"] = ast.get_docstring(node) or ""
+if os.path.isfile(own):
+    said["skillspector.yml, its comments"] = " ".join(
+        l.lstrip()[1:] for l in s.text(own).split("\n") if l.lstrip().startswith("#"))
+for where, words in said.items():
+    words = flat(words)
+    claim = re.search(NETWORK, words)
+    if claim and not (re.search(r"\blocal sockets?\b", words) and re.search(r"\blater step\b", words)):
+        print("%s: says '%s' without the limits of the block" % (where, claim.group(0)))
+    claim = re.search(EVERY, words)
+    if claim and not re.search(r"\bsees\b|\bseen\b|\bnot every\b", words):
+        print("%s: says '%s' without saying what is not seen" % (where, claim.group(0)))
+    claim = re.search(NO_TOKEN, words)
+    if claim:
+        print("%s: says '%s', but the job has a token" % (where, claim.group(0)))
+
+entry = re.search(r"(?ms)^- #1171:.*?(?=^- |^## |\Z)", s.text(path("CHANGELOG.md")))
+if not entry:
+    print("CHANGELOG.md has no entry for #1171")
+else:
+    words = flat(entry.group(0))
+    claims = [x for x in re.split(r"(?<=\.)\s+", words) if re.search(NETWORK, x)]
+    wide = [x for x in claims if not re.search(r"\bscan\b", x)]
+    if wide and not re.search(r"\bdownload|\bpypi\b", words):
+        print("CHANGELOG.md, #1171: says without a network of more than the scan: " + wide[0])
+    if claims and "docs/threat-model.md" not in words:
+        print("CHANGELOG.md, #1171: claims no network and does not point to docs/threat-model.md")
 PARSE
 [ $? -eq 0 ] || fail "S1376 — the files could not be read"
 while IFS= read -r problem; do

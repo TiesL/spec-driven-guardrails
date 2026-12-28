@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# S1373 — Every start of the tool goes through the chain without a network, the
-# control must pass first, and a network attempt ends the tool at once (#1171
-# AC4, AC5; A152 Decision 3, addendum 1 points 2 and 6).
+# S1373 — Every start of the tool goes through the chain without a network
+# interface, the control must pass first, and a network attempt that the hook
+# sees ends the tool at once (#1171 AC4, AC5; A152 Decision 3, addendum 1 points
+# 2 and 6, addendum 3 points 1 and 2).
 # Covers: F17
 
 set -uo pipefail
