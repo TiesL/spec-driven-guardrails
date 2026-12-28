@@ -46507,7 +46507,6 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
-<<<<<<< ours
 ### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
 
 Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
@@ -46912,7 +46911,7 @@ released from the pin or a base moves for this change; S415's list gains a third
 for #1190; or the PR merges without the maintainer's approval of the pair.
 
 **Effort:** QA small (two fixtures and two scenario texts). Developer none.
-=======
+
 ### A156 — Deferred lows of #1173, #1180 and #1182: no change to what the personal-data report matches; the threat model's structure is reviewed, not tested (#1183; F17; follows A144, A146 and A148) — Planning 2026-12-26
 
 [V] is read at 8827944; (recalled) is knowledge not looked up here. AC4's design is
@@ -47052,4 +47051,3 @@ of workflow files at that head.
 no token.
 
 **Effort:** Developer trivial in size, a few lines. QA none. Reviewer small.
->>>>>>> theirs
