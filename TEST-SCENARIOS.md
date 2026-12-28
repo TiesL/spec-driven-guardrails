@@ -21229,7 +21229,6 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: `test/cases/s1368_shard_report_workflow.sh`.
 - Red-before-green: red because the workflow does not exist.
 
-<<<<<<< ours
 ## #1187 — a failed evidence run keeps its suite output; the hung-fetch arms report their timing (A158; F80, F66)
 
 ### S1384 — A failing suite leaves a byte-exact copy of its output, readable by the owner alone (#1187 AC4; A158 Decision 1)
@@ -21266,7 +21265,7 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Then: the first gives survivor failures with `grace_expired=yes` and `cleanup` of at least 1.9 s; the second gives the bound failure with `elapsed=>14.00`, `grace_expired=no`, `startup` of at least 5 s, `tail=absent` and a measured `cleanup`. In both, every `FAIL` message keeps the check's name and ends with the fields, and one `hung-arm <label> detail:` line gives `exit=`, `sentinel=`, `processes=`, `stdout=` and `stderr=`.
 - Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
 - Red-before-green: red because no line is printed and no failure carries a field.
-=======
+
 ### S1369 — A context scan killed with SIGKILL leaves no temporary file of its own (#1190 AC1, AC2; A151)
 **Covers:** F66
 - Given: `model-record-gate.sh` with a `mktemp` on `PATH` that runs the real one and records every path it returns, and a `sort` that leaves a mark and then blocks. First the recorder proof: one gate run outside scan mode, through the same recorder, with a stubbed `gh` and a closing reference that answers HTTP 404.
@@ -21277,4 +21276,3 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Not asserted: a file the shell itself makes for a here-string (A151, remaining risk); a scan's output, which the epic cases hold.
 - Seam: `test/cases/s1369_gate_scan_leaves_no_temp_file.sh`. No sleep, race or load level decides the result: the bound on the wait for the mark can only fail the case.
 - Red-before-green: red at `1aa7220`, where the killed scan leaves the file for the closing-issue status.
->>>>>>> theirs
