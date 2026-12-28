@@ -11,7 +11,7 @@
 # canonical v1 record as PR comments under the authenticated gh account. It
 # accepts only the maintainer's own pull requests (A84 addendum, #884). See
 # usage() for the evidence limit, the exit codes and the duration.
-# From the first command of the tested tree on, its clone is untrusted: every
+# From the first command of the tested tree on, its clone may have changed: every
 # later git call names the copy of the git directory made before that (tgit,
 # remote_merge_sha; A162, #1196). A new git call there must do the same.
 #
@@ -1588,7 +1588,7 @@ esac
 tree_is_m && clone_state_is_m || die 1 "the untouched tree of M does not pass the checks that follow the suite"
 
 # --- 4. the two commands, in the controlled environment ---------------------
-# From here on the clone is untrusted: no cgit, only tgit and remote_merge_sha.
+# From here on the clone may have changed: no cgit, only tgit and remote_merge_sha.
 mkdir "$SUITE_HOME" || die 1 "cannot create the temporary HOME"
 JOBS_ARG=""
 [ -z "$JOBS" ] || JOBS_ARG="TEST_JOBS=$JOBS"
