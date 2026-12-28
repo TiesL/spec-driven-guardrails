@@ -46588,13 +46588,14 @@ snapshot, and R8 against the statement.
 yet. With another answer, this addendum is redone or dropped.** Until then addendum 1's
 stop on R8 stands.
 
-Read at 9bde8a9. "Second reading" is the issue's comment 8147206834 (R8-R12): the tool's
-source read as text, nothing run. "The new body" is Product's corrected issue text, which
-is not on the issue yet.
+Read at 9bde8a9. "Second reading" is the issue's comment 8147206834 (R8-R12) and "third
+reading" its comment 8147394257 (R13, R14): the tool's source read as text, nothing run.
+"The new body" is Product's corrected issue text, which is not on the issue yet. This draft
+was updated in place after the third reading; its first version is commit 1af3582.
 
 **Status.** Test starts after four things: the maintainer's yes, the new body on the issue,
-this addendum confirmed, and "go on" results for R13 and R14 (point 6). The earliest merge
-time in addendum 1 point 1 stays.
+this addendum confirmed, and a "go on" result for R15 (point 6). The earliest merge time in
+addendum 1 point 1 stays.
 
 **1. The guard goes (the design finding).** Addendum 1 point 4 ended a run on a package
 finding outside the made-up list, because it assumed that only our snapshot could cause
@@ -46619,15 +46620,50 @@ letters, digits, `-` and `_` is printed as `?`; it does not end the run. Only a 
 missing or is not text fails the scan, as output of an unexpected shape.
 
 **2. A package that was not fully checked must not hide its own finding.** The SC4 list
-works only for such a package. If the tool then also reports the scan as incomplete,
-addendum 1 point 6 would end the run, and the finding would be lost after all. Whether it
-does so is unread (R13). The rule:
+works only for such a package, and R13 shows that the tool then always sets `is_complete` to
+false, while `execution_successful` stays true and the finding stays in `issues`. Addendum 1
+point 6 would end the run and lose the finding. So a **real skill** whose *only* gap is the
+package lookup counts as scanned.
 
-- On a **real skill**, `is_complete` false is accepted if every reason the tool gives is a
-  package lookup. The findings are printed and counted, with one more line, held back like
-  the others: `skillspector-trial: package lookup incomplete skill=<name>`.
-- Any other reason, a mix, or no reason that can be read stays `scan incomplete`.
-- **Samples** get no exception. A snapshot that does not arrive must still end the run.
+*The rule.* All fields are in `analysis_completeness`, except `execution_successful`, whose
+place R10 gives. With exit 0 or 1, `is_complete` false is accepted only if all of these hold:
+
+| | Condition | `why=` if not |
+|---|---|---|
+| a | `execution_successful` is true | none: this is `scan failed` |
+| b | `status` is `partial` and `ledger_exceptions` is a list with at least one row | `no-reason` |
+| c | every row has `outcome` `partial`, `fatal` false, a `path` that is text and not empty, and a list `analyzers`, not empty, in which **every** entry starts with `static_patterns_supply_chain_dependencies_` | `other-gap` |
+| d | `limitations` is an empty list | `limitation` |
+| e | `entirely_uninspected_files` is 0 | `uninspected` |
+| f | `partially_inspected_files` is 0, or is exactly the number of different `path` values in the rows | `partial-files` |
+
+A field that is missing or of another type fails its condition. Conditions are tested in this
+order and the first that fails gives the word. The conditions that hold for every scan stay:
+`SKILL.md` in `components`, nothing suppressed, and the record limit of point 5.
+
+- *Accepted:* the findings are printed and counted, with one more line, held back like the
+  others: `skillspector-trial: package lookup incomplete skill=<name>`.
+- *Not accepted:* `did not run: scan incomplete skill=<name> why=<word>`. The word tells a rule
+  that is too strict from a real gap, so a wrong refusal can be seen in the log.
+- **Samples** get no exception: a snapshot that does not arrive must still end the run. A
+  sample whose only gap is the lookup ends in `scan incomplete sample=<name> why=lookup`.
+
+*Why f has two values (Product's finding).* The third reading asks for 0, but it also says
+that each lookup gap is a `partial` row for its file. If such a row counts the file as
+partially inspected, a test for 0 is never true and the finding is hidden. Both answers are
+accepted, and nothing else: a higher number means a file with a gap that no row explains. What
+keeps a partial report out is mainly c, because a different gap has a row without the prefix.
+R15 checks that, and says which value is right; the other then leaves the rule before Test.
+
+*The gap sample.* No shipped skill has a package file, so no run would show that this rule can
+be true. One more sample does: a harmless `SKILL.md` and a `requirements.txt` with the line
+`sdg-made-up-package`, without a version. It gives one line, like the type samples:
+
+    skillspector-trial: package lookup gap recognised=<yes|no>
+
+`yes` only if its scan is incomplete and passes a to f. `no` does not end the run, because no
+real skill's result depends on it. Its findings are not counted. A network attempt or the
+deadline ends the run here as anywhere.
 
 **3. The pair of snapshot samples still proves the lookup.** Both samples name the same
 package, so a rule that looks at the name alone (SC5, SC6) gives the same answer for both
@@ -46666,27 +46702,45 @@ in every place that addendum 1 point 5 names, the workflow's `echo` included. Th
   not, `SKILL.md` is not found there and the run ends in `did not run`, not in a clean
   result.
 - *R11, what can hide a finding.* Also never used: `--exclude`, `--allow-budget-limits`,
-  `--recursive`, `--max-skills`. One call per directory stays, so the limit of 32 skills does
-  not apply. A complete scan now also needs `suppressed_count` equal to 0 and an empty
-  `suppressed`; otherwise it is `scan incomplete`. Files in directories that the tool skips
+  `--recursive`, `--max-skills`. A complete scan now also needs `suppressed_count` equal to 0
+  and an empty `suppressed`; otherwise it is `scan incomplete` with `why=suppressed`. Files in
+  directories that the tool skips
   are missing from `components` and get their `not read` line.
 - *R11, the rest.* The rules have exceptions of their own that leave no trace, and these were
   not read in full. No option changes that. It is accepted as a limit and named in the
   document: a skill without a finding is not shown to be clean. A type sample shows only
   that its own text was found.
-- *R11, counting.* Equal matches become one issue with several `occurrences`. `findings=`
-  counts occurrences, and each gets its own `finding` line. An issue without that field
-  counts as one.
+- *R11 and R14, counting.* Equal matches become one issue with several `occurrences`.
+  `findings=` counts occurrences, and each gets its own `finding` line, with the occurrence's
+  own `file` and `start_line` and the issue's kind and severity. The line is left out unless it
+  is a whole number of 1 or more. The tool always gives at least one occurrence, so a missing
+  or empty list, or one without a `file`, is output of an unexpected shape: `scan failed`. Two
+  equal matches on one line can be one occurrence; the document says so.
+- *R14, the cut.* One report holds at most 10,000 occurrence records, and the rest is cut. The
+  tool then adds an `output_limit` row, which fails condition c. The script does not rely on
+  that alone: a report with 10,000 records or more in total is always `scan incomplete` with
+  `why=record-limit`, also if it calls itself complete. A cut list is never counted.
 - *R12.* The name stays.
+
+*One call per skill directory, not `--recursive`.* This was the design and it stays, now for
+stronger reasons. The answers to R10, R13 and R14 hold only for a report on one skill; the
+combined report is unread, puts its own gaps in `limitations` and has limits of its own. In a
+combined report one skill's gap would also have to be separated from the others before the
+rule of point 2 could be used. The price is one start of the tool per directory (16 today). If
+the first run does not fit in 480 seconds, that goes to the Architect; it is no reason to
+switch to `--recursive`.
 
 The extra control in addendum 1 point 8 was meant for a list that is **not** used. It lapses.
 
-**6. Two more readings,** under the same rules and at the same commit, before Test:
+**6. Readings.** R13 and R14 are answered by the third reading: point 2's exception is needed
+and its reason can be read; each occurrence has a file and line, with one limit per report.
+One reading is left, under the same rules and at the same commit, before Test:
 
 | | Read | Decides |
 |---|---|---|
-| R13 | Does a package that the snapshot did not fully check make `is_complete` or `execution_successful` false? Where does the JSON give the reasons, and can a package lookup be told from another reason? | Neither becomes false: go on, and point 2's exception and its line are not built. `is_complete` does, with a readable reason: go on, with the field names for point 2. Otherwise: Architect |
-| R14 | The fields of `issues[].occurrences`: file, line, whether the first match is in it, and whether it is cut at a maximum | Each occurrence has its place: go on. Cut or without a place: Architect |
+| R15a | For one `requirements.txt` with a package without a version and no other gap: the values of `partially_inspected_files`, `entirely_uninspected_files` and `limitations` | Partial 0, or the number of files with a row; the others 0 and empty: go on, and condition f keeps only the value found. Anything else: Architect |
+| R15b | Does **every** other gap that makes `is_complete` false leave a row in `ledger_exceptions` or an entry in `limitations`? Is that list ever cut? Only the first gap per file and reason is recorded: if a lookup gap comes first and another analyzer has a gap with the same reason in the same file, does the row name that analyzer, or is there a second row? | Always visible: go on. A gap that can be left out or hidden behind a lookup row: Architect, because the rule would count a partial report |
+| R15c | Is `occurrences[].file` relative to the scanned directory, as `location.file` is? | Yes: go on. No: Architect, for the printed path |
 
 **7. The document (Decision 7), added.** It has the new statement; the three lists, each with
 when it is used; and the gap: a package on the known-bad list that is pinned to an exact bad
@@ -46704,35 +46758,48 @@ be plain words" is replaced by point 1. All else holds.
 
 | ID | Change |
 |---|---|
-| S1375 | plus: `suppressed_count` 1, missing or of another type; an issue with three occurrences gives three lines and counts as three; odd characters in `kind` |
+| S1372-S1374 | nothing new from this addendum |
+| S1375 | plus: `suppressed_count` 1, missing or of another type; an issue with three occurrences in two files gives three lines with their own file and line, and counts as three; an empty or missing `occurrences`: `scan failed`; 9,999 records are counted; 10,000 with `is_complete` true, and a report with an `output_limit` row, are `did not run` without a count; odd characters in `kind`; one call per directory, none with `--recursive` |
 | S1376 | the committed records have exactly the fields of point 5 |
-| S1377 | review-only, plus: the made-up name against the three lists, and the document's text on lists and gap |
-| **S1378** | the guard case turns round. A real skill with an SC4, SC5 or SC6 finding: the finding is shown and counted, and the run ends in `done`. Such a finding on another sample: the run goes on and does not count it. If R13 asks for it: point 2's exception on a real skill, the same reason on a sample, and another or mixed reason, the last two ending in `did not run`. The pair also gets a tool that gives SC5 and SC6 for both versions and no SC4: `made-up package not reported` |
+| S1377 | review-only, plus: the made-up name against the three lists, and the document's text on lists and gap; `recognised=yes` in the first real run |
+| **S1378** | the guard case turns round. A real skill with an SC4, SC5 or SC6 finding: the finding is shown and counted, and the run ends in `done`. Such a finding on another sample: the run goes on and does not count it. *Point 2's rule:* a real skill with an SC4 finding and only lookup rows, with exit 0 and with exit 1, ends in `done` with the finding counted and the extra line, for each value of f that R15a leaves. From that same report, one change at a time breaks b to f, among them a second row without the prefix, one row with a mixed `analyzers` list, and a partial count one too high: each ends in `did not run` with its own `why=`, no count and no `finding` line. The same lookup rows on the made-up-package samples end the run with `why=lookup`. *The gap sample:* `yes`, and `no` with the run going on, both for a complete scan and for another gap. The pair also gets a tool that gives SC5 and SC6 for both versions and no SC4: `made-up package not reported` |
 | **S1379** | the new statement, whole, on the same endings; a run with a finding from a built-in list joins them; the old statement appears nowhere |
 
 Both stay red first, because the files do not exist.
 
 **Developer.** Nothing is built yet, so nothing is undone. Build `trial.py` without the
-guard, with points 1, 2, 4 and 5. The required checks are those of addendum 1.
+guard, with points 1, 2, 4 and 5. Point 2's rule is one function that takes a parsed report and
+gives `complete`, `lookup` or a `why=` word; real skills, samples and the gap sample all use
+it and differ only in what they do with the answer. The required checks are those of addendum
+1. The first real run must also show `recognised=yes`; `no` goes to the Architect before the
+merge.
 
 **Rejected.** (a) Narrowing the guard to samples: they name no real package, and the pair
 already proves the lookup. (b) A marker on findings from a built-in list: SC4 is used both
 for our snapshot and for the list, so it would need the tool's message text, and Product
 asks for "a finding like any other". (c) A sample that triggers a built-in list: it needs a
 real package name and tests a part this trial does not rely on. (d) Removing or changing the
-lists: out of scope, and the package would no longer match its hash.
+lists: out of scope, and the package would no longer match its hash. (e) Accepting every
+incomplete scan that has `execution_successful` true: a cut or half-read report would count.
+(f) Leaving `partially_inspected_files` out of the rule: a gap without a row would go unseen.
+(g) `--allow-budget-limits`, to get exit 0: it changes the exit code, not what was read.
 
 **AC consistency.** Against the new body: none contradicted or narrowed. Point 2 reads AC7
 so that a skill directory counts as scanned when only a package lookup was incomplete; the
-extra line and the statement say so. Product corrects this if it is wrong. Against the body
-now on the issue, AC10's sentence differs, which is why the new body comes first.
+extra line and the statement say so. Product has confirmed this reading, for real skills only
+and only if every reason is the package lookup, and that a cut report is "did not run".
+Against the body now on the issue, AC10's sentence differs, which is why the new body comes
+first.
 
 **Violated when**, added: a finding on a real skill ends the run or is left out of the count
 because of its kind; a line or the document claims that only the made-up list is used, or
-that the built-in lists check the packages; or a sample's incomplete lookup is accepted.
+that the built-in lists check the packages; a made-up-package sample's incomplete lookup is
+accepted; a scan with any gap besides the package lookup, or with a cut list, is counted; or
+several skills are scanned in one call.
 
-**Effort:** QA about six cases more. Developer about the same as in addendum 1. Reviewer: the
-name against the three lists.
+**Effort:** QA about twelve cases more, most of them one changed field in the same report.
+Developer about 40 lines more than in addendum 1. Reviewer: the name against the three lists,
+and point 2's rule against R13 and R15.
 
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
