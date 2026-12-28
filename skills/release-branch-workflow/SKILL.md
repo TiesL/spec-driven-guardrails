@@ -241,6 +241,21 @@ above is clean and CI is green:
 
 After the merge, release-scope temporary resources become due (role-contracts, Temporary role resources).
 
+## Restarting the contract-text freeze at a release
+
+This section applies in spec-driven-guardrails only: an adopted project has no exact-bytes freeze of contract text. It applies at every release tag, whether or not a release branch was used, and it runs after the tag is on `main`. QA does it as its own small work item. It changes no frozen byte and needs no behavior run.
+
+`R` is the commit that carries the release tag on `main`. Changes merged after `R` stay; every change merged on or before `R` is dropped. In this order:
+
+1. In a fresh full clone at `R`, with every ref the old freeze reads fetched and no fixture edit, the old freeze exits 0. If a case is red, or a difference between an old base and `R` belongs to no row of the list of what is dropped, stop and report it; nothing is re-pinned to make it pass.
+2. Replace every freeze base by the full SHA of `R` in the one base record, empty the chain of the changes merged on or before `R`, re-pin each stored digest to the SHA-256 of `git show R:<path>`, and write the list of what is dropped to `test/fixtures/freeze-resets.md`.
+3. Show that every frozen path stays frozen at the same strength: the path sets and strengths before and after are equal, and the same comparison reports a path that is deliberately removed in a scratch copy.
+4. In scratch copies, change one byte of each frozen path, and add one byte where a check can see it: each red case names that path. Register a synthetic change the way a real one is registered: it is accepted, and each mutant of it and the unregistered edit is refused.
+5. Show that no frozen path differs between the PR base and head and that the stamp check passes. Run the checks the Developer brief names, and the whole suite once, before the PR opens.
+6. The PR description lists everything dropped, with its decision record, and the evidence of steps 1, 3 and 4. The merge needs the maintainer's explicit approval, asked only once the description holds that list and never in advance; Review runs at thorough depth.
+
+A change merged after `R` adds a pair file, a loader line and a chain entry, and nothing else.
+
 ## GitHub won't auto-close issues for you here
 
 GitHub's own auto-close-on-merge (the "Closes #N" behavior) only fires for a PR
