@@ -46682,7 +46682,6 @@ posted or read by `verify`; the script removes a file that does not match its
 name shape; a limit, wait or assertion of the arms changes; a mark starts a
 process or goes into the production gate; or an unmeasured value prints as 0.
 
-<<<<<<< ours
 ### A151 — A context scan of the merge gate makes no temporary file: `model-record-gate.sh` makes `issue_error_file` and sets its `EXIT` trap only outside `--epic-evaluate` mode (#1190; F66; follows A52; A143 amendment 8's addition of 2026-12-28 places the fix here) — Planning 2026-12-28
 
 Read at `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. [V] is read there; (recalled) is
@@ -47509,7 +47508,7 @@ the file.
 
 **Effort.** Design only. No new QA work: the three rows and two small cases already planned
 fit items 1 to 3. Item 4 costs one statement before it is written, and only if it is used.
-=======
+
 ### A168 — S942's timeout arm climbs a ladder of deadlines until the commit list was requested, and reads "not waited out" from the fake `gh` call log (#1199; F80; class `test`; AC4 route A; changes that one arm, no production code and no fake) — Planning 2026-12-28
 
 Read at `43d8021d05c236b07748cbfd09407d43c7654405`. No test was run.
@@ -47788,4 +47787,3 @@ of this arm, S923 fails naming it.
 **Violated when:** S923 passes without a recorded comments request; one arm's
 ladder or rule differs from the other's; or either arm decides "did not wait"
 from the verdict or from elapsed time.
->>>>>>> theirs
