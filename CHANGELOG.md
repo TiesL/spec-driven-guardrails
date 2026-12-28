@@ -13,6 +13,15 @@ point.
 
 ## Unreleased
 
+- #1187: A local macOS evidence run that started the suite and published no
+  record now keeps the suite output, in
+  `$HOME/Library/Logs/local-macos-evidence/`, readable by you alone; stderr
+  names the file. The newest five are kept, and a passing run keeps nothing.
+  The file is not evidence and is never posted. A run stopped by the timeout or
+  an interrupt has only its `ok`/`FAIL` progress lines. The hung-fetch test
+  arms of S572, S583 and S584 also report their elapsed and cleanup time; no
+  limit changes. The cause of the one S572 failure is still unknown. Nothing
+  changes for adopters.
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that
@@ -76,6 +85,11 @@ point.
   run names its directory. The harness never works inside a git repository: when
   `TMPDIR` lies in one, a run or case uses the user's temporary directory or
   `/tmp` instead, or stops.
+- #1028: The contract-text freeze of spec-driven-guardrails itself now
+  restarts at each release: its base moves to the released commit and the
+  chain of approved changes made up to it is emptied, with no frozen byte
+  changed. `release-branch-workflow` gains a step for this. Adopting
+  projects have no such freeze and do not have to do anything.
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 

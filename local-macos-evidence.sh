@@ -75,6 +75,10 @@ run <pr-number>
   the canonical v1 record ($SCHEMA). On success it prints
   record_comment_url=<url> and log_url=<url>.
 
+  A run that started the suite and did not publish keeps a copy of the suite
+  output in \$HOME/Library/Logs/local-macos-evidence/ and names the file on
+  stderr. The newest five such files are kept.
+
   run accepts only the maintainer's own pull requests: the PR's head
   repository is its base repository, its author is the authenticated login,
   and every commit of B...H (the PR's commits that are not on the base) has
@@ -1118,6 +1122,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 # --- lock, cleanup, signals -------------------------------------------------
 LOCK_DIR="${LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR:-/tmp/local-macos-evidence.$(id -u).lock}"
 LOCK_OWNED=0
+PUBLISHED=0 # 1 only after publication succeeded; anything else keeps suite.out
 WORK=""
 CHILD=""
 
@@ -1134,8 +1139,38 @@ kill_child() {
   CHILD=""
 }
 
+# A158 (#1187): copy suite.out out of $WORK, byte for byte and for the owner
+# alone, then keep only the five newest such copies. The copy is not evidence:
+# it is never posted or read back. A failure warns once and changes nothing.
+keep_suite_output() {
+  local dir="${HOME:-}/Library/Logs/local-macos-evidence" stamp file path name
+  local shape='^[0-9]{8}T[0-9]{6}Z-pr[1-9][0-9]*-[0-9a-f]{12}-[0-9]+\.log$'
+  stamp="${STARTED_UTC//-/}"
+  file="$dir/${stamp//:/}-pr$PR-${H:0:12}-$$.log"
+  if [ -z "${HOME:-}" ] ||
+    ! (umask 077 && mkdir -p "$dir" && chmod 700 "$dir" && cat "$WORK/suite.out" >"$file") 2>/dev/null; then
+    rm -f "$file" 2>/dev/null # no partial copy
+    echo "local-macos-evidence: warning: could not keep the suite output at $file" >&2
+    return 0
+  fi
+  echo "local-macos-evidence: suite output kept at $file" >&2
+  # Names start with the run's start time, so name order is age. The new file
+  # always stays, with the four newest others; other names are never touched.
+  for path in "$dir"/*.log; do
+    name="${path##*/}"
+    if [ "$path" != "$file" ] && [ -f "$path" ] && [[ $name =~ $shape ]]; then
+      printf '%s\n' "$name"
+    fi
+  done | LC_ALL=C sort -r | tail -n +5 | while IFS= read -r name; do
+    rm -f "$dir/$name"
+  done
+}
+
 cleanup() {
-  kill_child
+  kill_child # first, so that suite.out is final
+  if [ "$PUBLISHED" -ne 1 ] && [ -n "$WORK" ] && [ -f "$WORK/suite.out" ]; then
+    keep_suite_output
+  fi
   if [ -n "$WORK" ] && [ -d "$WORK" ]; then
     chmod -R u+w "$WORK" 2>/dev/null
     rm -rf "$WORK"
@@ -1571,3 +1606,4 @@ LME_REPO="$REPO" LME_PR="$PR" LME_LOGIN="$LOGIN" LME_WORK="$WORK" LME_LOG="$LOG"
   LME_MACOS_VERSION="$MACOS_VERSION" LME_MACOS_BUILD="$MACOS_BUILD" LME_ARCH="$ARCH" \
   LME_STARTED="$STARTED_UTC" LME_ENDED="$ENDED_UTC" LME_CASES="$CASES" LME_BLOB="$BLOB" \
   LME_LIMIT="$LIMIT_TEXT" lme_py publish || die 1 "publication failed"
+PUBLISHED=1
