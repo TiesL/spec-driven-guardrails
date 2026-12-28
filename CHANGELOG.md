@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1183: The report on home paths and e-mail addresses in this repository's CI
   now masks a file name that holds `##[`, an old-style runner command, the same
   way it masks a suspect path. `docs/threat-model.md` now says which home paths
@@ -21,7 +20,6 @@ point.
   the Reviewer contract calls for `security-review`, and which token the zizmor
   job's steps get. What the report matches is unchanged. Nothing changes for
   adopters.
-=======
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that
@@ -32,7 +30,6 @@ point.
   `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
   `docs/macos-shard-balance.md`. Shard assignment does not change. Nothing
   changes for adopters.
->>>>>>> origin/main
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on

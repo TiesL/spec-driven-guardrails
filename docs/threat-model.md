@@ -7,9 +7,9 @@ and, where said, about projects that adopt it. Nothing here is a guarantee.
 The checks named as in place were read from the repository at commit
 `0ada4de`, plus the check that #748 adds, the Reviewer security checklist that
 #1169 adds and the report-only trial that #1170 adds. The test cases that T6
-names were read at commit `8827944`. The GitHub settings and the maintainer's
-own settings were recorded on 2026-12-26 and were not re-read for this
-document.
+names were read at commit `8827944`, except S1368, which was read at commit
+`43d8021`. The GitHub settings and the maintainer's own settings were recorded
+on 2026-12-26 and were not re-read for this document.
 
 "Where it runs" means: pre-push, GitHub on push, CI, per Review, per release,
 or nowhere.
@@ -104,17 +104,22 @@ A broad token, a moving action version, or event text in a script.
 
 - **Who is hurt:** this repository, and adopters who copy the CI template.
 - **Check:** explicit narrow permissions, a Gitleaks download pinned by
-  checksum, and no `pull_request_target` trigger. Cases in the test suite check
-  parts of the workflow files: that the permissions in `epic-auto-close.yml`
-  are exactly its three (S603); the whole of `macos.yml`, header comments aside
-  (S219); in `zizmor.yml`, the trigger, `contents: read` as the only
-  permission, and no secret or expression (S1359); that `ci.yml` holds
-  `pull-requests: read` and `issues: read` (S80) and that the script of its
-  report step holds no expression (S1348); and that the Gitleaks step in
-  `secret-scan.yml` is there and unconditional (S146). Besides these, the zizmor
-  trial (#1170), described below, reads this repository's workflow files and
-  reports what it finds. It is report-only and does not close this threat, which
-  stays open.
+  checksum, and no `pull_request_target` trigger. One workflow,
+  `macos-shard-report.yml` (#885), starts after another one (`workflow_run`), a
+  run that a fork can cause; it takes files from that run as data and checks out
+  the default branch. Cases in the test suite check parts of the workflow files:
+  that the permissions in `epic-auto-close.yml` are exactly its three (S603);
+  the whole of `macos.yml`, header comments aside (S219); in `zizmor.yml`, the
+  trigger, `contents: read` as the only permission, and no secret or expression
+  (S1359); in `macos-shard-report.yml`, that the one trigger is `workflow_run`
+  of `CI macOS`, that the permissions are exactly `contents: read` and
+  `actions: read`, that no repository secret is used and that no `run:` text
+  holds an expression (S1368); that `ci.yml` holds `pull-requests: read` and
+  `issues: read` (S80) and that the script of its report step holds no
+  expression (S1348); and that the Gitleaks step in `secret-scan.yml` is there
+  and unconditional (S146). Besides these, the zizmor trial (#1170), described
+  below, reads this repository's workflow files and reports what it finds. It is
+  report-only and does not close this threat, which stays open.
 - **Where it runs:** per Review; the test cases run through `./check`, which CI
   runs; the trial runs in CI, on pull requests only, so after the push.
 - **Not covered:** no test case limits the permissions of `ci.yml` or
