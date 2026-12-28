@@ -21227,7 +21227,6 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: `test/cases/s1368_shard_report_workflow.sh`.
 - Red-before-green: red because the workflow does not exist.
 
-<<<<<<< HEAD
 ## #842 — the timing helper reports every job of a run (A154; F43)
 
 ### S1388 — `runs` reports each job of a multi-job run in rows that name it, and the longest job total as `job wall` (#842 AC1; A154 decision 1)
@@ -21285,7 +21284,7 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Counterexamples: a changed print order; a warning that names a job; a header on a one-job log; the attempt dropped.
 - Seam: `test/cases/s1393_measure_ci_timing_one_job_logs_unchanged.sh`.
 - Red-before-green: preservation, not new behaviour: green on the base and on every later head. It fails only if a one-job log's output or the `gh` call changes.
-=======
+
 ## #1187 — a failed evidence run keeps its suite output; the hung-fetch arms report their timing (A158; F80, F66)
 
 ### S1384 — A failing suite leaves a byte-exact copy of its output, readable by the owner alone (#1187 AC4; A158 Decision 1)
@@ -21322,4 +21321,3 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Then: the first gives survivor failures with `grace_expired=yes` and `cleanup` of at least 1.9 s; the second gives the bound failure with `elapsed=>14.00`, `grace_expired=no`, `startup` of at least 5 s, `tail=absent` and a measured `cleanup`. In both, every `FAIL` message keeps the check's name and ends with the fields, and one `hung-arm <label> detail:` line gives `exit=`, `sentinel=`, `processes=`, `stdout=` and `stderr=`.
 - Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
 - Red-before-green: red because no line is printed and no failure carries a field.
->>>>>>> origin/main
