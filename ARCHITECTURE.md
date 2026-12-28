@@ -46635,12 +46635,12 @@ registers its new text changes the bytes the new checks read, and the registrati
 (S1327) has no path to them. The mutant is the proof (AC8's first sentence). If a
 reviewer wants the run anyway it is one evidence comment of QA, no code.
 
-**Decision 6: AC9 (QA's walk) uses these two mechanisms and no third.** A row QA
+**Decision 6: AC9 (QA's walk) uses these two mechanisms and no third.** [Superseded by Addendum 2: AC9's walk may use more than these two; see Addendum 2.] A row QA
 includes follows Decision 1 (a presence pattern with its negation in a key term) or
-Decision 3 (an existing group on the live tree). A rule whose meaning neither can hold
+Decision 3 (an existing group on the live tree). [Superseded by Addendum 2: these are the usual mechanisms, not the only ones.] A rule whose meaning neither can hold
 (an absence pin, a count, a place) is reported to the manager as not held and with
-that reason, not given a new mechanism (D143, S1326, F115 item 6). Growth beyond two
-rows and one case is stated by QA before it is written (AC10). On Product's first
+that reason, not given a new mechanism (D143, S1326, F115 item 6). [Superseded by Addendum 2: a new mechanism is allowed when QA states what and why first, and a "not" goes in QA's AC9 table.] Growth beyond two
+rows and one case is stated by QA before it is written (AC10). [Superseded in its count by Addendum 1 and Addendum 2: the expected size is three rows and two small cases.] On Product's first
 reading I agree with the "Likely not" rows; the S1111 tokens are absence pins
 that `s741.3` to `s741.14` already replace by meaning.
 
@@ -46868,3 +46868,67 @@ addendum. Only the row count does: QA may author those first at 54 and move the 
 
 **Effort.** One row and one small case more than A166: QA small. Developer: nothing to
 build.
+
+#### Addendum 2 (#1198, 2026-12-28): what AC9's walk may use when a rule needs a meaning check
+
+No test was run. This is design text only. It supersedes the sentences of Decision 6 marked
+in place above, and nothing else of A166 changes.
+
+**Why.** On 2026-12-28 the manager withdrew "S1298 rows or the existing groups" as a
+constraint. It was the manager's example of something simple, not the maintainer's words
+(Addendum 1 records the same withdrawal). What binds is D233: "I don't want to be convicted
+to thorough reviews to catch this." AC10 of #1198, as Product amended it, says: "If QA needs
+more for AC9, it states what and why before it writes it." Decision 6 closed that route with
+"not given a new mechanism". This addendum restores the route and changes no other limit.
+
+**What AC9's walk may use.** For a rule that needs a meaning check, the walk may use:
+
+1. **S1298 rows** in `test/fixtures/critical-rules.tsv`, as Decision 1 and Addendum 1 use
+   them: a presence pattern with its negation inside a key term or, for an absence, a row
+   with a lookahead (`s1014.2`).
+2. **The existing groups**, run as they are on the live bytes of the files they check, as
+   Decision 3 runs D6's `states`, `flag` and `limit`.
+3. **A small kept case**, like Addendum 1's: one case for the rule. It reads the live file
+   and its live rows, builds any copy in `$SANDBOX` at run time, and stores none.
+4. **Anything beyond those**, which QA states with its reason before it writes it, in its
+   stage report on #1198 (AC10). Growth past AC10's expected size (three S1298 rows and two
+   small cases, as Addendum 1 records) is stated the same way.
+
+**The limits stay (D143, S1326, F115 item 6).** Whichever of the four a check uses:
+
+- it has no per-link case: one row or one case for a rule, never one per link of a chain
+  or per pair file;
+- it names no link, pair file, loader variable or place, in its row, case or helper;
+- it reads the live bytes of the real files only, with no pair file, chain, loader variable
+  or base SHA (AC7);
+- it stores no written-out copy (AC10);
+- it runs no `git`, uses no network and no model (AC12).
+
+S1326 arm 2 scans every new case and helper for loader and pair-file names.
+
+**AC9's "not" stands as AC9 defines it.** A row is "not" only for the reasons AC9 gives. QA
+records each include or not, with its reason, in the AC9 table of its report.
+
+**Marked, not deleted.** In Decision 6, these are superseded: the heading sentence ("uses
+these two mechanisms and no third"); the sentence that lists Decision 1 and Decision 3 as
+the mechanisms a row follows; the sentence that refuses a new mechanism and reports a rule
+"as not held"; and the growth sentence's count, which Addendum 1 moved to three rows and two
+small cases. The growth sentence's rule and the rest of Decision 6 stand.
+
+**AC consistency (Product decides).**
+
+- **AC9**: the design no longer narrows it. AC9 says an included rule follows AC3 or AC4,
+  D143 and the AC7 rule; AC10 says what happens when QA needs more. Read together, they give
+  the four items above. No difference is left.
+- **AC10**: restated, not changed. Expected size: three rows and two small cases; more is
+  stated first.
+- **AC1 to AC8, AC11, AC12**: no difference from this addendum. A rule held under item 4 gets
+  the same mutant proof as the others (AC8).
+- No AC changes what a rule means.
+
+**Falsifying check.** With the bracketed markers removed, Decision 6 reads as it did at
+9743fb9. `git diff 9743fb9 -- ARCHITECTURE.md` has hunks only in Decision 6 and at the end of
+the file.
+
+**Effort.** Design only. No new QA work: the three rows and two small cases already planned
+fit items 1 to 3. Item 4 costs one statement before it is written, and only if it is used.
