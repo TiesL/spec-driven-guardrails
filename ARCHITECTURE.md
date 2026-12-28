@@ -45088,3 +45088,100 @@ are unchanged.
 **Violated when**, added: the runner makes a file outside the run directory other
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
+
+### A151 — A context scan of the merge gate makes no temporary file: `model-record-gate.sh` makes `issue_error_file` and sets its `EXIT` trap only outside `--epic-evaluate` mode (#1190; F66; follows A52; A143 amendment 8's addition of 2026-12-28 places the fix here) — Planning 2026-12-28
+
+Read at `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. [V] is read there; (recalled) is
+platform knowledge not run here. No test was run.
+
+**Why.** [V] `skills/pre-merge-review/model-record-gate.sh:449-450` makes a file with
+`mktemp` in every mode that gets that far, and only an `EXIT` trap removes it. On a
+failure the supervisor kills the other context scans with SIGKILL
+(`lib/model-record-epic.py`, `kill_descendants`), and that runs no trap. [V] A scan
+has no use for the file: its only uses are inside the loop over the closing issues
+(`:455-469`), and `--epic-evaluate` sets that list to empty (`:324`; `:425` does not
+refill it).
+
+**Decision.** `:449` and `:450` both run only when `epic_mode` is not 1. They stay
+where they are. The condition adds no message and no output, and it leaves no
+non-zero status that the script could end on. Nothing else in the script changes.
+
+- *Module and Interface.* The fix lies inside the gate script, where the file's
+  only reader is. The call `--epic-evaluate <context>`, its output lines and its
+  status stay as they are. No new Seam: no flag, variable or path passes between
+  the gate and its supervisor.
+- *The loop stays.* In a scan it reads one empty line and skips it, so
+  `issue_error_file` is never expanded there, also under `set -u`.
+- *Every other mode is unchanged byte for byte:* output, status and messages. A
+  gate run outside a scan makes the file and removes it on exit as before.
+- *A scan changes in one case only.* When `mktemp` itself fails, a scan today
+  prints "could not capture closing-issue status" with a `role-play-unchecked:`
+  line and exits 0, and the traversal does not end as checked. Afterwards a scan
+  does not call `mktemp`, so that failure cannot happen in it. With a working
+  `mktemp`, a scan's output and status are byte for byte the same.
+- *Result:* a scan killed by SIGKILL leaves no file of its own making, because it
+  made none.
+- *Unchanged:* `lib/model-record-epic.py`; the kill stays SIGKILL with no grace
+  period (A52's cleanup depends on it).
+
+**Not chosen.** (a) The supervisor makes and removes the files: a new agreement
+between two files about a path, for a file that has no reader. (b) SIGTERM before
+SIGKILL: changes A52's cleanup and still depends on timing. (c) A shell variable in
+place of the file in all modes: changes how modes that have no defect read the
+HTTP status.
+
+**Remaining risk, reported and not exempted.** Bash 3.2 writes a here-string to a
+file in `TMPDIR` and removes its name at once (recalled, not checked). A SIGKILL
+between the two would leave an `sh-thd*` file. This design does not close that: the
+scan keeps its here-strings. If such a file shows, report it; no case, path or name
+pattern is exempted from a leak report for it.
+
+**Test Seam (QA).** The gate's own command line, with `mktemp` and `sort` taken
+from `PATH`. One scan is started directly; the supervisor is not part of the arm.
+
+- *Context:* the files `kind`, `detail`, `comments`, `reviews` and `issues`.
+  `detail` needs a title line and then a `time<TAB>body` line, or the scan returns
+  at `:422` before it reaches the hold point. The others may be empty.
+- *Recorder:* a `mktemp` first on `PATH` that runs the real one, appends each path
+  it printed to a record, and prints that path.
+- *Recorder proof, before the kill arm:* one gate run outside scan mode, with a
+  stub `gh` and a closing reference that answers HTTP 404, through the same
+  recorder. The record is not empty, the gate prints its "does not exist and was
+  ignored" line, and no recorded path is left after it ends. So an empty record in
+  the kill arm cannot pass for a recorder that is not reached, and the removal
+  outside scan mode (AC3) is checked too.
+- *Kill arm, with a fresh record:* a `sort` first on `PATH` leaves a mark and then
+  blocks; in a scan the first `sort` is at `:474`, after `:449-450` [V]. The scan
+  runs in a process group of its own. Once the mark is there, the arm kills the
+  group with SIGKILL, waits for the scan, and asserts that no recorded path exists.
+  A scan that ends without the mark fails the arm. A bound on the wait for the mark
+  may only fail the arm, never pass it.
+- *Red and green:* at `1aa7220` one recorded file is left on every run, and the arm
+  names it. With the fix the record is empty. No sleep, race or load level decides
+  the result.
+- The arm judges by itself, without a leak report, and removes what a red run
+  leaves.
+
+**Must stay green, with no assertion or fixture changed.** S573, and the other epic
+traversal cases on the same fixture (S549-S574, S578-S584, S588); S565 among them
+holds the legacy bytes, and the legacy path also runs a scan. The gate cases: S130,
+S183, S186, S189, S196, S202, S230, S231, S237, S257-S264, S266, S377, S962, S976,
+S982, S984, S985. S400 (bundle parity). On macOS, S571 and S573 can be red under
+#1165's leak report for the known leaks; on `main`, without that report, they are
+judged as they stand.
+
+**AC consistency (Product decides).**
+
+- **AC1, AC2:** met. Neither is contradicted or narrowed.
+- **AC3:** narrowed in one edge: "exit status, stdout and stderr are the same" does
+  not hold for a scan whose `mktemp` fails, which now runs to its normal result.
+  *Recommendation:* accept it; the old line reported the failure to make a file
+  that nothing reads.
+- No other AC is contradicted or narrowed.
+
+**Violated when:** a scan makes a file or directory through `mktemp`; the parent
+takes over the file; a mode other than `--epic-evaluate` changes its output, status
+or messages; or a leak of an `sh-thd*` file is exempted instead of reported.
+
+**Effort:** design done here. Developer small (two lines in the gate and a CHANGELOG
+bullet). QA small (one case with two arms).
