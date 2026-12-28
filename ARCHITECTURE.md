@@ -36112,6 +36112,135 @@ answer on O4, or without its SHA in the Pipeline log.
 **Effort.** Design share: small. Developer and QA: none. Orchestrator: the trial, the
 pin and the checks.
 
+#### A107 addendum 6, amendment 4 — Where the run lives: `D` and the trial lab under `/Users/Shared/sdg-run-1035`, a durable `T`, and a repeat trial before "provisioned" (#1035; amends amendment 3's `T`, its trial commands and its trial result) — Proposed 2026-12-28
+
+Status: **Proposed** 2026-12-28, Architect, Planning. Tags and `R:n`, `C:n`, `K:n` as in
+amendment 3, read at d9353af, where the runner files equal 0da3d95; `X:n` is line n of
+`test/fixtures/merge-risk-run-1035/matrix.py`. [M] is a fact the orchestrator supplied.
+Nothing was run. **No code, no bound file, no check and no login step changes.**
+
+**Why.** Two facts exclude the places used so far.
+- **`/private/tmp` loses files.** `com.apple.tmp_cleaner` runs daily and deletes files
+  under `/tmp` whose access, modification and change times are all over three days old
+  [V `/usr/libexec/tmp_cleaner`:8-30]. The run may last seven days. A lost
+  `T/bin/claude` ends it as `delivered-drift`.
+- **Nothing under the user's home can hold a session.** P6 refuses a session whose
+  working directory has `CLAUDE.md`, `AGENTS.md`, `.claude`, `.codex` or `.git` in it or
+  in any directory above it [V K:178-188, R:1529, R:1930]. The home holds `.claude` and
+  `.codex` [M]. The repeat trial of 2026-12-28 with its lab in `~/Documents` failed on
+  exactly this: `not-shown item=P6 runtime=claude`
+  ([Pipeline log](https://github.com/TiesL/spec-driven-guardrails/issues/1035#issuecomment-7620689310)).
+
+**P1 — The places.** [A]
+
+| Name | Path | P6 applies |
+| --- | --- | --- |
+| run parent | `/Users/Shared/sdg-run-1035`, mode 0700, owned by the run's user | it is above every session |
+| `D` | `/Users/Shared/sdg-run-1035/d`; after a restart a new name beside it (`d2`) | **yes** |
+| the trial's `TMPDIR` | `/Users/Shared/sdg-run-1035`; the lab is a new `mrr-keep-*` directory in it [V X:484] | **yes** |
+| `T` | `~/Documents/ClaudeCodeZandbak/sdg-parallel/run-1035-T` | no: no session starts there |
+| `CLONE` | `~/Documents/ClaudeCodeZandbak/sdg-parallel/run-1035/clone` | no: it holds `.git` itself |
+| `PRIVATE` | `~/Documents/ClaudeCodeZandbak/sdg-parallel/run-1035/private` | no: it holds `.git` itself |
+
+- **Every session the runner starts works in `<session root>/work`, below
+  `D/sessions/`** [V K:73, `eval-run-adapters.py`:857, 980, 1089-1092, 1167]:
+  `preflight/p<k>/<name>` (probes included) [V R:1588, R:1707, R:1863], `author/a<n>`
+  [V R:2029-2035], `pairs/<b>/<slot>/a<n>` [V R:3093], `availability/<runtime>/q<n>`
+  [V R:2695-2700] and `grading/<parent>/<grader>` [V R:3418]. The trial's sessions lie
+  the same way under its lab's `run` [V X:490]. The approver is not one of them: the
+  launcher starts it in `CLONE`, and P6 never covered it.
+- **`D`'s other conditions hold.** No `.git` above it, outside `CLONE` and `PRIVATE`, and
+  new [V R:373, R:1116-1121, R:2159].
+- **`T` keeps amendment 3's conditions,** and now also lies outside `/private/tmp` and
+  every session scratch folder. `T` starts with `keep.sh` and `keep-trial.py` only, and is
+  kept as long as `D`.
+
+**P2 — Why `/Users/Shared` is acceptable.** [A] It is root's, mode `drwxrwxrwt`, on the same
+volume as the home [M].
+- *Nothing above `D` stops P6.* None of the five names exists in `/`, `/Users` or
+  `/Users/Shared` [V: each of the 15 paths read as absent].
+- *No periodic cleaner found.* `tmp_cleaner` covers `/tmp` only [V]. No launchd file of the
+  system names `/Users/Shared`, and `/etc` has no `periodic` directory or `crontab` [V]. It
+  survives a restart (recalled).
+- *World-writable, but only for new names.* The sticky bit lets another account neither
+  rename nor remove the run parent, and mode 0700 lets it read nothing inside (recalled).
+  `mkdir` without `-p` fails on a name that already exists, so a planted directory is never
+  used.
+- *What remains:* any account or installer can add, say, `/Users/Shared/CLAUDE.md` during the
+  run. No session can read it, because the profile allows reads only of the session's own,
+  the runtime's and the system's roots [V K:822-842]. But P6 would then be false, and
+  `author`, `run` and `grade` do not repeat it. So the orchestrator repeats the names check
+  before **every** detached call. A found name is a stop.
+- *Time Machine.* `/private/tmp` is excluded by default (recalled); `/Users/Shared` is not. A
+  session holds a copy of its login until it ends [V K:527-606], and the store itself is
+  excluded for that reason. So the run parent is excluded too, before anything is in it.
+
+Made once, by the orchestrator, before the repeat trial:
+
+```sh
+mkdir -m 700 /Users/Shared/sdg-run-1035
+tmutil addexclusion /Users/Shared/sdg-run-1035
+tmutil isexcluded /Users/Shared/sdg-run-1035
+ls -lde /Users/Shared /Users/Shared/sdg-run-1035
+```
+
+Expected: `[Excluded]`; `drwxrwxrwt` and root for the first directory; `drwx------`, the run's
+user and no access-list line for the second. The names check, here and before every detached
+call:
+
+```sh
+for d in "" /Users /Users/Shared /Users/Shared/sdg-run-1035; do
+  for n in CLAUDE.md AGENTS.md .claude .codex .git; do
+    if [ -e "$d/$n" ] || [ -L "$d/$n" ]; then echo "found $d/$n"; fi
+  done
+done; echo "names checked"
+```
+
+Expected: `names checked` and no other line.
+
+**P3 — The repeat trial, before "provisioned".** [A] The PASS of 2026-12-26 had everything
+under `/private/tmp` and does not count for these places. `keep-trial.py` and `keep.sh` stay
+as amendment 3 gives them: the lab follows `TMPDIR` [V X:484], so only that value changes.
+
+```sh
+TMPDIR=/Users/Shared/sdg-run-1035 python3 -I T/keep-trial.py start CLONE T
+TMPDIR=/Users/Shared/sdg-run-1035 python3 -I T/keep-trial.py stop CLONE T
+TMPDIR=/Users/Shared/sdg-run-1035 python3 -I T/keep-trial.py drop CLONE T
+```
+
+- Here `CLONE` is the trial clone, `sdg-parallel/run-1035-trial-clone`, clean and at
+  0da3d95. The waits, the expected lines and the stops are amendment 3's.
+- **It exercises `D`'s place.** `start` runs the runner's own `preflight` and requires
+  every item [V X:696-700]. Every directory above `D` is then also above the lab's run
+  directory, so P6 shown there covers all of `D`'s ancestors. The lab lies one level
+  deeper; `D` itself is new and only the runner writes in it.
+- **It exercises `T`'s place:** a detached `screen` job that runs `T/keep.sh` and
+  writes its log under `~/Documents`, which macOS privacy rules protect (recalled).
+- It does not show Seatbelt or a live session at this path. The first live preflight does.
+
+**P4 — Other sessions of this user can read these directories.** Mode 0700 does not stop
+them. So **no role in any pipeline reads `sdg-parallel/run-1035*` or
+`/Users/Shared/sdg-run-1035` until `grade` is done**, by any tool, listings and searches
+included. One exception: the approver of §3 reads `CLONE`, which is its work, and nothing
+else there. The orchestrator reads what the checklist names, under its existing rule on
+descriptions, returns and streams.
+
+**Rejected.** `D` in `/private/tmp`: the cleaner. `D` anywhere under the home: P6. A
+narrower P6, or moving the user's `.claude` and `.codex` away: a bound file and a weaker
+check, or a change to every other session. `T` beside `D`: it would work, but nothing
+requires it, and the smaller the shared place the better.
+
+**AC consistency:** no criterion of #1035 is contradicted or narrowed.
+
+**Violated when** (added): `D` or a trial lab lies under the home or `/private/tmp`; the pin, a
+runner call or a call's log uses a `T` under `/private/tmp`; a detached call starts without a
+clean names check directly before it; "provisioned" is acted on before the repeat trial's PASS
+is logged; the run parent existed before the run made it, or is not mode 0700; or a role other
+than the approver reads one of P4's directories before `grade` is done.
+
+**Effort.** Design share: small. Developer and QA: none. Orchestrator: one directory, the
+repeat trial and the names check.
+
 ### A112 — The MRR lab's git failures name themselves, the cause is evidenced by a rate-calibrated CI stress run before any fix, and one PR carries both (#1075; F74; touches A107's lab only)
 
 Status: **Planning**, Architect, on `wip/1075-mrr-lab-clone-128` at 841bfb0 (from `main`; Decision 93: standalone into `main`).
