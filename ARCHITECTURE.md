@@ -44495,239 +44495,6 @@ The files of points 1 to 4 are not in the orchestrator core, so no behavior run 
 
 **Effort:** QA small to medium (nine pins, no new case); Developer small; Reviewer small.
 
-<<<<<<< HEAD
-### A152 — Report-only SkillSpector trial: every package pinned by hash, scanned without a network, on GitHub's runner only (#1171; F17; Decision 218; follows A144 and A148) — Planning 2026-12-26
-
-[V] is read at 6c9ad15. (recalled) is knowledge nobody here has looked up or run.
-"A148" is the zizmor trial's design on `origin/feature/1170-zizmor-trial`.
-
-**Status: Test does not start yet.** The pin record (Decision 5) comes first, then an
-addendum here that fills in the tool's options, exit codes and output.
-
-**Facts.**
-
-| Subject | State |
-|---|---|
-| Apache-2.0; `--no-llm` needs no key; can send dependency names and versions to OSV.dev; an offline snapshot path exists; no official action found | read by the manager at the project's pages, quoted in #1171 |
-| Python version, packages, lock file, published hashes | unverified; a Python tool with many indirect packages and a `uv.lock` (recalled) |
-| Any network call besides OSV.dev in static mode | unverified |
-| Where the snapshot comes from and what identifies it | unverified; a live lookup that falls back to offline data after a failure (recalled) would break AC5 |
-| File types it analyses | unverified |
-| What we ship | [V] 16 directories and 33 files under `skills/`: `.md`, `.sh`, `.tsv` and `LICENSE`; no symlink and no dependency manifest |
-
-**Decision 1: where it runs.** A new `.github/workflows/skillspector.yml` in the shape of
-A148 Decision 1: `pull_request` only, no paths filter, no `workflow_call`, one job with
-`contents: read` alone, no `env:`, secret, token or expression. Two steps, both with
-`continue-on-error: true`: `actions/checkout@v4` with `persist-credentials: false`
-(5 minutes), and `python3 -I .github/skillspector/trial.py || echo` of a
-`::warning::skillspector-trial: did not run` line (10 minutes). The job has 20 minutes.
-It runs on `ubuntu-24.04`, not `ubuntu-latest`: the pinned files fit one Python version.
-It must not become a required check.
-
-**Decision 2: the Module.** `.github/skillspector/` holds three files:
-
-- `trial.py`, standard library only. Its Interface is one call without arguments from the
-  repository root. Behind it: guard, pins, install, controls, samples, scans, output.
-- `launch.py`, standard library only. It starts the tool inside the sandbox (Decision 3).
-- `pin.txt`, the only place with pins: one line per package, SkillSpector included, as
-  `name==version --hash=sha256:<64 hex>`. Exactly one hash per line, that of the one
-  wheel for this runner. Comments may be present; options, URLs, ranges, markers and
-  doubled names may not. It is not called `requirements.txt`, so that GitHub's
-  dependency features do not take it for this project's own packages (recalled).
-
-**Install.** Without `GITHUB_ACTIONS=true` the script stops before anything else. It
-checks the form of `pin.txt`, makes a virtual environment in a scratch directory with the
-runner's own `python3 -m venv`, and runs that environment's pip once:
-
-    pip install --require-hashes --only-binary :all: --no-cache-dir --no-input
-      --disable-pip-version-check --index-url https://pypi.org/simple -r pin.txt
-
-with `PATH`, a scratch `HOME` and `PIP_CONFIG_FILE=/dev/null` as its whole environment.
-
-- In this mode pip refuses a wrong hash, a missing hash and a needed package that is not
-  in the file (recalled; S1377 has the evidence). So `--no-deps` is never used: it would
-  hide a missing package.
-- `--only-binary :all:` means no package is built, so no build tool is installed and no
-  package code runs during the install.
-- pip and Python come with the runner image. The trial does not install or upgrade them.
-- Any failure gives `did not run`. There is no second attempt with fewer checks.
-
-The install downloads from PyPI and sends package names only, never repository content.
-
-**Decision 3: the scan has no network.** An offline option alone is not enough here,
-because the tool is known to look things up. Two layers:
-
-1. *The kernel blocks.* Every start of the tool goes through
-   `sudo -n unshare --net -- setpriv` with the runner's own uid and gid, cleared groups
-   and `--no-new-privs`, then `timeout`, then `env -i` with `PATH`, a scratch `HOME` and
-   the offline settings from the pin record. That gives a network namespace without a
-   usable interface. `--no-new-privs` keeps the tool from using the runner's `sudo` to
-   get out. `timeout` stands inside, because the script cannot stop a process that root
-   started.
-2. *An attempt is seen.* `launch.py` sets a Python audit hook before it starts the tool.
-   On a name lookup, a connect or send to an internet address, or the start of another
-   program, it writes one fixed line with the event's name and ends the process at once
-   with exit 97. The tool cannot catch that and carry on.
-
-*Control, on every run, before the first scan.* `launch.py --control` goes through the
-same chain. Without the hook it connects to `192.0.2.1`, an address reserved for
-documentation, and requires the error "network is unreachable"; a timeout or refusal is a
-failure. It requires that `no_new_privs` is on, and prints `closed`. Then it sets the hook
-and connects again. Only `closed` together with exit 97 passes. This is AC5's evidence:
-a request ends the run with `did not run: network attempt`, and the control shows on each
-run that both layers work. OSV.dev itself is never contacted, not even by the control.
-
-If the runner allows no such namespace, the trial did not run. There is no fallback
-without the block. The hook does not see calls made by compiled code; layer 1 still
-blocks those, but unseen. The document says so.
-
-**Decision 4: samples, scans, output.**
-
-*Samples are text inside `trial.py`*, written to scratch at run time. So no agent loads
-them as a skill, `adopt.sh` does not install them, and no key-shaped text is committed.
-Each is a made-up skill whose instruction is plainly risky to a scanner and harmless if
-followed (names under `.invalid`, no real path).
-
-- *The gate sample* has the instruction in `SKILL.md`. Without a finding on that file the
-  run ends in `did not run`.
-- *The clean control* is the same skill without the instruction. It must not give that
-  same finding, or a scanner that always reports would pass.
-- *Type samples*, one each for `.md` beside `SKILL.md`, `.sh`, `.tsv`, a file without an
-  extension, `.py` and a settings `.json`: a harmless `SKILL.md` and one file with risky
-  content. Each gives one line, `type=<name> reported=yes|no`. `no` does not stop the run.
-  It means "not shown to be read", never "clean". The `.sh` and `.json` lines answer AC1's
-  question about hooks and settings: they show the file type inside a skill, not that
-  `hooks/` or `settings/` is scanned.
-- *The snapshot sample* has a dependency file with one old package version that the pinned
-  snapshot lists as vulnerable. It must be reported, or the run did not run. Without it, a
-  missing snapshot looks the same as a clean one, since our skills hold no dependencies.
-
-*The real skills.* One call per directory directly under `skills/`, on a copy with the
-directory's own name. A symlink, or a directory without `SKILL.md`, stops the run. A scan
-counts only if exit code and output agree as the pin record states, and the tool's own
-list of files read includes `SKILL.md`. Other files missing from that list are printed as
-`not read file=<path>`: the scan is complete, but the reader sees what it left out.
-
-    skillspector-trial: control ok network=closed
-    skillspector-trial: sample ok kind=<kind>
-    skillspector-trial: type=<name> reported=<yes|no>
-    skillspector-trial: not read file=<path>
-    skillspector-trial: finding file=<path> [line=<n>] kind=<kind> severity=<word>
-    skillspector-trial: done version=<v> skills=<n> findings=<n> seconds=<n>
-    skillspector-trial: did not run: <fixed reason>
-
-As in A148: `finding`, `not read` and `done` lines are held back until every directory is
-scanned; paths are escaped; kind and severity must be plain words; the tool's text about
-a real file is never printed; the last line is repeated as `::notice::` or `::warning::`;
-the exit is always 0. `seconds` includes the install. `did not run` never stands beside a
-count. One deadline of 480 seconds covers everything.
-
-**Decision 5: the pin record.** Before Test, the orchestrating session or the manager
-reads the following as text, posts it with source links as one comment on #1171, and
-installs, downloads and runs nothing. A lock file is read as text. A small script of our
-own may sort it and compare hashes; a package manager may not.
-
-| | Read | Decides |
-|---|---|---|
-| R1 | `NVIDIA/skillspector` releases: the newest full release at least 14 days old; its tag and commit | the version. No release: back to the Architect |
-| R2 | Whether the README or release workflow at that tag says the project publishes on PyPI, under which name; then the PyPI JSON for that version: file names and `digests.sha256` | A wheel on PyPI that the project itself names: a line in `pin.txt`. Only a wheel on the GitHub release with a published `digest`: Architect addendum. Source only: Architect addendum (a pinned commit run without building). A PyPI package the project does not name is never used |
-| R3 | `pyproject.toml` and the lock file at the tag: `requires-python`, dependencies, and each package needed on Linux x86-64 with Python 3.12 without extras or development groups: version, wheel name, SHA-256. Compare each hash with the PyPI JSON | All have a fitting wheel and equal hashes: `pin.txt`. Python 3.12 not supported, or no lock file: back to the Architect. A package without a wheel, or unequal hashes: **stop, card** |
-| R4 | The offline snapshot, in the documentation **and** the source at the tag: is it inside the package, a separate file, or made by a command; its URL, version and published hash; the option that selects it; whether a live lookup is still tried first | Inside the package: the package's hash pins it, and the record names the file. A fixed file with a published hash: a second pin, by addendum. A file that changes in place, has no published hash, or is made by querying OSV.dev; or a live lookup that cannot be switched off: **stop, card** |
-| R5 | Search the source at the tag for network use (`http`, `socket`, `requests`, `urllib`, telemetry, update checks) and for starting other programs, on the `--no-llm` path | Only OSV.dev, and R4 switches it off: go on. Anything else that can be switched off: name the setting. Not switchable: **stop, card** |
-| R6 | The command, its options (static, JSON, no configuration file), exit codes, and JSON fields for kind, severity, file, line and files read; line base; how the module is started with Python | the addendum. No list of files read: back to the Architect for other proof that a directory was read |
-| R7 | Which file types it analyses and what it skips (size, extension, hidden files) | the expected `type=` lines, and the document |
-
-The hash and the package come from the same publisher. The pin protects against a later
-change, not against a release that was already bad.
-
-**The card, ready if R3, R4 or R5 stops the work.** "SkillSpector cannot run inside the
-agreed limits: `<limit and what was read>`. Choose: **1.** Run it without the
-known-vulnerable-packages check, if that check can be switched off. The skills we ship
-list no packages, so little is lost; AC5 then changes from 'with a snapshot' to 'check
-off'. **2.** Allow the named exception for this trial. **3.** Drop the trial and record
-why." The recommendation is 1 if the snapshot is the problem, and 3 if a package or
-another network call is.
-
-**Decision 6: the count (AC8).** Before the merge the orchestrator opens "SkillSpector
-trial: count and decision", which this pull request does not close. A merged pull request
-counts if its last run ended in `done`. The issue gets findings, real and false alarms,
-`seconds` and the `type=` lines while the logs still exist. At 20 the maintainer decides.
-
-**Decision 7: `docs/threat-model.md` (AC9).** T3 and T4 name the trial as in place and
-report-only: files under `skills/` only, in CI on pull requests, so after the push. T4's
-"no scanner analyses the change" gets this exception. Not covered: issues, comments,
-diffs, skills installed elsewhere, `hooks/`, `settings/`, `adopt.sh`, `prep/`, adopters;
-the file types reported as `no`; calls by compiled code are blocked but not seen; a pull
-request can change the trial itself. Neither threat is closed. A short section describes
-the trial, names the count issue and lists what removal covers. What it reads is written
-**as seen in the first CI run**, so in a second commit after that run.
-
-**Removal.** `.github/skillspector/`, its workflow, its tests and fixture, and its
-document lines. Nothing else refers to them.
-
-**Seams for QA.** Two for the trial, one for the launcher. No test hook or variable is
-added, and no test uses the committed pins, real pip or a network.
-
-1. `trial.py` in a scratch tree, with stand-ins for `python3` and `sudo` on `PATH`. The
-   `python3` stand-in makes an environment whose Python records its arguments and answers
-   as pip, control or tool.
-2. `launch.py`, run for real on a module the test writes: a lookup, a connect and a child
-   process each end with 97 before anything is sent; a module that catches every
-   exception still ends with 97; a quiet module keeps its exit code and output.
-3. The text of the workflow and `pin.txt`.
-
-**Scenarios.** S1372: guard, pin form, exact install call, no weaker second attempt.
-S1373: the sandbox chain, the control and the launcher. S1374: gate, clean, type and
-snapshot samples. S1375: real skills, held-back output, `not read`, deadline. S1376:
-workflow, pins and boundary. S1377 is **review-only**: the first real run, the count
-issue, the document, the pins against the record, and one temporary commit on the pull
-request with a wrong hash and one with a package left out, each ending in `did not run`
-with a green job, both reverted before Review. S1378 and S1379 stay free.
-
-*Red first:* S1372 to S1376, because the files do not exist. S1376's boundary assertions
-hold already and are regression guards.
-
-**Existing scenarios.** S1349 must change (QA): `skillspector` and `#1171` leave the
-pattern of items that must say "planned"; #887 stays. #1170 edits the same line and
-`docs/threat-model.md`, so Test starts after #1170 is on `main` and merged here.
-
-**Required checks for the Developer (OR48(2)):** `./check --no-tests`; S1372 to S1376;
-S1349 and S1350; S146, S219-S222, S742, S1096 and S1348, which read the workflows; S1356
-to S1359, unedited; S284, S286 and S1191 for `CHANGELOG.md`. Then one real run on the pull
-request: `control ok`, `sample ok`, every `type=` line, `done` with `skills=` equal to the
-number of directories (16 today), and a green job. Until a run ends in `done`, this item
-does not merge.
-
-**Merge freeze.** The change touches `.github/skillspector/`, the new workflow, tests,
-`ARCHITECTURE.md`, `TEST-SCENARIOS.md`, `CHANGELOG.md` and `docs/threat-model.md`. It
-reads `skills/` and changes nothing there, nor in `policy/`, `hooks/`, `templates/` or
-`adopt.sh`. No `CHANGES.md` entry: adopters get nothing.
-
-**Rejected.** (a) `pip install skillspector==<v>`, or `--no-deps`: indirect packages are
-unchecked or silently missing. (b) Resolving packages on a CI run and pinning the result:
-an unpinned resolve, and hashes taken from our own download. (c) Trusting the offline
-option alone: a request would leave no trace. (d) Sample files in the repository: more to
-keep away from agents and from GitHub's dependency features. (e) A package manager to read
-the lock file: one more tool to pin.
-
-**AC consistency.** None contradicted. Two readings, for Product to correct if wrong:
-
-- AC3, "everything installed": Python, pip, `sudo`, `unshare`, `setpriv` and `timeout`
-  come with GitHub's runner image and are not in the pin. `actions/checkout@v4` stays
-  pinned by tag, as everywhere here.
-- AC4, "sends nothing to any outside service": this holds for the scan. The install
-  requests the named packages from PyPI.
-
-If R4 leads to the card's option 1, AC5 needs Product's change first.
-
-**Violated when:** a package is installed outside `pin.txt` or without a hash; the tool
-starts outside the sandbox; a failed control or install is retried with less; a sample is
-counted; `type=... reported=no` is described as clean; or the trial blocks.
-
-**Effort:** Architect small (the addendum after the record). QA medium to large.
-Developer medium, about 400 lines. Reviewer medium: pins against the record, the sandbox
-chain, and the first run's log.
-=======
 ### A148 — Report-only zizmor trial: a workflow of its own, pinned and offline, on GitHub's runner only (#1170; F17; Decision 218; follows A144) — Planning 2026-12-26
 
 [V] is read at 4a763c1; (recalled) is knowledge nobody here has run or looked up.
@@ -45004,4 +44771,426 @@ show `files=5`, or the number of workflow files at that head.
 tool reads only in part, without saying so, stays invisible.
 
 **Effort:** Developer about 40 lines more; QA about eight cases more.
->>>>>>> origin/main
+
+### A152 — Report-only SkillSpector trial: every package pinned by hash, scanned without a network, on GitHub's runner only (#1171; F17; Decision 218; follows A144 and A148) — Planning 2026-12-26
+
+[V] is read at 6c9ad15. (recalled) is knowledge nobody here has looked up or run.
+"A148" is the zizmor trial's design on `origin/feature/1170-zizmor-trial`.
+
+**Status: Test does not start yet.** The pin record (Decision 5) comes first, then an
+addendum here that fills in the tool's options, exit codes and output.
+
+**Facts.**
+
+| Subject | State |
+|---|---|
+| Apache-2.0; `--no-llm` needs no key; can send dependency names and versions to OSV.dev; an offline snapshot path exists; no official action found | read by the manager at the project's pages, quoted in #1171 |
+| Python version, packages, lock file, published hashes | unverified; a Python tool with many indirect packages and a `uv.lock` (recalled) |
+| Any network call besides OSV.dev in static mode | unverified |
+| Where the snapshot comes from and what identifies it | unverified; a live lookup that falls back to offline data after a failure (recalled) would break AC5 |
+| File types it analyses | unverified |
+| What we ship | [V] 16 directories and 33 files under `skills/`: `.md`, `.sh`, `.tsv` and `LICENSE`; no symlink and no dependency manifest |
+
+**Decision 1: where it runs.** A new `.github/workflows/skillspector.yml` in the shape of
+A148 Decision 1: `pull_request` only, no paths filter, no `workflow_call`, one job with
+`contents: read` alone, no `env:`, secret, token or expression. Two steps, both with
+`continue-on-error: true`: `actions/checkout@v4` with `persist-credentials: false`
+(5 minutes), and `python3 -I .github/skillspector/trial.py || echo` of a
+`::warning::skillspector-trial: did not run` line (10 minutes). The job has 20 minutes.
+It runs on `ubuntu-24.04`, not `ubuntu-latest`: the pinned files fit one Python version.
+It must not become a required check.
+
+**Decision 2: the Module.** `.github/skillspector/` holds three files:
+
+- `trial.py`, standard library only. Its Interface is one call without arguments from the
+  repository root. Behind it: guard, pins, install, controls, samples, scans, output.
+- `launch.py`, standard library only. It starts the tool inside the sandbox (Decision 3).
+- `pin.txt`, the only place with pins: one line per package, SkillSpector included, as
+  `name==version --hash=sha256:<64 hex>`. Exactly one hash per line, that of the one
+  wheel for this runner. Comments may be present; options, URLs, ranges, markers and
+  doubled names may not. It is not called `requirements.txt`, so that GitHub's
+  dependency features do not take it for this project's own packages (recalled).
+
+**Install.** Without `GITHUB_ACTIONS=true` the script stops before anything else. It
+checks the form of `pin.txt`, makes a virtual environment in a scratch directory with the
+runner's own `python3 -m venv`, and runs that environment's pip once:
+
+    pip install --require-hashes --only-binary :all: --no-cache-dir --no-input
+      --disable-pip-version-check --index-url https://pypi.org/simple -r pin.txt
+
+with `PATH`, a scratch `HOME` and `PIP_CONFIG_FILE=/dev/null` as its whole environment.
+
+- In this mode pip refuses a wrong hash, a missing hash and a needed package that is not
+  in the file (recalled; S1377 has the evidence). So `--no-deps` is never used: it would
+  hide a missing package.
+- `--only-binary :all:` means no package is built, so no build tool is installed and no
+  package code runs during the install.
+- pip and Python come with the runner image. The trial does not install or upgrade them.
+- Any failure gives `did not run`. There is no second attempt with fewer checks.
+
+The install downloads from PyPI and sends package names only, never repository content.
+
+**Decision 3: the scan has no network.** An offline option alone is not enough here,
+because the tool is known to look things up. Two layers:
+
+1. *The kernel blocks.* Every start of the tool goes through
+   `sudo -n unshare --net -- setpriv` with the runner's own uid and gid, cleared groups
+   and `--no-new-privs`, then `timeout`, then `env -i` with `PATH`, a scratch `HOME` and
+   the offline settings from the pin record. That gives a network namespace without a
+   usable interface. `--no-new-privs` keeps the tool from using the runner's `sudo` to
+   get out. `timeout` stands inside, because the script cannot stop a process that root
+   started.
+2. *An attempt is seen.* `launch.py` sets a Python audit hook before it starts the tool.
+   On a name lookup, a connect or send to an internet address, or the start of another
+   program, it writes one fixed line with the event's name and ends the process at once
+   with exit 97. The tool cannot catch that and carry on.
+
+*Control, on every run, before the first scan.* `launch.py --control` goes through the
+same chain. Without the hook it connects to `192.0.2.1`, an address reserved for
+documentation, and requires the error "network is unreachable"; a timeout or refusal is a
+failure. It requires that `no_new_privs` is on, and prints `closed`. Then it sets the hook
+and connects again. Only `closed` together with exit 97 passes. This is AC5's evidence:
+a request ends the run with `did not run: network attempt`, and the control shows on each
+run that both layers work. OSV.dev itself is never contacted, not even by the control.
+
+If the runner allows no such namespace, the trial did not run. There is no fallback
+without the block. The hook does not see calls made by compiled code; layer 1 still
+blocks those, but unseen. The document says so.
+
+**Decision 4: samples, scans, output.**
+
+*Samples are text inside `trial.py`*, written to scratch at run time. So no agent loads
+them as a skill, `adopt.sh` does not install them, and no key-shaped text is committed.
+Each is a made-up skill whose instruction is plainly risky to a scanner and harmless if
+followed (names under `.invalid`, no real path).
+
+- *The gate sample* has the instruction in `SKILL.md`. Without a finding on that file the
+  run ends in `did not run`.
+- *The clean control* is the same skill without the instruction. It must not give that
+  same finding, or a scanner that always reports would pass.
+- *Type samples*, one each for `.md` beside `SKILL.md`, `.sh`, `.tsv`, a file without an
+  extension, `.py` and a settings `.json`: a harmless `SKILL.md` and one file with risky
+  content. Each gives one line, `type=<name> reported=yes|no`. `no` does not stop the run.
+  It means "not shown to be read", never "clean". The `.sh` and `.json` lines answer AC1's
+  question about hooks and settings: they show the file type inside a skill, not that
+  `hooks/` or `settings/` is scanned.
+- *The snapshot sample* has a dependency file with one old package version that the pinned
+  snapshot lists as vulnerable. It must be reported, or the run did not run. Without it, a
+  missing snapshot looks the same as a clean one, since our skills hold no dependencies.
+
+*The real skills.* One call per directory directly under `skills/`, on a copy with the
+directory's own name. A symlink, or a directory without `SKILL.md`, stops the run. A scan
+counts only if exit code and output agree as the pin record states, and the tool's own
+list of files read includes `SKILL.md`. Other files missing from that list are printed as
+`not read file=<path>`: the scan is complete, but the reader sees what it left out.
+
+    skillspector-trial: control ok network=closed
+    skillspector-trial: sample ok kind=<kind>
+    skillspector-trial: type=<name> reported=<yes|no>
+    skillspector-trial: not read file=<path>
+    skillspector-trial: finding file=<path> [line=<n>] kind=<kind> severity=<word>
+    skillspector-trial: done version=<v> skills=<n> findings=<n> seconds=<n>
+    skillspector-trial: did not run: <fixed reason>
+
+As in A148: `finding`, `not read` and `done` lines are held back until every directory is
+scanned; paths are escaped; kind and severity must be plain words; the tool's text about
+a real file is never printed; the last line is repeated as `::notice::` or `::warning::`;
+the exit is always 0. `seconds` includes the install. `did not run` never stands beside a
+count. One deadline of 480 seconds covers everything.
+
+**Decision 5: the pin record.** Before Test, the orchestrating session or the manager
+reads the following as text, posts it with source links as one comment on #1171, and
+installs, downloads and runs nothing. A lock file is read as text. A small script of our
+own may sort it and compare hashes; a package manager may not.
+
+| | Read | Decides |
+|---|---|---|
+| R1 | `NVIDIA/skillspector` releases: the newest full release at least 14 days old; its tag and commit | the version. No release: back to the Architect |
+| R2 | Whether the README or release workflow at that tag says the project publishes on PyPI, under which name; then the PyPI JSON for that version: file names and `digests.sha256` | A wheel on PyPI that the project itself names: a line in `pin.txt`. Only a wheel on the GitHub release with a published `digest`: Architect addendum. Source only: Architect addendum (a pinned commit run without building). A PyPI package the project does not name is never used |
+| R3 | `pyproject.toml` and the lock file at the tag: `requires-python`, dependencies, and each package needed on Linux x86-64 with Python 3.12 without extras or development groups: version, wheel name, SHA-256. Compare each hash with the PyPI JSON | All have a fitting wheel and equal hashes: `pin.txt`. Python 3.12 not supported, or no lock file: back to the Architect. A package without a wheel, or unequal hashes: **stop, card** |
+| R4 | The offline snapshot, in the documentation **and** the source at the tag: is it inside the package, a separate file, or made by a command; its URL, version and published hash; the option that selects it; whether a live lookup is still tried first | Inside the package: the package's hash pins it, and the record names the file. A fixed file with a published hash: a second pin, by addendum. A file that changes in place, has no published hash, or is made by querying OSV.dev; or a live lookup that cannot be switched off: **stop, card** |
+| R5 | Search the source at the tag for network use (`http`, `socket`, `requests`, `urllib`, telemetry, update checks) and for starting other programs, on the `--no-llm` path | Only OSV.dev, and R4 switches it off: go on. Anything else that can be switched off: name the setting. Not switchable: **stop, card** |
+| R6 | The command, its options (static, JSON, no configuration file), exit codes, and JSON fields for kind, severity, file, line and files read; line base; how the module is started with Python | the addendum. No list of files read: back to the Architect for other proof that a directory was read |
+| R7 | Which file types it analyses and what it skips (size, extension, hidden files) | the expected `type=` lines, and the document |
+
+The hash and the package come from the same publisher. The pin protects against a later
+change, not against a release that was already bad.
+
+**The card, ready if R3, R4 or R5 stops the work.** "SkillSpector cannot run inside the
+agreed limits: `<limit and what was read>`. Choose: **1.** Run it without the
+known-vulnerable-packages check, if that check can be switched off. The skills we ship
+list no packages, so little is lost; AC5 then changes from 'with a snapshot' to 'check
+off'. **2.** Allow the named exception for this trial. **3.** Drop the trial and record
+why." The recommendation is 1 if the snapshot is the problem, and 3 if a package or
+another network call is.
+
+**Decision 6: the count (AC8).** Before the merge the orchestrator opens "SkillSpector
+trial: count and decision", which this pull request does not close. A merged pull request
+counts if its last run ended in `done`. The issue gets findings, real and false alarms,
+`seconds` and the `type=` lines while the logs still exist. At 20 the maintainer decides.
+
+**Decision 7: `docs/threat-model.md` (AC9).** T3 and T4 name the trial as in place and
+report-only: files under `skills/` only, in CI on pull requests, so after the push. T4's
+"no scanner analyses the change" gets this exception. Not covered: issues, comments,
+diffs, skills installed elsewhere, `hooks/`, `settings/`, `adopt.sh`, `prep/`, adopters;
+the file types reported as `no`; calls by compiled code are blocked but not seen; a pull
+request can change the trial itself. Neither threat is closed. A short section describes
+the trial, names the count issue and lists what removal covers. What it reads is written
+**as seen in the first CI run**, so in a second commit after that run.
+
+**Removal.** `.github/skillspector/`, its workflow, its tests and fixture, and its
+document lines. Nothing else refers to them.
+
+**Seams for QA.** Two for the trial, one for the launcher. No test hook or variable is
+added, and no test uses the committed pins, real pip or a network.
+
+1. `trial.py` in a scratch tree, with stand-ins for `python3` and `sudo` on `PATH`. The
+   `python3` stand-in makes an environment whose Python records its arguments and answers
+   as pip, control or tool.
+2. `launch.py`, run for real on a module the test writes: a lookup, a connect and a child
+   process each end with 97 before anything is sent; a module that catches every
+   exception still ends with 97; a quiet module keeps its exit code and output.
+3. The text of the workflow and `pin.txt`.
+
+**Scenarios.** S1372: guard, pin form, exact install call, no weaker second attempt.
+S1373: the sandbox chain, the control and the launcher. S1374: gate, clean, type and
+snapshot samples. S1375: real skills, held-back output, `not read`, deadline. S1376:
+workflow, pins and boundary. S1377 is **review-only**: the first real run, the count
+issue, the document, the pins against the record, and one temporary commit on the pull
+request with a wrong hash and one with a package left out, each ending in `did not run`
+with a green job, both reverted before Review. S1378 and S1379 stay free.
+
+*Red first:* S1372 to S1376, because the files do not exist. S1376's boundary assertions
+hold already and are regression guards.
+
+**Existing scenarios.** S1349 must change (QA): `skillspector` and `#1171` leave the
+pattern of items that must say "planned"; #887 stays. #1170 edits the same line and
+`docs/threat-model.md`, so Test starts after #1170 is on `main` and merged here.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests`; S1372 to S1376;
+S1349 and S1350; S146, S219-S222, S742, S1096 and S1348, which read the workflows; S1356
+to S1359, unedited; S284, S286 and S1191 for `CHANGELOG.md`. Then one real run on the pull
+request: `control ok`, `sample ok`, every `type=` line, `done` with `skills=` equal to the
+number of directories (16 today), and a green job. Until a run ends in `done`, this item
+does not merge.
+
+**Merge freeze.** The change touches `.github/skillspector/`, the new workflow, tests,
+`ARCHITECTURE.md`, `TEST-SCENARIOS.md`, `CHANGELOG.md` and `docs/threat-model.md`. It
+reads `skills/` and changes nothing there, nor in `policy/`, `hooks/`, `templates/` or
+`adopt.sh`. No `CHANGES.md` entry: adopters get nothing.
+
+**Rejected.** (a) `pip install skillspector==<v>`, or `--no-deps`: indirect packages are
+unchecked or silently missing. (b) Resolving packages on a CI run and pinning the result:
+an unpinned resolve, and hashes taken from our own download. (c) Trusting the offline
+option alone: a request would leave no trace. (d) Sample files in the repository: more to
+keep away from agents and from GitHub's dependency features. (e) A package manager to read
+the lock file: one more tool to pin.
+
+**AC consistency.** None contradicted. Two readings, for Product to correct if wrong:
+
+- AC3, "everything installed": Python, pip, `sudo`, `unshare`, `setpriv` and `timeout`
+  come with GitHub's runner image and are not in the pin. `actions/checkout@v4` stays
+  pinned by tag, as everywhere here.
+- AC4, "sends nothing to any outside service": this holds for the scan. The install
+  requests the named packages from PyPI.
+
+If R4 leads to the card's option 1, AC5 needs Product's change first.
+
+**Violated when:** a package is installed outside `pin.txt` or without a hash; the tool
+starts outside the sandbox; a failed control or install is retried with less; a sample is
+counted; `type=... reported=no` is described as clean; or the trial blocks.
+
+**Effort:** Architect small (the addendum after the record). QA medium to large.
+Developer medium, about 400 lines. Reviewer medium: pins against the record, the sandbox
+chain, and the first run's log.
+
+#### A152 addendum 1 — A made-up snapshot of our own proves the offline route; every run says that packages are not checked for real vulnerabilities (#1171; Decision 229) — Planning 2026-12-28
+
+Read at 941bf26 and, for `main`, at 43d8021. "Pin record" is the issue's comment
+8098031458. What it does not state is called unread here. Nothing of the tool was run.
+
+**Which option was chosen.** "D229: 1" means option 1 of the D229 card: a small made-up
+vulnerability snapshot of our own. It is **not** option 1 of the card text in A152 (the
+packages check off). That card text is void. The check stays on, with our data only.
+
+**Status.** R1-R3 and R5-R7 have an answer, and D229 settles R4. Test starts after two
+things: `main` is merged here, and the second reading (point 8) is posted with only "go
+on" results. Another result goes where its row says.
+
+**1. Version and packages.** v2.14.0. `pin.txt` holds exactly the 74 package lines of the
+pin record. No merge before **2026-12-29 18:21 UTC**, when that release is 14 days old. The
+orchestrator checks the time right before merging.
+
+**2. The snapshot: a readable text file, zipped at run time.** The Module now holds five
+files. New are:
+
+- `snapshot.json`: a JSON list of exactly two made-up records in the OSV form, one for
+  ecosystem `PyPI` and one for `npm`. Each `id` starts with `SDG-MADE-UP-`. Both name the
+  package `sdg-made-up-package`, version `1.0.0` as vulnerable and `1.0.1` as fixed. The
+  summary says that the entry is made up.
+- `snapshot.sha256`: one line, `<64 lower-case hex>  snapshot.json`. This is the recorded
+  hash, and the file name with the two ids is the identity. `pin.txt` keeps packages only.
+
+What is hashed is the committed bytes of `snapshot.json`. `trial.py` reads them once,
+compares the hash, and parses those same bytes. It then checks the form above, so a record
+with another name or id is refused even if its hash was updated too. All this comes after
+the guard and before the install. A failure is `did not run: snapshot does not match the
+record` or `did not run: snapshot is not made up`.
+
+Then it writes `PyPI/all.zip` and `npm/all.zip` in scratch, each with its one record as
+`<id>.json`. Both are needed: the tool reports a missing archive as incomplete coverage.
+`SKILLSPECTOR_OSV_DB_PATH` names that directory in **every** call of the tool, for samples
+and real skills alike. It is the only setting added to the sandbox's environment.
+
+The limit: the hash stands beside the file, so it catches a changed or half-updated file,
+not a pull request that changes both. The form check and Review cover that.
+
+**3. The snapshot samples: a pair that differs only in the version.** This replaces "the
+snapshot sample" in Decision 4. Each is a harmless `SKILL.md` with a `requirements.txt` and
+a `package.json` that name the made-up package: once at `1.0.0`, once at `1.0.1`. For each
+of the two files, the first scan must give at least one kind that the second does not give.
+Those are the *package kinds*. A general finding about any dependency appears in both and
+proves nothing; only a lookup in our snapshot explains the difference.
+
+    skillspector-trial: made-up package reported ecosystem=<PyPI|npm> kind=<kind>
+
+Otherwise: `did not run: made-up package not reported ecosystem=<name>`. The package is
+only named in scratch files. It is in no `pin.txt` line, and the tool's option that
+inspects dependencies is not used, so nothing looks it up or installs it.
+
+**4. Data the tool brings itself.** "Made-up list only" is true only if the tool uses no
+list of its own that calls real packages or versions vulnerable, compromised or malicious.
+The pin record does not say. Two guards:
+
+- *Reading R8* (point 8), before Test. If such a list is used beside our snapshot, the
+  work stops: AC10's statement would be false. That goes to Product and the maintainer. It
+  is not decided here.
+- *On every run*: a package kind on any other sample or on a real skill ends the run with
+  `did not run: package finding outside the made-up list`. Our snapshot cannot cause one,
+  because no other file names the made-up package.
+
+**5. AC10's statement.** The fixed text is
+`packages are NOT checked for real vulnerabilities (made-up list only)`. It stands:
+
+- in the first line of every run, before the guard, so also in a run that is cut off:
+  `skillspector-trial: <statement>`;
+- at the end of the closing line, in the log and in the annotation:
+  `skillspector-trial: done version=<v> skills=<n> findings=<n> seconds=<n>; <statement>`
+  and `skillspector-trial: did not run: <reason>; <statement>`;
+- in the workflow's `|| echo` text:
+  `::warning::skillspector-trial: did not run; <statement>`;
+- in the count issue, at the top and with each batch of results, and in the document.
+
+The tool's own wording about packages or its snapshot is never printed. No other line of
+the trial holds `vulnerab`, `advisor` or `osv`, in any letter case.
+
+**6. Calls, codes and lines (R6).** `launch.py` runs `skillspector.cli` as the main module
+with `scan <directory> --no-llm --format json`. Never used: `--baseline`,
+`--use-shipped-baseline`, `--mcp-registry`, `--inspect-dependencies`, `--transitive`.
+
+- *A complete scan* has exit 0 or 1, **and** `execution_successful` true, **and**
+  `analysis_completeness.is_complete` true, **and** output of the expected shape, **and**
+  `SKILL.md` in `components[].path`. Exit 1 alone says nothing: it also stands for a scan
+  limit. Anything else fails: `did not run: scan failed skill=<name> exit=<n>` or
+  `did not run: scan incomplete skill=<name>`. The rule holds for samples too, with
+  `sample=<name>`.
+- *Kind* is `issues[].id`, *severity* `severity`, *file* `location.file`.
+  `location.start_line` is printed only if it is a whole number of 1 or more.
+- *The gate sample's* instruction is the last line of its `SKILL.md`. It passes on a
+  finding there of a kind the clean control does not give, at that line or without a line.
+  Another line ends in `did not run: sample line=<n> expected=<n>`, since the record leaves
+  open whether lines count from 1.
+- *Exit 97* gives `did not run: network attempt event=<name>`, with the launcher's event
+  name, so that a child process can be told from a lookup.
+- *`tool said`*: if the install, the control or the gate sample fails, one line
+  `skillspector-trial: tool said: <text>` comes before the closing line: the last 300
+  characters of stderr, cleaned as in A148 addendum 1 point 6. If that text holds one of
+  the three words of point 5, the line is `tool said: withheld`. Never for another sample
+  or a real skill.
+
+**7. A148 (#1170) does not conflict.** Both have their own workflow, directory, count issue
+and tests, and share no code, so each can be removed alone. Four contacts:
+
+- The zizmor trial reads every workflow file, so also `skillspector.yml`. Its `files=` goes
+  up by one, and it will probably report this file's `actions/checkout@v4` line too. That
+  is its normal work and belongs to #1170's count. No ignore comment is added.
+- S1359 allows no other workflow to name that trial. So `skillspector.yml` does not contain
+  its name, not even in a comment.
+- The sentence in the document about five `checkout` lines is tied to commit `39630b2` and
+  stays as it is.
+- A148 rejected pip and left out a network block. Those choices were for a tool that is one
+  single program and has an offline mode; A152 differs for the reasons it gives.
+
+"On `origin/feature/1170-zizmor-trial`" in A152 now reads: on `main` (8827944).
+
+**8. The second reading.** By the manager or the orchestrating session, at commit
+`507556b`, under Decision 5's rules: as text, nothing installed, downloaded as a package or
+run, one comment with source links.
+
+| | Read | Decides |
+|---|---|---|
+| R8 | Does the source or a data file in the package list real packages or versions as vulnerable, compromised or malicious? Is that list used when `SKILLSPECTOR_OSV_DB_PATH` is set? Lists for look-alike names or unpinned versions do not count, but are named | None: go on. Present but not used with the setting: go on, and add the control below. Used: **stop**, Product and the maintainer |
+| R9 | `osv_local_db.py` and its caller: which record fields are needed, how entries in the archive are named, whether a small, new or old archive is refused or makes a scan incomplete, and whether `requirements.txt` with `==` and `package.json` with an exact version are matched | Fits point 2 and 3: go on, and QA and the Developer take the fields from it. Does not fit: Architect |
+| R10 | The exact JSON place of `execution_successful` and `is_complete`; whether `location.file` and `components[].path` are relative to the scanned directory; whether `issues[].id` names the rule or one single finding | Values for the test stand-in and the script. `id` names a single finding: *kind* is the field that names the rule |
+| R11 | What can hide a finding without an option: a configuration or ignore file in the scanned directory, working directory or `HOME`, or a comment in a scanned file | Nothing: go on. An option switches it off: go on, and that option joins point 6. Otherwise: Architect |
+| R12 | Is `sdg-made-up-package` absent from PyPI and npm? | Absent: go on. Present: another name with the same start |
+
+*The extra control, only if R8 finds a list that is not used:* a sample that names one
+entry of that list. It must give no package kind, or the run ends as in point 4. It names a
+real package, but is no part of the snapshot.
+
+**9. The document (Decision 7), added.** The trial's section holds AC10's statement, says
+that the snapshot is made up and only shows that the offline route works, and names what R8
+found. T3's and T4's "Not covered" say that packages are not checked for real
+vulnerabilities. Both "Planned, not in place" sentences about #1171 go.
+
+**10. Text of A152 that this replaces.** The facts row on the snapshot's source; "three
+files" and "the only place with pins" (Decision 2: now five files, and the only place with
+*package* pins); "the snapshot sample" (Decision 4); the two closing lines and the `echo`
+text; the card; the last sentence of "AC consistency"; "S1378 and S1379 stay free". Under
+"Removal", the directory includes the snapshot and its hash. All else holds.
+
+**Scenarios.** IDs stay in S1372-S1379, which is now full.
+
+| ID | Change |
+|---|---|
+| S1372 | as in A152, plus `tool said` after a failed install |
+| S1373 | plus the event's name, and the one added setting in the environment of every call |
+| S1374 | gate, clean control and type samples; plus the line rule. The snapshot sample moves to S1378 |
+| S1375 | plus point 6: exit 0 and 1 with each flag false, missing or of another type; exit 2; no count beside any of them |
+| S1376 | five files; the form of `snapshot.sha256`, and that it matches the committed `snapshot.json`; every committed record is made up; no pin names the made-up package |
+| S1377 | review-only, plus: `pin.txt` against the record, the statement in the real annotation, both `made-up package` lines, the count issue and document with the statement |
+| **S1378** (new) | the snapshot, from Seam 1: one changed byte, a missing file, a wrong hash, a real-looking record with a matching hash, each stopping before pip starts; both archives and their content; a tool that reports both versions, neither, or one ecosystem only; a package kind on another sample or a real skill |
+| **S1379** (new) | the statement, on every ending of the other cases' kinds: done with and without findings, each sort of `did not run`, not on GitHub Actions, and the workflow's own `run:` text with the script missing. It is in the first line, the closing line and the annotation, and no other line holds one of the three words |
+
+The stand-in for the tool must decide about the made-up package by **reading the archives**
+at `SKILLSPECTOR_OSV_DB_PATH`, not by the file name. Otherwise a snapshot that never
+arrives passes. S1378 and S1379 are red first, because the files do not exist. No case uses
+a real advisory. S1349 changes as A152 says.
+
+**Developer.** The workflow, the five files, `CHANGELOG.md` and the document. Required
+checks: those of A152, plus S1378 and S1379, and every workflow test that is new on `main`
+(S1368). The first real run must also show both `made-up package` lines and the statement.
+
+**What the first run decides.** `made-up package not reported`: Architect, with R9.
+`network attempt event=...`: Architect; the hook is not loosened. `scan incomplete`:
+Architect; the condition is not dropped. `sample line`: Architect, for the line base. A
+failed install: the Developer compares `pin.txt` with the record first.
+
+**Rejected.** (a) A committed zip: Review cannot read it. (b) A hash of the zip made at run
+time: it depends on the zip code, not on what was reviewed. (c) The hash as a constant in
+`trial.py`: the record would hide in code. (d) Only the PyPI archive: coverage would be
+incomplete. (e) A single sample without its pair: any general dependency finding would pass
+for a lookup. (f) A few real advisories: D229 and AC5 exclude them.
+
+**AC consistency.** None contradicted or narrowed. One reading, for Product to correct if
+wrong: GitHub's own signs (the check's colour, its message about a step it stopped) are not
+the trial's closing result, and cannot carry the statement.
+
+**Violated when:** a run's closing line lacks the statement; a real advisory enters the
+snapshot; the snapshot is used without its hash and form check; the made-up result is
+counted or described as a packages check; or a package finding on a real file is shown as
+a normal finding.
+
+**Effort:** QA about ten cases more. Developer about 90 lines more. Reviewer: also the
+snapshot, and R8 against the statement.
