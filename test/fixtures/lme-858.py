@@ -593,6 +593,27 @@ def base_record(ev=None):
 
 # --- scenarios: verify ---------------------------------------------------------
 
+def expired_read_arm(label, kind, what, stdout, new_world):
+    """A168 and addendum 1 (#1199): the `kind` read outlives the verify deadline, on a machine of any speed.
+
+    The one budget also covers every earlier read, so an attempt whose `kind` request never reached the fake is
+    inconclusive and is repeated with a longer deadline, in a fresh world from new_world(deadline)."""
+    for deadline in (3, 12, 48):
+        w = new_world(deadline)
+        # the fake's clock starts at the request: the read completes only if verify lets it live 25 s too long
+        w.s["fail"] = {kind: {"sleep": deadline + 25, "stdout": stdout, "exit": 0}}
+        r = run_caller(w, [MODULE, "verify", str(w.pr)], w.dir, timeout=150,
+                       extra={"LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS": str(deadline)})
+        # the fake records a request before it sleeps (w.started()), and a completed call only when it ran to its end
+        requested = any(c.get("kind") == kind for c in w.started())
+        if requested or r.f.get("code") != "lookup.timeout":
+            break
+    tag = "%s (last deadline %d s; reason: %s)" % (label, deadline, r.f.get("reason", "")[:200])
+    expect(r, tag, "blocked", "lookup.timeout", waiter="stop")
+    check(requested, "%s: the %s was never requested" % (tag, what))
+    check(not any(c.get("kind") == kind for c in r.calls), "%s: verify waited for the slow %s to finish" % (tag, what))
+
+
 def s920():
     """AC1: typed verdict Interface."""
     w = valid_world("s920")
@@ -763,11 +784,8 @@ def s923():
     w = valid_world("s923-none")
     w.s["checks"]["7"] = []
     expect(verify(w), "no checks reported", "blocked", "checks.none")
-    w = valid_world("s923-deadline")
-    w.s["fail"] = {"comments": {"sleep": 40, "stdout": "[]\n", "exit": 0}}
-    r = verify(w, extra={"LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS": "3"}, timeout=90)
-    expect(r, "a lookup outlives the 3 s test deadline", "blocked", "lookup.timeout")
-    check(r.elapsed < 30, "the 3 s deadline result took %.0f s" % r.elapsed)
+    expired_read_arm("the comments read outlives the test deadline", "comments", "comments read", "[]\n",
+                     lambda deadline: valid_world("s923-deadline-%d" % deadline))
 
 
 FIELD_MUTATIONS = [
@@ -2054,21 +2072,19 @@ def s942():
         if label == "more than 250 commits":
             check(len(commit_reads(r)) == 1, "AC13 more than 250 commits: %d commit-list reads, expected page 1 "
                   "alone" % len(commit_reads(r)))
-    for label, fault, extra, code in (
+    for label, fault, code in (
             ("the commit-list call fails", {"stderr": "HTTP 502: Bad Gateway (https://api.github.com/)", "exit": 1},
-             None, "lookup.commits"),
+             "lookup.commits"),
             ("the commit-list output is not JSON", {"stdout": "<html><body>Unicorn!</body></html>\n", "exit": 0},
-             None, "lookup.commits"),
-            ("the commit-list read outlives the 3 s test deadline", {"sleep": 40, "stdout": "{}\n", "exit": 0},
-             {"LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS": "3"}, "lookup.timeout")):
+             "lookup.commits")):
         w = run_world("s942-x-" + code + str(len(label)), ["capacity", "success", "success"])
         w.s["fail"] = {"commits": fault}
-        r = verify(w, extra=extra, timeout=90)
+        r = verify(w, timeout=90)
         expect(r, "AC13 " + label, "blocked", code, waiter="stop")
-        # a call the deadline kills never reaches the fake's call log; its pre-sleep record shows the request
-        requested = commit_reads(r) or [c for c in w.started() if c.get("kind") == "commits"]
-        check(requested, "AC13 %s: the commit list was never requested" % label)
+        check(commit_reads(r), "AC13 %s: the commit list was never requested" % label)
         check(r.elapsed < 30, "AC13 %s: verify took %.0f s" % (label, r.elapsed))
+    expired_read_arm("AC13 the commit-list read outlives the test deadline", "commits", "commit list", "{}\n",
+                     lambda deadline: run_world("s942-x-timeout-%d" % deadline, ["capacity", "success", "success"]))
     # the commit list is read on the run-hint path only, once, for exactly B...H of the lookup
     w = run_world("s942-own", ["capacity", "success", "success"])
     r = verify(w)
