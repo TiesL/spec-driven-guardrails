@@ -13,6 +13,9 @@ point.
 
 ## Unreleased
 
+- #1190: A context scan of the merge gate (`--epic-evaluate`) no longer makes a
+  temporary file, so a scan that is killed leaves none behind in your temporary
+  directory. Every other gate run is unchanged.
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that
