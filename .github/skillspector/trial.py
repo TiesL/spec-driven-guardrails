@@ -254,7 +254,12 @@ def install(pin_path, scratch, deadline):
 
 
 class Sandbox:
-    """Starts launch.py without a network, credentials or the caller's settings."""
+    """Starts launch.py in a network namespace without a usable interface.
+
+    Its environment is PATH, a scratch HOME and the snapshot path only. It keeps
+    the runner's user and group, so services reached through a local socket, and
+    files of that user that a later step uses, are not covered.
+    """
 
     def __init__(self, python, archives, scratch, deadline):
         self.python, self.archives = python, archives

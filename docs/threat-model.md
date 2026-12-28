@@ -207,7 +207,9 @@ In every run: packages are NOT checked against a real vulnerability database; a
 package without a finding is not shown to be safe.
 
 `.github/workflows/skillspector.yml` runs `.github/skillspector/trial.py` on
-GitHub's runner, in a job that may only read the repository and gets no token.
+GitHub's runner, in a job that may only read the repository. The job has
+GitHub's read-only token: the checkout uses it for the fetch and does not leave
+it on disk, and the scan step gets none.
 The script installs SkillSpector and every package it needs from PyPI, at the
 exact versions and hashes in `.github/skillspector/pin.txt`. It uses no language
 model and no model key. Nothing is installed on the maintainer's machine. The
@@ -215,9 +217,29 @@ hashes come from the same publishers as the packages, so they protect against a
 later change, not against a release that was already bad. Python, pip and the
 sandbox programs come with GitHub's runner image and are not pinned.
 
-The scan has no network: the kernel blocks it, and a network attempt or the
-start of another program by the tool's Python code ends the run. Each run first
-shows that both work. Calls made by compiled code are blocked but not seen.
+The scan runs in a network namespace without a usable interface. There the
+kernel refuses a connection that the tool, or a process it starts, makes to an
+internet address. `.github/skillspector/launch.py` sets an audit hook in the
+tool's Python process: a name lookup, a connection or send to an internet
+address, or a program start that the hook sees ends the run as `did not run`.
+Each run first shows, for one connection from Python, that the kernel refuses it
+and that the hook ends the process. `control ok network=closed` means this and
+no more. The control does not contact OSV.dev, and the tool is given our offline
+snapshot.
+
+The block and the hook have limits:
+
+- The block does not cover services on the runner that are reached through a
+  local socket, or files of the runner's user that a later step uses: the tool
+  keeps the runner's user and group. A package built to escape could send
+  something out that way, and the run would not show it. The maintainer accepted
+  this limit (Decision 239). The acceptance ends if the scanner starts blocking
+  merges, stays after the 20 pull requests, gets a secret or more rights, or is
+  used on a private project.
+- Attempts by compiled code, by start-up code of a package, by a new Python
+  process that the hook does not see start, and by a child process with its own
+  error output are not seen. A `done` run says that no attempt was seen, not
+  that there was none.
 
 Each run then scans planted samples: one with a risky instruction, which must be
 reported, the same one without it, and one per file type. A last pair names a
@@ -236,6 +258,35 @@ in one of three ways, and none of them blocks the pull request:
 - `did not run`, with a reason and without a count. Nothing can be concluded
   from such a run.
 
+### File types the first run reported on
+
+Each run scans one planted sample per file type, with something risky in it, and
+prints a `type=` line for it. `reported=no` means that the type is not shown to
+be read. The
+[first run on GitHub](https://github.com/TiesL/spec-driven-guardrails/actions/runs/52305326308),
+on commit `2c73e9f`, printed `reported=yes` for all six:
+
+- `.md`: `type=md reported=yes`
+- `.sh`: `type=sh reported=yes`
+- `.tsv`: `type=tsv reported=yes`
+- a file without an extension: `type=no-extension reported=yes`
+- `.py`: `type=py reported=yes`
+- `.json`: `type=json reported=yes`
+
+Such a line says that the tool reported something in that file. It does not say
+which rule did, or that other risky content would be found.
+
+- Shell scripts: the `sh` line shows a finding in a planted `.sh` file with a
+  command that downloads a script and runs it. It does not show that another
+  risky command would be reported. It shows nothing about a shell script without
+  an extension: the sample without one holds a written instruction, not a
+  script.
+- Hook or settings files: the `json` line shows a finding in a planted settings
+  file in JSON, whose session-start hook holds that same command. It does not
+  show that the tool reads it as a hook that runs by itself, and it shows
+  nothing about a hook or setting in another form. Hooks and settings outside
+  `skills/` are not scanned at all.
+
 ### What a run cannot show
 
 The points in this list and in the next section come from reading the tool's
@@ -251,10 +302,6 @@ source at the pinned version. No run has shown them.
   the time ran out. That skill is then shown as incomplete, with the reason
   `runtime_limit`.
 - Two equal matches on one line can be counted as one.
-
-Which file types the tool reports on is shown by the `type=` lines of each run.
-`reported=no` means that the type is not shown to be read. No file type is named
-here as covered until a run on GitHub has shown it.
 
 ### The tool's built-in lists
 

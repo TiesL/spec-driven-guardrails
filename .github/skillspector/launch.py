@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
-"""Starts SkillSpector and ends it at the first network attempt (A152, #1171).
+"""Starts SkillSpector; ends it at an attempt that its hook sees (A152, #1171).
 
     launch.py --control
     launch.py scan <directory> --no-llm --format json
 
-trial.py calls this inside a network namespace without a usable interface, which
-is what blocks the network. The audit hook here makes an attempt visible: it
-writes one fixed line with the event's name and ends the process with exit 97,
-so the tool cannot catch it and carry on. Calls made by compiled code are
-blocked too, but raise no event.
+trial.py calls this inside a network namespace without a usable interface, where
+the kernel refuses a connection to an internet address. That does not cover
+services reached through a local socket, or files of the runner's user that a
+later step uses.
+
+The audit hook here makes an ordinary attempt visible. For a name lookup, a
+connection or send to an internet address, or a program start that it sees, it
+writes one fixed line with the event's name and ends that process with exit 97,
+so the code in that process cannot catch it and carry on. It does not see calls
+by compiled code, start-up code of a package, or a new Python process that it
+does not see start. An attempt in a child process with its own error output ends
+that child, and trial.py does not see it.
 """
 
 import errno

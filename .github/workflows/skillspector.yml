@@ -1,8 +1,10 @@
 name: skillspector-trial
-# Report-only trial of SkillSpector, static and without a network, on the skills
-# this repository ships (#1171, A152). It blocks nothing and must not become a
-# required check. No step gets a credential, and the checkout leaves no token on
-# disk.
+# Report-only trial of SkillSpector, static, on the skills this repository ships
+# (#1171, A152). The scan runs in a network namespace without a usable
+# interface; what that does not cover is in docs/threat-model.md. It blocks
+# nothing and must not become a required check. The job's token can only read:
+# the checkout uses it for the fetch and does not leave it on disk, and the scan
+# step gets none.
 on:
   pull_request:
 

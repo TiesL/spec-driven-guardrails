@@ -25,11 +25,14 @@ point.
   changes for adopters.
 - #1171: This repository's CI now tries out SkillSpector, a scanner for agent
   skills, on the skills it ships. It runs on GitHub's runner only, without a
-  language model and without a network, with every package pinned by version and
-  hash. It is report-only: it blocks nothing and runs on pull requests, after
-  the push. A run ends in `done` or `done but incomplete` with counts, or says
-  `did not run`. Packages are not checked against a real vulnerability database.
-  What it cannot see is in `docs/threat-model.md`. Nothing changes for adopters.
+  language model, with every package pinned by version and hash. The install
+  downloads the packages from PyPI; the scan runs in a network namespace without
+  a usable interface, which has limits. It is report-only: it blocks nothing and
+  runs on pull requests, after the push. A run ends in `done` or
+  `done but incomplete` with counts, or says `did not run`. Packages are not
+  checked against a real vulnerability database. What it cannot see, and what
+  that block does not cover, are in `docs/threat-model.md`. Nothing changes for
+  adopters.
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on
