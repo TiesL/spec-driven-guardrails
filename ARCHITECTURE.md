@@ -46952,6 +46952,147 @@ or several skills are scanned in one call.
 Developer about 50 lines more than in addendum 1. Reviewer: the name against the three lists,
 and point 2's rule against R13 and R15 to R17.
 
+#### A152 addendum 3 — The network block covers the tool's own connections, not the runner's local services or its user's files; the hook sees the ordinary attempts, not every one (#1171; Review round 1 findings `sandbox-keeps-runner-identity` and `hook-unseen-cases-not-named`) — Planning 2026-12-28
+
+Read at 2c73e9f, with the log of run 52305326308. Nothing was run. (recalled) is as in A152.
+
+**Status.** Point 1 is a **recommendation to the maintainer, not a decision**: it accepts a
+security limit. Until the maintainer has answered, this item does not merge. Point 2 is
+decided here. The texts in point 3 are true of the code as it stands, so the Developer can
+write them now, without the word "accepted".
+
+**1. The sandbox keeps the runner's user and group.** The finding is right. `unshare --net`
+separates internet connections and abstract local sockets. It does not separate a local
+socket that is a file, and the tool runs as the user that owns the runner's files. So a
+package that sets out to escape has two ways:
+
+- *A service on the runner that has a network:* the resolver, the system D-Bus, and Docker
+  if the runner's primary group may use it. Which of these are open on this image is
+  (recalled), not read.
+- *A file of the runner's user that is used after the scan, outside the sandbox.* The log
+  shows such a step: the checkout's clean-up runs `git` in the working copy.
+
+*Recommendation: keep the chain, and name the limit wherever the block is claimed.*
+
+- The block is there for a tool that looks things up in the normal way, which this one is
+  known to do. For that it works, and each run shows it. It was never built to hold a
+  hostile package, and A152 should have said so.
+- What an escape gains is small **in this job**. The repository is public, the scan step has
+  no secret, the job's token can only read, and the machine is thrown away. A pull request
+  can already run its own code with a network on such a runner, through `./check`.
+- *What accepting costs:* if one of the 74 pinned packages is hostile, it can send data out
+  or change what a later step does, while the run says `control ok network=closed` and ends
+  in `done`. Nothing in the run would show it. The pins do not help against a release that
+  was already bad.
+
+*What closing it would take.* Each step alone leaves a way open:
+
+| Step | Closes | Leaves or breaks |
+|---|---|---|
+| Another group only | Docker, if that is the primary group | the resolver, D-Bus and all files of the user |
+| Another uid and gid, such as `nobody` | the files only the runner's user can write; Docker | Local sockets open to every user, and files on the image that every user can write (recalled: there are such directories). Breaks: the scratch directories have mode 0700, `launch.py` lies under the runner's home, which others may not be able to enter (recalled), and the script cannot clean up all that the other user made |
+| A mount namespace with an empty `/run` | the sockets there | sockets elsewhere, such as in `/tmp`, and all files |
+| A mount namespace where only the scratch `HOME` can be written | the files of later steps | sockets: a read-only mount does not stop a connect |
+
+Closing it therefore means another uid and gid, **and** a mount namespace with an empty
+`/run`, **and** everything read-only except the scratch `HOME`, with the control extended to
+show each part. Estimate: 40 to 60 lines in `trial.py` and `launch.py`, a new chain in S1373,
+one or more probe runs on GitHub to read the image's sockets and modes, and a new first scan
+and Review. A mistake ends in `did not run`, so the risk is lost runs, not a false result.
+If the maintainer chooses this, a further addendum comes before Test; this table is not yet
+enough to build from.
+
+*Rejected as a half step:* any single row, since the next way out stays open and the text
+could claim no more than it does now. *Rejected:* a hook that stops connects to local
+sockets. It would end honest runs, and compiled code passes it by.
+
+*The recommendation lapses, and closing comes first,* if the trial is to block or stay after
+the 20 pull requests, if its job gets a secret or any write permission, or if it runs on a
+repository that is not public.
+
+**2. What the hook does not see: the design stays, the cases are named.** The hook makes an
+ordinary attempt visible. It is no guard against code that avoids it. Besides calls by
+compiled code, an attempt goes unseen:
+
+- in code that Python runs at start-up from a `.pth` file of an installed package, before
+  `launch.py` sets the hook;
+- in a new Python process that is started without one of the listed events, as
+  `multiprocessing` can do (recalled);
+- in a forked child whose error output no longer goes to the tool's: the child ends, but the
+  script sees neither the line nor exit 97.
+
+In each case the network namespace still holds, within the limit of point 1, and the run can
+end in `done`.
+
+*Why not close them.* The first could be closed by setting the hook before Python's `site`
+step. The second has no event to listen for (recalled). The third needs a second channel
+from child to script. Compiled code would remain unseen after all three, so no text could
+claim more than it does now. *Cost of keeping it:* a `done` is no proof that nothing was
+tried. It only says that no attempt was seen.
+
+**3. The claims.** These hold in either outcome of point 1 unless marked.
+
+*May stay or be made:*
+
+- The scan runs in a network namespace without a usable interface. The kernel refuses a
+  connection that the tool, or a process it starts, makes to an internet address.
+- Each run first shows, for one connection from Python, that the kernel refuses it and that
+  the hook ends the process. `control ok network=closed` means this and no more.
+- A name lookup, a connection or send to an internet address, or a program start that the
+  hook sees ends the run as `did not run`.
+- OSV.dev is not contacted by the control, and the tool is given our offline snapshot.
+
+*Must stand beside them in `docs/threat-model.md`:*
+
+- The block does not cover services on the runner that are reached through a local socket, or
+  files of the runner's user that a later step uses. A package built to escape could send
+  something out that way, and the run would not show it. (If the maintainer chooses closing,
+  this is replaced after a run has shown the new chain.)
+- Attempts by compiled code, by start-up code of a package, by a new Python process that the
+  hook does not see start, and by a child process with its own error output are not seen. A
+  `done` run says that no attempt was seen, not that there was none.
+
+*Must go, wherever it stands without those limits:* "The scan has no network", "the kernel
+blocks it", and that an attempt or a program start by the tool's Python code "ends the run".
+Besides the document this concerns the comments at the top of `launch.py`, on `Sandbox` in
+`trial.py` and at the top of the workflow. No behavior and no output line changes.
+
+**4. Text of A152 that this replaces.** In Decision 3: the heading "the scan has no network"
+reads "the scan has no network interface". "*The kernel blocks.*" and "*An attempt is seen.*"
+hold within points 1 and 2. "`--no-new-privs` keeps the tool from using the runner's `sudo` to
+get out" is true of `sudo` alone, not of the ways in point 1. "The tool cannot catch that and
+carry on" holds for the process in which the hook fires. "This is AC5's evidence: a request
+ends the run" reads "a request that the hook sees ends the run". "The hook does not see calls
+made by compiled code" is extended by point 2. In Decision 7, "calls by compiled code are
+blocked but not seen" becomes the two limits of point 3. In "AC consistency", "this holds for
+the scan" holds within point 1. The title of A152 stays as history. All else holds, the chain
+and the hook included.
+
+**5. What falsifies this.**
+
+- *Finding 1, if accepted:* a numbered decision of the maintainer is missing; or A152, the
+  document, a code comment or the changelog says that the scan has no network, or that the
+  kernel blocks it, without the limit or, for the changelog, a pointer to the document.
+- *Finding 1, if closed:* the finding's own check, by a run on GitHub from inside the chain:
+  connects to the resolver's, D-Bus's and Docker's sockets fail, and so does a write to a file
+  that a later step runs or reads as a command.
+- *Finding 9:* a text says that every attempt or program start by the tool's Python code ends
+  the run, or the document leaves out one of the four unseen cases.
+
+**QA.** No new ID, and no new test case if point 1 is accepted. S1373: its title and "Not
+asserted" follow points 1 and 2, and name the local sockets, the user's files and the four
+unseen cases. S1377: Review reads the limits of point 3 in the document.
+
+**AC consistency.** AC4 ("sends nothing to any outside service") and AC5 ("evidence of this
+that would look different if a request were made") are met for a tool that asks in the ordinary
+way. For a package built to escape or to avoid the hook, neither is shown. That **narrows**
+both. If the maintainer accepts point 1, the answer should cover this too, and Product then
+adds one sentence to the body. No other AC is touched.
+
+**Violated when**, added: a text claims the block or the hook without its limits; the limit is
+called accepted without the maintainer's decision; or one of the conditions under which the
+recommendation lapses occurs and the chain is unchanged.
+
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
 [V] is read in the tree at 4a763c13; (recalled) is platform knowledge not run here.
