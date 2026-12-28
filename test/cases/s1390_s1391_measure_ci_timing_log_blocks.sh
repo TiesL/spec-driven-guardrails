@@ -24,8 +24,8 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
-# shellcheck source=../fixtures/ci-timing-842/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/ci-timing-842/lib.sh"
+# shellcheck source=../fixtures/ci-timing-842/helpers.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/ci-timing-842/helpers.sh"
 
 sandbox_create
 ci842_setup "$SANDBOX"

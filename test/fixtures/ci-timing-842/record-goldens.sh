@@ -14,8 +14,8 @@ helper="${1:?the path of the helper at the base commit}"
 [ -f "$helper" ] || { echo "record-goldens: no such file: $helper" >&2; exit 1; }
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
-. "$here/lib.sh"
+# shellcheck source=helpers.sh
+. "$here/helpers.sh"
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/ci842-record.XXXXXXXXXX")" || exit 1
 trap 'rm -rf "$scratch"' EXIT
