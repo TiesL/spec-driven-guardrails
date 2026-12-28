@@ -23,6 +23,13 @@ point.
   `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
   `docs/macos-shard-balance.md`. Shard assignment does not change. Nothing
   changes for adopters.
+- #1171: This repository's CI now tries out SkillSpector, a scanner for agent
+  skills, on the skills it ships. It runs on GitHub's runner only, without a
+  language model and without a network, with every package pinned by version and
+  hash. It is report-only: it blocks nothing and runs on pull requests, after
+  the push. A run ends in `done` or `done but incomplete` with counts, or says
+  `did not run`. Packages are not checked against a real vulnerability database.
+  What it cannot see is in `docs/threat-model.md`. Nothing changes for adopters.
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on

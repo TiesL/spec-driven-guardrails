@@ -6,9 +6,9 @@ and, where said, about projects that adopt it. Nothing here is a guarantee.
 
 The checks named as in place were read from the repository at commit
 `0ada4de`, plus the check that #748 adds, the Reviewer security checklist that
-#1169 adds and the report-only trial that #1170 adds. The GitHub settings and
-the maintainer's own settings were recorded on 2026-12-26 and were not re-read
-for this document.
+#1169 adds and the two report-only trials that #1170 and #1171 add. The GitHub
+settings and the maintainer's own settings were recorded on 2026-12-26 and were
+not re-read for this document.
 
 "Where it runs" means: pre-push, GitHub on push, CI, per Review, per release,
 or nowhere.
@@ -57,15 +57,20 @@ An issue, a comment, a diff, or a third-party or project skill.
   boundary), a fresh Reviewer each round, and a human approval before a merge
   into `main`. The Reviewer security checklist (#1169), on Claude and on Codex,
   in each Review round. A Claude Reviewer may also call the `security-review`
-  skill (#1129); that is optional and Claude only.
-- **Where it runs:** per Review, and in each agent role session.
-- **Not covered:** no automated check looks in incoming text for injected
-  instructions. The checklist is a judgment by a model that reads the same text
-  and can itself be misled, and nothing enforces that it was done. It reads the
-  change under review, not issues or comments that other roles read, nor
-  third-party skills that no pull request adds. Planned, not in place: the
-  SkillSpector trial on the skills we ship (#1171), planned to narrow part of
-  this.
+  skill (#1129); that is optional and Claude only. Besides these, the
+  SkillSpector trial (#1171), described below, scans the skills we ship and
+  reports what it finds. It is report-only and does not close this threat, which
+  stays open.
+- **Where it runs:** per Review, and in each agent role session; the trial runs
+  in CI, on pull requests only, so after the push.
+- **Not covered:** apart from the trial, no automated check looks in incoming
+  text for injected instructions, and the trial reads the files under `skills/`
+  only: not issues, comments, diffs or skills installed elsewhere. It blocks
+  nothing, and packages are not checked against a real vulnerability database.
+  The checklist is a judgment by a model that reads the same text and can itself
+  be misled, and nothing enforces that it was done. It reads the change under
+  review, not issues or comments that other roles read, nor third-party skills
+  that no pull request adds.
 
 ### T4: A harmful or careless change to a hook, skill, setting or script runs on every adopter's machine
 
@@ -77,13 +82,20 @@ file.
 - **Check:** pull requests, branch protection on `main`, Review with its
   security triggers, the Reviewer security checklist (#1169), on Claude and on
   Codex, in each Review round, and merge approval. An adopter can pin a release.
+  Besides these, the SkillSpector trial (#1171), described below, scans the
+  skills we ship. It is report-only and does not close this threat, which stays
+  open.
 - **Where it runs:** per Review; GitHub, on a push to `main`; per release, for
-  an adopter who pins one.
-- **Not covered:** no scanner analyses the change, and Review, the checklist
-  included, is a judgment by a model that reads the same text and can itself be
-  misled. Nothing enforces that the checklist was done. An adopter who follows
-  `main` gets a change as soon as they update their checkout. Planned, not in
-  place: #1171.
+  an adopter who pins one; the trial in CI, on pull requests only, so after the
+  push.
+- **Not covered:** apart from the trial, no scanner analyses the change. The
+  trial reads the files under `skills/` only, not `hooks/`, `settings/`,
+  `adopt.sh`, `prep/` or anything at an adopter. It blocks nothing, packages are
+  not checked against a real vulnerability database, and a pull request can
+  change the trial itself. Review, the checklist included, is a judgment by a
+  model that reads the same text and can itself be misled. Nothing enforces that
+  the checklist was done. An adopter who follows `main` gets a change as soon as
+  they update their checkout.
 
 ### T5: Text from outside is run as a command by one of our scripts
 
@@ -188,6 +200,90 @@ maintainer gets the findings, split into real and false alarms, and the run
 time, and decides: keep, remove, or make it blocking later as its own work item.
 Nothing turns blocking on by itself. Removing the trial means removing
 `.github/zizmor/`, its workflow file, its tests and these lines.
+
+## The SkillSpector trial
+
+In every run: packages are NOT checked against a real vulnerability database; a
+package without a finding is not shown to be safe.
+
+`.github/workflows/skillspector.yml` runs `.github/skillspector/trial.py` on
+GitHub's runner, in a job that may only read the repository and gets no token.
+The script installs SkillSpector and every package it needs from PyPI, at the
+exact versions and hashes in `.github/skillspector/pin.txt`. It uses no language
+model and no model key. Nothing is installed on the maintainer's machine. The
+hashes come from the same publishers as the packages, so they protect against a
+later change, not against a release that was already bad. Python, pip and the
+sandbox programs come with GitHub's runner image and are not pinned.
+
+The scan has no network: the kernel blocks it, and a network attempt or the
+start of another program by the tool's Python code ends the run. Each run first
+shows that both work. Calls made by compiled code are blocked but not seen.
+
+Each run then scans planted samples: one with a risky instruction, which must be
+reported, the same one without it, and one per file type. A last pair names a
+made-up package, which must be reported at one version and not at the other.
+That lookup uses `.github/skillspector/snapshot.json`, which holds two entries
+that we made up. It shows only that the offline route works.
+
+After the samples it scans each directory under `skills/` on its own. A run ends
+in one of three ways, and none of them blocks the pull request:
+
+- `done`, with counts: the tool reported no gap. That is not proof that there
+  was none.
+- `done but incomplete`: the tool reported a gap in at least one skill. Its
+  findings are shown and counted, the skill is named with the tool's own
+  reasons, and the count is a minimum.
+- `did not run`, with a reason and without a count. Nothing can be concluded
+  from such a run.
+
+### What a run cannot show
+
+The points in this list and in the next section come from reading the tool's
+source at the pinned version. No run has shown them.
+
+- A gap can stay invisible: a line in a requirements file that the tool cannot
+  read is skipped without a trace, and in one file the first package gap of a
+  kind hides the cause of a later one. Not every part of the tool was read, so
+  there may be more.
+- A rule has exceptions of its own and can leave a match out without a trace. A
+  skill without a finding is therefore not shown to be harmless.
+- A file can be loaded without any rule having looked at it, for example when
+  the time ran out. That skill is then shown as incomplete, with the reason
+  `runtime_limit`.
+- Two equal matches on one line can be counted as one.
+
+Which file types the tool reports on is shown by the `type=` lines of each run.
+`reported=no` means that the type is not shown to be read. No file type is named
+here as covered until a run on GitHub has shown it.
+
+### The tool's built-in lists
+
+The tool brings three lists of its own, and no switch for them was found:
+
+- packages known as bad (15 on PyPI, 9 on npm), used only for a package that the
+  snapshot did not fully check, for example one without an exact version;
+- abandoned packages, used always;
+- popular package names, to find look-alikes, used always.
+
+An exact version that our made-up snapshot checked does not reach the first
+list. So a package on that list that is pinned to an exact bad version gives no
+finding from it. The lists are no check of the packages. No skill we ship has a
+package file today. A finding from one of these lists is shown and counted like
+any other.
+
+### Count, decision and removal
+
+The issue "SkillSpector trial: count and decision" keeps the count. A merged
+pull request counts when its last run ended in `done` or `done but incomplete`.
+After 20 of them the maintainer gets the findings, split into real and false
+alarms, the run time, how many runs were incomplete, and which skills were
+incomplete with which reasons. The runs show what the tool found, not what it
+missed, and counts from incomplete runs are minimums. The maintainer then
+decides: keep, remove, or make it blocking later as its own work item. Nothing
+turns blocking on by itself.
+
+Removing the trial means removing `.github/skillspector/`, its workflow file,
+its tests and these lines.
 
 ## When the report may block
 
