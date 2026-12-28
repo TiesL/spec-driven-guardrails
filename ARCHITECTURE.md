@@ -43593,6 +43593,1393 @@ the four operations by signal; or a `grade` that announced a hit ends without a
 
 **Violated when:** S1191 names a version or section; a test asserts wording of the v0.14.0 section; `CHANGELOG.md` and `README.md` disagree on a committed head; the v0.13.0 section changes without the re-pin above.
 
+### A141 — The contract-text freeze restarts from the released commit at each release: one base, an emptied chain, four digests re-pinned, the controls proven on a synthetic chain (#1028; F115; follows #1022; at each release, by the freeze-restart procedure only, supersedes "no baseline replacement" in A64 addendum 3, "a base moves" in A72 addendum 1 and the matching sentences of S593, S627 and S725, and voids rule C1(a) of A108 addendum 10 amendment 2) — Decided 2026-12-26 for D220 and D221, except the words of D223 and D224; re-read in A142
+
+**Status.** [A142] Decided on 2026-12-26 for Q4 (D221 option 1), Q6 (D220 option 1) and Q7
+(one `CHANGELOG.md` line, no `CHANGES.md` row, no bump), in the maintainer's words (record
+https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8088120447). The
+"assumption: all recommendations" that this record was written under holds as those three
+decisions. Product's Q1-Q8 recommendations (report
+https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8075393390, "Open
+decisions") stand: Q1, Q2, Q3, Q5 and Q8 are ways of carrying out Human decision 10 option A
+(card L5), settled with the roles at Product's recommendation. #1022 is on `main` (fad9c76,
+PR #1163, 2026-12-26) and the `v0.14.0` tag is on `main`, so Test no longer waits and A142 is
+the re-read. Two sets of words are still the maintainer's: D223 (the skill step of D10) and
+D224 (three test-rule texts of D7). This record decides neither.
+
+[V] means read at `8a3a5c4` (main d52fab2 plus PRD F115); nothing was run, no case, no
+`./check`. [V2] (A142) means read again on `main` fad9c76 (#1022 merged), as merged into this
+branch at `9d291e1`; where A142's table gives another cite or count, A142's holds and this
+record's [V] line is history. [A] is an Architect decision. [M] is the maintainer's.
+
+**What the code says that the issue's Facts do not (all [V]).**
+
+- **F1, four identities and one dynamic base, not three.** Beside the table base `255040e`
+  (`wip-706-substitutions.json:2`), `A` = `51178851` (`merge-risk-646.py:40`,
+  `wip-706-substitutions.py:153`) and the S593 base `b22b476` (`temporary-panel-645.py:2711`),
+  S764 compares `ORCHESTRATOR.md` and `orchestrator-rules.tsv` with `16ad3aa` plus `TABLE`
+  (`s764_link2_not_yes_unchanged.sh:22,42-69`, the maintainer's #784 D3), and S709 compares
+  those two files and the scenario file with `git merge-base HEAD origin/main` plus `TABLE`,
+  falling back to `892dec5` and to the table base (`s709_route_docs.sh:240-304`). A72
+  addendum 1 already lists four ("every base (`51178851`, the `TABLE` base, `16ad3aa`,
+  `b22b476`)", ARCHITECTURE.md:17509-17510). S764's gate, guard and session arms compare
+  behavior against a `git archive` of `16ad3aa`; they apply no pair, are not a freeze of
+  contract text, and stay as they are.
+- **F2, pair stores beside the chain, more than the issue lists.** 24 JSON files hold 113
+  pairs: the base table 20 (7 paths), the 21 chain files 88, #979's 3 (`hooks/pre-commit`)
+  and #762's pre-merge-review file 2. In code: `ROLE_CONTRACTS_SUBSTITUTIONS` (4 pairs, with
+  #684's fold) and two rename pins (`merge-risk-646.py:1237-1258,1286-1289`), S725's
+  `AFTER_TABLE` (`s725:37-38`), and S593's `SUBSTITUTIONS` (`temporary-panel-645.py:2628-2696`):
+  groups `LINK2_*`, `SKILL735`, `SKILL759`, `SKILL762`, `SKILL1047`, `GATE828`, `GATE735`,
+  `GATE759`, `PO759`, `EMIT735` plus two #1023 pairs, three `agent-dispatch.py` pairs, five
+  `hooks/pre-push` pairs, and `HOOK695`/`HOOK979` (`:2713-2722`). S593 therefore also freezes
+  `hooks/agent-dispatch.py`, `hooks/pre-push`, `skills/pre-merge-review/model-record-gate.sh`,
+  `model-record-emit.sh`, `pipeline-override.sh`, and every other file under `hooks/` and
+  `skills/pre-merge-review/` that is not in `RELEASED` (`:2705-2710`): the issue's frozen-path
+  list (nine paths) is the table's, not S593's.
+- **F3, the freeze's path set is derived from the pair files.** `TABLE` is keyed by
+  `set(BASE_TABLE).union(*chain paths)` (`wip-706-substitutions.py:107-108`). `core-pins.tsv`
+  enters only through #699 and #735. With the chain emptied its key vanishes, and S725 (which
+  loops over `table['changes']`, `s725:60`) stops comparing it: a path would leave the freeze
+  without any assertion saying so.
+- **F4, every one of the 21 links carries a path that `A` ties.** `SKILL.md` is carried by
+  15 links (726, 782, 787, 684, 698, 807, 695, 735, 699, 988, 762, 1010, 1076, 1065, 981) and
+  S626/S659 build it from `A` plus `ROLE_CONTRACTS_SUBSTITUTIONS` and then `TABLE`
+  (`merge-risk-646.py:1280-1290`). `ORCHESTRATOR.md` is carried by 11 (724, 684, 832, 735, 699,
+  953, 1047, 1131, 1076, 1052, 981), the rules table by 6, the scenario file by 6 and
+  `core-pins.tsv` by 2, and S627 ties `ORCHESTRATOR.md`, the scenario file, `core-pins.tsv`
+  and the stamp to `A` (`wip-706-substitutions.py:165-171`). The union is all 21.
+- **F5, an empty chain turns four guards red, not vacuous.** (a) S725 feeds the new texts of
+  the `ORCHESTRATOR.md` pairs to `core_duty_controls` (`s725:14-15`), which asserts that no
+  duty is missing from their join (`wip-promotion-706.py:117-120`): with no pair the join is
+  empty and the assertion fails. (b) S764 asserts `pairs` is non-empty (`s764:54`). (c) S627's
+  "historical stamp" control refuses `git show A:stamp` (`wip-706-substitutions.py:176-180`);
+  with the base at `R` that is the genuine stamp, which the control must accept. (d) S626 and
+  S659's `unmodified-A` mutant must differ from the expected bytes (`merge-risk-646.py:1308`),
+  and at `R` it is equal. S709 indexes `a['TABLE'][path]` (`s709:291`) and fails with a
+  `KeyError` unless the path is a key (F3).
+- **F6, the chain is read by name.** `d6-chain-981.py:131-149`, `m7-chain-1065.py:104-130`,
+  `d180-chain-1076.py:92-167`, `release-ancestry-1052.py:1325-1356` (S1189),
+  `read-block-762.py:322-327` and `backlog-698-exact.py` (S849) assert that a given link is in
+  `AMENDMENT_CHAIN`, in a given place, and that `compose` accepts a given prefix. `compose`'s
+  prefix tuple (`wip-706-substitutions.py:90`) is pinned by S1050 and S1215. S1110 composes
+  #1065's pair with `m7-chain-1065.py apply` (`s1110:279`), and S240 reads
+  `backlog-953-substitutions.json` (`s240:70`).
+- **F7, `epic-651.py:803` is not part of this.** Its base is the `model-record-gate.sh` of
+  `6266942`, run as a behavior baseline ("legacy byte contract"). It compares an old gate's
+  output, not contract text. Confirmed, unchanged.
+- **F8, two pins forbid a base move in words.** S725's Then-clause (TEST-SCENARIOS.md:13187),
+  and S593's When-clause, its #767 amendment ("The recorded merge base does not move") and A64
+  addendum 3 line ("No baseline replacement", TEST-SCENARIOS.md:9522-9533), plus S627's
+  "retains A". A64's ARCHITECTURE entry says the same (:12803) and A72 addendum 1 lists
+  "a base moves" under Violated when (:17543-17547).
+
+**Overview**
+
+| AC | Decision | Owner | Cases |
+| --- | --- | --- | --- |
+| 1 | D1 | QA | S1326 (new); S725's ancestor arm stays |
+| 2, 3, 4 | D9 (evidence, no kept case) | QA runs, orchestrator logs | the freeze family at `R` |
+| 5 | D5, D6 | QA | S1327 (new) kept; the end-to-end arm is reset-time evidence |
+| 6 | D3, D4 | QA | evidence: path sets before and after |
+| 7 | D8 | QA | none reads it |
+| 8 | D7 | QA (words: maintainer's) | S147 and S124 (heavy) |
+| 9 | D7 | QA | S1298 once #1022 is on `main` |
+| 10, 11 | D2, D9 | QA | whole suite once |
+| 12 | D10 | Developer (words: maintainer's) | one S1298 row (AC9; Product decided, A142) |
+| 13 | D9 | orchestrator | Review brief |
+
+**D1 — One base record, read by every consumer, named by its full SHA (AC1).** [A]
+`test/fixtures/wip-706-substitutions.json` keeps its name (a rename touches about twenty files
+and every record that cites it, and buys nothing) and its shape, and holds the new base:
+
+- `base`: the full 40-hex SHA of `R`, the commit that carries the tag; `tag`: `vX.Y.Z`; `date`:
+  the committer date of `R` in UTC, `YYYY-MM-DD`; `base_provenance`: one sentence naming A141,
+  #1028 and the four old identities in short (7-character) form, so that no old 40-hex
+  literal is left in code.
+- `wip-706-substitutions.py` exports `BASE` and `BASE_RECORD`. `protected_a_checks`,
+  `merge-risk-646.py` (`A`), `temporary-panel-645.py` (`PRESERVATION_BASE`), S764's D3 arm and
+  S709's `historical_ref` read it from there. No consumer carries a base literal of its own.
+- **S764 moves only its D3 arm** (the two orchestrator files and `TABLE`). Its gate, guard
+  and session arms keep `16ad3aa` (F1).
+- S709's `892dec5` fallback becomes dead code (it is an ancestor of `main`); nothing is
+  edited there, because removing it is scope creep.
+- `A` is no longer resolved by any check. No freeze reads an `origin/archive/*` ref. The
+  branch `origin/archive/646-pin-5117885` stays (outward-facing, not touched).
+- **S1326 (new)** holds, in-process and without `git`: the record carries a 40-hex `base`, a
+  `vX.Y.Z` `tag`, an ISO `date` and a non-empty `base_provenance`; none of the three retired
+  40-hex identities occurs in a freeze fixture or case, and `16ad3aa` occurs only in S764's
+  case; no freeze fixture or case names an `archive/` ref. S849's second block (only the
+  table base resolves; a release-only commit is killed) is subsumed by that scan and goes with
+  S849: once nothing but the record names a base, no other commit can be resolved. Which tag
+  points at `R` is checked once at the reset (`git rev-parse <tag>^{commit}`), not by the
+  case: a clone without tags must not go red.
+
+**D2 — The chain holds only links merged after `R`; `compose` loses its prefix.** [A]
+`AMENDMENT_CHAIN` becomes the tuple of the post-`R` links (at the first reset: #1022's, and
+any other merged between the tag and the reset PR; AC11). The 21 loader lines, the 21 files
+and the tuple entries go. `compose(path, through)` becomes `compose(path)` over the whole
+chain: its `through` argument, its assertion tuple and `TABLE = {...compose(path, 981)}`
+exist only for per-link prefix cases that retire (D7). Nothing else in `compose` changes, and
+the fold rule, the count-one asserts (`:94-98`), `apply`, `restore` and `controls` are not
+edited: AC3 runs the old code on `R`, and the reset's safety argument is that the new code is
+the same code with its data removed.
+Rejected: hoisting every consumer's per-pair loop into one function now (see Rejected).
+
+**D3 — The path set becomes data (F3, AC6).** [A] The base file's `changes` object keeps one
+key per frozen table path with an empty list: `hooks/rules.sh`, `hooks/git-guardrails`,
+`hooks/pre-commit`, `skills/role-contracts/SKILL.md`, `ORCHESTRATOR.md`,
+`orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` and
+`test/fixtures/orchestrator-core-pins.tsv` (eight, the set `TABLE` has today; the last is the
+one F3 would lose). QA's AC6 evidence derives the key set of `TABLE`, S593's candidate set and
+`PAIR_ONLY`/`RELEASED` before and after and shows them equal.
+
+**D4 — What is dropped, and what must stay (AC6, AC7).** [A]
+
+- Dropped: the 21 chain files and their loaders; the base table's 20 pairs except the
+  pair-only ones below; #979's, #762-pmr's and the `hooks/pre-commit` #695 pairs;
+  `ROLE_CONTRACTS_SUBSTITUTIONS`, the rename pins and S725's `AFTER_TABLE`; S593's
+  `SUBSTITUTIONS` groups and `HOOK695`/`HOOK979`; and the per-link seam fixtures
+  (`d6-chain-981.py`, `m7-chain-1065.py`, `d180-chain-1076.py`, `backlog-698-exact.py`; D7).
+- **Kept, as an invariant and not as a link: `hooks/git-guardrails`' pair-only pairs.** S725
+  asserts, for that one path, that each base-table pair's new text occurs once and its old
+  text is absent (`s725:43,56-58,64-67,86-93`). It is not compared whole-file, and an
+  appended byte passes. Dropping those pairs would make the oracle accept anything, a
+  loosening that AC6 forbids. They move into the base file as `pair_only`, one object per
+  path, with the same controls (reverted, replaced, duplicated). A later pair-only link
+  extends that object.
+- Kept as data and unedited: `RELEASED` (the four paths that S593 does not byte-pin), the
+  three 64-hex `ORDINARY_SOURCE_SHA256` digests, S593's emitter digest `ab0d5ed1...`
+  (`temporary-panel-645.py:2903-2904`: the bytes do not change), and S548's other four
+  `SNAPSHOTS` digests.
+- Stored digests that change: exactly four entries of `SNAPSHOTS`
+  (`stage-selection-647.py:117-153`): `ORCHESTRATOR.md`, `orchestrator-rules.tsv`,
+  `orchestrator-scenarios.md` and `orchestrator-core-pins.tsv`. Each becomes the SHA-256 of
+  `git show R:<path>` (AC4); the comment pattern "Previous ... snapshot" is kept.
+  S593 stores no digest of a chain path: it compares with `git show R:<path>` itself.
+- Two old-role-name allow rows go in the same commit as the pairs they allow
+  (`test/fixtures/old-role-name-allow.tsv:8,12`: `temporary-panel-645.py` 2,
+  `merge-risk-646.py` 1), because #1022's AC2 records that the guard fails `./check` on a
+  stale row.
+
+**D5 — Registration after the reset, and rule C1.** [A] A link after the reset is what it is
+today: a pair file with literal count-one `[old, new]` pairs, a loader line and a chain entry.
+Rule C1(a) ("before #981, which stays last") is void, because #981 is dropped; C1(b)-(e)
+stand: a link registers after every earlier link that carries one of its paths, links with
+disjoint paths are unordered, a pin on a place states properties and names no neighbour.
+The first link after a reset takes the only place there is. A pair for a pre-merge-review
+or `hooks/` file other than the table's still registers in S593's `SUBSTITUTIONS`
+(`temporary-panel-645.py`, a code edit): that mechanism is unchanged and its dictionary
+starts empty. **Recommended for Product (spec-touching, not decided here):** a link after the
+reset adds no scenario, no seam fixture and no pin of its place. The six per-link
+scenarios this item retires were each added by one link (#981, #1065, #1076, #1052, #762,
+#698), and without the rule the next links re-create them; S1327 holds the place rule once
+as a property.
+
+**D6 — The controls stay alive on a synthetic chain, not on the real one (AC5).** [A]
+Each consumer's per-pair loops (S725 omitted/wrong/extra, S593 unapplied/wrong, S764
+omitted, S709 mutants, S627 omitted, S626/S659 partials) run over the real pairs and are
+empty while the chain is empty. That is correct and their loop bodies are not edited. Two
+things keep them from being vacuous, and four consumers take a different input (third item):
+
+- **S1327 (new, kept, in-process, light).** For each of the eight table paths, over the bytes
+  of `git show BASE:<path>`, QA derives a synthetic two-link chain (link A: one count-one line
+  of the file extended by a marker sentence; link B: an `old` that lies inside A's `new`; link C:
+  a disjoint region) and runs the shared `compose`, `apply`, `restore` and `controls` on it.
+  It accepts with the links; it refuses a pair omitted (each pair alone), a pair with one
+  byte flipped, one extra byte, the same edit with no link, an `old` text that occurs twice or
+  not at all (count-one), and B registered before A (the place rule, C1(b)); disjoint links
+  compose to the same bytes in either order (C1(d)). The helper (`freeze-synthetic-1028.py`,
+  QA names it) is a fixture, never loaded by a consumer. S1327 is a preservation-style case:
+  green at once on the old code. Its teeth are QA's planted mutants of the shared functions in
+  a scratch copy (delete the omission loop, drop a count-one assertion, accept B before A).
+- **Reset-time evidence, per frozen path, end to end (AC5 first bullet).** In a scratch copy
+  at the reset head, QA registers a synthetic link the way a real one is registered (pair file,
+  loader line, chain entry), edits the path, and runs the cases that guard that path (D9
+  table). They accept; then each of the three mutants and the edit with no link is refused. This
+  proves every consumer's own loop and the registration wiring once, at each reset. It is
+  evidence in the PR, not a kept case: five variants times the guard cases of nine paths is too
+  heavy to keep. What stays accepted: between resets, while the chain is empty, a later edit of
+  one consumer's loop body is caught by no case.
+- Consumers that take a synthetic input where they now take pairs: S725 feeds
+  `core_duty_controls` the lines of `git show R:ORCHESTRATOR.md` that carry the duties instead
+  of the pairs' new texts (F5a); S627's "historical stamp" control uses a stamp derived from
+  `R`'s own (the `scenarios=` count decremented), the old stamp being the genuine one (F5c);
+  S626/S659 drop the `unmodified-A` variant and keep `extra-byte` and the scratch one-byte
+  flip (F5d); S764 drops `assert pairs` and its omitted-pair loop runs on real pairs only.
+
+**D7 — Scenario text and cases (AC8, AC9).** [A] QA owns all of this; the words of the amended
+clauses are the maintainer's to accept (OR43).
+
+- **Amended clauses.** S725's Then-clause ("No new digest authority or baseline replacement is
+  permitted") allows exactly one baseline replacement: this reset, to a released `main`
+  commit, with AC3's proof. The same words must reach S593 (its When-clause "the recorded merge
+  base itself does not move", the #767 amendment's "The recorded merge base does not move", and
+  A64 addendum 3's "No baseline replacement or new stamp allowance", TEST-SCENARIOS.md:9522-9533),
+  S627 ("retains A") and S725's Given ("anchored to 97a3a61..."). Headings, IDs and `**Covers:**`
+  lines of S725, S548, S593, S627 and S659 are unchanged (AC8). A64 addendum 3 and A72
+  addendum 1 keep their text; A141 supersedes the clauses named in the heading.
+- **Retired with a review-only marker** (heading, `**Covers:**` and Given/When/Then unchanged,
+  one marker line, the case file deleted; each marker names a guard that a case claims):
+  S849, S1015, S1050, S1111, S1189 and S1215. Their cases are the per-link seam cases of F6.
+  Candidates for the same treatment, QA's call under #1022's rule: S855 (its chain arms
+  `:13-20` go; the first block, a sentence count and S465's pin, is wording), S1110 (its
+  `m7-chain-1065.py apply` arm, `:279`) and S240 (reads `backlog-953-...json`, `:70`; #1022
+  already lists its scenario as review-only). Guards: S725 for the freeze, S1326 for the base,
+  S1327 for registration. A rule whose only guard was one of the retired cases needs a guard
+  that still has a case, or an S1298 row (AC9).
+- **Fixtures.** QA deletes `d6-chain-981.py`, `m7-chain-1065.py`, `d180-chain-1076.py` and
+  `backlog-698-exact.py`, and trims `read-block-762.py` (its `chain-missing` and `chain-pair`
+  arm, `:322-327`) and `release-ancestry-1052.py` (`s1189`, `:1325-1356`).
+- **Markers that name a retiring scenario.** #1022 names S1015, S1050 and S1111 as guards.
+  Once #1022 is on `main`, QA lists every marker that names any retired scenario
+  (`grep -n 'guarded by' TEST-SCENARIOS.md`, then each retired ID) and re-points it to a guard
+  that has a claiming case, or gives the rule an S1298 row; the sync check refuses a
+  guard that no case claims, so the order inside a commit is: markers first, then the deletion.
+- **New scenarios.** S1326 and S1327 (`**Covers:** F115`), each with its case file in the same
+  commit as its heading (S147). S1328-S1333 stay unused. QA deletes the
+  `**Covered by:** pending (#1028)` line of F115 in that commit.
+- The stamp, `check-scenario-file-sync.sh` (S147, heavy) and `check-traceability.sh` strict
+  (S124, heavy) must exit 0.
+
+**D8 — The record of what is dropped (AC7, Q5).** [A] One row per dropped link, in the PR
+description and as one append-only file, `test/fixtures/freeze-resets.md` (QA owns it; no case
+reads or pins it; it must not contain the retired role name, which the old-role-name guard
+counts in every tracked file). Rows: issue, decision record (URL or A-record), paths, pair
+count, path of its pair file at `R`, and `git cat-file -e R:<path>` as the check. The rows the
+issue's AC7 does not name and QA must add: the **base table's 20 #706 pairs** (7 paths, with
+the pair-only ones marked "kept as an invariant"), **S593's inline groups** (each with the
+A-record in its source comment: A62 add. 1, A59, A71 add. 1, A89 add. 2, A90 add. 1 and 2,
+A97 and its add., A96 add. 1, A132 D3, A107 add. 4, #695, #979), **`ROLE_CONTRACTS_SUBSTITUTIONS`
+and the rename pins**, and **#762's pre-merge-review pair**. The first run's expected total is
+113 pairs in 24 JSON files plus those inline groups; QA re-counts at `R`.
+
+**D9 — The reset, in order, and what each proof gives (AC2-AC4, AC10-AC11).** [A]
+[A142: the order is replaced by A142 D9; the guard-case table below the list stands.]
+
+1. At `R` in a fresh full clone (the archive branch and `origin/main` fetched; the old freeze
+   reads both), with no fixture edit: the old freeze family and the chain cases all exit 0
+   (AC3). If any is red, or a hunk of `git diff <old base> R -- <frozen path>` belongs to no
+   AC7 row, stop (OR19); nothing is re-pinned to make it pass. The orchestrator logs the
+   commands, `R`'s full SHA and the results (OR46 (a)).
+2. QA's commits C1-C3 below, on a WIP branch merged with `main`.
+3. Digests: for each of the four paths `git show R:<path>` into a file, `shasum -a 256` on
+   that file; the PR lists each command (AC4).
+4. Scratch copies of the reset head, one path at a time: one byte flipped inside the path
+   (for the pair-only `hooks/git-guardrails`, inside a pair's new text), then one byte added
+   (not for pair-only or `RELEASED` paths: no check sees an appended byte there by design,
+   see AC consistency). Each red case names the path.
+5. AC5's end-to-end runs (D6).
+6. `git diff <PR base> <PR head> -- <each frozen path>` is empty, the stamp check passes, no
+   behavior run is made (AC2).
+7. D6 on the exact head, then the whole suite once before the PR opens (OR48(2)).
+
+Guard cases per frozen path, for the flips and the end-to-end runs (A142 D9 steps 5 and 6;
+from the code; QA confirms by the red they produce):
+
+| Path | Cases that go red on one changed byte |
+| --- | --- |
+| `skills/role-contracts/SKILL.md` | S725, S626, S659 |
+| `skills/role-contracts/ORCHESTRATOR.md` | S725, S627, S548, S709, S764, stamp (S323, S335) |
+| `skills/role-contracts/orchestrator-rules.tsv` | S725, S548, S709, S764, S593 |
+| `test/behavior/orchestrator-scenarios.md` | S725, S627, S548, S709, stamp |
+| `test/fixtures/orchestrator-core-pins.tsv` | S725, S627, S548 |
+| `hooks/pre-commit`, `hooks/rules.sh` | S725, S593 |
+| `hooks/git-guardrails` | S725 (pair text only) |
+| `skills/pre-merge-review/SKILL.md` and every other S593 path | S593 |
+
+**D10 — The contract step (AC12).** [A] [A142: replaced by A142 D10; this text is history.]
+Developer's, after QA's last commit: one step in
+`skills/release-branch-workflow/SKILL.md` (a new numbered item under "Completing a release
+branch" is the wrong place, because a tag cut from `main` has no release branch; a short
+section after "Merging the release branch into `main`" fits), and one `## Unreleased`
+bullet in `CHANGELOG.md`. The step lists D9's order, names QA, says `R` is the tag's commit and
+later links stay, and says the step is for spec-driven-guardrails only. The file is not frozen.
+Pins on its text exist elsewhere (s935, s207, s361, and any s741 that #1022 leaves, the 11
+files that name the path today); the Developer's brief names the survivors. The skill is
+symlinked into every adopted project, so an adopter's copy gains a step it cannot use (Q7).
+
+**Commit order and owners.** [A142: replaced by A142's commit order; this table is history.]
+Each commit passes the hook (`check-commit` is
+`./check --no-tests --allow-pending`: S147's sync check, strict-except-pending traceability,
+the adapter and role-name checks), not the tests.
+
+| # | Owner | Content | Why this place |
+| --- | --- | --- | --- |
+| C1 | QA | S1326, S1327 headings and case files, the helper fixture, F115's pending line deleted | the heading and its case file land together (S147); every later marker that names them needs them first; S1326 is red here (no tag or date in the record), S1327 preserved-green |
+| C2 | QA | the six retirements: markers first, then the case and seam deletions, the trims, the re-pointed markers | the chain is still full, so every remaining case stays green; a pure removal of coverage that D6 and S725 still give |
+| C3 | QA | D1-D6, D8: base record, empty chain, `compose`, consumers, four digests, `freeze-resets.md`, the amended clauses, the allow-row removals | one commit, because every consumer reads the one `TABLE` and none is green on the way; its head is the first D6 candidate |
+| C4 | Developer | D10: the skill step and the CHANGELOG bullet | after QA, so that D6 names the survivors of the skill pins; no red test exists, none is written (wording) |
+
+The Developer owns no `test/` file here; the fixtures are QA's by the `qa_tests` line
+(A93 addendum 2, ARCHITECTURE.md:20182), as in the #1065 and #1052 reconciliation. C3 is the
+segment to promote (D6-green on its own); C4 is a second promotion. Open PRs that add a
+`backlog-*-substitutions.json` when the reset is ready are listed by the orchestrator first
+(read-only): each conflicts once in the loader and chain lines and its owner re-registers; its
+pair file stays valid against `R`'s bytes.
+
+**Cases per stage** [A142: replaced by A142's list.] ([U]: I measured no run time; S593,
+S626, S659, S764 and S627 are the likely slow ones and QA's first scratch run times them).
+
+- Test, C1: S1326, S1327. C2: S147, S124 (heavy). C3: S725, S548, S534, S593, S626, S627, S659,
+  S709, S764, S1326, S1327, S323, S335, S147, S124 (S147, S124 heavy).
+- Evidence at `R` (D9 step 1, no edit): the same family plus S849, S855, S1015, S1050, S1111,
+  S1189, S1215, S1110 and S1010-S1019. Heavy lock for the whole step.
+- Developer, C4: the pin cases of the skill that #1022 leaves, S1298, `check-workflow-adapters.sh`;
+  D6: `./check --no-tests` on the clean exact head (heavy), the freeze family and the
+  survivors, then the whole suite once (heavy), as OR48(2) allows.
+
+**Rejected, with the cost.**
+
+- *Per-path bases, to keep `A` (Q6 (b)).* F4: every one of the 21 links carries an `A`-tied
+  path, so the old chain stays whole for five paths and the item's goal is not met. It only
+  resets the three hooks paths and S593's own identity (about 50 of about 200 pairs).
+- *One shared function for every per-pair loop, now.* Five consumers' logic rewritten in the
+  same PR that blesses `R`: AC3's evidence would no longer be about the code that ran before.
+  The place for it is after the first reset, as its own item.
+- *Folding S593's `SUBSTITUTIONS` into the shared chain.* It would remove the second
+  registration mechanism, but S593 asserts the two are disjoint (`:2899`) and every
+  pre-merge-review edit would change places. Not this item.
+- *A generator script (Q3).* Not recommended: a bug in it blesses bytes unseen. A read-only
+  verifier of AC3, AC4 and AC7 is a possible later item; it generates nothing.
+- *An unloaded archive directory for the old files (Q5).* The old files are at `R`
+  (`git cat-file -e`), and D8's file is the record.
+- *Renaming `wip-706-substitutions.*`.* About twenty files and every record change for a name
+  that carries only history.
+
+**Decisions, [M].** [A142] Q4 is D221 option 1: the normal merge approval, asked after the PR
+description holds D8's table and never in advance. Q6 is D220 option 1: all four freeze
+identities (the table base, `A`, the S593 base, S764's D3 arm) move to `R`; S764's gate, guard
+and session arms keep `16ad3aa`. Q7 is one `CHANGELOG.md` bullet, no `CHANGES.md` row, no
+bump. Q6's answer fixes the size of C3. Open: D223 and D224 (A142).
+
+**AC consistency.** [A] A difference is a recommendation for Product, never an amendment.
+
+- **AC1, AC6: four identities and one dynamic base, not three (F1).** AC1 reads "the table base,
+  `A` and the S593 base"; S764's D3 arm moves too, and S709 reads the table base through
+  `merge-base`.
+- **AC4, AC6: the frozen set is wider than nine paths (F2), and one listed path has no
+  one-byte check.** `hooks/git-guardrails` is pair-only for S725 and is one of the four
+  `RELEASED` paths that S593 does not byte-pin: a flipped byte outside the pairs, or an
+  appended byte, is not red there, by design. AC4's "each frozen path, one byte flipped,
+  then one byte added" holds as A142 D9 step 5 words it.
+- **AC7: the list is longer.** It lacks the base table's 20 pairs, S593's inline groups, the
+  rename pins and the `hooks/pre-commit` pairs as rows; and "dropped" must exempt the
+  pair-only invariant of D4, or AC6 breaks.
+- **AC8: more than S725's clause.** S593's three sentences, S627's "retains A" and S725's
+  Given say the same thing (F8). Three more cases (S855, S1110, S240) and one fixture arm
+  (`read-block-762.py`) name a dropped link besides the six scenarios AC8 lists.
+- **AC9 against AC12.** The new step is an instruction that an agent acts on and nothing
+  guards, so #1022's rule makes it group C: a row in S1298, or a script. AC9 says this
+  item edits neither S1298's case nor its table. Product decides: one S1298 row (AC9 changes
+  to "adds one row"), or a recorded group A or B reason (Out of scope says a forgotten reset
+  breaks nothing).
+- **AC5.** The first bullet ("for each frozen path") is reset-time evidence here; the second
+  ("exercised by some case") is S1327. If Product wants the first as a kept case, it costs
+  about 45 heavy runs per CI pass.
+- **AC11 and rule C1.** C1(a) is void after the reset (D5); AC11's "keeps its place by rule C1"
+  means C1(b)-(e). Product may want D5's no-per-link-scenario rule as an AC.
+- **AC2, AC3, AC10, AC12, AC13: none contradicted.** AC3 needs the archive branch and
+  `origin/main` in the scratch clone (the old freeze reads both).
+
+**Violated when:** a freeze fixture resolves a base other than the record's `base` (S764's gate,
+guard and session arms excepted); a frozen path loses its key in `changes`, its strength or
+its `pair_only` pairs; a link merged on or before `R` stays loaded, or a file under test/ still
+names a retired identity; a re-pinned digest is not the SHA-256 of `git show R:<path>`, or a
+digest other than the four changes; the stamp or a frozen byte differs between the PR's base
+and head; S1327 stays green with the omission loop, a count-one assertion or the place refusal
+removed; the reset merges without AC3's green record on `R`; a base moves in any other item.
+
+**Revisit when:** a freeze consumer's loop body is edited while the chain is empty (hoist
+the loops then); the merge-risk panel is decided (Q6); an epic with a release branch is
+tagged (D10 covers it, the first such tag is its first test); a later release's `R..main`
+read (the A142 read of v0.14.0, repeated) shows a link or a frozen-path change that D2 and D4
+did not expect.
+
+**Effort:** QA large: about 15 files edited (a few hundred changed lines), about 40 files
+deleted (the thousands of lines of data are deletions), two new cases, three evidence runs.
+Developer small: about 25-40 lines of skill text and one CHANGELOG bullet. Architect small:
+the A142 re-read (done).
+
+### A142 — The re-read of A141 on `main` fad9c76 and the released commit: #1022's link is the first and only link, D9 gains AC6's path-set evidence and the approval timing, S1326 refuses per-link names, and D10 holds the shape of the skill step with its words pending (#1028; F115; completes A141's re-read; amends A141 D1, D2, D4-D7, D9, D10, the commit order and the cases per stage; applies D220, D221 and the release-notes line of 2026-12-26) — Planning 2026-12-26
+
+**Status.** Planning's final re-read of A141. The plan is Planning run 66
+(https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8088669398).
+Product decided its routes P1-P5 in run 67
+(https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8091073062): P1, P3
+and P4 accepted, P2 accepted with a limit (an edit that only follows a retirement changes no
+expected value and no assertion about a frozen byte), P5 accepted as wording only. The
+maintainer's answers of 2026-12-26 hold (record
+https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8088120447): D220
+option 1, D221 option 1, the S725 sentence as worded, one release-notes line. `R` is
+`bf05422a82c5b402f196a1e4062581be15ab570c`, the commit that carries `v0.14.0`.
+
+**Open with the maintainer (OR43): D223 and D224.** **D223** is the exact words of the skill
+step of AC12 (D10 below). **D224** is the words of three test-rule texts of AC8: S725's Given,
+and a new last bullet in each of S593 and S627 (D7 below). This record carries neither as
+decided. The drafts are in run 66: the step in its section 4, "AC12's skill-step wording"; the
+three texts in its section 2, "For the maintainer" (same URL as the plan). The manager showed
+the step's draft to the maintainer with one phrase of its step 3 changed: "the same comparison
+reports a path that is deliberately removed in a scratch copy" in place of "the same
+derivation reports a path planted out of a scratch copy". Both versions are pending. Nothing in
+this design depends on which words are chosen; only C3b, C4 and C5 wait for them (commit order
+below).
+
+[V2] means read on `main` fad9c76 (#1022, PR #1163), as merged into this branch at `9d291e1`;
+nothing was run, no case, no `./check`. Run 66 read `6c1a28f` (#1022 plus main `0ada4de`), and
+`git diff --stat 6c1a28f fad9c76` prints nothing: the two trees are equal, so every fact that
+run read holds on `main`. Every cite below was read again unless the list "Not re-read" says
+otherwise.
+
+**What the re-read changed in A141's facts [V2].** The finding stands where nothing is said.
+
+- **R and the frozen paths.** `R`'s committer date is 2026-12-26T00:46:37+01:00, which is
+  **2026-12-25 in UTC**, the date D1 records. `git merge-base --is-ancestor R fad9c76` exits 0.
+  `git log R..fad9c76` lists two commits: #1022 (fad9c76) and #1156 (0ada4de).
+  `git diff --stat R fad9c76 -- hooks skills/role-contracts skills/pre-merge-review
+  test/behavior/orchestrator-scenarios.md test/fixtures/orchestrator-core-pins.tsv
+  test/behavior/orchestrator-diff.stamp` prints `skills/role-contracts/SKILL.md | 4 +` and
+  nothing else. #1022's link is the only link after `R`, its only path is `SKILL.md`, and #1156
+  touches no frozen path.
+- **The first link (AC11).** #1022's two `old` texts each occur once in
+  `git show R:skills/role-contracts/SKILL.md` (`git grep -c -F` at `R` prints 1 and 1), and its
+  new text "Which criteria get a test" occurs 0 times there. Its first `old` lay inside #684's
+  `new` and folded into it; at `R` #684's text is the base, so after the reset it is a plain
+  pair. Its loader comment (`wip-706-substitutions.py:53-56`) describes that fold and a place
+  "before #1047 ... and #981, which stays last": QA rewrites the comment with the reset.
+- **F1, identities.** `merge-risk-646.py:40` (`A`), `wip-706-substitutions.py:159`,
+  `temporary-panel-645.py:1624` (`PRESERVATION_BASE`; was :2711), `s764:22` (the base) and
+  `s764:53-54` (the pairs, `assert pairs`), `s709:240-306`. S709 already reads the record's
+  `base` (`s709:281`), so its base needs no edit; its `a['TABLE'][path]` (`:291`) still needs
+  every path as a key (D3). A72 addendum 1's list of bases is at :17516-17517 (was
+  :17509-17510).
+- **F2, pair stores.** 25 JSON files hold 115 pairs: the base table 20, the 22 chain files 90
+  (#1022's 2 among them), #979's 3, #762-pmr's 2. **The dropped total stays 113 pairs in 24
+  files**, because #1022's file stays. #1022 removed 1106 lines of `temporary-panel-645.py`, so
+  every A141 cite into it moved: `SUBSTITUTIONS` :1541-1609 (was :2628-2696), `RELEASED`
+  :1618-1623, `PRESERVATION_BASE` :1624, `PINNED_DIRS` :1625, `HOOK695` :1626-1629, `HOOK979`
+  :1632-1635, the candidates :1692-1694, the disjointness check :1810-1812, the emitter digest
+  :1814-1817 (was :2903-2904), the #762-pmr pair file :1329-1330 (was :2417). Unchanged:
+  `merge-risk-646.py:1237-1258` and :1286-1289, `s725:37-38`.
+- **F3.** `TABLE`'s key set is built at `wip-706-substitutions.py:113-114` (was :107-108);
+  S725 loops over `table['changes']` at `s725:60`.
+- **F4.** 22 links, and the union of the paths they carry that `A` ties is still all of them:
+  `SKILL.md` in 16 (#1022's two pairs are on it only), `ORCHESTRATOR.md` in 11, the rules table
+  and the scenario file in 6 each, `core-pins.tsv` in 2. S627's ties are at
+  `wip-706-substitutions.py:171-177`; its stamp control is :179-186 (was :176-180).
+- **F5.** Unchanged: `s725:14-15`, `wip-promotion-706.py:117-120`, `merge-risk-646.py:1308`,
+  `s709:291`. At the first reset the chain is not empty for `SKILL.md` (D6).
+- **F6, the chain read by name.** `d6-chain-981.py:131-149`, `m7-chain-1065.py:104-130` and
+  `d180-chain-1076.py:92-167` are as read (#1022 did not touch the three). The S1189 arm is the
+  function `s1189()` of `release-ancestry-1052.py`, :1227-1258 (was :1325-1356).
+  `read-block-762.py` is more than an arm: its `d4` check and `pair()` read the #762 pair file
+  (`PAIR_JSON` :25, :48), and its chain arm is :132-137 (was :322-327). `backlog-698-exact.py`
+  (S849's script) pins **#1022's link** too: its pair texts and a place control "after #1010
+  and before #1047, #1131, #1076, #1065 and #981" (:159-181, :283-315). It is deleted with S849.
+  `compose`'s prefix tuple is :96 (was :90). The cases of S1110 and S240 no longer exist (#1022
+  retired them), so A141's `s1110:279` and `s240:70` have no reader left.
+- **F7.** `epic-651.py` holds its behavior baseline at :771 (was :803). It is not contract text.
+- **F8, the clauses that forbid a base move.** Product's count holds on `main`. S593
+  (`TEST-SCENARIOS.md:9601`) has **six** sentences that forbid a move (:9604, :9611, :9612,
+  :9617, :9618, :9620) and **four** that restate `b22b476` as the pin (:9610, :9613, :9614,
+  :9624). S725: heading :13272, Given :13274, Then :13276. S627: heading :11145. A64's
+  "No baseline replacement or freeze removal" is at :12803 (unchanged).
+- **The four digests.** `SNAPSHOTS` is at `stage-selection-647.py:38-74` (was :117-153). The
+  four that move: `ORCHESTRATOR.md` :46, the rules table :47, the scenario file :73,
+  `orchestrator-core-pins.tsv` :74. The other four stay: `lib/markdown.sh` :38,
+  `lib/model-record.sh` :42, `pipeline-override.sh` :45, the stamp :72. S548's restore loop is
+  :792-801 (was :892-902).
+- **Retirements.** The case files of S849, S855, S1015, S1050, S1111, S1189 and S1215 exist.
+  The candidate list shrinks to S855 (S1110, S240 are gone). Ten markers name a retiring
+  scenario: S1111 twice (`TEST-SCENARIOS.md:14255`, :19375), S1050 six times (:17869, :17885,
+  :17901, :17909, :17926, :17935), S1015 twice (:18003, :18011).
+- **S1298.** 39 rows. The number stands in four places: the heading (`TEST-SCENARIOS.md:20726`),
+  the Then-clause's "39 lines" and "all 39 rows" (:20730), and the case's comment (:2) and
+  `EXPECTED_ROWS=39` (:57). Nothing in `check`, `check-commit`, `check-*.sh`, `hooks/`, the
+  workflows, `test/run.sh` or `test/lib.sh` names S1298 or `critical-rules`, so
+  `./check --no-tests` does not run the table.
+- **Allow rows.** `old-role-name-allow.tsv:8` (`temporary-panel-645.py`, 2) and :11
+  (`merge-risk-646.py`, 1); was :8 and :12.
+- **Cases that name a freeze fixture.** The file-level grep of A141 prints 103 files on `main`
+  (130 at d52fab2). Most of the rest name `release-ancestry-1052.py`, which reads the chain
+  only in `s1189()`.
+- **Names of pair files and loader variables.** 16 files outside the pair files name an
+  `AMENDMENTS_<n>` or a `backlog-<n>-...-substitutions` file: the loader; seven cases (S725,
+  S855, S1015, S1050, S1111, S1215 and S1214's comment at :9); eight fixtures (`backlog-698-exact`,
+  `d180-chain-1076`, `d6-chain-981`, `m7-chain-1065`, `merge-risk-646`, `read-block-762`,
+  `release-ancestry-1052`, `temporary-panel-645`). D5 uses this list.
+- **Cites after ARCHITECTURE.md:16530 moved by +7** (main's #1154 correction): read for A72
+  addendum 1 (:17516) and A93 addendum 2's decision on owners (:20189, was :20182).
+  **Not re-read:** the other cites of A141 into `ARCHITECTURE.md` after :16530 (:17543-17547,
+  :18377-18385, :40683-40687) and before it (:12296-12299); QA's rehearsal re-reads them at `R`.
+
+**A141 D1, as amended.** [A] The record's `base` is `R` in full, `tag` is `v0.14.0`, `date` is
+**2026-12-25**, and `base_provenance` is one sentence that names A141, A142, #1028 and the
+three retired identities in 7-character form (`255040e`, `5117885`, `b22b476`). It names no
+`16ad3aa`: S764's behavior arms keep that pin, and S1326 finds `16ad3aa` only as a 40-hex
+literal (below), so a short form in prose would be harmless, but the record should not suggest
+that it moved. S1326 has **two arms**:
+
+- **Base arm** (A141 D1): the record's fields; no retired identity in any file of
+  `test/cases/` or `test/fixtures/` except `test/fixtures/freeze-resets.md`; `16ad3aa` as a
+  40-hex literal only in S764's case; no case or fixture names an `archive/` ref. A retired
+  identity is found as its 7-character prefix plus 33 hex digits, so that S1326's own source
+  holds no such literal. [A142 addendum 1 replaces the scope of the two probes in this bullet
+  (identity and archive ref): they run over the freeze's readers, not over every file, and the
+  archive probe looks for `origin/archive/` and `archive/646-pin`, not a bare `archive/`. It also
+  replaces the red-before-green line below for the base arm and adds commit C1b. The rest of this
+  bullet stands.]
+- **Registration arm** (AC14; P3; priced in run 66 at about 15 lines; in-process, light, no
+  `git`). It scans `test/cases/*.sh` and every `*.py` and `*.sh` under `test/fixtures/`, except
+  `test/fixtures/wip-706-substitutions.py` (the loader), for `AMENDMENTS_[0-9]+` and
+  `backlog-[0-9]+(-[a-z0-9]+)*-substitutions`, and fails with the file and the name. JSON, `.md`
+  and `.tsv` files are not scanned: the pair files, the record and `freeze-resets.md` (whose
+  rows name pair files at `R`) are data. Controls: a scratch case that names a loader variable
+  and one that names a pair file are each refused with the file named; their twins without a
+  name, and a scratch copy of the loader, pass. The control strings are put together at run
+  time, so S1326's own bytes name no pair file. **Known limit:** a pin that names a link by its
+  number only (for example `1022 in [n for n, _ in AMENDMENT_CHAIN]`) passes the scan; AC14
+  makes it a `design` finding against F115 (OR17).
+- **On the reset head** the registration arm finds nothing. Today it finds the 15 files of the
+  last list above: eight are deleted by D7 (S1015, S1050, S1111, S1215, `backlog-698-exact`,
+  `d180-chain-1076`, `d6-chain-981`, `m7-chain-1065`), seven are edited (S725, S855 or its
+  retirement, S1214's comment, `merge-risk-646`, `read-block-762`, `release-ancestry-1052`,
+  `temporary-panel-645`).
+- **Red-before-green:** both arms are red at C1 (no tag or date in the record; 15 files name a
+  pair file) and green at C3.
+
+**A141 D2, as amended: the first link.** [A] After the reset
+`AMENDMENT_CHAIN = ((1022, AMENDMENTS_1022),)`: the other 21 loader lines, their files and
+their entries go (the count 21 is unchanged, because #1022 is the 22nd link and stays). Nothing
+else in `compose` changes but the removal of `through`, its assertion tuple and the `break`.
+**S1327's seam.** The shared functions read the module names `BASE_TABLE`, `AMENDMENT_CHAIN` and
+`TABLE`. `runpy.run_path` returns a copy of the module's names, so a copy cannot be patched;
+S1327 loads the loader into a private namespace and sets those names in `compose.__globals__`
+(the functions' live namespace), then runs `compose`, `apply`, `restore` and `controls`. No
+parameter is added to `compose`, because AC3's argument is that the new code is the old code with
+its data removed. Falsifying check: `git log --oneline R..<main> --
+'test/fixtures/backlog-*-substitutions.json'` lists exactly the links that stay (today the one
+commit fad9c76); `compose` of `SKILL.md` over `R`'s bytes applies each `old` once and equals
+the working file's bytes.
+
+**A141 D4, as amended.** [A] The expected bytes of `skills/role-contracts/SKILL.md` become `R`'s
+bytes plus #1022's two pairs (the `R`-to-head diff of that file is those 4 lines).
+`ROLE_CONTRACTS_SUBSTITUTIONS`, the two rename pins and S725's `AFTER_TABLE` drop, because `R`
+already carries them. A141's list of what is dropped stands: the 21 chain files (all links but
+#1022's), #979's and #762-pmr's pair files, the base table's pairs but the pair-only ones, and
+S593's inline groups. The four moving digests are at the cites above; each new digest is the
+SHA-256 of `git show R:<path>` and the "Previous ... snapshot" comment pattern is kept. The
+allow rows at `old-role-name-allow.tsv:8` and :11 go in the same commit as the pairs they
+allow **only if the fixture then holds no retired name**: QA counts the hits after the edit, and
+a row with zero hits is stale and fails `./check` (S756), while a row above the count is allowed.
+
+**A141 D5, as amended.** [A] C1(a) is void and C1(b)-(e) stand (A141). The first link after the
+reset is #1022's and takes the only place. A link merged after a reset adds a pair file, a
+loader line and a chain entry and nothing else; the registration arm of S1326 enforces the
+part about names (above).
+
+**A141 D6, as amended: the first reset.** [A] At the first reset the chain holds one link, on
+`SKILL.md`. The real-pairs loops of S725, S626 and S659 run once on #1022's two pairs for that
+path. The other seven paths have no pair, so they take the synthetic inputs and the reset-time
+evidence as A141 says. S626 and S659 drop the `unmodified-A` variant, as A141 says. At the first
+reset it would still differ from the expected bytes, but with an empty chain it equals them
+(`merge-risk-646.py:1308`), and a variant that is right for one chain state only cannot be reused
+by the next release. What stands in its place for `SKILL.md`: the `extra-byte` and one-byte
+variants, the omission loop of `controls`, and AC5's reset-time mutants (one pair omitted).
+**S1327 is red at C1 and green at C3**, not green at once (A141 said so): the old `compose`
+takes `through`, and S1327 calls the end-state `compose(path)`.
+
+**A141 D7, as amended.** [A]
+
+- **The clauses.** S725's Then-clause is the sentence the maintainer confirmed, byte for byte,
+  and A142 never rewords it (the grep of that sentence over S725's section prints 1, and it is
+  the only change to the Then-clause). A141 D7's paraphrase ("this reset ... with AC3's proof")
+  is void: the confirmed proof is AC3 plus AC4. **D224 (pending)** covers the other three
+  texts: S725's Given (now "anchored to 97a3a61", which went stale at #750), a new last bullet
+  in S593 and one in S627. Each carries the confirmed exception and no more. The drafts are
+  run 66's, section 2. S593's ten sentences (six and four, above) are not patched one by one:
+  the bullet says that they are read with the exception, the form the file already uses
+  ("Amended by #750 ... stay as written below"). Falsifying check: every hit of
+  `does not move|baseline replacement|retain A|b22b476|5117885|97a3a61` in S593, S627 and S725 is
+  inside an "Amended by #1028" sentence or is listed in the PR as history.
+- **Retirements.** Six scenarios as A141 says (S849, S1015, S1050, S1111, S1189, S1215), each
+  with its heading, `**Covers:**` and Given/When/Then unchanged and one review-only marker. S855
+  is QA's call (its chain arms are `s855:13-20`).
+- **S1109 counts its cases (P2).** `s1109_leak_witness_for_the_cases_of_this_item.sh:84`
+  requires 15 scenarios, and S1111's case is one of the 15. Deleting it turns S1109 red. QA edits
+  the threshold and its message in the same commit as the retirement (C2) and lists the edit in
+  the PR. `s742` and `s1214` name S849, S1215 and S1111 in comments only, and
+  `d180-wording-1076.py:11-12` names S1215 and S849 in its docstring: they stay. S1214's comment
+  at :9 names `backlog-1076-substitutions.json` and is edited, because S1326 would refuse it.
+  QA greps each retired ID and file name over `test/` and classifies each hit as counts, runs or
+  mentions.
+- **Fixtures.** QA deletes `d6-chain-981.py`, `m7-chain-1065.py`, `d180-chain-1076.py` and
+  `backlog-698-exact.py`. QA trims `release-ancestry-1052.py` by the function `s1189()` only
+  (the release-ancestry modes stay), and `read-block-762.py` by its `d4` group, `pair()`,
+  `PAIR_JSON` and the chain arm; the `policy` and `policy-text` groups that S1019 uses stay.
+- **Markers.** The ten markers above are re-pointed to a guard that has a claiming case, or the
+  rule gets an S1298 row, markers first and the deletion after (S147 refuses a guard with no
+  case).
+- **New scenarios.** S1326 and S1327, each with its case file in the commit of its heading
+  (S147); `S1328-S1333` stay unused. QA deletes F115's `**Covered by:** pending (#1028)` line in
+  that commit.
+
+**A141 D8, unchanged.** The rows are the dropped links (21), the base table's 20 pairs, S593's
+inline groups, `ROLE_CONTRACTS_SUBSTITUTIONS` with the rename pins, and the #762-pmr and #979
+files: 113 pairs in 24 JSON files plus the inline groups. #1022's link is not a row; it stays.
+
+**D9 — The reset, in order, and what each proof gives (AC2-AC7, AC10-AC13; replaces the list
+of A141 D9).** [A] Every step has an output that the PR shows.
+
+0. **Rehearsal (AC11), QA's first act.** Steps 1-7 once in a throwaway full clone: a scratch
+   branch from `R`, the archive branch and `origin/main` fetched. It changes no file of the
+   PR. The PR records what it showed: consumers found beyond A142's list, the run time of each
+   freeze case, the four digests, the size of the deletion diff. AC3's red stops the reset,
+   whatever the rehearsal found.
+1. **The old freeze at `R`, unchanged (AC3).** In a fresh full clone at `R`, with every ref the
+   old freeze reads fetched and no fixture edit: the freeze family exits 0. The family is
+   derived by grep at `R`'s own tree, never from `main`'s list: cases that #1022 retired still
+   exist at `R` and belong to it. Every hunk of `git diff <that path's old base> R -- <frozen
+   path>` belongs to a row of AC7's list. [A142 addendum 3 narrows this sentence to the paths
+   that the old freeze compared byte for byte; the three kinds it leaves out are named there,
+   with their covers.] A red case, or a hunk that belongs to no row, stops
+   the reset (OR19); nothing is re-pinned to make it pass. The orchestrator logs the commands,
+   `R`'s full SHA and the results (OR46 (a)).
+2. **QA's commits** C1-C3b (commit order below), on the WIP branch merged with `main`.
+3. **What is a command on `R`.** For each of the four paths, `git show R:<path>` into a file and
+   `shasum -a 256` on that file (AC4); for each path of each row of AC7's list,
+   `git cat-file -e R:<path>`. The PR lists each command and its result.
+4. **AC6's path-set evidence (new; the separate evidence of D221).** One read-only comparison,
+   QA's script, on the PR base and on the reset head: the key set of `TABLE`, S593's candidate
+   set (`temporary-panel-645.py:1692-1694`) and its `RELEASED` set, S725's pair-only set, each
+   path with its strength (whole file, pair-only, released). The two outputs are equal. The same
+   comparison on a scratch copy of the head from which the `orchestrator-core-pins.tsv` key is
+   deliberately removed from the record's `changes` reports that path as lost. A comparison that
+   reports no difference there cannot see a loss, and this step fails. It needs the head, so it
+   follows C3, and it comes before the heavy steps.
+5. **Flips.** Scratch copies of the head, one path at a time: one byte flipped inside the path
+   (for the pair-only `hooks/git-guardrails`, inside a pair's new text), then one byte added
+   (not for pair-only or `RELEASED` paths: no check sees an appended byte there, by design).
+   Each red case names the path. If this does not fit the heavy lock, the PR names the sample
+   and why (AC4).
+6. **AC5 end to end.** For each frozen path, in a scratch copy: a synthetic link registered the
+   way a real one is (pair file, loader line, chain entry), the cases that guard the path
+   (table below) accept it, and each of the three mutants and the edit with no link are
+   refused. For `SKILL.md` the synthetic link sits beside #1022's real one.
+7. **AC2.** `git diff <PR base> <PR head> -- <each frozen path>` is empty, the stamp is
+   unchanged and its check passes, and no behavior run is made.
+8. **D6 on the exact head, then the whole suite once** before the PR opens (OR48(2)).
+9. **Approval timing (D221 option 1, AC13).** The PR description holds AC7's table, AC3's record
+   (commands, `R`'s full SHA, results), AC4's commands, AC6's evidence and the rehearsal's
+   summary; the Review brief names them. Review runs at thorough depth, and no finding takes
+   the trivial-fix route (T5: a guard change). The merge approval is asked once, only then,
+   never in advance, and no advance autonomy applies. A commit after the approval lapses it
+   (OR11).
+
+The table of guard cases per frozen path in A141 D9 stands.
+
+**D10 — The contract step (AC12; replaces A141 D10).** [A] The shape is decided here. The
+words are the maintainer's.
+
+- **Pending: D223.** The step's exact words. The draft is run 66, section 4 (URL under
+  Status), with the manager's one changed phrase (Status). No version is decided. The
+  maintainer's accepted words come from the decision record on #1028, as the S725 sentence did;
+  A142 does not copy them, and QA and the Developer take them byte for byte.
+- **Pending: the `CHANGELOG.md` line.** One line under `## Unreleased` (Q7, decided). AC12
+  reserves its words too, and no decision ID covers them yet: the orchestrator may add them to
+  D223's card. The Developer writes no line before they are answered.
+- **Where.** A new second-level section of `skills/release-branch-workflow/SKILL.md` between
+  the section "Merging the release branch into `main`" (:223) and the section "GitHub won't
+  auto-close issues for you here" (:244): a tag cut from `main` has no release branch, so the
+  step is not an item under "Completing a release branch". The file is not frozen.
+- **What any version of the words must satisfy.** These constraints hold for the draft and for
+  the manager's change alike. If accepted words break one, QA reports a `design` finding
+  against this record (OR17) and the Architect decides whether the constraint or the words give.
+  1. It names each proof by what it shows (the old freeze green on `R`, the digests, the
+     path-set comparison, the flips, a registered synthetic change, the empty frozen-path diff
+     and the stamp check) and never by a step number of this record or a scenario ID.
+  2. It uses the record names `test/fixtures/wip-706-substitutions.json` and
+     `test/fixtures/freeze-resets.md`, and it does not contradict the confirmed S725 phrases: "the
+     commit that carries the release tag on `main`", "exits 0 on that commit with no fixture
+     edit", "SHA-256 of `git show <that commit>:<path>`".
+  3. It states D221: the merge approval is asked only once the description holds the list of
+     what is dropped, never in advance.
+  4. It says "restart the freeze", never a bare "the reset": that file already uses "the reset"
+     for the context reset (:237). It carries the precedent sentence "This applies in
+     spec-driven-guardrails only." (:240 is the model) and repeats neither anchor prefix of the
+     S1298 rows s575.1 and s575.2 (`p:**Membership amendment`, `p:In the existing Pipeline log,
+     record the child count`).
+  5. Each of the three claims the S1298 row pins (R is the commit that carries the tag; the old
+     freeze is green on R with no fixture edit before anything is re-pinned; no frozen byte
+     changes) stands as one clause, so that QA can put a negation inside a key term: the row's
+     free text may hold no `not`, `no`, `never`, `nor`, `without` or `cannot`.
+  6. It holds no scenario ID, case name, count, link number, SHA or archive-branch name. The
+     skill is symlinked into every adopted project, so a text that changes at every release
+     would reopen Q7 each time.
+- **The Developer's brief names the survivors.** On `main` the tests and fixtures that name the
+  skill are: cases `s333`, `s336`, `s361`, `s774_s779`, `s1078`, `r2_pending_after_fresh_adoption`;
+  fixtures `backlog-807-text.py`, `d180-wording-1076.py`, `lme-858.py`, `marker-corpus.jsonl`,
+  `merge-risk-646.py`, `release-ancestry-1052.py`, `review-findings-734.py`,
+  `critical-rules.tsv`. The step adds a section and edits no existing line, so the brief names
+  the ones that read a heading list or a file size, plus S1298, `check-workflow-adapters.sh`
+  and the pins on `hooks/git-guardrails`, `policy/WORKFLOW.md` and the Codex copies, which
+  also name the skill.
+
+**Commit order and owners (replaces A141's).** Each commit passes the hook (`check-commit` is
+`./check --no-tests --allow-pending`). The Developer owns no `test/` file here (A93 addendum 2,
+`qa_tests`).
+
+| # | Owner | Content | Waits for | Head state |
+| --- | --- | --- | --- | --- |
+| C1 | QA | S1326 (both arms) and S1327 headings and case files, the helper fixture, F115's pending line deleted | nothing | S1326 and S1327 red |
+| C2 | QA | the six retirements: markers first, then the case and seam deletions and trims; S1109's count and S1214's comment; the retired-ID classification | nothing | as C1 |
+| C3 | QA | D1-D6, D8: record, chain, `compose`, consumers, four digests, `freeze-resets.md`, the S725 Then-clause (confirmed words), the allow-row removals | nothing | green; first D6 candidate |
+| C3b | QA | the three texts of D224: S725's Given, S593's bullet, S627's bullet | **D224** | green |
+| C4 | QA | the S1298 row and its control; the number 39 becomes 40 in the heading, the Then-clause, the case's comment and `EXPECTED_ROWS` | **D223** | S1298 red until C5; `./check --no-tests` green |
+| C5 | Developer | the skill step and the `CHANGELOG.md` line, byte for byte | D223 and the line's words | green |
+
+- **Promotion.** The first promoted head carries C3b (the PR opens there), so that no promoted
+  head holds code that contradicts S593's or S627's text. C4 is never a promoted head alone. C5
+  is the second promotion, and AC9's rule holds: the row and the step reach every promoted head
+  together.
+- **What QA can start now.** C1, C2 and C3: none of their words waits for the maintainer. C3b
+  waits for D224, C4 for D223, and C5 for D223 and the line's words. If an answer changes one
+  word, only that text changes.
+- **Falsifying check for C4 and C5.** At C4 the S1298 case reports `critical-rules: <id>:
+  pattern does not match its section` or `section not found`; at C5 it is green and
+  `critical-rules.py list` prints 40 lines.
+
+**Cases per stage (replaces A141's).**
+
+- C1: S1326, S1327 (both red), S147, S124 (heavy). C2: S147, S124, S1109, S1296, S1297, S1298
+  and the ten markers' guards.
+- C3: S725, S548, S534, S593, S626, S627, S659, S709, S764, S1019 (the `read-block-762.py`
+  trim), S1326, S1327, S323, S335, S147, S124, S1109 and the cases that load
+  `release-ancestry-1052.py` (S1165-S1213, once, because the trim edits the file they load).
+- Evidence at `R` (D9 steps 0 and 1, no edit): the family derived by grep at `R`'s own tree;
+  its core is S725, S548, S593, S626, S627, S659, S709, S764, S849, S855, S1015, S1050, S1111,
+  S1189, S1215, the stamp cases and the cases of the read-restriction text that #1022 retired
+  and `R` still has. Heavy lock for the whole step.
+- C4: S1298. C5: the pin cases of D10, S1298, `check-workflow-adapters.sh`; then D6 on the clean
+  exact head (`./check --no-tests`, heavy), the freeze family and the survivors, then the whole
+  suite once (heavy), as OR48(2) allows.
+
+**Rejected, with the cost.**
+
+- *`unmodified-A` kept, conditional on a non-empty chain.* A branch whose other side no release
+  state runs rots; the replacement arms above cover `SKILL.md`.
+- *A `chain` parameter on `compose` for S1327.* It edits the code that AC3 proves on `R`.
+- *A registration scan that also reads `.md`, `.tsv` and JSON.* `freeze-resets.md` must name
+  pair files; the loader is the one reader of the pair files.
+- *The three texts of D224 inside C3.* It would hold C3's evidence, which needs no words, behind
+  the maintainer's answer.
+- *Words for D223 or D224 in this record.* They are the maintainer's (OR43); a draft here would
+  read as a decision.
+
+**AC consistency.** [A] No AC is contradicted or narrowed. Three recommendations are for
+Product, one for the orchestrator:
+
+- **AC10 (P2).** The examples of an edit that only follows a retirement are a count and a list
+  of retired IDs. S1214's comment that names `backlog-1076-substitutions.json` is the same kind
+  of edit: S1326's scan would refuse it, and it changes no assertion. Product may add "a comment
+  that names a retired file" to the examples; the limit is unchanged.
+- **AC8.** "Trims the arm of `read-block-762.py` that names a dropped link" is the group `d4`,
+  `pair()`, `PAIR_JSON` and the chain arm (F6): within the AC's words, but larger than
+  "an arm". No change; the brief says so.
+- **PRD F115** reads "21 links today" and `Status: PROPOSED`, and does not state P3's refusal in
+  S1326 (Product noted the last). Product edits it.
+- **For the orchestrator: the `CHANGELOG.md` line's words** (D10) have no decision ID.
+
+**Violated when:** a clause that forbids a base move reads without the exception, or S725's
+Then-clause differs from the confirmed sentence by one byte; the chain after the reset lacks
+#1022's link, or holds a link merged on or before `R`; the AC6 comparison reports no loss for a
+key removed in a scratch copy; S1326's registration arm accepts a scratch case that names a
+pair file; a promoted head lacks C3b; the step on `main` differs from the words the maintainer
+accepted, or holds a scenario ID, a count, a SHA or the archive branch; the merge approval is
+asked before the PR description holds AC7's table; a D223 or D224 text is taken from a draft.
+
+**Revisit when:** D223 or D224 is answered with a changed word (that text only, then C3b, C4 and
+C5); the next release's `R..main` read shows more than one link or a frozen path other than
+`SKILL.md`; a pin that names a link by number evades S1326 (the registration arm needs a
+second pattern); the S1298 table's size changes again before the Developer's commit.
+
+**Effort:** Architect small (this re-read, done). QA large as A141, plus C3b and C4: about 10
+lines of scenario text, one table row with its control and four numbers. Developer small: the
+step and one line.
+
+### A142 addendum 1 — S1326's identity and archive probes run over the freeze's readers, not over the tree: the two #1035 trial fixtures and the resource-cleanup cases pass untouched, and C1b adds the probes before C3 (#1028; F115; ruling on QA's OR19 finding of 2026-12-26; amends A142 D1's base arm, its red-before-green line and the commit order) — Planning 2026-12-26
+
+**Status.** A ruling on a `design` finding, severity medium, verdict CONFIRMED, in QA's Test report
+of C1 and C2 (section "OR19 stop (partial): S1326's identity and archive scan",
+https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8092053778). QA held the
+probes back, so nothing was reverted and there is no patch to save (A12). The finding is right,
+and the cause is A142's: this addendum replaces the scope of A142 D1's two probes.
+[V3] means read at `870587649af185629b0e3737dc83c4a95f2ab3d0` (QA's C2, the branch head); nothing
+was run, no case and no `./check`.
+
+**Re-check [V3].** QA's two greps print what QA reports.
+
+- **Identities.** `(255040e|5117885|b22b476)` plus 33 hex digits, and `16ad3aa` plus 33 hex
+  digits, over `test/cases` and `test/fixtures`, hit seven files. Five are the freeze:
+  `s764_link2_not_yes_unchanged.sh:22`, `temporary-panel-645.py:1624` (S593's base),
+  `wip-706-substitutions.py:159` (`A`), `wip-706-substitutions.json:2` (the table base) and
+  `merge-risk-646.py:40` (`A`). Two are not: `merge-risk-run-1035/matrix.py:512-513` and
+  `merge-risk-v2/run-1035/oracle.json:361,373`. They hold `16ad3aa` and `b22b476` as the real
+  heads of PR #765 and PR #675 in the #1035 trial (the oracle's samples `pr-765` and `pr-675`;
+  the commit list that `build_repos` checks). They are commits named as data, not bases, and no
+  C3 edit of the freeze can remove them.
+- **Archive refs.** A bare `archive/` hits `s737_resource_git_checks.sh` (:42, :63, :131, :154),
+  `s739_resource_due_events.sh` (:46, :80, :137-:140) and
+  `s1105_cleanup_after_the_merge_end_to_end.sh` (:365, :719): the scratch `archive/<n>-...` refs
+  of the resource-cleanup checks. It also hits `backlog-726-substitutions.json:12` and
+  `backlog-1065-substitutions.json:6`, contract prose that C3 drops with its chain files.
+  `origin/archive` and `646-pin` occur in no file of `test/cases`, `test/fixtures`,
+  `test/lib.sh`, `test/run.sh`, `.github`, `check`, `check-commit`, `lib`, `hooks` or `policy`.
+  The freeze's pin ref is named nowhere any more.
+- **Who names the loader.** `wip-706-substitutions` occurs in eleven files: the cases s627,
+  s709, s725, s764, s855, s1326 and s1327, and the fixtures `temporary-panel-645.py`,
+  `merge-risk-646.py`, `stage-selection-647.py` and `freeze-synthetic-1028.py`. Neither trial file
+  is among them, and the resource cases name neither the loader nor the record.
+- **A rule by frozen path fails.** `matrix.py:6273`, `:8607` and `:8827` name `hooks/rules.sh`,
+  a key of the record's `changes` object. A reader defined as "names a frozen path" would take
+  `matrix.py` in, with the same two literals.
+
+**Where A142 went wrong.** A141 D1 says that no retired identity occurs "in a freeze fixture or
+case" and that no "freeze fixture or case" names an `archive/` ref, and AC1 says "no freeze
+fixture or case carries a base of its own". A142 D1's base arm dropped the word "freeze" ("any
+file of `test/cases/` or `test/fixtures/`", "no case or fixture"), and I did not run the grep over
+the tree. Read as written, the arm could never go green. This is my slip, not a gap in AC1.
+
+**AC1 does not change (no route to Product).** Its words already limit the clause to the freeze's
+own fixtures and cases. The ruling gives "freeze fixture or case" a meaning that a case can test.
+
+**Ruling.** [A]
+
+1. **Readers.** A file is a *freeze reader* if it is `test/fixtures/wip-706-substitutions.py` (the
+   loader), `test/fixtures/wip-706-substitutions.json` (the record), or any other file of
+   `test/cases/` or `test/fixtures/`, at any depth and with any suffix, whose text contains the
+   string `wip-706-substitutions`. It is read as text, undecodable bytes replaced.
+   `test/fixtures/freeze-resets.md` is not a reader: it is the ledger, and it names the retired
+   identities in full. "Reader" is AC1's own word ("S709 and every other reader takes its base
+   from that one record"): a file takes its base from the record through the loader, so it names
+   the loader or the record. S1326 builds the set from the tree at run time. It holds no list of
+   files and no list of exemptions.
+2. **Identity probe.** A reader that contains a retired identity (`255040e`, `5117885` or
+   `b22b476` plus 33 lowercase hex digits) is refused, naming the file and the 7-character prefix.
+   A reader that contains `16ad3aa` plus 33 hex digits is refused unless it is
+   `test/cases/s764_link2_not_yes_unchanged.sh`: A142 D1's reading of AC1's "behavior arms of S764"
+   at file level stands. The prefixes are the only form S1326 holds; the full literals are never
+   in its source. S1326, S1327 and `freeze-synthetic-1028.py` are readers (they name the loader),
+   so the probes read them too, and each must hold no retired 40-hex literal, no `16ad3aa` plus 33
+   hex digits and no `origin/archive/`: the control strings are put together at run time.
+3. **Archive probe.** A reader that contains `origin/archive/` or `archive/646-pin` is refused,
+   naming the file. AC1 says "reads an `origin/archive/*` ref", and the freeze's old pin ref was
+   `archive/646-pin-5117885`, read through the `origin/` namespace. A142's bare `archive/` meets
+   other things (the scratch refs and the two pair files above).
+4. **Unchanged.** The record arm, the registration arm (which scans every case and every `.py`
+   and `.sh` fixture at any depth, readers or not: a pair file's name is wrong anywhere) and the
+   rest of A142 D1 stand.
+
+**Why this boundary.** A reader takes its base from the record, so a base literal in a reader is
+"a base of its own", which AC1 forbids. A file that is not a reader has no base to take. The
+trial files name two commits as data about PRs. It is also the boundary that keeps working: at
+each release the retiring base joins the retired set, and a later trial or lab fixture can name
+that commit as a real head again, as these two do now. They then pass because of what they are,
+and nobody edits S1326 or the fixture.
+
+**Known limit.** A freeze check that carries a base of its own and is neither the loader nor the
+record nor names either passes both probes. Its text cannot be told from a trial file's by any
+rule tried here (the frozen-path rule is the one above), AC1 still binds it, and Review reads for
+it. The probes check what AC1 lists for the freeze's readers; they do not claim more.
+
+**Falsifying check** (QA's sub-check of C1b; strings built at run time).
+
+- **Real tree.** At C1b the identity probe is red and names exactly four files:
+  `wip-706-substitutions.json` (`255040e`), `wip-706-substitutions.py` (`5117885`),
+  `merge-risk-646.py` (`5117885`) and `temporary-panel-645.py` (`b22b476`). It names neither
+  `s764_link2_not_yes_unchanged.sh` nor `matrix.py` nor `oracle.json`, and the archive probe finds
+  nothing. On the reset head (C3 and every later commit) both print nothing, and `git diff --stat
+  <PR base> <PR head> -- test/fixtures/merge-risk-run-1035 test/fixtures/merge-risk-v2
+  test/cases/s737_resource_git_checks.sh test/cases/s739_resource_due_events.sh
+  test/cases/s1105_cleanup_after_the_merge_end_to_end.sh` prints nothing.
+- **Refused in scratch trees, each with the file named:**
+  - a case that names `wip-706-substitutions` and holds each of the three retired identities as
+    40 hex digits (three trees);
+  - the same in a `.py` fixture in a subdirectory and in a JSON file;
+  - a scratch loader and a scratch record, at the real paths, that hold a retired identity
+    without naming themselves;
+  - `16ad3aa` plus 33 hex digits in a reader other than S764's case;
+  - a reader that contains `origin/archive/646-pin-` and digits, and one that contains
+    `archive/646-pin` alone.
+- **Accepted in scratch trees:**
+  - `16ad3aa` plus 33 hex digits in a file at S764's case's path;
+  - the trial shape: a file that names neither the loader nor the record, holding the three
+    retired identities and `16ad3aa` as 40-hex literals, and the same file also naming
+    `hooks/rules.sh`;
+  - a reader with no retired identity, a reader that holds an unrelated 40-hex SHA, and one that
+    holds a retired identity in its 7-character form;
+  - `freeze-resets.md` naming the loader, the three retired identities and `16ad3aa` in full;
+  - a reader that holds a scratch ref `archive/726-x`, and a non-reader that holds
+    `origin/archive/x`.
+- **The readers follow the tree.** A scratch file becomes a reader by gaining the string
+  `wip-706-substitutions` and stops being one by losing it, with its other bytes unchanged.
+
+**What QA does, and in which commit.** C1b, a small commit on top of C2 and before C3. It
+completes S1326's case file (the probes and their controls; the header comment's "held back"
+lines go) and S1326's text in `TEST-SCENARIOS.md` (the sentence "Held back for the Architect's
+ruling" goes; the readers' definition, the controls and the counterexamples come in; the
+red-before-green line names the four files). It touches nothing else: not `matrix.py`, not
+`oracle.json`, not the three resource cases. Why not in C3:
+
+- C3 turns S1326 green in the same commit, so the probes would never be seen red against the
+  files they guard. C1b shows them red on the four real files.
+- C3 is the commit that no case is green on the way to, and D9's evidence reads its diff; a new
+  probe among the file edits is hard to see.
+- The orchestrator's constraint: it lands before C3.
+
+Head state after C1b: S1326 red (record, registration, four readers), S1327 red. Cases at C1b:
+S1326, S1327, S147 and S124 (heavy: the scenario text changes).
+
+| # | Owner | Content | Waits for | Head state |
+| --- | --- | --- | --- | --- |
+| C1b | QA | S1326's identity and archive probes with their controls, and the scenario text that says what a reader is | nothing | S1326 and S1327 red |
+
+**Rejected, with the cost.**
+
+- *Exempt the two trial files, or their directories, by name.* A second list beside the scan.
+  Every new trial and every move of one edits S1326, and each release makes it likelier that a
+  trial names the retiring base as a real head.
+- *Readers by frozen path.* `matrix.py` is a reader by that rule (above), so the same failure.
+- *A table of allowed files in `freeze-resets.md`.* It works, but each reset must then bless data
+  files that the freeze never reads, and a data file's edit silently widens the check. Kept as the
+  fallback (Revisit).
+- *Drop the identity probe.* AC1's "no base of its own" would rest on Review alone, which is the
+  regrowth this reset is meant to stop.
+- *A bare `archive/` probe over the readers.* A reader that cleans up a scratch ref would be
+  refused for a different thing than the freeze's old read.
+
+**AC consistency.** None: no AC is contradicted or narrowed. AC1's second bullet gets a mechanical
+reading and its "reads an `origin/archive/*` ref" is checked as `origin/archive/` and
+`archive/646-pin`. Two limits are A142's and are named so that Product can object to either: the
+`16ad3aa` allowance is S764's whole case, not its three behavior arms, and the probes do not see a
+freeze check outside the readers (Known limit). A141 D1's claim that S1326 subsumes S849's second
+block holds for the readers, which are the only files that resolve the freeze's base.
+
+**Violated when:** S1326's base arm accepts a scratch reader that holds a retired 40-hex
+identity, `16ad3aa` plus 33 hex digits outside S764's case, or `origin/archive/`; it refuses a
+scratch file that names neither the loader nor the record, or a file of S737, S739 or S1105; the
+readers or the exemptions are a list in S1326's source; the PR edits `matrix.py`, `oracle.json` or
+one of the three resource cases so that the arm passes; the probes land in C3 and not in C1b.
+
+**Revisit when:** a reset's read finds a retired identity in a file that is not a reader but does
+the freeze's work (widen the readers); a reader needs a retired identity (then the ledger table
+above, not a name in S1326); the next reset retires `bf05422` (the base now). How S1326 gets that
+fourth prefix, by a tuple edit in that reset's PR or by reading the ledger, is not decided here
+and #1028 does not need it.
+
+**Effort:** Architect small (this addendum). QA small: two probes with about 12 controls in S1326's
+case and 6-8 lines of scenario text. Developer: none.
+
+**Read.** A141 and A142 (`ARCHITECTURE.md`, D1, D2 and the commit order), QA's report above and
+#1028's live body (AC1). Beyond that scope, read-only: S1326's case file and its scenario text,
+`wip-706-substitutions.py` (:9, :113-:114, :159), the record's keys, the lines named above of
+`matrix.py`, `oracle.json`, `merge-risk-646.py` and `temporary-panel-645.py`, the trial
+directories' file lists, and greps over `test/cases`, `test/fixtures`, `.github`, `lib`, `hooks`,
+`policy`, `check` and `check-commit`. Nothing was run.
+
+### A142 addendum 2 — S593's `593/released/lost/<path>` control builds its mutant from overridden bytes and gains an accepting arm, so both halves of the release kill their mutants at any base; S593's text, `RELEASED` and `released/set` stay as written; C3c follows C3 (#1028; F115; ruling on QA's OR19 stop at C3 of 2026-12-26; amends A141 F5 and A142 D6's list of guards, the commit order and the cases per stage) — Planning 2026-12-26
+
+**Status.** A ruling on a `design` finding, severity medium, verdict CONFIRMED, in QA's Test report
+of C3 (section "OR19 stop: S593's `593/released/lost/<path>` controls",
+https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8093555719). QA left the
+control byte-identical and committed the rest of C3 as a checkpoint, so nothing was reverted and
+there is no patch to save (A12). C3 (`41016eb`) is **not** a D6 candidate: S593 and S819 exit 1
+(four `593/released/lost/<path>` lines; S819 runs S593). The finding is right, and the gap is
+A141 F5's and A142 D6's: this addendum adds the guard to D6's list. [V4] means read at `41016eb`;
+no case and no `./check` was run, and the only commands were two read-only `git diff --stat`.
+
+**Re-check [V4].**
+
+- **The control.** `temporary-panel-645.py:1234-1237` removes one path from `RELEASED` and expects
+  `593/protected-byte/<path>` in `byte_problems(fewer, SUBSTITUTIONS)`. `byte_problems`
+  (:1158-1173) pins the candidates that are not released and compares each one's tree bytes (or
+  its override) with `expected_bytes`, which are the base's bytes with the path's pairs and the
+  shared table. The `early-exit` control (:1228-1233) is the same call with an override.
+- **The gap is the only thing that made it red.** `git diff --stat b22b476 bf05422 --` over the
+  four released paths prints four files, 2223 insertions and 128 deletions: at the old base each
+  released path differed from the base, so un-releasing it changed a comparison. `git diff --stat
+  bf05422 41016eb -- hooks skills/pre-merge-review` prints nothing: at the new base none differs.
+- **It is not an accident of R.** A restart sets the base to the released bytes and changes no
+  frozen byte (AC2). So at the head of every restart every released path equals the base, and
+  the old control cannot be red there. A fix for this release that works only while the paths
+  differ would break again at the next one: D6's own argument about `unmodified-A` ("a variant
+  that is right for one chain state only cannot be reused by the next release") holds here with
+  "base" for "chain".
+- **A second control is drained and stays green.** The exemption half is
+  `593/bytes/head-control` (:1223): `byte_problems(RELEASED, SUBSTITUTIONS) == []`. At the old
+  base it was red for a `byte_problems` that pinned the released paths too, because they differ.
+  At R that mutant also returns `[]`, so it survives, and nothing says so. QA's report cannot
+  see it: a drained accepting control does not go red.
+- **Nothing else in S593 has this shape.** I read `preservation_checks` (:1109-1260) for a
+  mutant that takes its power from the tree-versus-base gap. The per-path controls build their
+  mutants from the tree's bytes plus a byte or a flip (:1194, :1200, :1211), so they differ from
+  the expected bytes at any base. `593/bytes/merge-base-control` takes the base's bytes as input.
+  `early-exit` and `listed-for-released-path` are built by construction. Only `lost` and the
+  exemption half depend on the gap. The `released/set/*` controls check the table's content,
+  which is a different claim.
+
+**Where A141 and A142 went wrong.** A141 F5 lists the guards that an *empty chain* turns red
+(S725, S764, S627, S626 and S659). This one is turned off by the *base*, not the chain, and it is
+a *control*, not an assertion: F5 read the inputs that come from the chain and did not read S593's
+mutants for inputs that come from the difference between the tree and the base. D6 had the same
+shape for `unmodified-A` and handled it. This is my slip; the finding is not a gap in AC1-AC14.
+
+**Ruling.** [A] Option (a), with one arm added.
+
+1. **The mutant is built by construction.** For each path of `RELEASED` (the loop at :1234 stays),
+   the case takes `expected_bytes(path, SUBSTITUTIONS)`, flips one byte (`flip`), and passes the
+   result as the override for that path to `byte_problems`. No byte read from the tree enters
+   the mutant. It differs from the expected bytes at every base, because one byte is flipped.
+   Building it from the tree's bytes is rejected (below).
+2. **Rejecting arm: `593/released/lost/<path>` keeps its name and diagnostic.** The path is
+   removed from the released table, the override is passed, and `593/protected-byte/<path>` must
+   be in the result. It is a `mutation` check, as now. It kills a `byte_problems` or a candidate
+   list that does not pin a path the table does not release.
+3. **Accepting arm: new, `593/released/exempt/<path>`.** The released table stays whole, the same
+   override is passed, and `593/protected-byte/<path>` must **not** be in the result. It is a
+   `mutation` check. It kills a `byte_problems` that pins a released path. The assertion is on the
+   one diagnostic, not on `== []`, so it does not depend on the other candidates.
+4. **Where.** `test/fixtures/temporary-panel-645.py` only, in place of :1234-1237. Not changed:
+   `RELEASED`, `released_oracle`, the `released/set/*` controls, `byte_problems`, the candidate
+   list, `PRESERVATION_BASE`, `593/bytes/head-control`, and every other control. The head-control
+   stays; the accepting arm is what gives its exemption half back its teeth.
+5. **The rule, for the next restart.** A control's mutant is built from the valid input by
+   construction. It is never the difference between the tree and the base, because a restart makes
+   that difference empty. If a restart's C3 finds another control of this shape red or silent,
+   QA builds it by construction the same way and reports it as this addendum's rule.
+
+**Falsifying check** (QA's sub-check of C3c; each mutant is one line, in a scratch copy, restored
+afterwards, with `git diff --stat` on the fixture showing only the intended hunk).
+
+- **M1, released paths pinned too** (`byte_problems` ignores `released`): all four
+  `593/released/exempt/<path>` lines red. `lost` stays green. Before C3c this mutant survives at
+  R: `head-control` is green.
+- **M2, released paths missing from the candidate list:** all four `593/released/lost/<path>`
+  lines red, `exempt` green. At R the old control could not see it.
+- **M3, the comparison made vacuous for a path** (`actual != expected` never true): `lost` red.
+- **Base independence** (the "at any base, including R" check). On a scratch copy of the head, one
+  byte inside one released path's tree file is changed, so that the tree differs from the base as
+  it did at `b22b476`. The eight `released/lost` and `released/exempt` lines are the same as on
+  the head, byte for byte. Before C3c the `lost` lines differ between the two runs.
+- **Green head.** On C3c, S593 and S819 exit 0, and the eight lines pass.
+
+**What C3c holds.** One QA commit on top of C3, before C3b. It changes
+`test/fixtures/temporary-panel-645.py` only, in the way above. It holds no scenario text, no
+other fixture and no other case. The message names C3c, A142 addendum 2 and #1028. The report
+lists the three mutants, the base-independence run and the edit in AC10's list (below).
+Head state: S593 and S819 green. **C3c is the first D6 candidate**; C3 is a checkpoint. C3b waits
+for D224 as before; the two commits touch different files and may land in either order, and
+every promoted head holds C3c (a promoted head with C3 but without it is red). Cases at C3c:
+S593, S819, S1326 and S1327 (the fixture is a freeze reader: the added lines hold no retired
+40-hex literal, no `16ad3aa` plus 33 hex digits and no `origin/archive/`), and S756 with
+S754, S755 and S757 (the file is scanned for old role names). S147 and S124 are not needed for
+C3c: it changes no scenario text and no heading; D6's runs on the exact head cover them.
+
+| # | Owner | Content | Waits for | Head state |
+| --- | --- | --- | --- | --- |
+| C3c | QA | S593's `released/lost` mutant by construction, and its accepting arm `released/exempt`, in the fixture only | nothing | S593 and S819 green; first D6 candidate |
+
+**Reserved text (A54 D6), for the maintainer.** This ruling needs no reserved words and puts none
+in the record.
+
+- **S593's scenario text stands as written.** Its #767 line says that when "the table loses one of
+  its three paths, so that path is byte-compared again and fails `593/protected-byte/<path>`", and
+  its #759 line lists "lost path" among the released-set controls that "fail as before". The new
+  control makes exactly those claims, with the bytes supplied by the case. The accepting arm
+  tests a claim the text already makes ("released from the byte pin"). No sentence of S593 and
+  none of its falsifiers changes.
+- **The pending D224 bullet for S593 is unaffected.** Its draft (run 66, section 2, Text 2) ends by
+  saying that the pinned paths, the released paths and every control above are unchanged. That
+  stays true under this ruling with the maintainer's words as they are. It would be false under
+  (b), and then the two S593 sentences above and the bullet's closing sentence would need the
+  maintainer's words. Nothing here is copied from the draft, and A142 still carries neither text.
+- **The fixture edit is not a new reserved-protection edit.** It changes no byte that the pin
+  admits or refuses and no path's status, and `RELEASED` is not edited. It is a consequence of
+  the base move that D220 already decided as one. Review reads the hunk under A54 D6, and the PR
+  lists it (AC10 below).
+
+**Rejected, with the cost.**
+
+- *(b) Retire `lost` and keep `released/set/*`.* `released/set/*` checks which paths the table
+  holds, not that the comparison pins a path the table lacks, so M2 and M3 would pass at every
+  restart head. S593's text names the control, so retiring it makes two reserved sentences false,
+  and the maintainer must reword them. It saves nothing: (a) is a few lines in one fixture.
+- *The mutant from the tree's bytes with a flipped byte.* If the tree differs from the expected
+  bytes by that one byte, the flip equals the expected bytes and the control passes by
+  coincidence. The expected bytes are the valid input, so the mutant is built from them.
+- *Drop the four paths from `RELEASED` now that they equal R.* That ends accepted releases, a
+  decision A54 D6 reserves to the maintainer. The next edit of those paths would then need a
+  link each, which is the growth this item stops. A142 already keeps `RELEASED` as data.
+- *Leave the control red, allowed or skipped.* A red or skipped case is not a D6 head, and a
+  skipped control is (b) without the record.
+
+**AC consistency.** None: no AC is contradicted or narrowed, and no frozen byte changes (AC2).
+One reading for Product, a recommendation and not an amendment. AC10 allows "the edits that an
+empty chain forces on the consumers named in AC5" and edits that only follow a retirement, each
+listed in the PR with its reason, and none that change an expected value or a frozen byte's
+assertion. This edit is forced by the base at R, not by the chain or a retirement. I read it in
+AC10's first class by cause (the reset forces it, listed with its reason): it changes no expected
+value, keeps the mutant and the diagnostic, and adds an arm. Product may widen "an empty chain
+forces" to "the reset forces".
+
+**Violated when:** `593/released/lost/<path>` builds its mutant from the tree's bytes; S593 is
+green at R only because a released path differs from the base; M1 leaves S593 green; the base
+independence run differs from the head's lines; C3c edits `TEST-SCENARIOS.md`, `RELEASED`, the
+`released/set/*` controls or a file other than the fixture; a promoted head holds C3 without C3c.
+
+**Revisit when:** a restart finds another control whose mutant is the tree-versus-base gap (then
+QA lists every control of the freeze family of that shape at C1, not at C3); the maintainer wants
+the released paths pinned again (a reserved-protection decision; `released/set` changes with it).
+
+**Effort:** Architect small (this addendum). QA small: one loop in one fixture, three scratch
+mutants and one base-independence run. Developer: none.
+
+**Read.** A141 (F5, D1, D4), A142 (Status, D1, D6, D7, D9 step 5, the commit order) and addendum 1,
+QA's C3 report (sections "OR19 stop" and "AC10"), `test/cases/s593_temporary_panel.sh`,
+`temporary-panel-645.py` (:1048-1269), and #1028's body (AC10). Beyond that scope, read-only:
+`wip-706-substitutions.py` (:1-130, for `controls`), S593's scenario text
+(`TEST-SCENARIOS.md:9601-9624`), run 66's section "For the maintainer" through the issue comments
+(Text 2 only), and two `git diff --stat` runs (above). I did not open the decision record
+`#issuecomment-8088120447` on its own: D220 and D221 are taken from A142's Status. Nothing else
+was run: no case, no `./check`.
+
+### A142 addendum 3 — D9 step 1's hunk rule covers the frozen paths that the old freeze compared byte for byte, and names the three kinds it leaves out with their covers, as AC3 does (#1028; F115; QA's spec finding on AC3's hunk rule, Test run 83, routed by Product in run 84; amends A142 D9 step 1 and corrects the set in A141 F2; AC3 unchanged) — Planning 2026-12-26
+
+**Status.** QA's Test report of run 83 filed AC3's hunk rule as a `spec` finding (severity medium, verdict PLAUSIBLE; the hunks were not read): https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8096670329. Product's run 84 (https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8096746629, section "Route to the Architect") fixed the scope in AC3's last two bullets and asked for this addendum. D9's order, its other steps and AC6 stand. [V5] means read at `2e0512b` (C5); nothing was run: no case and no `./check`.
+
+**Where A141 went wrong.** A141 F2 names S593's byte-pinned set by `PINNED_DIRS` alone. The candidate list also holds `pipeline-override.sh` and `skills/role-contracts/orchestrator-rules.tsv` (`temporary-panel-645.py:1692` at `fad9c76`). `pipeline-override.sh` is pinned through the inline group `PO759` (:1557), which AC7 lists among the S593 groups. AC3's words ("its candidates") were right; the Facts were not. This is the Architect's slip, and the ruling below reads the candidate list.
+
+**Ruling.** [A] D9 step 1's sentence, "Every hunk of `git diff <that path's old base> R -- <frozen path>` belongs to a row of AC7's list", covers exactly the paths that the old freeze compared byte for byte against a base plus pairs:
+
+1. **TABLE's whole-file keys**, against the table base `255040e`: `hooks/rules.sh`, `hooks/pre-commit`, `skills/role-contracts/SKILL.md`, `skills/role-contracts/ORCHESTRATOR.md`, `skills/role-contracts/orchestrator-rules.tsv`, `test/behavior/orchestrator-scenarios.md` and `test/fixtures/orchestrator-core-pins.tsv`. The eighth key, `hooks/git-guardrails`, is pair-only and is not in this set.
+2. **S593's candidates except `RELEASED`**, against its base `b22b476`: `pipeline-override.sh`, `skills/role-contracts/orchestrator-rules.tsv` and every file under `hooks/` and `skills/pre-merge-review/`, minus the four `RELEASED` paths.
+
+`hooks/rules.sh`, `hooks/pre-commit` and `skills/role-contracts/orchestrator-rules.tsv` are in both sets. For each of them, every hunk of each freeze's diff must belong to a row.
+
+Three kinds of path are outside the rule. The PR names each one with its cover, as AC3 requires:
+- **`hooks/git-guardrails`, pair-only.** Covered by S725's pair checks; its pairs stay as AC6's invariant.
+- **The four `RELEASED` paths:** `hooks/git-guardrails` (named above), `skills/pre-merge-review/scenario-gate.sh`, `hooks/read-command.py` and `skills/pre-merge-review/issue-structure-gate.sh`. Covered by S593's `RELEASED` set and its controls; no byte pin before or after the reset.
+- **`test/behavior/orchestrator-diff.stamp`**, which is not a frozen path. Covered by its digest check (`stamp-check`, cases S323 and S335) and AC2's empty diff.
+
+The old freeze never compared these kinds whole, and the reset pins no new byte of them (AC4), so it blesses none of their bytes. Both lists are read from QA's AC6 output on the PR base, not typed, so no path joins or leaves through this rule. The digests of `lib/markdown.sh` and `lib/model-record.sh` are not frozen paths and are outside it.
+
+**Falsifying check.**
+- A hunk on a path of either list that no row of AC7 holds stops the reset (OR19), in whichever freeze's diff it appears. In a scratch repository with a base commit, an `R` commit and one such hunk on `hooks/pre-commit`, the step reports that hunk and stops. The same hunk on `hooks/git-guardrails` is listed with its cover and does not stop.
+- The paths outside the rule are exactly AC6's pair-only set and `RELEASED` set, plus the stamp: five paths in all. A path of the pair-only or `RELEASED` set that the rule covers, or any other path it leaves out, fails the check.
+
+**AC consistency.** [A] None. This adds no criterion and narrows none; it puts D9 step 1 on AC3's words as Product wrote them on 2026-12-26. Product asked whether the exclusion changes D9's other evidence. It does not: step 4 still reads the pair-only and `RELEASED` sets, step 5 still flips `hooks/git-guardrails` inside a pair's new text with no added-byte arm, and step 7 still reads the PR diff of every frozen path.
+
+**Violated when:** the rule covers a path outside its two lists, or leaves one out (`pipeline-override.sh` among them); a path in both lists is checked against one base only; a hunk on a listed path that belongs to no row does not stop the reset; an excluded path reaches the PR without its cover; or AC3's words differ from Product's text of 2026-12-26.
+
+**Revisit when:** the maintainer decides to pin `hooks/git-guardrails`, the `RELEASED` paths or the stamp again (a reserved-protection decision, outside this item); or a hunk on an excluded path carries bytes that no row explains (a `spec` finding, OR17).
+
+**Effort:** Architect small (this addendum and one pointer). QA: no evidence beyond D9 step 1 and AC6's. Developer: none.
+
+**Read.** QA's run 83 report and Product's run 84 route (both above); #1028's live body (AC2 to AC7 and the "What changed" paragraphs); A142 D9 and addenda 1 and 2 (for the form); A141 F2. Read-only, at `fad9c76`: the table record (`base` and its keys), `temporary-panel-645.py` (`PRESERVATION_BASE`, the `PO759` line, the candidate list), the chain files that name `orchestrator-core-pins.tsv`, and `git diff --stat b22b476 fad9c76 -- pipeline-override.sh`. At `2e0512b`: the record's keys and `pair_only`, `temporary-panel-645.py` lines 1055 to 1189 (`RELEASED`, `PINNED_DIRS`, `candidates`, `byte_problems`), S725's `PAIR_ONLY`, and the stamp cases S323 and S335. Nothing was run: no case, no `./check`.
+
+### A142 addendum 4 — #1176's link (#1169), merged after `R`, stays as the second live link beside #1022's; `backlog-698-exact.py` stays deleted and its #1169 checks go to the shared consumers; S1352's guard moves from S849 to the freeze cases; S1326, S1327 and S1298 do not change (#1028; F115; `main` moved to `6c9ad15`; amends A142's Status fact "the first and only link", D2's falsifying check, D4's expected bytes, D6, D7's marker list, D8's ledger text and D9 steps 4 to 7; AC1 to AC14 unchanged) — Planning 2026-12-26
+
+**Status.** The orchestrator asked how the freeze changes of #1176 (issue #1169, A146: the Reviewer security checklist) fit this reset, so that QA can resolve the merge by this text. `main` is `6c9ad154fdf9745213abaaae700076c1bdd2c139`; the PR base before it was `0da3d95`; `R` stays `bf05422a82c5b402f196a1e4062581be15ab570c`. The orchestrator's `git merge-tree --write-tree --name-only HEAD origin/main` reports three conflicts: `TEST-SCENARIOS.md` (content), `test/fixtures/backlog-698-exact.py` (deleted here, modified on `main`) and `test/fixtures/wip-706-substitutions.py` (content); `ARCHITECTURE.md` and `CHANGELOG.md` merge cleanly. [V6] means read at `c1e9708` (this branch) and at `origin/main` `6c9ad15`; nothing was run: no case and no `./check`. This role's profile refused `merge-tree` (it writes objects), so the hunks are read from `git diff 0da3d95 origin/main` and `git diff 0da3d95 HEAD`; the rulings are per file and per kind of change, not per line, so QA's merge decides by them whatever hunks it shows.
+
+**What #1176 changed, and what it did not [V6].**
+
+- **It is a link, merged after `R`.** `git merge-base --is-ancestor R origin/main` exits 0; `git cat-file -e R:test/fixtures/backlog-1169-substitutions.json` fails; `git log --oneline R..origin/main -- 'test/fixtures/backlog-*-substitutions.json'` lists `6c9ad15` and `fad9c76`; `git diff --stat R origin/main -- hooks skills/role-contracts skills/pre-merge-review test/behavior/orchestrator-scenarios.md test/fixtures/orchestrator-core-pins.tsv test/behavior/orchestrator-diff.stamp` prints `skills/role-contracts/SKILL.md | 20 +` and nothing else (#1022's 4 lines and #1169's 16). A142's Status says #1022's link is "the first and only link"; that was true at `fad9c76` and is false at `6c9ad15`: the chain after the restart holds two links, both on `SKILL.md`.
+- **Its pair.** `test/fixtures/backlog-1169-substitutions.json` holds one count-1 pair on `skills/role-contracts/SKILL.md`: `old` is the line "No new risk taxonomy — the same OWASP-top-10-like categories this project already implicitly", `new` is the checklist, a blank line and that line. `old` occurs once at `R` (`git grep -c -F` of it at `R` prints 1) and in no `new` of #1022's two pairs, so `compose` appends it as a pair of its own and folds nothing. Its region is disjoint from #1022's.
+- **The loader.** `main` adds three comment lines and the line `AMENDMENTS_1169 = ...` after #1022's loader line, and `(1169, AMENDMENTS_1169),` between `(1022, ...)` and `(1047, ...)` in the tuple. This branch rewrote the same lines (the tuple is `((1022, AMENDMENTS_1022),)` at `wip-706-substitutions.py:23`), so they conflict.
+- **S849's fixture.** `main` adds the #1169 step to `backlog-698-exact.py`: the pair written out a second time from A146's fenced text, `expected_1169`, a place assertion, omission, reverse and extra-byte controls, and the #1010, #1022 and #1076 steps re-based on it. This branch deleted the file with S849 (A142 D7, "Fixtures").
+- **`TEST-SCENARIOS.md`.** `main` adds S1352 with the marker `**Review-only:** no test case; guarded by S849 (#1169)` (A146 addendum 1: group B, the whole-file freeze is the guard), S1353 (no guard) and a #1169 bullet at the end of S627's section, where this branch added D224's last bullet. Its other hunks (S239, S265, S314, S336, S588, S679, S757, S1078, S1349) touch no line of this branch.
+- **What is not this freeze.** The `CHANGES.md` v5 entry and its pins (`test/fixtures/baseline/CHANGES.md.snapshot`, the SHA-256 in `old-role-name-685.py`, `release-663.py`, the `5 —` field in S627's case) are whole-file copies and text checks of `CHANGES.md`, outside the frozen set of A141 F4 and S593's. A142 D10 adds no `CHANGES.md` row (Q7), so the two items touch no common file. They merge cleanly and get no ruling. S849's case file and its section in `TEST-SCENARIOS.md` are not touched by `main`.
+
+**Ruling.** [A] The rule is general: a link merged after `R` is live (A141 D2, D5; AC11), its S849 copy is not carried, and the shared consumers hold its bytes. A later link merged before this PR does the same, and needs no addendum.
+
+**R1. Link 1169 is a live link, the second.** AC7 drops only links merged on or before `R`; #1169 merged after, so it is no row of AC7's list, no row of the ledger's table and not on the drop list. After the merge `AMENDMENT_CHAIN = ((1022, AMENDMENTS_1022), (1169, AMENDMENTS_1169))`, in merge order: both carry `SKILL.md`, so it registers after #1022 (C1(b)), and their regions are disjoint (C1(d)). `compose`, `apply`, `restore` and `controls` are not edited. `backlog-1169-substitutions.json` stays byte for byte as on `main`, its `provenance` prose included (it names `backlog-698-exact.py`; no case reads `provenance`, and #1022's file keeps its own prose about #684 the same way).
+
+**R2. Per conflicted file, how QA resolves it.**
+
+- **`test/fixtures/wip-706-substitutions.py`: this branch's bytes stay, plus the link.** Start from this branch's file. Add the loader line `AMENDMENTS_1169 = json.loads(Path(__file__).with_name('backlog-1169-substitutions.json').read_text())['changes']` after #1022's, and the entry `(1169, AMENDMENTS_1169)` after `(1022, AMENDMENTS_1022)`, written as one tuple of two. QA rewrites `main`'s three comment lines in the form of #1022's: what the link is (the Reviewer security checklist, one literal pair on `SKILL.md` only), that it is the second link after the `v0.14.0` restart and registers after #1022 because both carry `SKILL.md`, and that its `old` occurs once in the base commit's `SKILL.md` and in no other pair, so it enters as a pair of its own. The comment names no neighbour by number: `main`'s "before #1047, #1131, #1076, #1065 and #981, which stays last" names five dropped links, and A141 D5 says that a place states properties and names no neighbour. No other line of the file changes.
+- **`test/fixtures/backlog-698-exact.py`: deleted, and no version of it returns.** QA removes it in the merge (`git rm`; the working tree holds `main`'s version until then). Three reasons. (1) A142 D7 deletes it with S849 and AC8 retires S849. (2) S1326's second arm refuses a fixture that names a pair file, and `main`'s version names `backlog-1010-`, `backlog-1022-`, `backlog-1169-substitutions.json` and others; a file cut down to the #1169 step would be a fixture whose one job is to pin a link by its pair file, which is what that arm exists to stop. (3) A141 D5 recommends that a link after a restart adds no scenario, no seam fixture and no pin of its place; a slim `backlog-698-exact.py` with only the #1169 step is that pin, and the next link would copy it.
+- **`TEST-SCENARIOS.md`: both sides' lines stay, byte for byte, with one marker re-pointed in the merge commit.**
+  - S627's section ends with `main`'s bullet `- Amendment #1169 (Decision 226, option 2; A146 addendum 2). The `#646` meaning check allows ...` first and D224's bullet `- Amended by #1028 (A141, A142; maintainer D220 and D221, 2026-12-26; RESERVED-PROTECTION EDIT, A60) ...` last, then the blank line and `### S628`. D224's bullet reads the sentences "above" it as exceptions (A142 D7) and AC8 asks for a last bullet; `main`'s bullet is about the `#646` meaning check, not the freeze.
+  - S1352's second line becomes `**Review-only:** no test case; guarded by S725, S626, S659 (#1169)` (R4). It is part of the merge commit, because the commit hook runs `check-commit`, whose S147 sync check refuses a guard that no case claims, and S849 has none after A142 D7.
+  - If QA's merge shows another conflicting hunk in this file, both sides' lines stay. S849's section is not touched by `main` and is not touched here.
+- **Clean files, no action:** `backlog-1169-substitutions.json` (byte for byte as `main`), `CHANGELOG.md`, `ARCHITECTURE.md` (A146 and its addenda, and A142 with these four addenda, both stay), and the `CHANGES.md` pins listed above.
+
+**R3. Where #1176's checks in `backlog-698-exact.py` go.**
+
+| Check on `main` | After the merge |
+| --- | --- |
+| The pair written out a second time from A146's fenced text, `assert a1169[path] == [[old, new]]` ("the pin does not trust the pair file") | Not carried. A link is a pair file, a loader line and a chain entry and nothing else (A141 D5). The accepted words stay in S1352's fenced block, which Review reads (S1352 says wording is not asserted). The loss is named under "Known limit" and in the ledger. |
+| `expected_1169` from `expected_1022`, `**Security checklist` absent before and once after, and `actual == expected` | S725, S626 and S659: expected bytes are `R`'s `SKILL.md` through the loader's `controls` (`merge-risk-646.py:1229-1234`, `s725:14,47-49`), and the file must equal them (`s725:76`). `apply` counts `old` once; `restore` counts `new` once. |
+| Omission: the pair left out, then the later links, is not the candidate | S725's `omitted` and `wrong` mutants per pair of `table['changes']` (`s725:56-60`, now three pairs for `SKILL.md`) and the omission loop of `controls`, which S626 and S659 run. |
+| Reverse: `new` replaced by `old` gives #1022's state, `new` occurs once | `restore` inside `controls` (count-one on `new`, the result equals the base) and the `accepts(actual)` test of S725. |
+| Extra byte | S725's extra-byte arm (`s725:71`), `controls`' `expected+b'\n'` and the extra-byte variant of S626 and S659. |
+| Place: `AMENDMENT_CHAIN` lists 1169 once, after 1022 and before 1047, 1131, 1076, 1065, 981 | S1327 holds the place rule as a property of a synthetic chain (B before A refused; disjoint links in any order). The real order is merge order. No case names a neighbour. |
+| The #1010, #1022 and #1076 steps re-based on `expected_1169`, the docstring and the print line | Go with the file: those links' copies went with S849 under A142 D7. |
+
+No loop body of S725, S626 or S659 is edited: the three read the chain, so link 1169 enters their real-pair loops without a line of change (A142 D6; AC5's "no loop body is edited").
+
+**R4. S1352's guard moves from S849 to the freeze cases.** S849 is a review-only scenario after A142 D7 and no case claims it, so "guarded by S849" fails S147 (`check-scenario-file-sync.sh`: "guarded by S849, but no test/cases file claims S849"). AC9's last two bullets cover it: each marker that names a retired guard is re-pointed in this PR to a guard that has a case, and a rule whose only guard was a retired freeze case keeps a case (here S725, the whole-file freeze of `SKILL.md`; no S1298 row, as A146 addendum 1 decided for group B). The PR lists it there. A141 D9's table gives the guards of `SKILL.md` as S725, S626 and S659. The marker lists those of the three that QA's red check (below) shows red for a lost checklist sentence, S725 always among them; if S725 is not red there, QA stops and reports (OR19), because then nothing guards the checklist's bytes. The issue number stays `(#1169)`, as the other re-pointed markers keep theirs. A141 D7's count of markers that name a retiring scenario goes from ten to eleven: S1352 is the eleventh and the only new one on `main`.
+
+**R5. What changes, and what does not.**
+
+- **S1326 and S1327: nothing.** Their scenario text and case files stay byte for byte (`git diff c1e9708 <M> -- test/cases/s1326_freeze_base_record_and_registration.sh test/cases/s1327_freeze_registration_property.sh` prints nothing, and their sections in `TEST-SCENARIOS.md` are not in any hunk of the merge). `main` adds no reader that names a retired identity or an archive ref and no fixture that names a loader variable or a pair file once `backlog-698-exact.py` is deleted; the JSON pair file is data and is not scanned. S1326 stays green because the merge adds nothing that it refuses, not because it is edited.
+- **S1298: nothing.** `main` adds no `critical-rules.tsv` row (A146 addendum 1: group B, no row); the count stays 39 on `main` and 40 after C4, in the same four places (A142). S1352 gets no row.
+- **AC6's path sets: nothing.** Link 1169 adds no path: `SKILL.md` is already a key of `TABLE`, whole-file. `TABLE`'s key set (eight), S593's candidate set, `PAIR_ONLY` (one) and `RELEASED` (four) are the same on `6c9ad15` and on the reset head. The comparison of D9 step 4 runs on the new head against `6c9ad15`.
+- **Counts that move (facts, no decision):** chain entries on `main` 22 to 23, and after the restart 1 to 2; pairs on `SKILL.md` after the restart 2 to 3, and `R`-to-head insertions on `SKILL.md` 4 to 20 (D4's "those 4 lines"); pair JSON files on `main` 25 to 26 and pairs 115 to 116, of which the dropped set stays 113 pairs in 24 files and the kept set becomes two files and three pairs; the real-pairs loops of S725, S626 and S659 run on three pairs of `SKILL.md`, not two (D6); markers naming a retiring scenario ten to eleven (R4). The other seven table paths still have no pair.
+- **The AC7 record, `test/fixtures/freeze-resets.md`.** #1169 is no row of its table. QA edits four statements in the same commit as the merge's follow-up (R7): "Chain after the restart: one link, #1022 (merged after R), which stays" (:25) says two links, #1022 and #1169; "(the commits after R that touch the freeze files are #1022's alone, ...)" (:30-31) says #1022's and #1169's; "#1022's pair file stays" (:61-62) says both pair files stay; "the chain (#1022 only)" (:92) says "#1022 and #1169 only". QA adds one bullet under "Dropped from other cases": S849's second copies of the two kept links' pairs (#1022's two, #1169's one) and their place, omission, reverse and extra-byte controls went with S849 although the links stay, and the shared consumers hold the links' bytes (R3). The same bullet goes into the PR description's table before the merge approval is asked (D221), so that a reader of a deletion diff sees what the kept links lost.
+
+**R6. Evidence on the new head (D9).** Evidence made on `c1e9708` does not carry over: D6 binds evidence to the exact committed head. Steps 0 and 1 (the old freeze at `R`) are about `R`'s tree, which does not change, and stand. Steps 3 to 8 run on the head after the merge, with three changes of reading:
+
+- **"PR base" is `6c9ad15`** in steps 4 and 7 (the PR base moves with `main`). `git diff 6c9ad15 <head> -- <each frozen path>` is empty. Against `0da3d95` the diff of `SKILL.md` is #1169's 16 lines, which are not a change of the reset.
+- **Step 5 (flips).** For `SKILL.md` the one-byte flip and the added byte run twice: once inside #1022's added text and once inside #1169's checklist. Each is red in S725, S626 and S659, naming the path. This is the evidence for R4's guard list.
+- **Step 6 (AC5 end to end).** For `SKILL.md` the synthetic link is registered after both real links, and the omitted-pair mutant runs once for each of the three real pairs.
+- **Step 4 (AC6).** Unchanged but for the base named above.
+
+**R7. Commit order.** One row is added after C5 (the Developer's C5 is `2e0512b`, already on this branch):
+
+| # | Owner | Content | Waits for | Head state |
+| --- | --- | --- | --- | --- |
+| M | QA | The merge of `origin/main` (`6c9ad15`) into WIP: the resolutions of R2 (the loader, the deletion, `TEST-SCENARIOS.md`) and S1352's re-pointed marker; no other line | this addendum | green: `check-commit` exits 0 on it |
+| C6 | QA | The ledger edits of R5 | M | green |
+
+The orchestrator starts the merge; a conflict stops it in progress for QA to finish (the base-merge rule; no role is given `git merge --abort`). The Developer owns none of these files. The first promoted head is M or later: a head before M conflicts with `main` on three files.
+
+**Falsifying checks.** Each is read on the head after M and C6.
+
+- **The link stays.** `git ls-files 'test/fixtures/backlog-*-substitutions.json'` lists exactly `backlog-1022-substitutions.json` and `backlog-1169-substitutions.json`; `AMENDMENT_CHAIN` has exactly those two entries; `git log --oneline R..origin/main -- 'test/fixtures/backlog-*-substitutions.json'` lists exactly two commits, one per entry; `git diff --stat R HEAD -- skills/role-contracts/SKILL.md` prints 20 insertions and no deletion; `git grep -n -E '#1047|#1131|#1076|#1065|#981' -- test/fixtures/wip-706-substitutions.py` prints nothing; `git diff origin/main HEAD -- test/fixtures/backlog-1169-substitutions.json` prints nothing; `grep -c '| #1169 |' test/fixtures/freeze-resets.md` prints 0.
+- **The fixture stays gone.** `git ls-files test/fixtures/backlog-698-exact.py` prints nothing. In a scratch copy of the head, `main`'s version planted at that path turns S1326 red, naming the file (arm 2).
+- **The checklist keeps its protection.** In scratch copies of the head, each of these turns S725, S626 and S659 red, naming `skills/role-contracts/SKILL.md`: one sentence of the checklist removed from `SKILL.md`; one byte of it flipped; one byte appended to the file; the pair emptied in `backlog-1169-substitutions.json` while `SKILL.md` stays. A scratch copy with the `SKILL.md` text and the pair's `new` changed together is accepted: that is the known limit below; QA reports it in the PR and no kept case asserts it.
+- **The marker.** `check-scenario-file-sync.sh` exits 0 on M; `git grep -n 'guarded by.*S849' -- TEST-SCENARIOS.md` prints nothing; every ID on S1352's marker is red in the previous check and has a claiming case file.
+- **The text merge.** In `TEST-SCENARIOS.md` each of the two bullets of S627 occurs once, `main`'s first and D224's last, each full line byte for byte as in `git show origin/main:TEST-SCENARIOS.md` and `git show c1e9708:TEST-SCENARIOS.md` respectively. Every hunk of `git diff c1e9708 <M> -- TEST-SCENARIOS.md` is a hunk of `git diff 0da3d95 origin/main`, with S1352's marker as the one line changed; every hunk of `git diff origin/main <M> -- TEST-SCENARIOS.md` is one that `git diff 0da3d95 c1e9708` has, plus S1352's marker line.
+- **Nothing else moves.** The two case files of S1326 and S1327 and S1298's case are byte for byte as on `c1e9708`; `critical-rules.py list` prints 40 lines at C5 as A142 says; the D9 step 4 comparison on `6c9ad15` and the head is equal and reports a path lost when the `orchestrator-core-pins.tsv` key is removed in a scratch copy.
+
+**Known limit (accepted, named).** After the merge nothing independent of `backlog-1169-substitutions.json` holds the checklist's words in a test: a PR that changes the checklist text in `SKILL.md` and `new` in the pair file together is accepted by S725, S626 and S659, as for every link after a restart (A141 D5). S849's second copy was an independent anchor for #1169 and, before the restart, for the links it pinned; its retirement is AC8's, and the restart's anchor for the dropped links is `R`'s bytes. What stays between the diff and a silent rewording is Review: the pair file's diff is in the PR, and S1352's fenced block is the reference. A test that pins the checklist's words is what A146 addendum 1 and #1022's rule rule out (group B, not a wording test). The ledger and the PR description say this in the bullet of R5.
+
+**AC consistency.** [A] No AC is contradicted or narrowed. Three recommendations for Product, none decided here:
+
+- **AC10.** "entries in `AMENDMENT_CHAIN` (22 on `main` after #1022; afterwards the count merged after R, which is 1 at the first reset)" holds facts that moved: 23 on `main` after #1169, and 2 at the first reset. The requirement, that the PR states before and after, is unchanged. Product may update the two numbers.
+- **AC11.** "(today #1022's alone, by the Architect's read of R..main in run 66)" is out of date; the rule that follows it ("every link merged after R ... stays") is what this addendum applies. Product may update the parenthesis, and PRD F115 where it says one link.
+- **AC7.** Its "Given what is dropped" has no item for the literal copies that S849's fixture held of the pairs of links that stay (#1022's two, #1169's one). The ledger and the PR description list them (R5), so the "list of what is dropped" is complete in the table the maintainer reads; Product may add the item to AC7's Given.
+
+D223 and D224 are not touched: D224's S627 bullet already says that the table's pairs are those of the changes merged after `A`, which includes #1169 (I read S593's bullet to its third sentence, which is about the base only); AC12 has D223's step say that later links stay, which is this addendum's rule.
+
+**Violated when:** #1169's link, its pair file, its loader line or its chain entry is dropped, or its pair is carried into a fixture that names the pair file; `backlog-698-exact.py` exists in any form after the merge; S1352 names S849 or a guard that no case claims, or a guard that stays green with one checklist sentence removed; the loader's comment for the link names a dropped link as a neighbour; any line of S1326's, S1327's or S1298's text or case is edited for this merge; either S627 bullet differs from its side by one byte; the AC6 comparison is run against `0da3d95` instead of `6c9ad15`; the ledger or the PR description lacks the bullet of R5; the merge commit fails `check-commit`.
+
+**Revisit when:** `main` moves again before this PR merges (QA re-reads `git log R..origin/main -- hooks skills/role-contracts skills/pre-merge-review test/behavior test/fixtures` and applies the general rule above, with a new addendum only for a change that rule does not cover: a second path, a link that folds into another link's pair, or a pair on a path that has none); a post-restart link needs the independent copy that R3 drops (then a pin for all kept links, as its own item); AC10 or AC11 changes wording (the counts above change with it).
+
+**Effort:** Architect small (this addendum). QA small: three resolutions, one marker, one ledger commit, and the flips of step 5 run on a second text of `SKILL.md`. Developer: none.
+
+**Read.** A141 (F1 to F8, D1 to D10, the commit order and cases per stage), A142 (Status, the facts, D1, D2, D4 to D10, the commit order and cases per stage), addendum 3 in full, and the headings and Status of addenda 1 and 2 only; A146 and its addenda 1 and 2 from `origin/main`; #1028's body (AC3, AC5 to AC12); `git diff 0da3d95 origin/main` for the freeze fixtures, `SKILL.md`, `TEST-SCENARIOS.md`, the S627 and S679 cases, `CHANGELOG.md`, `old-role-name-685.py`, `release-663.py` and the `CHANGES.md` snapshot, and `git diff --stat 0da3d95 HEAD` for what this branch changed; the loader on this branch and at `0da3d95`; `freeze-resets.md`; `s725_exact_freeze_allowances.sh` (:8-77); `merge-risk-646.py` (the lines that name `TABLE`, `compose` and `SKILL.md`); S627, S849, S1326, S1327 and S1352 in `TEST-SCENARIOS.md`; `check-scenario-file-sync.sh` (the marker form and the guard check); the pre-commit hook's `check-commit` lines; and the results of these read-only commands: `git merge-base --is-ancestor`, `git cat-file -e`, `git log` and `git diff --stat` over `R..origin/main`, `git grep -c -F` of the anchor line at `R`, and `git grep` of `backlog-698-exact` and of the guard markers. I did not open the decision comments of D220, D221, D223 and D224 (A142's Status carries them), the Planning and Test reports, or any case other than S725's. Nothing was run: no case and no `./check`.
+
+### A142 addendum 5 — S1298 pins 52 rows, not 40: the twelve rows `s741.3` to `s741.14` guard S741's "Temporary role resources" subsection once S1111 is retired (#1028; F115; QA's fix for Review round 1 of PR #1186, finding `s741-marker-loses-its-only-subsection-guard`; amends the count in A142's falsifying check for C4 and C5 and in addendum 4's "Nothing else moves" bullet for S1298; nothing else changes) — Planning 2026-12-26
+
+**Status.** Review round 1 on PR #1186 (https://github.com/TiesL/spec-driven-guardrails/pull/1186#issuecomment-8104947854) filed `s741-marker-loses-its-only-subsection-guard` (severity medium, class `test`). S741's marker named S1111 as the guard of the "Temporary role resources" subsection of `skills/role-contracts/SKILL.md`, and S1111 is retired, so that subsection had no guard. QA's run 100 fixed it in commit `ae46607` (C8): https://github.com/TiesL/spec-driven-guardrails/issues/1028#issuecomment-8105414869. [V7] means read at `ae46607`, which is this branch's head and a clean tree; nothing was run: no case and no `./check`.
+
+**Ruling.** [A] At `ae46607` S1298 pins 52 table rows. A142 gave 40: the count that C4 sets (39 becomes 40), and the count that the falsifying check of C4 and C5 and addendum 4's "Nothing else moves" bullet state for C5. Those statements are amended to 52. The twelve rows added by C8 are `s741.3` to `s741.14` in `test/fixtures/critical-rules.tsv`; they are rows of the table S1298 reads, and S741's marker now names S1298 in place of S1111. Read at `ae46607`, S1298's heading, its case comment and its `EXPECTED_ROWS` already say 52. No other row changes, and S1298's scenario text is not edited for this count.
+
+**Why 52.** A marker that names a retired guard leaves a rule with no guard that has a case. S1298 is the only case that reads the table, so the subsection's rows go into its table and the marker names S1298. The count is the table's count, so the twelve rows add to the forty: 40 + 12 = 52.
+
+**Falsifying check.** At the head, `python3 test/fixtures/critical-rules.py list` prints 52 lines; the rows `s741.3` to `s741.14` each appear once in `test/fixtures/critical-rules.tsv`; S741's marker names S1298, and S1298 is green.
+
+**AC consistency.** [A] None. This adds no criterion and narrows none; it changes a count and a marker.
+
+**Violated when:** `critical-rules.py list` prints a count other than the number of rows in the table; S1298's heading, its `EXPECTED_ROWS` and the table disagree; or S741's marker names a retired guard or one that no case claims.
+
+**Revisit when:** a row of the `s741` group is added, retired or moved (the count moves with it), or S1111's retirement is reversed.
+
+**Effort:** Architect small (this addendum). QA: none. Developer: none.
+
+**Read.** QA's Review round 1 finding and its run 100 (both links above); the commit message of `ae46607`; `test/fixtures/critical-rules.tsv` (the `s741.14` row, line 23, and the row for `s741.3`); `test/cases/s1298_shared_rule_check_meaning_and_controls.sh` (lines 2, 57, 62, 72 and 74); the S1298 heading in `TEST-SCENARIOS.md` (line 20750); A142's falsifying check for C4 and C5 (about line 44348 to 44350); addendum 4's "Nothing else moves" bullet (about line 44864). Nothing was run: no case and no `./check`.
+
+### A142 addendum 6 — What a reset dropped is derived from the diff by seven key sets, not listed by hand; every key gets a row, and a coverage check run from the ledger shows that none is missing (#1028; F115; OR20 redesign step for PR #1186 after Review rounds 1 and 2; amends the ledger shape of A142 D7 and AC7's table as a superset; adds no committed script, no case and no scenario) — Planning 2026-12-28
+
+**Status.** Review rounds 1 and 2 on PR #1186 each found a dropped check that the ledger `test/fixtures/freeze-resets.md` did not list (round 1: S741's subsection guard; round 2: `ac7-s849-copies-of-dropped-links-and-retired-oracles-unlisted`, S1050's and S1215's written-out pairs). Two counting rounds fired OR20. Read at PR head `2b01a49`, base `1aa7220`; nothing was run.
+
+**Cause (design).** The ledger's completeness rested on QA's reading of which stores and checks were dropped. AC7 names the stores, but no step turns "every deleted or changed test case and fixture" into a finite set of items that each need a row. A correct fix to the two missing rows would leave that in place, and the next gap would again be found by hand.
+
+**D1 Inputs.** H is the head promoted for Review; B is `git merge-base origin/main H` at the time of the derivation, stated once as a full SHA at the top of the reset section. Every "at the PR base" in the section means "at B". K1 is `git diff --name-status B...H -- test/` restricted to status `D`, `M` and the old side of `R`. "Removed text" of a K1 path is the whole file at B for `D`, and the `-` lines of `git diff -U0 B...H -- <path>` for `M`. Frozen paths are the paths the freeze record and S548 hold at R; pair files are `test/fixtures/*substitutions*.json` at B.
+
+**D2 The seven key sets.** Each is a command or a fixed pattern over the inputs, never a judgment:
+- K1 files: every K1 path.
+- K2 retired scenarios: the S-number of every deleted `test/cases/s<n>_*.sh`, and of every `### S<n>` entry of `TEST-SCENARIOS.md` that the diff retires.
+- K3 lost guards: every hit of `git grep -n -w -E 'S(<K2 numbers>)' B -- TEST-SCENARIOS.md test policy skills hooks` outside the retired files and the retired entries themselves; one key per (naming scenario or file, retired ID). `ARCHITECTURE.md`, `PRD.md`, `CHANGELOG.md` and the ledger are decision prose, not guards, and are not searched.
+- K4 removed checks: in the removed text of each K1 case, every `fail "S<n>…` label and every control name passed to a local plant function (`variant`, `mutate`, `plant` and the like); in each K1 fixture, every command or group name a case calls (`check`, `variant`, `d4`). Key: (file, label).
+- K5 frozen-text copies: every removed line that, with indentation, surrounding quotes, a trailing `,` or `\` stripped and the escapes `\n`, `\"`, `\\` decoded, is at least 40 characters and occurs verbatim (`git grep -F -l`) in a frozen path at R or in a pair file at B. Key: (file, frozen path or pair file, number of lines).
+- K6 other oracles: every repository path named in removed text that is not a K1 path, not a frozen path and not a pair file. Key: (file, path).
+- K7 indirect readers: for each `M` fixture in K1, `git grep -l -F <its basename> H -- test` minus K1; repeated over every reader that is itself a fixture until no new reader appears. Key: (reader, fixture).
+
+**D3 Rows.** The reset section gets a derivation table. Its first column is a K1, K2, K3, K6 or K7 key exactly as the command prints it; the K4 labels and K5 copies of a file are listed inside that file's row. Each row says what the check compared and against what (one of: chain store, bytes at R, written-out copy, fact or regex set, forbidden tokens, count, registration or place, format, accepted-text file), its decision record (the record its source comment names at B, else the record in its scenario heading), and what guards that now (a case ID with its row or arm, or "nothing", with the named limit). "Nothing" is a valid answer; a missing row is not. The prose tables already in the section stay as the AC7 view of stores; the derivation table is the completeness view. The PR description carries both, with B and H.
+
+**D4 Coverage check (who and where).** QA runs the seven key sets in a scratch directory (OR38), writes the keys to a scratch file, and records the exact commands in the reset section above the table, so that the Reviewer can re-run them. The check passes when every printed key is a first-column cell or, for K4 and K5, occurs in its file's row; and every first-column cell is a printed key (no stale row). QA records the counts per key set and the result in its stage report and in the PR description. A base merge that changes K1, or the `TEST-SCENARIOS.md` diff, before the merge makes QA re-run the check and update B; once the section reaches `main` it is append-only. No script is committed: #1028's out-of-scope list (Q3) leaves a verifier of AC3, AC4 and AC7 to a later item.
+
+**D5 Named blind spots.** The derivation proves that every drop has a row, not that a named guard catches it. Beyond that it does not see: (1) a check whose expected value is computed (regex, count, Python logic): K4 finds its label, and its row's meaning is QA's reading, checked by the Reviewer; (2) a copy under 40 characters, split over lines, concatenated or built at run time: K5 misses it, K4 still lists its check; (3) a read through a constructed path (glob, `os.path.join` of parts): K6 and K7 miss it; (4) checks outside `test/` (hooks, CI, a script checking itself) and guard names in decision prose; (5) issue and PR comments.
+
+**Falsifying check.** At B...H of this PR: the coverage check of D4 passes in both directions; and the derivation itself is wrong (stop, A12, report) unless K5 prints a `skills/role-contracts/SKILL.md` copy for `test/fixtures/d6-chain-981.py` and copies for `test/fixtures/d180-chain-1076.py`, K3 prints S1110's naming of S1111, and K6 prints `test/fixtures/temporary-role-resources-149.txt` for `test/fixtures/m7-chain-1065.py` and `test/fixtures/d6-texts-981.py` for S1050's case.
+
+**AC consistency.** [A] AC7: none contradicted or narrowed. The derivation table is a superset of AC7's rows; AC7's "at the PR base" is B. AC13 (thorough Review sees AC7's list) is served by the PR description carrying both views. No other AC moves.
+
+**Violated when:** a key printed by D2 has no row; a row's key is not printed; B is stated twice or as an abbreviated SHA; or a reset section reaches `main` without the derivation commands and their result.
+
+**Revisit when:** the later verifier item (#1028 out of scope, Q3) is opened, which can make D4 a committed read-only check; or a reset drops a kind of check that D2's patterns cannot see.
+
+**Effort:** Architect small (this addendum). QA medium (run D2, write the derivation table and its rows, including S1050, S1215 and S1110). Developer small (the PR description's base and head section and its copy of the table).
+
+#### A142 addendum 7 — Three key sets that single git commands print; what each deleted or changed file compared is QA's reading in its row; the indirect readers are a named limit (#1028; F115; QA run 108 finding `k5-self-test-item-d6-chain-981-cannot-print`; replaces addendum 6 D2 K4-K7, D4's runner and commands, D5 and its falsifying check; keeps addendum 6 D1's B and K1, D3's row fields and the base-merge rule) — Planning 2026-12-28
+
+**Status.** QA stopped addendum 6 at its self-test (OR19, A12). Read at head `65769c504479fc2276991bb92dcc75d748c51455`, B `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`; nothing was run.
+
+**Finding ruling.** [V, from QA's lookups] Design defect, CONFIRMED, medium. Addendum 6's falsifying check required K5 to print a `skills/role-contracts/SKILL.md` copy for `test/fixtures/d6-chain-981.py`, whose `OLD` sentences are split over source lines or carry a dict key, while its own D5(2) states that K5 misses split copies. The check and the rule disagreed; a correct run could not pass. Widening K5's normalization (joining adjacent literals) would fix this one fixture but keep a scan of about 2,900 removed lines that QA's profile cannot run (below). The fix is the simpler form below (maintainer preference D143, relayed as input).
+
+**E1 Key sets.** Only three, each printed by one plain command:
+- K1 files: `git diff --name-status B...H -- test/`, statuses `D`, `M` and the old side of `R`. Files with status `A` (here `s1326`, `s1327`, the ledger `freeze-resets.md` and `freeze-synthetic-1028.py`) are not keys.
+- K2 retired scenarios: the S-number of each deleted `test/cases/s<n>_*.sh` in K1, and of each `### S<n>` heading that `git diff -U0 B...H -- TEST-SCENARIOS.md` removes.
+- K3 lost guards: `git grep -n -w -E 'S(<K2 numbers>)' B -- TEST-SCENARIOS.md test policy skills hooks`, minus hits in retired files and retired entries. A hit in `TEST-SCENARIOS.md` is assigned to its naming scenario by the line ranges of `git grep -n -E '^### S[0-9]+' B -- TEST-SCENARIOS.md`. Key: `<naming S-number or path> names S<n>`. Because K3 runs at B, files added by this PR (the ledger included) never appear.
+
+K4 to K7 of addendum 6 are withdrawn as key sets.
+
+**E2 Rows.** Every key is in the first column of the derivation table. One cell may hold several keys of the same file or scenario: a deleted case's K1 path with its K2 number, an `M` file's K1 path with its K3 keys, or the pair files of one chain. Besides addendum 6 D3's fields (what was compared and against what, the decision record, what guards it now or "nothing" with its limit), a row for a case or fixture code file (`.sh`, `.py`, `.tsv`, `.txt`) carries a **Compared** column. In it QA records, from one reading of the file's removed text at B, its `fail` labels and plant or control names, the texts it held as copies of frozen or contract text and where those live, and every other repository path it read as an oracle. Pair files (`test/fixtures/*substitutions*.json`) are stores: their row names the store and what guards it now, and their content is not read as copies or oracles.
+
+**E3 Coverage check.** Every step is one plain command, so QA's profile can run it and the Reviewer can re-run it:
+1. `git merge-base origin/main H`, stated once as a full SHA.
+2. The K1, K2 and K3 commands of E1, written verbatim above the table.
+3. Presence: one `git grep -n -o -F -e '<key 1>' -e '<key 2>' … -- test/fixtures/freeze-resets.md` with every printed key as a pattern. A key not printed is missing. QA confirms by reading that each match is in the table's first column.
+4. No stale row: QA reads the first column against the printed list.
+
+QA records the counts per key set, the commands and the result above the table and in its stage report; the PR description carries the table with B and H. A base merge that changes K1 or the `TEST-SCENARIOS.md` diff before the merge makes QA re-run E3 and update B. No script is committed and no profile changes.
+
+**E4 Named limits.** The derivation proves that every dropped file, scenario and named guard has a row. It does not prove: (1) that the Compared column is complete: it is QA's reading, checked by the Reviewer against the removed text; (2) indirect readers: a file that reads a changed `M` fixture is not a key. The `M` fixture's own row records what it lost, and a reader that consumed the removed part is named in that row's Compared column when QA's reading finds it; (3) checks outside `test/`, guard names in decision prose (`ARCHITECTURE.md`, `PRD.md`, `CHANGELOG.md`), and issue and PR comments; (4) a guard that names a retired scenario other than by its `S<n>` token.
+
+**Falsifying check (replaces addendum 6's).** At B...H of this PR the derivation is wrong (stop, A12, report) unless all of these hold:
+- K1 prints `test/fixtures/d6-chain-981.py`, `test/fixtures/d180-chain-1076.py` and `test/fixtures/m7-chain-1065.py` with status `D`, and the S1050 and S1215 cases with status `D`.
+- K2 prints S1050 and S1215.
+- K3 prints `S1110 names S1111` and `S741 names S1111`.
+- Presence (E3 step 3) prints every key, and no row is stale.
+- The Compared column names a `skills/role-contracts/SKILL.md` copy in the rows of `d6-chain-981.py` and `d180-chain-1076.py`, `test/fixtures/temporary-role-resources-149.txt` in the row of `m7-chain-1065.py`, and `test/fixtures/d6-texts-981.py` and the written-out pairs in S1050's row, with S1215's written-out pairs in its row.
+
+The first three items are mechanical and fail if a command's scope is wrong. The last item is the two review rounds' known gaps, which the Reviewer checks as positives against the reading.
+
+**Would K1 to K3 have caught the two rounds' gaps?** [V, from QA's counts in run 108] Yes, each now gets a mandatory row. Round 1's S741 subsection guard is the K3 key `S741 names S1111`. Round 2's S1050 and S1215 written-out pairs sit in deleted case files that K1 prints and K2 numbers, and the Compared column must state them. S1110's naming of S1111 is a K3 key. What a reading can still miss is limit E4(1). The mechanical K4 to K6 scan would narrow that limit but not close it: addendum 6 D5(1) to (3) already named its misses.
+
+**Runnability, and the reserved options.** All of E1 and E3 are single `git` commands with `-e` patterns, which QA's profile accepts (run 108 ran them). None of the reserved options is needed: no committed derivation script against Q3, no profile change, and no orchestrator run of a scratch script.
+
+**AC consistency.** [A] AC7: none contradicted or narrowed. The derivation table remains a superset of AC7's rows. AC13 is served by the PR description, as in addendum 6. No other AC moves.
+
+**Violated when:** a key printed by E1 has no row; a row's key is not printed; a case or fixture code row has no Compared column; B is stated twice or abbreviated; or the section reaches `main` without the E3 commands and their result.
+
+**Revisit when:** a Review round finds a drop that a Compared reading missed (then reconsider a mechanical K4 to K6 scan, which needs a committed script or a profile change: a spec question and a maintainer question); or the later verifier item (#1028 out of scope, Q3) is opened.
+
+**Effort:** Architect small. QA medium (E3, about 77 keys before cells are shared, plus one reading per deleted or changed code file). Developer small, unchanged.
+
 ### A143 — Every file a suite run makes lies in one run directory; each case's part goes when the case ends, and a watcher outside the run's process group removes the rest when the run ends, also by a kill (#1160; F1, F117; changes `test/run.sh`, `test/lib.sh` and the merge-risk fixtures; A83, A84 and A86 unchanged) — Proposed 2026-12-25
 
 Base `d52fab262535d41b18fa90ebb314bea2f5962a16`. Design only: no test or timing run was made for it. F117 has no `PRD.md` heading yet (Q6 is open). (No longer true since 2026-12-26; Amendment 6 also names the files below that `main` has since removed.)
@@ -44053,7 +45440,7 @@ D225 approves C1 with the `mktemp` stand-in kept, the milder C2, C4 and K4. C3 a
 - Its only user is `r1160_run` in `test/fixtures/run1160.sh`. No probe, assertion or scenario text of the three changes.
 - The evidence script starts the suite with `env -i` [V], and no CI workflow sets the switch.
 
-*S1109 afterwards.* It no longer runs the set again. It still fails when fewer than fifteen of the set's case files exist, and each of them still runs once as its own case, with the stand-in and a fresh `TMPDIR` as before. The rewritten scenario says fifteen, not sixteen.
+*S1109 afterwards.* It no longer runs the set again. It still fails when fewer than fourteen of the set's case files exist, and each of them still runs once as its own case, with the stand-in and a fresh `TMPDIR` as before. The rewritten scenario says fourteen, not sixteen.
 
 - Its controls run through a copy of the real harness in the sandbox, with `TEST_JOBS=1`, so the report that judges them is the runner's own.
 - That nested run gets a `PATH` without any entry below a `sdg-test.*` directory. Otherwise the outer stand-in would catch a bare `mktemp` even if the runner made none.
@@ -44171,10 +45558,10 @@ Amendment 7's points on the `TMPDIR` test in the stand-in and its S736 exception
 
 | Given up | Does something still catch it? |
 |---|---|
-| A leak in the fifteen scenarios | Yes, the report, in their own run and in every other case |
-| The fifteen running four at a time | Yes, the suite runs four cases at a time by default |
+| A leak in the fourteen scenarios | Yes, the report, in their own run and in every other case |
+| The fourteen running four at a time | Yes, the suite runs four cases at a time by default |
 | `S1109` alone judging the set | Yes, by `test/run.sh s11`; not by S1109 alone |
-| A missing or renamed scenario | Yes, the count of fifteen stays |
+| A missing or renamed scenario | Yes, the count of fourteen stays |
 
 *S1109's controls* change in two ways. A planted bare `mktemp` now leaks where the platform puts it, on macOS outside the sandbox, so each control writes its path to a file and S1109 removes it after its assertions. The nested run no longer needs a `PATH` cleaned of outer stand-ins: an outer one only records, so it cannot make a blind nested runner look right. One control is added: under the runner, a bare `mktemp -d` answers with the same parent directory as the real one called directly with the same `TMPDIR`. A redirecting stand-in turns that red on macOS.
 
@@ -44244,9 +45631,9 @@ AC2, AC3, AC4 and AC6 are not contradicted.
 
 **Addition, 2026-12-26, after QA's round 1.** Read at `43faa1d5a923360324902fe083b5f7e364d1b9d6`; nothing was run.
 
-*1. The fifteen running four at a time: S1109's `side` arm stays.* The answer in the table above rests on the suite's default worker count, and no case asserted that count. The arm asserts what the answer needs: by default cases run beside each other, and each is judged on its own.
+*1. The fourteen running four at a time: S1109's `side` arm stays.* The answer in the table above rests on the suite's default worker count, and no case asserted that count. The arm asserts what the answer needs: by default cases run beside each other, and each is judged on its own.
 
-- It does not assert the number four, nor run the fifteen together. In an unsharded run the set still lies together in the case list; a shard splits it. AC5 already names the second run of the set, four at a time, as no longer checked.
+- It does not assert the number four, nor run the fourteen together. In an unsharded run the set still lies together in the case list; a shard splits it. AC5 already names the second run of the set, four at a time, as no longer checked.
 - This changes amendment 7: S1109's nested runs use `TEST_JOBS=1`, except this one, which runs two cases at the default. The one worker was there for AC2, not for the meaning of a control. AC2 still holds: the old S1109 ran four side by side, and these two mostly wait. One worker could not show either assertion.
 - Skipping it on a one-core machine is right, because the default there is one.
 - *One change:* the leaking case of the pair makes its path with a template outside the run directory. On Linux a bare `mktemp -d` lands in the case's own `TMPDIR`, which goes when that case ends. A report with one record for all cases could then find the path gone and pass, depending on which case ends first.
@@ -44286,6 +45673,8 @@ AC2, AC3, AC4 and AC6 are not contradicted.
 *What may still show.* Bash 3.2 writes a here-string to a file in `TMPDIR` and removes its name at once (recalled). A SIGKILL between the two would leave an `sh-thd*` file. QA saw none in three runs. If one shows, report it; do not exempt it.
 
 *Work.* QA: S571's build call, here; the arm, in the bug item. Developer: the condition in the gate and a CHANGELOG bullet, in the bug item. Both small. No AC is contradicted or narrowed: AC5 holds, for S573 once the bug item is on `main`. *Violated when* a process other than that `cc` call gets the build's `TMPDIR`; a scan makes a file through `mktemp`; or #1165's own diff touches the gate.
+
+**Note, 2026-12-28: the set S1109 counts, with `main` at `43d8021` (no design change).** #1028 is on `main` and retires S1111, so the set is fourteen case files, not fifteen: S1100-S1108, S1113, S1114, S1130, S1132 and S1134. The count wording above ("S1109 afterwards", the C1 table and the `side` ruling) now says fourteen. S1111 in amendment 7's affected cases no longer exists. QA changes the case and the scenario.
 
 ### A144 — Own report-only check for home paths and e-mail addresses: one step in this repository's `ci.yml`, outside the shared secret scan (#748; F17; Decisions 218, 219; amends two sentences of A56 addendum 9 §2) — Planning 2026-12-26
 
@@ -44762,6 +46151,283 @@ The files of points 1 to 4 are not in the orchestrator core, so no behavior run 
 **Violated when:** another entry's meaning version moves; `pre-merge-review` mentions the checklist; the snapshot differs from `CHANGES.md`; the history of v2 to v4 leaves the field; this repository's row says v5 without the maintainer's confirmation.
 
 **Effort:** QA small to medium (nine pins, no new case); Developer small; Reviewer small.
+
+### A148 — Report-only zizmor trial: a workflow of its own, pinned and offline, on GitHub's runner only (#1170; F17; Decision 218; follows A144) — Planning 2026-12-26
+
+[V] is read at 4a763c1; (recalled) is knowledge nobody here has run or looked up.
+Every fact about zizmor itself is unverified until the pin record below holds it.
+
+**Decision 1: where it runs.** A new file, `.github/workflows/zizmor.yml`, with the
+`pull_request` trigger only, no `paths:` filter and no `workflow_call`. One job on
+`ubuntu-latest`, `permissions: contents: read` and nothing else, two steps:
+
+1. `actions/checkout@v4` with `persist-credentials: false`;
+2. `python3 -I .github/zizmor/trial.py`, followed by `|| echo` of a
+   `::warning::zizmor-trial: did not run` line, for a missing script or interpreter.
+
+Both steps have `continue-on-error: true` and `timeout-minutes: 5`; the job has
+`timeout-minutes: 15`, so that a step limit always comes first (a job limit would
+cancel the job). No `env:`, `secrets.`, `github.token` or `${{` in the file.
+
+Not a step in `ci.yml`, unlike A144: that job's checkout leaves its token on disk
+[V], its other steps get a token, and a downloaded program there could change what
+`./check` sees. Not a second job in `ci.yml`: S222 allows one Ubuntu job there. Not
+in `secret-scan.yml`: the private repository runs that. `ci.yml`, `secret-scan.yml`,
+`templates/ci.yml` and `adopt.sh` stay byte-identical. The cost is one more runner:
+if GitHub loses it, or the job never starts, the check can show red. It must not
+become a required check.
+
+**Decision 2: the Module.** `.github/zizmor/` holds three files, and removing the
+trial is removing this directory, the workflow, its tests and its document lines.
+
+- `trial.py`, Python standard library only. The Interface is one call without
+  arguments, from the repository root. Behind it: guard, pin, download, hash,
+  unpacking, sample, scan, output.
+- `pin.tsv`, the only place with the pin: one row each for `version`, `url`,
+  `sha256` and `member` (the program's name inside the archive). A missing, doubled,
+  unknown or empty row, or a hash that is not 64 hexadecimal digits, stops the run
+  before any download. Nothing updates it automatically; a new version is a reviewed
+  change with a new pin record.
+- `sample.yml`, the planted workflow. GitHub runs only files directly in
+  `.github/workflows/` (recalled), so it never runs. It puts an issue title straight
+  into a `run:` line, has `permissions: {}`, and holds no key-shaped text.
+
+**Order inside `trial.py`.** Any failure ends in `did not run`:
+
+1. *Guard.* Without `GITHUB_ACTIONS=true` it stops, before reading the pin or
+   starting anything. So a local call downloads nothing. `./check`, `hooks/` and the
+   tests never call it with the committed pin.
+2. *Install.* `curl` fetches the pinned URL into a new temporary directory. The
+   SHA-256 of the bytes is compared with the pin **before** the archive is opened.
+   Only the one named member is written out, to a path the script chooses. No
+   package manager is used, so nothing else is installed.
+3. *Sample first.* The scan of `sample.yml` must give a template-injection finding
+   on the line where the title is used. This also proves, on every run, that the
+   output is read correctly, line numbers included.
+4. *The real files.* Every `.yml` and `.yaml` file directly in `.github/workflows/`,
+   **one call per file**. So a file the tool cannot read fails its own call, instead
+   of disappearing in a total. No file at all is a failure.
+
+Each call uses the tool's offline and machine-readable modes, ignores any
+configuration file, and gets an emptied environment (`PATH`, and a temporary `HOME`).
+Only an exit code that the pin record lists as "scan completed", with or without
+findings, together with output of the expected shape, counts as a scan. An unknown
+code or shape is a failure, never "no findings". One deadline of 240 seconds covers
+all child processes, so a hang still ends in a printed line inside the step's limit.
+
+**Output.** Fixed forms, on stdout:
+
+    zizmor-trial: sample ok kind=<kind> line=<n>
+    zizmor-trial: finding file=<path> line=<n> kind=<kind> severity=<word>
+    zizmor-trial: done version=<v> files=<n> findings=<n> seconds=<n>
+    zizmor-trial: did not run: <fixed reason>
+
+- `finding` and `done` lines are held back until every file is scanned, so
+  `did not run` never stands beside a finding or a count. The sample is in neither.
+- `file=` is the script's own name for the file it passed, with unusual characters
+  escaped. `kind` and `severity` must be plain words. The tool's own text is not
+  printed: it can quote a pull request's lines, which the runner could read as
+  commands. A reason may add the file name or the exit code.
+- `seconds` includes the install. The last line is repeated as an annotation:
+  `::notice::` for `done`, `::warning::` for `did not run`. Both exit 0.
+
+**Decision 3: the pin record.** No role reads the web, and nothing is fetched or run
+on the Mac. Before Test, the orchestrating session (or the manager) reads the
+project's GitHub release data and its documentation **at that release's tag**, as text
+only, and posts the values with their source links as one comment on #1170:
+
+- P1: the newest full release that is at least 14 days old; its exact version;
+- P2: its Linux x86-64 archive: the URL, the program's name in it, and that it needs
+  nothing else installed;
+- P3: the SHA-256 that GitHub or the project **publishes** for that archive;
+- P4: the options for offline, for machine-readable output and for ignoring
+  configuration, and the output's fields for kind, severity and line (and whether
+  lines count from 0 or 1);
+- P5: the exit codes for clean, findings and failure, and what happens with one
+  explicit file that cannot be parsed or is outside `.github/workflows/`.
+
+Reading release data is not an install, and the manager read the same project's pages
+before, so no D218 boundary is touched and no card is needed now. The Developer copies
+P1-P3 into `pin.tsv`. The first run on the pull request is the second observation: the
+runner hashes what it downloads, and a value copied wrongly gives `did not run`.
+
+*Stop conditions.* No published hash (P3): a maintainer card; never pin a hash taken
+only from our own download. No single-file program (P2), or P4 or P5 that contradicts
+Decision 2: back to the Architect. The limit of this route: the hash and the archive
+come from the same project, so it protects against a later change, not against a
+release that was already bad.
+
+**Decision 4: the count (AC6).** Before the merge the orchestrator opens an issue,
+"zizmor trial: count and decision", which this pull request does not close, and the
+document names it. A merged pull request counts if its last run ended in `done`. The
+issue gets the counts, real and false alarms, and `seconds`, in batches while the logs
+still exist (GitHub deletes old logs; recalled). At 20 it goes to the maintainer.
+
+**Decision 5: `docs/threat-model.md` (AC7).** T6's "Check", "Where it runs" and "Not
+covered" name the trial as in place and report-only: this repository's workflow files
+only, in CI on pull requests, so after the push. Not covered: `templates/ci.yml`,
+adopters, checks that need the network, anything inside the actions themselves; a pull
+request can change the trial itself; T6 stays open. One sentence says whether it
+reported our `actions/checkout@v4` lines as pinned by tag only, **as seen in the first
+CI run**. So that sentence is a second commit, after that run.
+
+`templates/ci.yml` stays unread. That point remains Product's and the maintainer's.
+
+**Seams for QA.** Two; no new test hook or variable.
+
+1. The call of `trial.py` in a scratch tree: a copy of the script and sample, a
+   scratch `pin.tsv` with a `file://` URL, and an archive holding a small **stand-in
+   program** written by the test. Never the committed pin, never the real tool. Cases:
+   a wrong, missing and malformed hash, each with proof that the stand-in did not
+   start; a failed download; a missing member; an unknown exit code; output of another
+   shape; a sample missed, or found on another line; no workflow file; one file that
+   fails after another had findings; findings and no findings, with exact lines and
+   counts; the arguments and environment the stand-in received (offline option
+   present; a planted token variable absent); a hang (a stand-in that sleeps, with
+   the deadline changed in the scratch copy); and, without `GITHUB_ACTIONS`, no
+   `curl` started. Always exit 0, and no `done` beside `did not run`.
+2. The workflow text, comments dropped: Decision 1's keys and absences; no
+   workflow with `workflow_call`, and not `hooks/`, `templates/`, `adopt.sh` or
+   `check`, names the trial; the committed pin is well formed, its URL starts with
+   `https://github.com/` and contains the version; the sample is outside
+   `.github/workflows/`.
+
+The document's sentences and the count issue are information (#1163, group A): no
+test, a **Review-only** marker. Byte-identity of the four files is evidence for this
+pull request, recorded by QA and the Reviewer, not a suite test.
+
+**Existing scenarios.** One must change (QA): **S1349** requires the word "planned"
+in every block that names zizmor or #1170; those two names leave its pattern, the
+other planned items stay. To stay green unedited: S1348 and S742 (they read every
+workflow file), S1350 (it reads the document), S146, S219-S222 and S1096.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests`; this item's new
+cases; S146, S219-S222, S742, S1096, S1348, S1349, S1350; for the `CHANGELOG.md`
+entry, S284, S286 and S1191. Then one real run on the pull request: `sample ok`, a
+`done` line with `files=` equal to the number of workflow files, the annotation, and a
+green job. No `CHANGES.md` entry: adopters get nothing.
+
+**Rejected.** (a) `pip` with hashes, or a ready-made action: more parts to pin, and an
+action wants a token. (b) Hashing on a first CI run and pinning that: trusts one
+unchecked download. (c) One call for the whole directory: an unread file is
+invisible. (d) An option that always exits 0 on findings: it hides the difference this
+trial must show. (e) Cutting the network off on the runner: stronger than the offline
+option, but needs root there; reconsider before any blocking step.
+
+**Risks.** That a failed or timed-out step with `continue-on-error` leaves the job
+green is recalled, not shown by a good run. The stand-in copies P4 and P5, so tests
+alone cannot prove the real output is read correctly; the sample in the real run does.
+"Sends nothing" rests on the tool's offline option.
+
+**AC consistency.** None contradicted or narrowed. AC5 "does not fail the pull
+request" covers what the job does, not a runner that GitHub loses.
+
+**Violated when:** the program starts before its hash matched; a token reaches the
+job's disk or the scan; a count appears after an incomplete run; the sample is
+counted; a second place holds the pin; an ignore comment or configuration file for
+the tool is added during the trial without a decision; or the trial blocks.
+
+**Effort:** Architect small (this entry, and a check of the pin record). Developer
+small to medium, about 200 lines. QA medium.
+
+#### A148 addendum 1 — Design checked against the pin record; two unstated points made harmless (#1170) — Planning 2026-12-26
+
+Checked against the pin record for v1.33.1 (issue #1170, comment 8092573629). No stop
+condition is met: the hash is published, the archive holds one program, and nothing
+stated contradicts Decision 2. Decisions 1, 3, 4 and 5 hold. In Decision 2 the scan
+steps change as below; guard, pin, install order and exit 0 hold.
+
+The record leaves two points **not stated**: what happens with one explicit file that
+cannot be parsed, and how the kind of an explicit file outside `.github/workflows/` is
+decided. The design relies on neither.
+
+**1. One path for every scan.** Each call gets a fresh scratch directory with one
+file, `.github/workflows/scan.yml`, which holds an unchanged copy of the bytes to
+scan. The call runs from that directory and passes that relative path. The sample, the
+controls (point 2) and each real file all go through this. Whatever rule on place or
+name the tool has, it treats a real file as it treated the sample. The committed
+`sample.yml` stays in `.github/zizmor/`. The output names the real file, never the
+copy. Lines are the same, because the bytes are. The price: a check that would read
+neighbouring files sees none; the document's "Not covered" says so.
+
+**2. Two controls, on every run.** After the sample and before the real files,
+`trial.py` scans two texts it writes itself:
+
+- `syntax`: `jobs: [` (not valid YAML);
+- `content`: `not-a-workflow: true` (valid YAML, not a workflow).
+
+Each must end with exit 1 or 3, the record's codes for "error during audit" and "no
+inputs were collected". Any other result means that an unreadable file could pass as
+clean, so the run ends in `did not run` before any real file is scanned.
+`--strict-collection` is passed as well. The record states its effect for collected
+inputs only, so the controls, not the option, are the proof.
+
+**3. Calls and codes.** Every call has the same options: `--offline`,
+`--format=json-v1`, `--no-config`, `--no-ignores`, `--strict-collection`. `--offline`
+is required even with the emptied environment, since a token variable would switch the
+tool to online. `--no-ignores` keeps an ignore comment from making a file look clean.
+`--no-exit-codes` and SARIF are never used: they hide the codes. A scan is complete
+only if code and output agree: exit 0 with an empty array, or exit 11, 12, 13 or 14
+with a non-empty one. All else is a failure, 1, 2, 3 and the reserved codes included.
+
+**4. Lines.** `json-v1` counts from 0, so the printed line is `row` plus 1. A finding
+has several locations, and the record does not say which one is the main one. So
+`line=` gives all distinct lines, ascending, separated by commas
+(`line=<n>[,<n>...]`). `findings=` counts array entries, not lines.
+
+The sample's `- run:` step is one line and the **last line** of `sample.yml`. The
+sample passes if a `template-injection` finding has that line as its highest. With a
+wrong offset the highest line is one off, so it cannot pass by chance. `sample ok`
+prints that line. `kind` may hold letters, digits and hyphens; `severity` letters.
+
+**5. `files=`.** It counts the real files whose own call was complete under point 3.
+Since one failure ends the run, a `done` line always has `files=` equal to the number
+of `.yml` and `.yaml` files directly in `.github/workflows/`.
+
+**6. Archive and glibc.** `member` is `zizmor`, a regular file at the top level;
+`sha256` is the digest without its `sha256:` prefix. Whether this glibc build starts
+on `ubuntu-latest` is not stated. A loader error can also exit 1, so the sample, which
+must succeed, comes before the controls, which must fail. If the sample or a control
+fails, one more line comes before `did not run`:
+
+    zizmor-trial: tool said: <text>
+
+It is the start of the tool's stderr, at most 300 characters, with everything except
+letters, digits, spaces and `. , _ / -` replaced by `?`. Only our own planted text was
+scanned at that point. For a real file the tool's text stays unprinted.
+
+**What the first CI run decides:**
+
+| Observed | Last line | Next |
+|---|---|---|
+| Program does not start, or fails on the sample | `did not run: sample scan exit=<n>` or `did not run: program did not start` | Architect, with the `tool said` line |
+| Sample scanned, no finding on its line | `did not run: sample not found` | Architect: place, line or output differs |
+| A control is not refused | `did not run: control <syntax or content> not refused exit=<n>` | Architect: a failed read cannot be told from clean |
+| A real file fails | `did not run: scan failed file=<path> exit=<n>` | Developer looks at that file first |
+| All as designed | `done ... files=5 ...` (today's four workflows and the trial's own) | go on |
+
+Until a run ends in `done`, this item does not merge. No row allows a check to be
+dropped to get there.
+
+**Seams.** Still the same two. Changes to Seam 1: the stand-in tells calls apart by
+the **content** of the file it gets, since the path is always the same. New cases: a
+control that exits 0 with an empty array, for each control; exit 0 with findings, and
+exit 11 to 14 with an empty array; exit 1, 2 and 3 on a real file; a sample finding
+whose highest line is one too low or one too high; a finding with several lines; the
+exact options, path and working directory; the `tool said` line with a planted `::`
+command in it, and no such line for a real file. Seam 2 adds: the last line of
+`sample.yml` is the `run:` step with the issue title.
+
+**Required checks for the Developer:** unchanged, except that the real run must also
+show `files=5`, or the number of workflow files at that head.
+
+**AC consistency.** None contradicted or narrowed. The controls strengthen AC5's
+"does not show a clean result".
+
+**Limit.** The controls prove two kinds of unreadable file, not every kind. A file the
+tool reads only in part, without saying so, stays invisible.
+
+**Effort:** Developer about 40 lines more; QA about eight cases more.
 
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
