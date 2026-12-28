@@ -21241,7 +21241,6 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Seam: `test/cases/s1368_shard_report_workflow.sh`.
 - Red-before-green: red because the workflow does not exist.
 
-<<<<<<< ours
 ## #1187 — a failed evidence run keeps its suite output; the hung-fetch arms report their timing (A158; F80, F66)
 
 ### S1384 — A failing suite leaves a byte-exact copy of its output, readable by the owner alone (#1187 AC4; A158 Decision 1)
@@ -21289,7 +21288,7 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Not asserted: a file the shell itself makes for a here-string (A151, remaining risk); a scan's output, which the epic cases hold.
 - Seam: `test/cases/s1369_gate_scan_leaves_no_temp_file.sh`. No sleep, race or load level decides the result: the bound on the wait for the mark can only fail the case.
 - Red-before-green: red at `1aa7220`, where the killed scan leaves the file for the closing-issue status.
-=======
+
 ## #1198 — meaning checks for the rules #1186 left unguarded (A166 and addenda 1 and 2; F9, F37, F38, F76; D233)
 
 ### S1412 — D6's groups `states`, `flag` and `limit` hold on the real tree, and a rewrite of a sentence they read turns the group red, named by its scenario (#1198 AC4, AC5, AC7; A166 decision 3)
@@ -21311,4 +21310,3 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Not asserted: a fallback in another paragraph or file, or one worded outside the five forms.
 - Seam: `test/fixtures/critical-rules.py check --root --table`; no git, no network. Case: `test/cases/s1413_literal_path_paragraph_forbidden_forms.sh`.
 - Red-before-green: the check passes on the tree, so the red is each plant (`S1413 [s1014.2] find -> critical-rules: s1014.2: pattern does not match the section`), and with `\bfind\b` removed from the row's alternation the case fails with `S1413/find — not refused (exit 0): the row s1014.2 lets 'Else find the path with find.' through`. Exact commands and results are in the Test report.
->>>>>>> theirs
