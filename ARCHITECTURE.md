@@ -46300,6 +46300,9 @@ own may sort it and compare hashes; a package manager may not.
 | R6 | The command, its options (static, JSON, no configuration file), exit codes, and JSON fields for kind, severity, file, line and files read; line base; how the module is started with Python | the addendum. No list of files read: back to the Architect for other proof that a directory was read |
 | R7 | Which file types it analyses and what it skips (size, extension, hidden files) | the expected `type=` lines, and the document |
 
+*R1, after Decision 238 (maintainer, 2026-12-28):* the 14-day age is how v2.14.0 was chosen;
+neither the first run nor the merge waits for it.
+
 The hash and the package come from the same publisher. The pin protects against a later
 change, not against a release that was already bad.
 
@@ -46405,8 +46408,9 @@ things: `main` is merged here, and the second reading (point 8) is posted with o
 on" results. Another result goes where its row says.
 
 **1. Version and packages.** v2.14.0. `pin.txt` holds exactly the 74 package lines of the
-pin record. No merge before **2026-12-29 18:21 UTC**, when that release is 14 days old. The
-orchestrator checks the time right before merging.
+pin record. *Lifted by Decision 238 (maintainer, 2026-12-28), for the first run and for the
+merge:* "No merge before 2026-12-29 18:21 UTC, when that release is 14 days old. The
+orchestrator checks the time right before merging." The version and `pin.txt` stay as they are.
 
 **2. The snapshot: a readable text file, zipped at run time.** The Module now holds five
 files. New are:
@@ -46597,7 +46601,8 @@ was read, and a use of `execution_successful`, that R16 and Product's readings o
 point 2 replaces both. Commit a89d593 had R17 open.
 
 **Status.** Confirmed against the accepted body. All readings are answered (point 6), and Test
-starts from this text. The earliest merge time in addendum 1 point 1 stays.
+starts from this text. The earliest merge time in addendum 1 point 1 no longer holds: Decision
+238 lifted it.
 
 **1. The guard goes (the design finding).** Addendum 1 point 4 ended a run on a package
 finding outside the made-up list, because it assumed that only our snapshot could cause
