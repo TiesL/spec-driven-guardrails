@@ -46588,16 +46588,16 @@ snapshot, and R8 against the statement.
 incomplete scans that count but are labelled and reported. It covers the issue body now on
 #1171, with the additions to AC7 and AC8. It lifts addendum 1's stop on R8.
 
-Read at b78c57a. The tool's source was read as text, nothing run, in four comments on the
+Read at a89d593. The tool's source was read as text, nothing run, in five comments on the
 issue: 8147206834 ("second reading", R8-R12), 8147394257 ("third", R13 and R14),
-8147518371 ("fourth", R15, which corrects R13) and 8147918580 ("fifth", R16). Drafts of this
+8147518371 ("fourth", R15, which corrects R13), 8147918580 ("fifth", R16) and 8148150813
+("sixth", R17). Drafts of this
 addendum are commits 1af3582, 96c9348 and 1ba9eda. Commit b78c57a had a proof that `SKILL.md`
 was read, and a use of `execution_successful`, that R16 and Product's readings of AC7 refuted;
-point 2 replaces both.
+point 2 replaces both. Commit a89d593 had R17 open.
 
-**Status.** Confirmed against the accepted body. Test starts after reading R17 (point 6), whose
-possible answers are already worked out there. The earliest merge time in addendum 1 point 1
-stays.
+**Status.** Confirmed against the accepted body. All readings are answered (point 6), and Test
+starts from this text. The earliest merge time in addendum 1 point 1 stays.
 
 **1. The guard goes (the design finding).** Addendum 1 point 4 ended a run on a package
 finding outside the made-up list, because it assumed that only our snapshot could cause
@@ -46646,41 +46646,62 @@ earlier versions of this draft let such a scan through only if the package looku
 the report is written first and holds every other finding (R16b). So neither ends the run by
 itself. Each is accepted only together with `is_complete` false, and the skill is then
 incomplete like any other. With `is_complete` true the tool contradicts itself, and the run ends
-in `scan failed`. Exit 2 without a report of the expected shape, as after a wrong option, is
-also `scan failed`, and so is every exit code other than 0, 1 and 2. Exit 97 stays `network
-attempt` and is tested before all else.
+in `scan failed`. Exit 2 without a report of the expected shape is also `scan failed` (after a
+wrong input or an unexpected error, standard output is empty: R17d), and so is every exit code
+other than 0, 1 and 2. Exit 97 stays `network attempt` and is tested before all else.
 
 *`SKILL.md` shown as read.* Being in `components[].path` was enough while a scan had to be
 complete. An incomplete scan can also list a file that nothing inspected, and not every such
-file has a row (R16a). `SKILL.md` must be in `components[].path`, and one of two proofs must
-hold:
+file has a row (R16a). Three conditions always hold, and then one of two proofs:
 
-- *Proof 1, nothing was left out:* `entirely_uninspected_files` is the number 0, and no entry in
-  `scope_exclusions` names `SKILL.md`. The tool counts a file there when no analyzer completed
-  even part of it, so 0 covers `SKILL.md` without a row. Rows that name `SKILL.md` do not undo
-  this, not even `failed` ones: a rule crashing on `SKILL.md` is the one failure that can
-  easily happen today, and the other rules did read it.
-- *Proof 2, something was left out, but not `SKILL.md`:* its component has `lines` of 1 or
-  more; no entry in `scope_exclusions` names it; and every row in `ledger_exceptions` with an
-  `outcome` other than `partial` has a `path`, which is not `SKILL.md`. This proof is built
-  only if R17b confirms it. Otherwise a number above 0 ends the run.
+- *Loaded:* `SKILL.md` is in `components[].path`, and its `lines` is a whole number of 1 or
+  more. A file that was never loaded is listed with `lines` 0 (R17b).
+- *Not excluded:* `analysis_completeness.scope_exclusions` is a list, each entry has a `path`,
+  and none is `SKILL.md`.
+- *No rows cut:* no row in `ledger_exceptions` or `scope_exclusions` says that the tool dropped
+  rows, since a dropped row could be the one on `SKILL.md`. Such a row has `reason_code`
+  `output_limit`, and either `phase` `ledger_output` or no `analyzers` (missing, empty or not a
+  list). The second form is the cut at 10,000 rows during loading, which keeps the phase of the
+  row it replaces (R17e). An `output_limit` row that names an analyzer, with another phase, is
+  that analyzer's own limit. It cuts no rows and stays a reported gap.
+- *Proof 1, nothing was left out:* `entirely_uninspected_files` is the number 0. The tool counts
+  a file there when no analyzer completed even part of it, so 0 covers `SKILL.md` without a row.
+  Rows that name `SKILL.md` do not undo this, not even `failed` ones: a rule crashing on
+  `SKILL.md` is the one failure that can easily happen today, and the other rules did read it.
+- *Proof 2, something was left out, but not `SKILL.md`:* the number is above 0,
+  `ledger_exceptions` is a list, and every row in it with an `outcome` other than `partial` has a
+  `path`, which is not `SKILL.md`.
 
-A field or list that a proof needs and that is missing or has another type means that this proof
-does not hold. The rule in b78c57a, which compared the number with the count of files that have a
-row, is gone: a file can have a `failed` row and still be inspected, so it can fill the place of
+*Proof 2 is built.* R17b confirms it: a loaded file that nothing inspected leaves a `failed` row
+or an exclusion, each with its path. Without it, one unreadable file elsewhere in a directory
+would end the run and lose every finding, although the report shows that `SKILL.md` was read, and
+AC7 counts such a directory. The price is one condition, since the first three are shared.
+
+A field or list that a condition needs and that is missing or has another type means that the
+condition does not hold. One exception: under proof 1, a missing `ledger_exceptions`, or a row
+without a readable `reason_code`, is not taken as a cut, because AC7 also counts a directory of
+which no reason could be read. The rule in b78c57a, which compared the number with the count of
+files that have a row, is gone: a file can have a `failed` row and still be inspected, so it can fill the place of
 a `SKILL.md` that was not.
 
 A `SKILL.md` that was read in part, or on which a rule crashed, counts as read, and the skill is
-then shown as incomplete.
+then shown as incomplete. *Limit (R17a):* a `partial` row can also mean that a rule had no time
+left and scanned nothing. So the conditions show that the tool loaded `SKILL.md` and did not
+report it as left out, not that every rule, or in the extreme any rule, looked at it. The skill
+is then incomplete with the reason `runtime_limit`, and the document says this.
 
-`reasons` holds the tool's own `reason_code` values from `ledger_exceptions`: each value once,
+`reasons` holds the tool's own `reason_code` values from `ledger_exceptions` and
+`scope_exclusions`: each value once,
 sorted, **all of them**, with odd characters replaced as in point 1. AC8 asks for the reasons
-per directory, so none is cut off. `rows` and `limitations` are the lengths of the two lists, or
+per directory, so none is cut off. An exclusion alone does not make a scan incomplete, but it can
+when `SKILL.md` refers to the file (R17e). The report does not say which case it is, so its code
+is shown whenever the scan is incomplete. `rows` and `limitations` are the lengths of
+`ledger_exceptions` and `limitations`, or
 `not-given` for a list that is missing or has another type. The tool's messages and the text in
 `limitations` are not printed, since they can quote a file. In `reasons`, `not-given` means that
-no reason code could be read: a code or list is missing or has another type, or the list is
-empty. It stands beside the codes that could be read. It never ends the run: a reason we cannot
-read must not hide a finding.
+a reason code could not be read: a code or `ledger_exceptions` is missing or has another type, or
+neither list has a row. It stands beside the codes that could be read. It never ends the run: a
+reason we cannot read must not hide a finding.
 
 *The closing line.* There are now two, and the annotation follows:
 
@@ -46700,7 +46721,15 @@ what it missed. Counts from incomplete runs are minimums." There is no upper lim
 incomplete runs; the maintainer was told so.
 
 *Samples* stay strict: a snapshot that does not arrive must still end the run. A sample with
-`is_complete` false ends in `did not run: scan incomplete sample=<name> reasons=...`.
+`is_complete` false ends in `did not run: scan incomplete sample=<name> reasons=...`. No ordinary
+file type makes a scan incomplete by itself (R17c), so this holds for the type samples too. Shell
+code that the tool cannot parse does, so the shell sample is a few plain commands.
+
+*Shell scripts in a real skill (R17c).* `skills/pre-merge-review/` has seven bash scripts. If the
+tool cannot parse part of one, that skill is incomplete in every run. Reading cannot settle this;
+the first real run does. If that run shows `pre-merge-review` as incomplete, the orchestrator
+reports it to the maintainer at once, with the `incomplete` line, and does not keep it for the
+review at 20.
 
 *What a run can and cannot show.* It shows the gaps that the tool reports, and no others.
 `reported-gaps=0` means that the tool reported none, not that the scan was complete. From the
@@ -46801,27 +46830,31 @@ switch to `--recursive`.
 
 The extra control in addendum 1 point 8 was meant for a list that is **not** used. It lapses.
 
-**6. Readings.** R8 to R16 are answered. R15a and R15b ended the exact rule (point 2); R15c gives
+**6. Readings.** R8 to R17 are answered. R15a and R15b ended the exact rule (point 2); R15c gives
 the path (point 5); R16 gives the outcomes (`completed`, `partial`, `skipped`, `failed`,
-`out_of_scope`) and the two changes in point 2. R17 is the last, under the rules of addendum 1
-point 8 and before Test. Where an answer changes the design, the change is stated here and QA and
-the Developer apply it. Only the outcomes marked **Architect** need another round.
+`out_of_scope`) and the two changes in point 2. R17 was the last reading. No question is open
+before Test, and none went back to the Architect.
 
-| | Read, at `507556b` | Decides |
+| | Answer in the source at `507556b` (R17) | In the design |
 |---|---|---|
-| R17a | *Does proof 1 hold?* (1) Is a `SKILL.md` that is in `components` and not in `scope_exclusions` always one of the files that `entirely_uninspected_files` looks at? (2) Does "an analyzer completed part of it" need an analyzer that was given the file's content, or does one that was not applicable or saw only the name count too? | Always, and content needed: proof 1 stays. Otherwise: proof 1 goes and proof 2 alone decides, whatever the number is; a rule crashing on `SKILL.md` then ends the run, because the report no longer shows that the file was read. If R17b refuses proof 2 as well: **Architect** |
-| R17b | *Does proof 2 hold?* (1) Is a file that was never loaded, such as one after a total size or time limit, absent from `components`, or there without `lines` of 1 or more? (2) Does a loaded file of which no analyzer completed any part always leave a row that is not `partial` and that names the file or has no `path`? | Both yes: build proof 2. One no: do not build it; a number above 0 ends in `SKILL.md not shown as read` |
-| R17c | *Our ordinary files.* Does a readable `.md`, `.sh`, `.tsv`, `.py` or `.json` file, or a text file without an extension, count as entirely uninspected, or make `is_complete` false, only because of its type? | No: go on. Yes, for a type: that type sample may be incomplete. It does not end the run, and its line gets ` incomplete` at the end; all other samples stay strict. If the type is also under `skills/` and counts as entirely uninspected while proof 2 is not built: **Architect**, because no run could ever complete |
-| R17d | *The report after a failure.* With exit 2 after a written report: is standard output that one JSON report, with the same fields as after exit 0 (`issues` with `occurrences`, `components`, both `suppressed` fields, `analysis_completeness`)? Is `is_complete` always false when `execution_successful` is false? Are both `suppressed` fields always present, also without a baseline? | Yes to all: go on. `is_complete` can be true: no change, `scan failed` (Product's reading). Both `suppressed` fields are left out exactly when nothing was suppressed: both missing then shows that none was; one missing still ends the run. Another needed field is missing, or other text stands around the JSON: **Architect**, because every crash of a rule would lose findings |
-| R17e | *`scope_exclusions`.* Its exact place; whether its entries have `path` and `reason_code`; whether `path` there and in `ledger_exceptions` has the same form as `components[].path`; whether an entry alone can make `is_complete` false; whether the limit of 100,000 rows can drop an entry that names a file | QA takes the place and names. A path with a fixed prefix: the script removes it before comparing. No `path`: any entry in `scope_exclusions` means that neither proof holds. An entry alone can make a scan incomplete: its codes join `reasons`, by the same rules; `rows` stays the length of `ledger_exceptions`. Entries can be dropped: a row with `phase` `ledger_output` means that neither proof holds |
+| R17a | A `SKILL.md` that was not loaded is counted as uninspected or named in `scope_exclusions`. `completed` needs the content; `partial` can mean that nothing was scanned | Proof 1 stays, with `lines` of 1 or more added. a89d593 would have dropped proof 1 on this answer. That would gain nothing, since proof 2 lets `partial` rows pass as well, and a rule crashing on `SKILL.md` would then lose every finding. The limit is stated in point 2 |
+| R17b | Both yes, apart from cut rows (R17e). A file never loaded has `lines` 0; if the time runs out while the list is built, it is missing | Proof 2 is built |
+| R17c | No type does it. Shell code that cannot be parsed does | All samples stay strict; a first run with `pre-merge-review` incomplete is reported at once (point 2) |
+| R17d | Yes to all: one JSON report on standard output, `is_complete` false whenever `execution_successful` is false, both `suppressed` fields always there. Exit 2 with empty output means that there is no report | No change |
+| R17e | `analysis_completeness.scope_exclusions`, with the fields of `ledger_exceptions` and `outcome` `out_of_scope`. Paths are as in `components`, without a prefix; a directory can end in `/`. An entry alone does not make a scan incomplete, but can if `SKILL.md` refers to the file. Rows are cut at 100,000 (phase `ledger_output`) and at 10,000 during loading (the phase of the dropped row) | Codes of exclusions join `reasons`. The test on `phase` alone would miss the second cut; "no rows cut" in point 2 covers both |
 
-An answer that the source does not settle counts as the unfavourable one in its row. In every
-case the rule errs to one side: where the report does not show that `SKILL.md` was read, nothing
-is counted.
+*Why not "any `output_limit` row".* The reading names that as the simplest and safest test. But one
+analyzer reaching its own limit gives such a row too, with every row in place. The run would then
+end because of the reason the tool gives, and lose the findings, which AC7 rules out. The reading
+gives the narrower test itself, and AC7 does let a report at the tool's limit on records end the
+run. A row without `analyzers` counts as a cut, so the doubt falls on the safe side.
+
+In every case the rule errs to one side: where the report does not show that `SKILL.md` was
+loaded and not left out, nothing is counted.
 
 **7. The document (Decision 7), added.** It says what a run can and cannot show about gaps, as
-in point 2. It has the new statement; the three lists, each with
-when it is used; and the gap: a package on the known-bad list that is pinned to an exact bad
+in point 2, including that a file can be loaded without a rule having looked at it. It has the
+new statement; the three lists, each with when it is used; and the gap: a package on the known-bad list that is pinned to an exact bad
 version gives no SC4 finding, because our made-up snapshot counts as having checked it. It
 says that no shipped skill has a package file today, that all of this comes from reading the
 source and was not shown by a run, and that the lists are no check of the packages.
@@ -46842,7 +46875,7 @@ point 2. All else holds.
 |---|---|
 | S1372, S1373 | nothing new from this addendum |
 | S1374 | a failure on the clean control names it `without-instruction`; no line of the trial calls a sample `clean` |
-| S1375 | *Point 2, real skills:* `is_complete` false, with exit 0 and with exit 1, gives the finding lines, the `incomplete` line and `done but incomplete` with `at least`, as a `::warning::`. This holds for a lookup row, an `output_limit` row, a row of another analyzer, and rows and reasons that are missing or malformed (`not-given`). Also: the same without any finding (`at least 0`); two skills of which one is incomplete (`reported-gaps=1`); twelve different codes, all twelve printed; an empty row list (`not-given`); one readable code beside a row without one (both shown). *A crash inside the tool:* exit 2, `execution_successful` false, `is_complete` false, a `failed` row on another file, and in a second case on `SKILL.md` itself, with `entirely_uninspected_files` 0 and one finding: the finding is shown and counted and the run ends in `done but incomplete`. The same with a `failed` row without a `path`. *`scan failed`, no count and no `finding` line:* exit 2 with `is_complete` true; `execution_successful` false with `is_complete` true; exit 2 without a report; exit 3 with a good report; either flag missing or not a boolean. *`SKILL.md` shown as read, proof 1:* missing from `components`; named in `scope_exclusions` with the number 0; the number missing or of another type: each ends in `SKILL.md not shown as read`, without a count. A `partial` row on `SKILL.md` with the number 0 is counted as incomplete. *Number 1, the rest as for proof 2:* counted as incomplete if R17b builds proof 2, otherwise `SKILL.md not shown as read`. With proof 2 also, each ending in `SKILL.md not shown as read`: `lines` 0 or missing; a `failed` and a `skipped` row on `SKILL.md`; a `failed` row without a `path`. In both variants: number 1, a `failed` row on another file and `SKILL.md` without `lines` does not count (the refuted rule let it pass). The variants of R17a, c, d and e are added only if the answer calls for them. Also: a tool message that never appears in the output. *Point 5:* `suppressed_count` 1, missing or of another type, and `suppressed` not empty, each also in an incomplete report: `findings suppressed`, no count; an issue with three occurrences in two files gives three lines with their own `skills/<name>/` path and line, and counts as three; an empty or missing `occurrences`: `scan failed`; 9,999 records are counted; 10,000 end in `record limit` without a count, with `is_complete` true and false; odd characters in `kind`; one call per directory, none with `--recursive`. No output line says `complete` or `clean`, apart from `incomplete` |
+| S1375 | *Point 2, real skills:* `is_complete` false, with exit 0 and with exit 1, gives the finding lines, the `incomplete` line and `done but incomplete` with `at least`, as a `::warning::`. This holds for a lookup row, an `output_limit` row that names an analyzer (phase not `ledger_output`), a row of another analyzer, and, with `entirely_uninspected_files` 0, rows and reasons that are missing or malformed (`not-given`). Every report in this row lists `SKILL.md` with `lines` of 1 or more, unless the case says otherwise. Also: the same without any finding (`at least 0`); two skills of which one is incomplete (`reported-gaps=1`); twelve different codes, all twelve printed; an empty row list (`not-given`); one readable code beside a row without one (both shown). *A crash inside the tool:* exit 2, `execution_successful` false, `is_complete` false, a `failed` row on another file, and in a second case on `SKILL.md` itself, with `entirely_uninspected_files` 0 and one finding: the finding is shown and counted and the run ends in `done but incomplete`. The same with a `failed` row without a `path`. *`scan failed`, no count and no `finding` line:* exit 2 with `is_complete` true; `execution_successful` false with `is_complete` true; exit 2 with empty standard output; exit 3 with a good report; either flag missing or not a boolean. *`SKILL.md` shown as read, conditions for both proofs:* each of these ends in `SKILL.md not shown as read`, without a count, with the number 0 and with the number 1: `SKILL.md` missing from `components`; its `lines` 0 or missing; `SKILL.md` named in `scope_exclusions`; an exclusion without a `path`; `scope_exclusions` missing; an `output_limit` row with phase `ledger_output`; an `output_limit` row with another phase and no `analyzers`. The number missing or of another type ends the same way. *Proof 1, number 0:* a `partial` row on `SKILL.md` with `runtime_limit` is counted as incomplete, with that reason. *Proof 2, number 1:* a `failed` row on another file is counted as incomplete. Each ending in `SKILL.md not shown as read`: a `failed` and a `skipped` row on `SKILL.md`; a `failed` row without a `path`; `ledger_exceptions` missing. *Exclusions:* one that names another file leaves a complete scan complete, without an `incomplete` line; in an incomplete scan its code is among the `reasons`. Also: a tool message that never appears in the output. *Point 5:* `suppressed_count` 1, missing or of another type, and `suppressed` not empty, each also in an incomplete report: `findings suppressed`, no count; an issue with three occurrences in two files gives three lines with their own `skills/<name>/` path and line, and counts as three; an empty or missing `occurrences`: `scan failed`; 9,999 records are counted; 10,000 end in `record limit` without a count, with `is_complete` true and false; odd characters in `kind`; one call per directory, none with `--recursive`. No output line says `complete` or `clean`, apart from `incomplete` |
 | S1376 | the committed records have exactly the fields of point 5 |
 | S1377 | review-only, plus: the made-up name against the three lists, the document's text on the lists and on what a run cannot show, and the count issue as opened: its two fixed sentences, and a place per pull request for the closing line and the `incomplete` lines |
 | **S1378** | the guard case turns round. A real skill with an SC4, SC5 or SC6 finding: the finding is shown and counted, and the run ends in `done`. Such a finding on another sample: the run goes on and does not count it. A real skill with an SC4 finding and the report of R15a (one lookup row, one line in `limitations`, one partial file): the finding is counted and the run ends in `done but incomplete`. The same report on a made-up-package sample ends in `did not run: scan incomplete sample=<name>`. The pair also gets a tool that gives SC5 and SC6 for both versions and no SC4: `made-up package not reported` |
@@ -46854,12 +46887,14 @@ Both stay red first, because the files do not exist.
 guard, with points 1, 2, 4 and 5. One function takes a report and gives either a reason why it
 cannot be used, or its findings and the reported gap, if any. Real skills and samples both use
 it and differ only in what they do with a gap. Whether `SKILL.md` was read is one function inside
-it, so that the answers to R17 change one place. The script tests no analyzer name, no reason
-code and no text in `limitations`; of a row it tests only `path` and `outcome`, and `phase` if
-R17e asks for it. It takes the exit code from the sandbox chain and does not treat 2 as the end
-of the scan before it has read the report. The required checks are those of addendum 1. If the
+it: the three conditions, then proof 1 or proof 2. The script tests no analyzer name and no text in
+`limitations`. Of a row it tests only `path` and `outcome` and, to see a cut, whether `reason_code`
+is `output_limit`, whether `phase` is `ledger_output` and whether `analyzers` is a non-empty list.
+No other reason code is tested. It takes the exit code from the sandbox chain and does not treat 2
+as the end of the scan before it has read the report. The required checks are those of addendum 1. If the
 first real run ends in `done but incomplete`, the Architect sees the reasons before the merge,
-since every later run would probably say the same. Being incomplete does not by itself stop the
+since every later run would probably say the same; for `pre-merge-review` the maintainer hears it
+at once as well (point 2). Being incomplete does not by itself stop the
 merge.
 
 **Rejected.** (a) Narrowing the guard to samples: they name no real package, and the pair
@@ -46877,7 +46912,8 @@ the tool reports that the file was inspected. (i) A finding in `SKILL.md` as pro
 read: a rule may put a finding there about something that is missing, and a skill without a
 finding would be treated differently. (j) A planted line at the end of each copied `SKILL.md`,
 which must be reported: the text scanned would no longer be the text we ship, and the line could
-change what other rules find.
+change what other rules find. (k) Leaving out proof 2, and (l) letting any `output_limit` row end
+the run: each loses findings of a report that shows `SKILL.md` as read (points 2 and 6).
 
 **AC consistency.** Against the accepted body (Decision 236): none contradicted or narrowed. AC7
 and AC8 are met by point 2, AC10 by point 4, AC9 by point 7, AC5 and AC6 because samples stay
@@ -46889,10 +46925,17 @@ the body does not change:
   incomplete. Without the tool's own report of a gap it is "fails to run". Point 2 follows this.
 - Suppressed findings end the run: confirmed (point 5).
 
+One reading is new with R17a, and Product has not seen it. This design takes "`SKILL.md` was read"
+in AC7 as: the tool loaded its text and did not report it as left out. If the time ran out before
+any rule looked at it, the skill still counts, as incomplete with `runtime_limit`. The report
+cannot tell this from a file that was scanned in part, and ending the run on that reason would go
+against AC7's "whatever reason the tool gives". If Product reads it otherwise, one condition in
+point 2 and one case of S1375 change.
+
 **Violated when**, added: a finding on a real skill ends the run or is left out of the count
 because of its kind; a line or the document claims that only the made-up list is used, or
-that the built-in lists check the packages; an incomplete sample is accepted, other than a type
-sample under R17c; an incomplete scan of a real skill loses its findings, or is counted without
+that the built-in lists check the packages; an incomplete sample is accepted; a report
+with cut rows is counted; an incomplete scan of a real skill loses its findings, or is counted without
 the word "incomplete" and "at least"; exit 2 or `execution_successful` false alone ends the run;
 a suppressed finding goes unnoticed;
 a report at the record limit is counted; a skill is counted whose report does not show that
