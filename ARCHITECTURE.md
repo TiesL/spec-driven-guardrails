@@ -46476,7 +46476,181 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
-<<<<<<< HEAD
+### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
+
+Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
+load run was made for it. The cause of the S572 failure is unknown, so this entry
+designs no fix.
+
+**Decision 1 (AC4): keep `suite.out`.** Module: `local-macos-evidence.sh`, whose
+Interface (commands, exit codes, record) does not change.
+
+- *When.* The run ends without having published, and `$WORK/suite.out` exists.
+  This covers a failing suite, a count, tree or moved-PR failure, a failed
+  publication, the timeout (124) and an interrupt (130). The script tracks
+  success in a flag that it sets only after `lme_py publish` returns 0. It does
+  not read `$?` in the trap, so any doubt keeps the output.
+- *Where.* `$HOME/Library/Logs/local-macos-evidence/`, the caller's `HOME`, not
+  the suite's temporary one. The directory is made with mode 0700 and the file
+  with mode 0600, named
+  `<start UTC, YYYYMMDDTHHMMSSZ>-pr<n>-<head, 12 hex>-<pid>.log`. It is a
+  byte-exact copy of `suite.out`. One stderr line names the path.
+- *Order.* In the `EXIT` trap: stop the child (so the file is final), copy, then
+  remove `$WORK` and the lock as today.
+- *How long, and what removes it.* The script keeps the newest five such files.
+  On the next failed run that keeps one, it removes older files of this name
+  shape in this directory, and nothing else. Passing runs never remove. The
+  maintainer may delete them at any time.
+- *Failure to keep.* One warning on stderr; the exit status, the removal of
+  `$WORK` and the lock release are unchanged.
+- *Passing run.* Stdout, stderr, exit status and files are as today. No
+  directory is made.
+- *Evidence rules.* The file is not evidence. It is never posted, and `verify`
+  never reads it. A83's rule that a timed-out or interrupted run leaves no valid
+  record, and A84's cleanup of the clone, `HOME` and lock, stand.
+- *Limits.* A failure before the suite starts has no suite output, and nothing is
+  kept. A timed-out or interrupted suite has only its `ok`/`FAIL` progress
+  lines, because `test/run.sh` prints case logs at its end. `SIGKILL` or a crash
+  runs no trap, so `$WORK` stays where it was, as today.
+- *`--help`* gains the location and the count of five, without reasons.
+
+*Rejected:* keeping `$WORK` (it holds the clone and the suite's `HOME`); a place
+under `TMPDIR` or `/tmp` (the system may clear it before anyone reads it;
+recalled, not checked); a file per PR that the next failure overwrites (loses
+the first failure of a flaky case); a new flag or environment setting (tests
+already set `HOME`).
+
+**Decision 2: what the hung arms report.** `dependency_hang` in
+`test/fixtures/release-663.py` runs all four hung arms of S572, S583 and S584,
+so one change covers all three cases (AC3's scope).
+
+*Marks.* The arm already runs a copy of the gate. The copy gets four additions,
+each a `:` builtin with a redirect to `$EPIC_LOG.t-<name>`: no new process, no
+fork, no wait, one file creation. The mark's modification time is the instant.
+Each replaced text must occur exactly once, else the arm is red. The production
+gate is not edited.
+
+| Mark | Placed before | Means |
+| --- | --- | --- |
+| `t-armed` | `sleep 10` in the watchdog subshell | the 10 s timer starts |
+| `t-fired` | `: > "$buffer/timed-out"` | the watchdog fired |
+| `t-grace-expired` | the watchdog's `kill -KILL` | the worker had not exited when the 2 s grace ended |
+| `t-worker-exit` | the parent's `kill -KILL` after `wait "$worker"` | cleanup is over |
+
+The arm removes old marks before it starts. It reads them after its existing
+checks and before its `finally` cleanup kills anything. When the 14 s limit
+failed, the gate may still be running at that point. The arm then first waits up
+to 30 s more for the gate to return. It takes the sentinel's state before this
+wait, the failure already stands, and the wait decides nothing.
+
+*Fields.* All times in seconds. `elapsed`: the arm's measured duration, or
+`>14.00` when the 14 s limit expired. `startup`: gate start to `t-armed`.
+`ready`: gate start to the time in `orphan-ready`. `receipt`: gate start to the
+receipt's modification time. `fired`: gate start to `t-fired`. `cleanup`:
+`t-fired` to `t-worker-exit`. `grace_expired`: `yes` or `no`. `tail`:
+`t-worker-exit` to the gate's return, `absent` when the limit expired. `load1`:
+the one-minute load. A value that was not measured reads `absent`, never 0.
+
+*Printing.*
+
+- Every run prints one line per arm, pass or fail:
+  `hung-arm <label>: elapsed=… startup=… ready=… receipt=… fired=… cleanup=… grace_expired=… tail=… load1=…`.
+  A passing run is the baseline that the load run needs, and S570 already prints
+  its wall times this way. The line comes from the `finally` block, so an arm
+  that raises still prints it.
+- Only on failure: each of the arm's `FAIL` messages, which name the failed
+  check, ends with the same fields. One further line gives the gate's exit status
+  or `running`, its first 300 stdout and last 600 stderr characters when it
+  returned, the sentinel (`alive` or its exit status) and the process count.
+  These are collected after the measured interval.
+
+No limit, assertion or wait inside the measured interval changes. S583 says "the
+real copied gate"; its text must say that the copy differs by the four marks
+(QA).
+
+*Rejected:* marks in the production gate (another branch changes that file, and
+a guard gets no test-only writes); a `sleep` stand-in or a sampling thread (adds
+processes or polling inside the measured interval); only `elapsed`, or
+`elapsed - 10` (cannot separate startup from cleanup, which is the H1/H2
+question).
+
+**Decision 3: the controlled-load run.** The orchestrator runs it last, under the
+heavy lock, on the head that has Decision 2, with no other heavy run.
+
+- *Record:* head SHA; UTC start and end; `sysctl -n hw.ncpu`;
+  `sysctl -n vm.loadavg` before and after; every `hung-arm` and `FAIL` line;
+  every exit status. No run is left out.
+- *Load:* a scratch script outside the repository starts its own children, waits
+  60 s, runs the command, and stops exactly those children in a `finally`
+  block. No pattern kill. Each child also ends by itself after a fixed time.
+  A busy child is a Python loop; an idle child is `/bin/sleep`.
+- *Guard:* before an idle-process condition, check that
+  `sysctl -n kern.maxprocperuid` leaves at least 500 free above the running
+  processes plus the children; otherwise use fewer and record the number.
+
+| Condition | Busy children | Idle children |
+| --- | --- | --- |
+| L0 | 0 | 0 |
+| L1 | `ncpu` | 0 |
+| L2 | 3 × `ncpu` | 0 |
+| P | 0 | 1000 |
+| PL | 3 × `ncpu` | 1000 |
+
+Each condition runs `bash test/run.sh s583` five times and
+`bash test/run.sh s584` five times: 20 arm samples. S572's other arms add
+nothing to these four. L loads process startup (H1, H3). P loads the cleanup,
+which lists every process on the machine (H2), with almost no CPU load.
+
+| Observation | Points to |
+| --- | --- |
+| a survivor or orphan-marker failure with `grace_expired=yes` | H2: a gate defect. Stop: it gets its own criterion or item |
+| `grace_expired=yes` without survivors | H2 risk: the worker was killed during or just after cleanup. Report it; no cause is named from this alone |
+| the 14 s limit exceeded, `grace_expired=no` | H1: the test's bound. Report which of `startup`, `cleanup` or the rest took the headroom. Survivor failures in this arm do not count: they are checked while the gate may still run |
+| "injection not reached", `fired` present, `ready` absent or later | H3 |
+| sentinel exit status 0 | H5: its own 30 s ran out |
+| a negative sentinel status, or a traceback or fork error | H4, H5 or H6, by what it shows; not decided by this run |
+| no failure | nothing is proven. Report the largest `startup`, `cleanup`, `tail` and `elapsed` per condition. A `cleanup` that grows under P toward 2 s makes H2 a risk; `startup` plus `tail` growing under L toward 4 s makes H1 one |
+
+H2 wins over H1 when both show, because a cleanup cut off at the grace also uses
+the bound's headroom.
+
+**Seams and scenarios (QA).**
+
+| ID | Shows | Seam |
+| --- | --- | --- |
+| S1384 | a failing suite leaves a byte-exact copy of its output at the named path, modes 0700 and 0600; `$WORK` and lock gone, exit status as before, no record | public `run <pr>` with the A84 fake `gh` and a fixture `HOME` |
+| S1385 | timeout, interrupt and failed publication keep it; a failure before the suite and a passing run make nothing; five remain and a foreign file stays; an unwritable location warns and changes nothing else | the same |
+| S1386 | a passing arm prints its line with every field measured; an absent mark reads `absent` | `dependency_hang` |
+| S1387 | two faulted gate copies, limits untouched: a 3 s pause before Ruby's final kills gives survivor failures with `grace_expired=yes`; a 5 s pause before the watchdog starts gives a bound failure with `grace_expired=no` and `startup` of at least 5 s. Each `FAIL` line names the check, `elapsed` and `cleanup` | one private extra-substitution argument of `dependency_hang` |
+
+S1387 is the falsifier of Decision 3's table: without it, the report has never
+been seen to tell H1 from H2.
+
+**Work split and checks.**
+
+- *QA:* Decision 2 and S1384-S1387, red first; the S583 and S584 wording. All
+  test files are QA's (OR19).
+- *Developer:* `local-macos-evidence.sh` (Decision 1) and the CHANGELOG bullet.
+- *Affected cases:* S875-S890, S920-S945 and S1384-S1385 for the script, with the
+  cases that run `release-ancestry-1052.py`, `merge-alias-1091.py` or
+  `codex-594.py` where those copy the script; S572, S578-S588 and S1386-S1387 for
+  the fixtures. `./check --no-tests` and S88.
+- *QA also checks:* each mark's text occurs once in the gate; no case writes into
+  its `HOME` sentinel; a passing `run`'s stdout and stderr are unchanged.
+
+**AC consistency (Product decides).** None is contradicted.
+
+- AC1: met by the record of the load run, whether or not it reproduces.
+- AC2 and AC3: not met by this design. No fix is chosen before a cause is shown.
+  *Recommendation:* if the load run reproduces nothing, merge AC4 and the
+  diagnostics without closing #1187.
+- AC4: met, within the limits under Decision 1.
+
+**Violated when:** a passing run writes or removes anything new; a kept file is
+posted or read by `verify`; the script removes a file that does not match its
+name shape; a limit, wait or assertion of the arms changes; a mark starts a
+process or goes into the production gate; or an unmeasured value prints as 0.
+
 ### A162 — After the suite, the local evidence run asks git from a copy of the git directory made before the suite, never from the clone's own `.git` (#1196; F80; needed by #887 whichever mechanism it takes; follows A87's D860-3 and the role-clone view of N3; A83, A84, A88 and the record unchanged) — Planning 2026-12-28
 
 [V] is read at 1aa7220, or at c084e98 for #1191; (recalled) is git's behaviour from
@@ -46658,179 +46832,3 @@ the copy's `config` is taken from anywhere but the untouched clone.
 
 **Effort:** design done here. Developer small (about 35 lines plus text). QA medium: the
 plants with their controls are most of the work.
-=======
-### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
-
-Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
-load run was made for it. The cause of the S572 failure is unknown, so this entry
-designs no fix.
-
-**Decision 1 (AC4): keep `suite.out`.** Module: `local-macos-evidence.sh`, whose
-Interface (commands, exit codes, record) does not change.
-
-- *When.* The run ends without having published, and `$WORK/suite.out` exists.
-  This covers a failing suite, a count, tree or moved-PR failure, a failed
-  publication, the timeout (124) and an interrupt (130). The script tracks
-  success in a flag that it sets only after `lme_py publish` returns 0. It does
-  not read `$?` in the trap, so any doubt keeps the output.
-- *Where.* `$HOME/Library/Logs/local-macos-evidence/`, the caller's `HOME`, not
-  the suite's temporary one. The directory is made with mode 0700 and the file
-  with mode 0600, named
-  `<start UTC, YYYYMMDDTHHMMSSZ>-pr<n>-<head, 12 hex>-<pid>.log`. It is a
-  byte-exact copy of `suite.out`. One stderr line names the path.
-- *Order.* In the `EXIT` trap: stop the child (so the file is final), copy, then
-  remove `$WORK` and the lock as today.
-- *How long, and what removes it.* The script keeps the newest five such files.
-  On the next failed run that keeps one, it removes older files of this name
-  shape in this directory, and nothing else. Passing runs never remove. The
-  maintainer may delete them at any time.
-- *Failure to keep.* One warning on stderr; the exit status, the removal of
-  `$WORK` and the lock release are unchanged.
-- *Passing run.* Stdout, stderr, exit status and files are as today. No
-  directory is made.
-- *Evidence rules.* The file is not evidence. It is never posted, and `verify`
-  never reads it. A83's rule that a timed-out or interrupted run leaves no valid
-  record, and A84's cleanup of the clone, `HOME` and lock, stand.
-- *Limits.* A failure before the suite starts has no suite output, and nothing is
-  kept. A timed-out or interrupted suite has only its `ok`/`FAIL` progress
-  lines, because `test/run.sh` prints case logs at its end. `SIGKILL` or a crash
-  runs no trap, so `$WORK` stays where it was, as today.
-- *`--help`* gains the location and the count of five, without reasons.
-
-*Rejected:* keeping `$WORK` (it holds the clone and the suite's `HOME`); a place
-under `TMPDIR` or `/tmp` (the system may clear it before anyone reads it;
-recalled, not checked); a file per PR that the next failure overwrites (loses
-the first failure of a flaky case); a new flag or environment setting (tests
-already set `HOME`).
-
-**Decision 2: what the hung arms report.** `dependency_hang` in
-`test/fixtures/release-663.py` runs all four hung arms of S572, S583 and S584,
-so one change covers all three cases (AC3's scope).
-
-*Marks.* The arm already runs a copy of the gate. The copy gets four additions,
-each a `:` builtin with a redirect to `$EPIC_LOG.t-<name>`: no new process, no
-fork, no wait, one file creation. The mark's modification time is the instant.
-Each replaced text must occur exactly once, else the arm is red. The production
-gate is not edited.
-
-| Mark | Placed before | Means |
-| --- | --- | --- |
-| `t-armed` | `sleep 10` in the watchdog subshell | the 10 s timer starts |
-| `t-fired` | `: > "$buffer/timed-out"` | the watchdog fired |
-| `t-grace-expired` | the watchdog's `kill -KILL` | the worker had not exited when the 2 s grace ended |
-| `t-worker-exit` | the parent's `kill -KILL` after `wait "$worker"` | cleanup is over |
-
-The arm removes old marks before it starts. It reads them after its existing
-checks and before its `finally` cleanup kills anything. When the 14 s limit
-failed, the gate may still be running at that point. The arm then first waits up
-to 30 s more for the gate to return. It takes the sentinel's state before this
-wait, the failure already stands, and the wait decides nothing.
-
-*Fields.* All times in seconds. `elapsed`: the arm's measured duration, or
-`>14.00` when the 14 s limit expired. `startup`: gate start to `t-armed`.
-`ready`: gate start to the time in `orphan-ready`. `receipt`: gate start to the
-receipt's modification time. `fired`: gate start to `t-fired`. `cleanup`:
-`t-fired` to `t-worker-exit`. `grace_expired`: `yes` or `no`. `tail`:
-`t-worker-exit` to the gate's return, `absent` when the limit expired. `load1`:
-the one-minute load. A value that was not measured reads `absent`, never 0.
-
-*Printing.*
-
-- Every run prints one line per arm, pass or fail:
-  `hung-arm <label>: elapsed=… startup=… ready=… receipt=… fired=… cleanup=… grace_expired=… tail=… load1=…`.
-  A passing run is the baseline that the load run needs, and S570 already prints
-  its wall times this way. The line comes from the `finally` block, so an arm
-  that raises still prints it.
-- Only on failure: each of the arm's `FAIL` messages, which name the failed
-  check, ends with the same fields. One further line gives the gate's exit status
-  or `running`, its first 300 stdout and last 600 stderr characters when it
-  returned, the sentinel (`alive` or its exit status) and the process count.
-  These are collected after the measured interval.
-
-No limit, assertion or wait inside the measured interval changes. S583 says "the
-real copied gate"; its text must say that the copy differs by the four marks
-(QA).
-
-*Rejected:* marks in the production gate (another branch changes that file, and
-a guard gets no test-only writes); a `sleep` stand-in or a sampling thread (adds
-processes or polling inside the measured interval); only `elapsed`, or
-`elapsed - 10` (cannot separate startup from cleanup, which is the H1/H2
-question).
-
-**Decision 3: the controlled-load run.** The orchestrator runs it last, under the
-heavy lock, on the head that has Decision 2, with no other heavy run.
-
-- *Record:* head SHA; UTC start and end; `sysctl -n hw.ncpu`;
-  `sysctl -n vm.loadavg` before and after; every `hung-arm` and `FAIL` line;
-  every exit status. No run is left out.
-- *Load:* a scratch script outside the repository starts its own children, waits
-  60 s, runs the command, and stops exactly those children in a `finally`
-  block. No pattern kill. Each child also ends by itself after a fixed time.
-  A busy child is a Python loop; an idle child is `/bin/sleep`.
-- *Guard:* before an idle-process condition, check that
-  `sysctl -n kern.maxprocperuid` leaves at least 500 free above the running
-  processes plus the children; otherwise use fewer and record the number.
-
-| Condition | Busy children | Idle children |
-| --- | --- | --- |
-| L0 | 0 | 0 |
-| L1 | `ncpu` | 0 |
-| L2 | 3 × `ncpu` | 0 |
-| P | 0 | 1000 |
-| PL | 3 × `ncpu` | 1000 |
-
-Each condition runs `bash test/run.sh s583` five times and
-`bash test/run.sh s584` five times: 20 arm samples. S572's other arms add
-nothing to these four. L loads process startup (H1, H3). P loads the cleanup,
-which lists every process on the machine (H2), with almost no CPU load.
-
-| Observation | Points to |
-| --- | --- |
-| a survivor or orphan-marker failure with `grace_expired=yes` | H2: a gate defect. Stop: it gets its own criterion or item |
-| `grace_expired=yes` without survivors | H2 risk: the worker was killed during or just after cleanup. Report it; no cause is named from this alone |
-| the 14 s limit exceeded, `grace_expired=no` | H1: the test's bound. Report which of `startup`, `cleanup` or the rest took the headroom. Survivor failures in this arm do not count: they are checked while the gate may still run |
-| "injection not reached", `fired` present, `ready` absent or later | H3 |
-| sentinel exit status 0 | H5: its own 30 s ran out |
-| a negative sentinel status, or a traceback or fork error | H4, H5 or H6, by what it shows; not decided by this run |
-| no failure | nothing is proven. Report the largest `startup`, `cleanup`, `tail` and `elapsed` per condition. A `cleanup` that grows under P toward 2 s makes H2 a risk; `startup` plus `tail` growing under L toward 4 s makes H1 one |
-
-H2 wins over H1 when both show, because a cleanup cut off at the grace also uses
-the bound's headroom.
-
-**Seams and scenarios (QA).**
-
-| ID | Shows | Seam |
-| --- | --- | --- |
-| S1384 | a failing suite leaves a byte-exact copy of its output at the named path, modes 0700 and 0600; `$WORK` and lock gone, exit status as before, no record | public `run <pr>` with the A84 fake `gh` and a fixture `HOME` |
-| S1385 | timeout, interrupt and failed publication keep it; a failure before the suite and a passing run make nothing; five remain and a foreign file stays; an unwritable location warns and changes nothing else | the same |
-| S1386 | a passing arm prints its line with every field measured; an absent mark reads `absent` | `dependency_hang` |
-| S1387 | two faulted gate copies, limits untouched: a 3 s pause before Ruby's final kills gives survivor failures with `grace_expired=yes`; a 5 s pause before the watchdog starts gives a bound failure with `grace_expired=no` and `startup` of at least 5 s. Each `FAIL` line names the check, `elapsed` and `cleanup` | one private extra-substitution argument of `dependency_hang` |
-
-S1387 is the falsifier of Decision 3's table: without it, the report has never
-been seen to tell H1 from H2.
-
-**Work split and checks.**
-
-- *QA:* Decision 2 and S1384-S1387, red first; the S583 and S584 wording. All
-  test files are QA's (OR19).
-- *Developer:* `local-macos-evidence.sh` (Decision 1) and the CHANGELOG bullet.
-- *Affected cases:* S875-S890, S920-S945 and S1384-S1385 for the script, with the
-  cases that run `release-ancestry-1052.py`, `merge-alias-1091.py` or
-  `codex-594.py` where those copy the script; S572, S578-S588 and S1386-S1387 for
-  the fixtures. `./check --no-tests` and S88.
-- *QA also checks:* each mark's text occurs once in the gate; no case writes into
-  its `HOME` sentinel; a passing `run`'s stdout and stderr are unchanged.
-
-**AC consistency (Product decides).** None is contradicted.
-
-- AC1: met by the record of the load run, whether or not it reproduces.
-- AC2 and AC3: not met by this design. No fix is chosen before a cause is shown.
-  *Recommendation:* if the load run reproduces nothing, merge AC4 and the
-  diagnostics without closing #1187.
-- AC4: met, within the limits under Decision 1.
-
-**Violated when:** a passing run writes or removes anything new; a kept file is
-posted or read by `verify`; the script removes a file that does not match its
-name shape; a limit, wait or assertion of the arms changes; a mark starts a
-process or goes into the production gate; or an unmeasured value prints as 0.
->>>>>>> origin/main
