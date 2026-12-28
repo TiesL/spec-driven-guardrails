@@ -9534,7 +9534,7 @@ The normalized #608 fixture is synthetic, not a claim of live historical evidenc
 ### S583 — Missing helper bounds a hung initial fetch
 **Covers:** F66
 - Given: an eligible release with its helper unavailable and a hung initial gh that spawns a detached descendant; both a live-parent arm and an early-parent-exit arm retain response pipes; its survival marker is scheduled at 12.5 seconds, strictly beyond the 10-second watchdog plus 2-second grace.
-- When: the real copied gate runs under an independent 14-second test watchdog.
+- When: a copy of the real gate, which differs from it only by four `:` marks that record the watchdog and cleanup instants (#1187, A158; S1386), runs under an independent 14-second test watchdog.
 - Then: unchecked without a leaked block within 10 seconds plus 2-second cleanup grace and 2-second scheduling tolerance; all injected descendants are gone and the marker remains absent when observed after its delay, even after an early gate return. Both arms check recorded PIDs and PGIDs after the marker delay; the unrelated sentinel and test supervisor survive. Within-bound survival is unchecked; RED cleanup kills fixture groups and its sentinel only.
 
 ### S584 — Missing Python bounds a hung initial fetch
@@ -21226,3 +21226,40 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Not asserted: the live `workflow_run` behaviour (checked after merge, A150).
 - Seam: `test/cases/s1368_shard_report_workflow.sh`.
 - Red-before-green: red because the workflow does not exist.
+
+## #1187 — a failed evidence run keeps its suite output; the hung-fetch arms report their timing (A158; F80, F66)
+
+### S1384 — A failing suite leaves a byte-exact copy of its output, readable by the owner alone (#1187 AC4; A158 Decision 1)
+**Covers:** F80
+- Given: PR 7 whose suite prints more than 40 lines, bytes that are not UTF-8 among them, on stdout and stderr, and exits 1; a fixture `HOME` and `TMPDIR`; a caller umask of 0.
+- When: `run 7` executes.
+- Then: it exits 1 with empty stdout and no record; `$HOME/Library/Logs/local-macos-evidence/` (mode 0700) holds exactly one file `<run start UTC YYYYMMDDTHHMMSSZ>-pr7-<head, 12 hex>-<pid>.log` (mode 0600) whose bytes equal the suite's output; stderr keeps today's lines and gains exactly one, which names that file; the work directory and the lock are gone.
+- Counterexamples: the printed last 40 lines only; `run.log` instead of the suite output; a mode left to the umask.
+- Seam: public `run <pr>` with the A84 fake `gh` and a fixture `HOME`; case `test/cases/s1384_lme_failed_suite_output.sh`.
+- Red-before-green: red because no file is written.
+
+### S1385 — Every unpublished end keeps the output; nothing else writes, and only its own older files are removed (#1187 AC4; A158 Decision 1)
+**Covers:** F80
+- Given: separately, a suite stopped by the test deadline and one stopped by SIGINT, each writing a last line when told to stop; a passing suite whose record post fails; a suite that exits 0 with a short case count; a failing identity check; a passing run; a passing and a failing run over a directory with six older kept files, files of other names and one file of the name shape beside the directory; a failing suite with a regular file at `$HOME/Library`.
+- When: `run 7` executes in each.
+- Then: the first four keep a byte-exact copy, the stopped ones with the line written at the stop, and exit 124, 130, 1 and 1 with no record; the failing identity check and the passing run make no `$HOME/Library`; the passing run's stdout and stderr are as before and it removes nothing; after the failing run exactly five files of the name shape remain, the new one and the four newest, and every other file stays; with the location unusable the exit status, the cleanup and the lock release are unchanged and stderr gains exactly one line.
+- Counterexamples: keeping by the suite's exit status; a copy taken before the child is stopped; five per PR or per head; removal of a file of another name.
+- Seam: as S1384, plus `LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS`; case `test/cases/s1385_lme_kept_output_ends.sh`.
+- Red-before-green: red because no file is written, none is removed and no warning is printed.
+
+### S1386 — A hung-fetch arm prints one line with every timing field, and an unmeasured value reads `absent` (#1187; A158 Decision 2)
+**Covers:** F66
+- Given: the hung arm on a copy of the real gate; then copies whose watchdog and worker-exit marks are deleted before the gate returns, and whose watchdog mark text occurs twice; and an arm that raises while it judges the gate's output.
+- When: each runs.
+- Then: the passing arm prints exactly one `hung-arm <label>:` line with `elapsed`, `startup`, `ready`, `receipt`, `fired`, `cleanup`, `grace_expired`, `tail` and `load1` in that order, each measured and consistent (`fired` at least 9.5 s after `startup`; `elapsed` within 0.5 s of `fired` + `cleanup` + `tail`), no failure and no detail line; with the marks deleted, `startup`, `fired`, `cleanup` and `tail` read `absent` and the arm still passes; the doubled text makes the arm red; the raising arm still prints its line.
+- Counterexamples: an unmeasured value printed as 0; a line only on failure.
+- Seam: `dependency_hang` and its private argument for substitutions on the gate copy; case `test/cases/s1386_hung_arm_report.sh`.
+- Red-before-green: red because no line is printed and a doubled mark text passes.
+
+### S1387 — The report tells a slow cleanup from a slow start, with no limit changed (#1187; A158 Decisions 2 and 3)
+**Covers:** F66
+- Given: two faulted gate copies, limits untouched: a 3 s pause before Ruby's final kills; a 5 s pause before the watchdog starts.
+- When: the hung arm runs on each.
+- Then: the first gives survivor failures with `grace_expired=yes` and `cleanup` of at least 1.9 s; the second gives the bound failure with `elapsed=>14.00`, `grace_expired=no`, `startup` of at least 5 s, `tail=absent` and a measured `cleanup`. In both, every `FAIL` message keeps the check's name and ends with the fields, and one `hung-arm <label> detail:` line gives `exit=`, `sentinel=`, `processes=`, `stdout=` and `stderr=`.
+- Seam: as S1386; case `test/cases/s1387_hung_arm_slow_cleanup_or_start.sh`.
+- Red-before-green: red because no line is printed and no failure carries a field.
