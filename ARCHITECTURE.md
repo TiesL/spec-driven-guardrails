@@ -46476,7 +46476,6 @@ are unchanged.
 than the named target; it sets a trap for the timing file; or it writes the file
 after it released the watcher.
 
-<<<<<<< HEAD
 ### A154 — The timing helper reports every job of a run, and `log` mode measures each job's cases from that job's lines alone (#842; the manager's decision of 2026-12-25 within D217; amends the "Until #842" bullet of A143 Amendment 3) — Planning 2026-12-26
 
 Tags: [V] read at origin/main 1aa7220, or read at 8827944 with the file unchanged to 1aa7220 (`git diff --stat 8827944 1aa7220`); [O] read on GitHub or relayed, not re-read; [A] a design choice; [N] not checked here, needs one live read or run.
@@ -46561,7 +46560,7 @@ Effects the helper does not have to handle: (1) `runs` gains a row group `macos 
 **Violated when:** a one-job output differs by one byte from its golden; a row or block combines two jobs, or a job's figures come from another job's lines; the first job of a list or a log decides a figure; a job with no `ok` line stops the helper; the helper reads a #885 file or a weights file, or calls `gh api`; #842's diff touches a workflow, a step or a matrix; the Usage block's bytes change.
 
 **Effort:** Architect small (this record). QA medium: one live read, goldens at the base, per-shard logs and about six cases with the stub. Developer medium: the summary moves into one function, and the split and the per-job rows are new; no new file. Reviewer small.
-=======
+
 ### A158 — A failed local evidence run keeps its suite output; the hung-fetch arms report elapsed and cleanup time from marks in their gate copy; no limit changes (#1187; F80, F66; adds to A83 and A84, changes neither) — Planning 2026-12-28
 
 Base `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. Design only: no case, suite or
@@ -46736,4 +46735,3 @@ been seen to tell H1 from H2.
 posted or read by `verify`; the script removes a file that does not match its
 name shape; a limit, wait or assertion of the arms changes; a mark starts a
 process or goes into the production gate; or an unmeasured value prints as 0.
->>>>>>> origin/main
