@@ -21190,3 +21190,14 @@ Seam 1 is the call `python3 -I .github/zizmor/trial.py`, without arguments, from
 - Not asserted: the live `workflow_run` behaviour (checked after merge, A150).
 - Seam: `test/cases/s1368_shard_report_workflow.sh`.
 - Red-before-green: red because the workflow does not exist.
+
+### S1369 — A context scan killed with SIGKILL leaves no temporary file of its own (#1190 AC1, AC2; A151)
+**Covers:** F66
+- Given: `model-record-gate.sh` with a `mktemp` on `PATH` that runs the real one and records every path it returns, and a `sort` that leaves a mark and then blocks. First the recorder proof: one gate run outside scan mode, through the same recorder, with a stubbed `gh` and a closing reference that answers HTTP 404.
+- Then: the proof run exits 0, prints that the reference does not exist and was ignored, records at least one path and leaves none of them.
+- When: with a fresh record, one `--epic-evaluate` scan runs in a process group of its own and, once the `sort` mark is there, that group is killed with SIGKILL.
+- Then: the scan ends by that signal and no recorded path exists. Each one that does is named.
+- Counterexamples: a file made in a scan and removed only by an `EXIT` trap; a scan that ends without the mark.
+- Not asserted: a file the shell itself makes for a here-string (A151, remaining risk); a scan's output, which the epic cases hold.
+- Seam: `test/cases/s1369_gate_scan_leaves_no_temp_file.sh`. No sleep, race or load level decides the result: the bound on the wait for the mark can only fail the case.
+- Red-before-green: red at `1aa7220`, where the killed scan leaves the file for the closing-issue status.
