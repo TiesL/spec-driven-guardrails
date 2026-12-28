@@ -13,6 +13,13 @@ point.
 
 ## Unreleased
 
+- #1196: After the suite, `local-macos-evidence.sh run` no longer trusts the
+  tested clone's own git settings, hooks, ignore files, attributes or index. It
+  checks the tree and the merge ref with a copy of the git directory made before
+  any tested code ran, and refuses a clone it cannot check. New files count as
+  ignored only by the root `.gitignore` of the tested tree. This does not isolate
+  the suite or prove an honest run. The record does not change. Nothing changes
+  for adopters.
 - #1187: A local macOS evidence run that started the suite and published no
   record now keeps the suite output, in
   `$HOME/Library/Logs/local-macos-evidence/`, readable by you alone; stderr
