@@ -47093,6 +47093,113 @@ adds one sentence to the body. No other AC is touched.
 called accepted without the maintainer's decision; or one of the conditions under which the
 recommendation lapses occurs and the chain is unchanged.
 
+#### A152 addendum 4 — After the merge of `main` d5fff69, what the security document says about this trial is read in Review and no case tests it; T6 also names S1376 (#1171; follows A156 Decision 2 and its addendum 1) — Planning 2026-12-29
+
+Read at ab91dbe and, for `main`, at d5fff69. Nothing was run and nothing was merged.
+
+**Status.** Decision 239 accepts point 1 of addendum 3, so that point is no longer only a
+recommendation. The conditions that end the acceptance stand in the issue.
+
+**Why.** `main` made S1349 review-only and deleted its case (A156 Decision 2). This branch had
+added checks to that case, on the document's section about this trial. The sync check rightly
+refuses a tree with both.
+
+**1. The checks on `docs/threat-model.md` become Review's, under S1377.** The case file goes.
+The section is information, no script reads it, and `write-spec` ("Which criteria get a test")
+gives such text no test. Addendum 3 asked for no new test case either. S1349 keeps `main`'s
+marker as it is, and S1377 stays review-only.
+
+| What the case checked for this trial | After the merge |
+|---|---|
+| Six file types, each with `reported=yes`, and no other type | S1377. It says "as seen in the first run" today; QA adds the six names and the "no other" |
+| Both limits of the block, the four unseen cases, what `done` says about attempts | S1377, which has them already |
+| "Ends the run" only for what the hook sees; no claim of a block without its limits | S1377, already |
+| No claim that the job or every step has no token | S1377, already |
+| #887 is called planned | S1349, by Review |
+
+What the text describes keeps its tests: the chain, the control and the hook (S1373), the
+`type=` lines (S1374), the read-only job, its steps and `continue-on-error` (S1376), the
+statement (S1379).
+
+**2. Accepted loss.** Nothing turns red any more if a later edit of the document drops a limit of
+the block or the hook, names a file type without its result, or claims too much about the
+token. Only the Review of that edit can see it, with S1377 as the text to hold it against. That
+lasts as long as the trial does.
+
+This is not a security trade-off for the maintainer: no control of the trial changes, no
+condition of Decision 239 depends on a test, and the rule that puts such text in Review is
+already on `main`.
+
+**3. The section itself does not change in the merge.** From the heading "The SkillSpector trial"
+up to "When the report may block" the bytes stay those of ab91dbe. Then the case's last run
+there still says something about the merged text. If the Pipeline log has no green run of S1349
+at ab91dbe, QA runs it once at that commit before the file goes, and records the result.
+
+**4. T6 gets one more row.** On `main`, T6 lists which cases check which workflow file (A156
+Decision 4 and addendum 1). This item adds a seventh workflow and a case that reads it, so
+the list would be incomplete after the merge. No more than this may be claimed:
+
+| Workflow | Case | What it checks |
+|---|---|---|
+| `skillspector.yml` | S1376 | `pull_request` as the one trigger; `contents: read` as the only permission; no secret and no expression |
+
+T6's "not covered" sentences stay true: S1376 reads the permissions of its own workflow only,
+and it requires a tag for the checkout, not a commit.
+
+**5. Who does what.** Two commits, so that each role writes its own files:
+
+- *QA first, and QA finishes the merge commit.* `TEST-SCENARIOS.md`: S1349 keeps `main`'s marker
+  and #1183 amendment and this branch's first #1171 amendment (the trial is no longer
+  planned). The second #1171 amendment does not stay as a claim about a case: what S1377 lacks
+  of it moves there. The case file is deleted. The conflict markers in `docs/threat-model.md`
+  are committed unedited. This commit is a checkpoint and is never promoted. QA's artifact for
+  the merged tree names the deleted file and replaces the earlier one.
+- *Then the Developer,* in a commit of its own, `docs/threat-model.md` only:
+  - Introduction: both trials (#1170 and #1171), and `main`'s sentences on when T6's cases and
+    the settings were read. It adds that S1376 comes with #1171.
+  - T3, `Check`: `main`'s sentence on the `security-review` skill, which corrects the one here,
+    and this branch's sentences on the trial.
+  - T3, `Where it runs` and `Not covered`: this branch's text. `main`'s "Planned, not in place"
+    sentence about #1171 goes. T4 must not have it back either.
+  - T6: the row of point 4.
+  - The rest of `main`'s changes to T6, the report's limits and the zizmor section stay as the
+    merge brings them in.
+
+If a hook refuses the first commit because of the markers, the merge stays in progress and the
+Developer resolves the document in it. No hook is skipped.
+
+**6. S1376's checks on comments and on the changelog stay in this merge.** `main` decided nothing
+about them, and they do not conflict. By the same rule they look like information too.
+Recommended to QA, who proposes the group: take them out in a separate commit. S1377 already
+covers the comments; the changelog sentence would have to be added there. The rest of S1376
+is about structure and stays a test.
+
+**Required checks (OR48(2)).**
+
+- *QA:* `check-scenario-file-sync.sh`, `check-traceability.sh`, S1296 and S1297; S1376 if point 6
+  is followed.
+- *Developer, on the head to be promoted:* `./check --no-tests`; S1350 for the document; S1376
+  and S1359, which read each other's surroundings; S146, S219-S222, S742, S1096, S1348, S1356
+  to S1358 and S1368 for the workflows; S284, S286 and S1191 for the merged `CHANGELOG.md`.
+  S1372 to S1375, S1378 and S1379 read nothing that the merge changes; CI runs them.
+- *On the pull request:* the trial's closing line with `skills=16`, the zizmor trial's `done` line
+  with `files=7`, and the `done` line of the report on personal data. Then a fresh Review.
+
+**Rejected.** (a) A new scenario with a case for this section: the same wording test under
+another number. (b) Taking the marker off S1349: it reverses `main`'s decision. (c) Moving the
+checks into S1376: the same again, in a case about structure. (d) A row in the shared rule check
+(S1298): that is for sentences an agent acts on.
+
+**AC consistency.** None contradicted or narrowed. AC1 and AC9 ask what the document says, not
+that a test reads it. S1349 stays on the issue's `Covers:` line.
+
+**Violated when**, added: a case asserts the wording of the trial's section; S1377 lacks one of the
+points in the table; the merged document calls #1171 planned, has lost a limit of addendum 3
+point 3, says again that `security-review` is optional, or leaves S1376 out of T6; or a commit
+with conflict markers reaches the pull request branch.
+
+**Effort:** QA small, Developer small, Reviewer small: the section against S1377, line by line.
+
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
 [V] is read in the tree at 4a763c13; (recalled) is platform knowledge not run here.
