@@ -48054,3 +48054,80 @@ the copy's `config` is taken from anywhere but the untouched clone.
 
 **Effort:** design done here. Developer small (about 35 lines plus text). QA medium: the
 plants with their controls are most of the work.
+
+### A171 — The temporary files `s569_exact_caps` leaves behind: the cause is open; no fix is designed and the Developer does not start until a trace names the creator of a leftover (#1214; F66; S569; concerns A52's collector; blocks #1165) — Planning 2026-12-29
+
+Read at `d5fff69df1ae796cc4b0faa4d3812e0b6b739139`. [V] is read there or in the
+installed Python; [R] is reasoned from that code and not run. No case, suite or
+experiment was run for this entry.
+
+**Status: open.** Reading the code leaves one candidate creator. It does not explain
+the number of files (two), and no leftover has been matched to a creation, which
+#1214 AC1 asks for.
+
+**Candidate, not ruled out: a pool thread of the collector.**
+
+- [V] `lib/model-record-epic.py:271` (`Runner.process`) calls
+  `tempfile.TemporaryFile()` for every child process, with or without data.
+- [V] The `python3` on `PATH` here is `/usr/bin/python3`, Python 3.9 of the Command
+  Line Tools. macOS has no `O_TMPFILE`, so its `tempfile.py` creates a named file,
+  `tmp` plus 8 characters (`_mkstemp_inner`, line 251), runs Python code (`abspath`,
+  line 262) and only then unlinks it (line 616). The thread needs the interpreter
+  lock again before that unlink.
+- [V] A collector that fails prints its cause and calls `os._exit(1)` (`:914-918`).
+  It does not wait for its pool threads (`:524-526`). The main thread sets the
+  abort flag only when it sees the failure (`:240`), and a thread past the check at
+  `:263` goes on to create its file.
+- [R] A thread that is between create and unlink at that exit leaves an empty file
+  that no process holds. That matches the names, sizes and `lsof` results in #1214.
+
+**Ruled out by reading.**
+
+| Creator | Why not |
+| --- | --- |
+| The collector's main thread | It is the thread that calls `os._exit`, so it is not inside `process` then |
+| The supervisor (`:868-878`) | [V] One thread. It exits only after its one call has returned. The gate signals it only at the deadline (`model-record-gate.sh:389-393`), and the recorded runs of the whole case are shorter than one deadline |
+| The recognition helper | [V] `Recognition.process` feeds stdin through a pipe (`:555-560`) |
+| A SIGKILL from `kill_descendants` | [V] Its targets on this path are fake `gh` processes, which make no temporary file, and the gate's shell modes, which start no Python. The supervisor kills after the worker has exited |
+| The fixture and the fake `gh` | [V] `test/fixtures/epic-651.py` uses no `tempfile` |
+| `mktemp`, here-strings, the `gettempdir` probe | Other name shapes (`tmp.` plus 10, `sh-thd*`, 8 characters without `tmp`) |
+| #1165's `judge_leftovers` | [V] It lists the case's TMPDIR and creates nothing in it. The check is not at fault; A143 amendment 8 is unchanged |
+
+**Not explained.**
+
+- *Two files.* [R] In the arm `1200 aggregate REST-call budget` (15th of 16) the
+  call count is 5 after recognition, 10 after the release, epic, timeline and pull
+  reads, 109 after 99 candidates and 1198 after 99 times 11 child reads. The
+  pull-detail phase therefore admits one call before the 1200th raises, so this arm
+  predicts at most one file. In the last arm (`64 MiB aggregate response budget`)
+  all 12 candidate reads are submitted before the ninth large response fails, so it
+  predicts none. Eight judged runs left two files, and in both diagnostic runs the
+  two were born in the same second. Either this reading misses something or there
+  is another creator.
+- *Only at the end of the case.* [R] A file can be left only when a collector exits
+  while a thread is starting a call. The birth times point to the last two arms,
+  but do not show which.
+- *The kept-sandbox pair.* [V] In `lib/`, the gate, the fixture and `test/lib.sh`,
+  `TEST_KEEP_SANDBOX` changes only `sandbox_destroy`, after all arms. No code
+  difference reaches the collector. Timing or chance is not ruled out.
+
+**Evidence needed before the Developer may start.** A trace in a scratch copy of the
+tree, never committed, that records each `tempfile` name before the file is created
+(audit event `tempfile.mkstemp`: process, thread, helper mode, function) and each
+helper exit with its cause. It records nothing between create and unlink. S569 runs
+directly, each run with its own TMPDIR, up to 10 times, until at least two runs have
+left files. Each leftover is then matched to its records.
+
+| Outcome | Meaning |
+| --- | --- |
+| Every leftover was created in `process` by a `collect` process that has an `exit1` record | The candidate is established; the exit cause names the arm |
+| A creator has no exit record | That process ended another way, for example by a signal; the SIGKILL row above is wrong |
+| A leftover has no creation record | The helper did not create it; the candidate is refuted for that file |
+| No run leaves a file | Inconclusive. If tracing suppresses the leftovers, that goes to the maintainer (AC1) |
+
+A second Architect round then records the fix, its Seam (AC2) and the cases that
+must stay green, as an addendum to this entry. Until then nothing in `lib/` or
+`test/` changes for #1214.
+
+**AC consistency.** No AC is contradicted or narrowed. This entry holds AC1 as a
+condition on the start of Implementation.
