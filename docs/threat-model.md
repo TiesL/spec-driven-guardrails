@@ -6,16 +6,11 @@ and, where said, about projects that adopt it. Nothing here is a guarantee.
 
 The checks named as in place were read from the repository at commit
 `0ada4de`, plus the check that #748 adds, the Reviewer security checklist that
-<<<<<<< HEAD
-#1169 adds and the two report-only trials that #1170 and #1171 add. The GitHub
-settings and the maintainer's own settings were recorded on 2026-12-26 and were
-not re-read for this document.
-=======
-#1169 adds and the report-only trial that #1170 adds. The test cases that T6
-names were read at commit `8827944`, except S1368, which was read at commit
-`43d8021`. The GitHub settings and the maintainer's own settings were recorded
-on 2026-12-26 and were not re-read for this document.
->>>>>>> origin/main
+#1169 adds and the two report-only trials that #1170 and #1171 add. The test
+cases that T6 names were read at commit `8827944`, except S1368, which was read
+at commit `43d8021`, and S1376, which comes with #1171. The GitHub settings and
+the maintainer's own settings were recorded on 2026-12-26 and were not re-read
+for this document.
 
 "Where it runs" means: pre-push, GitHub on push, CI, per Review, per release,
 or nowhere.
@@ -63,9 +58,9 @@ An issue, a comment, a diff, or a third-party or project skill.
 - **Check:** role permission profiles (accident prevention, not a security
   boundary), a fresh Reviewer each round, and a human approval before a merge
   into `main`. The Reviewer security checklist (#1169), on Claude and on Codex,
-<<<<<<< HEAD
-  in each Review round. A Claude Reviewer may also call the `security-review`
-  skill (#1129); that is optional and Claude only. Besides these, the
+  in each Review round. The Reviewer contract also calls for the
+  `security-review` skill (#1129) on a change that touches one of its security
+  trigger categories; that skill is Claude only. Besides these, the
   SkillSpector trial (#1171), described below, scans the skills we ship and
   reports what it finds. It is report-only and does not close this threat, which
   stays open.
@@ -79,19 +74,6 @@ An issue, a comment, a diff, or a third-party or project skill.
   be misled, and nothing enforces that it was done. It reads the change under
   review, not issues or comments that other roles read, nor third-party skills
   that no pull request adds.
-=======
-  in each Review round. The Reviewer contract also calls for the
-  `security-review` skill (#1129) on a change that touches one of its security
-  trigger categories; that skill is Claude only.
-- **Where it runs:** per Review, and in each agent role session.
-- **Not covered:** no automated check looks in incoming text for injected
-  instructions. The checklist is a judgment by a model that reads the same text
-  and can itself be misled, and nothing enforces that it was done. It reads the
-  change under review, not issues or comments that other roles read, nor
-  third-party skills that no pull request adds. Planned, not in place: the
-  SkillSpector trial on the skills we ship (#1171), planned to narrow part of
-  this.
->>>>>>> origin/main
 
 ### T4: A harmful or careless change to a hook, skill, setting or script runs on every adopter's machine
 
@@ -147,10 +129,12 @@ A broad token, a moving action version, or event text in a script.
   `actions: read`, that no repository secret is used and that no `run:` text
   holds an expression (S1368); that `ci.yml` holds `pull-requests: read` and
   `issues: read` (S80) and that the script of its report step holds no
-  expression (S1348); and that the Gitleaks step in `secret-scan.yml` is there
-  and unconditional (S146). Besides these, the zizmor trial (#1170), described
-  below, reads this repository's workflow files and reports what it finds. It is
-  report-only and does not close this threat, which stays open.
+  expression (S1348); that the Gitleaks step in `secret-scan.yml` is there and
+  unconditional (S146); and in `skillspector.yml`, that the one trigger is
+  `pull_request`, that `contents: read` is the only permission and that there is
+  no secret or expression (S1376). Besides these, the zizmor trial (#1170),
+  described below, reads this repository's workflow files and reports what it
+  finds. It is report-only and does not close this threat, which stays open.
 - **Where it runs:** per Review; the test cases run through `./check`, which CI
   runs; the trial runs in CI, on pull requests only, so after the push.
 - **Not covered:** no test case limits the permissions of `ci.yml` or
