@@ -93,6 +93,14 @@ masked "name git escapes" "backup/$pd_u/"$'\xc3\xa9'"$pd_name/notes.txt" "$PD_MA
 # Only the quoted name shows this one: the escaped tab puts a letter before @.
 masked "match made by the quoting" "docs/tab"$'\t'"$pd_at$pd_domain.txt" "$PD_MAIL" email 0 0 1
 
+# A144 addendum 2: an old-style runner command in a name hides the whole path
+# too. The marker is joined at run time, and the command word is made up, so
+# that no runner would act on a line that shows it.
+pd_cmd='##'"[zzqa]"
+masked "runner marker in a file name" "notes/x${pd_cmd}y.txt" "$PD_MAIL" email 0 0 1
+masked "runner marker in a directory" "d${pd_cmd}/notes.txt" "$PD_MAIL" email 0 0 1
+masked "runner marker in a quoted name" "quo\"ted/${pd_cmd}.txt" "$PD_MAIL" email 0 0 1
+
 # Not too much: these paths hold nothing suspect and are shown as they are.
 # shown <path>
 shown() {
@@ -107,6 +115,8 @@ shown "docs/guide/plain.txt"
 shown "my folder/notes.txt"
 shown "site/$pd_h/.cache/notes.txt"
 shown "$pd_h/.config/notes.txt"
+# Only the three characters together hide a path.
+shown "c##/[draft]#[1].txt"
 
 # Without the diff's index line there is no id: the run says it did not run,
 # and shows neither the path nor a mask. The stand-in git drops those lines

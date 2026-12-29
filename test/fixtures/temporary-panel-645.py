@@ -1049,7 +1049,22 @@ def authority_oracle(e):
 # pinned bytes since the old recorded merge base (the list is test/fixtures/freeze-resets.md). Every pinned path is now
 # compared with its bytes at the freeze's base, the one record; a link merged after the base registers a group here,
 # as a path to its tuple of (old, new) pairs, each old text occurring exactly once in the text it is applied to.
-SUBSTITUTIONS = {}
+#
+# A151 amendment 1 (#1190; RESERVED-PROTECTION EDIT, A54 D6): a context scan of the merge gate makes no temporary
+# file, so the two lines that make the file and set its trap move inside a scan-mode condition. One exact pair, taken
+# from the bytes at 03990b8; the gate stays byte-pinned and is not released, so any other change still fails. The
+# maintainer's approval of this pair is asked on the merge card of PR #1195.
+GATE1190 = (
+    (b"issue_error_file=\"$(mktemp)\" || { unchecked 'could not capture closing-issue status'; exit 0; }\n"
+     b"trap 'rm -f \"$issue_error_file\"' EXIT\n",
+     b"# A context scan reads no closing issue and can be killed with SIGKILL, which\n"
+     b"# runs no trap: it makes no file (A151).\n"
+     b"if [ \"$epic_mode\" -ne 1 ]; then\n"
+     b"  issue_error_file=\"$(mktemp)\" || { unchecked 'could not capture closing-issue status'; exit 0; }\n"
+     b"  trap 'rm -f \"$issue_error_file\"' EXIT\n"
+     b"fi\n"),
+)
+SUBSTITUTIONS = {'skills/pre-merge-review/model-record-gate.sh': GATE1190}
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
 # EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases

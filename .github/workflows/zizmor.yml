@@ -1,7 +1,8 @@
 name: zizmor-trial
 # Report-only trial of zizmor, offline, on this repository's workflows (#1170,
-# A148). It blocks nothing and must not become a required check. No step gets a
-# credential, and the checkout leaves no token on disk.
+# A148). It blocks nothing and must not become a required check. The checkout
+# step gets the job's read-only token and does not leave it on disk; the scan
+# step is passed none.
 on:
   pull_request:
 

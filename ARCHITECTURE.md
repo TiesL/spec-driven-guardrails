@@ -45693,6 +45693,37 @@ has no blob id.
 
 **Effort:** Developer small, about 20 lines. QA small.
 
+### A144 addendum 2 — A path that holds `##[` is masked like a suspect path (#1183 AC4; finding `legacy-runner-command-in-name`) — Planning 2026-12-26
+
+**Decision.** Addendum 1 point 2 gets a fourth form: a path is also suspect if `##[`
+occurs anywhere in it. All of addendum 1 then applies as it stands: both texts are
+tested, the whole path is replaced by `<masked:<blob>>`, and the blob id gives the
+file. "Any other path is printed as before" stays true for every other path, so a path
+with only `#`, `##` or `[` is shown.
+
+GitHub's runner may read `##[command]` anywhere in a line, not only at its start
+(recalled, not verified). The design does not depend on it: the text does not reach the
+log. `::` needs no form of its own, since every finding line starts with
+`personal-data: ` (that the runner reads `::` only at the start of a line is recalled).
+
+[V] at 8827944: the path is the only part of an output line that a change can choose;
+the rest is fixed words, numbers and hexadecimal. No tracked path holds `#`, so
+ordinary reports do not change. The zizmor trial already escapes `#` and `[` in names.
+
+**Seam for QA.** Seam 1 of A144. *Falsifying check:* a file with a sample on one line
+and `##[` in its name, once in a file name, once in a directory name and once in a name
+that `git` quotes: an output line holds `##[`, or the finding lacks its line, its kind
+or the blob id of `git rev-parse <head>:<path>`. Against masking too much: a name with
+`#` and `[` apart from each other is shown whole. S1344's sentence that any other path
+stays as it is needs the matching amendment.
+
+**Rejected.** Escaping only these characters, as the trial does: a second way to change
+a path, whose result would have to be proven free of matched text again.
+
+**Violated when:** an output line holds `##[`, or a second masking form appears.
+
+**Effort:** Developer trivial in size, about 3 lines. QA small.
+
 ### A146 — One security checklist for every Reviewer: three questions under the existing trigger table, answered in every Review report (#1169; F11, F36; Decision 218; amends the Reviewer contract's "Security review triggers") — Planning 2026-12-26
 
 **Problem.** The Reviewer contract names six trigger categories and the `security-review` skill. A Codex Reviewer does not have that skill, and no row asks about text that instructs an agent (T3 of #748's threat model) or about a change that runs on an adopter's machine (T4).
@@ -46735,3 +46766,1291 @@ been seen to tell H1 from H2.
 posted or read by `verify`; the script removes a file that does not match its
 name shape; a limit, wait or assertion of the arms changes; a mark starts a
 process or goes into the production gate; or an unmeasured value prints as 0.
+
+### A151 — A context scan of the merge gate makes no temporary file: `model-record-gate.sh` makes `issue_error_file` and sets its `EXIT` trap only outside `--epic-evaluate` mode (#1190; F66; follows A52; A143 amendment 8's addition of 2026-12-28 places the fix here) — Planning 2026-12-28
+
+Read at `1aa7220eb489b3e1d6ffd84fd0176438afde9a72`. [V] is read there; (recalled) is
+platform knowledge not run here. No test was run.
+
+**Why.** [V] `skills/pre-merge-review/model-record-gate.sh:449-450` makes a file with
+`mktemp` in every mode that gets that far, and only an `EXIT` trap removes it. On a
+failure the supervisor kills the other context scans with SIGKILL
+(`lib/model-record-epic.py`, `kill_descendants`), and that runs no trap. [V] A scan
+has no use for the file: its only uses are inside the loop over the closing issues
+(`:455-469`), and `--epic-evaluate` sets that list to empty (`:324`; `:425` does not
+refill it).
+
+**Decision.** `:449` and `:450` both run only when `epic_mode` is not 1. They stay
+where they are. The condition adds no message and no output, and it leaves no
+non-zero status that the script could end on. Nothing else in the script changes.
+
+- *Module and Interface.* The fix lies inside the gate script, where the file's
+  only reader is. The call `--epic-evaluate <context>`, its output lines and its
+  status stay as they are. No new Seam: no flag, variable or path passes between
+  the gate and its supervisor.
+- *The loop stays.* In a scan it reads one empty line and skips it, so
+  `issue_error_file` is never expanded there, also under `set -u`.
+- *Every other mode is unchanged byte for byte:* output, status and messages. A
+  gate run outside a scan makes the file and removes it on exit as before.
+- *A scan changes in one case only.* When `mktemp` itself fails, a scan today
+  prints "could not capture closing-issue status" with a `role-play-unchecked:`
+  line and exits 0, and the traversal does not end as checked. Afterwards a scan
+  does not call `mktemp`, so that failure cannot happen in it. With a working
+  `mktemp`, a scan's output and status are byte for byte the same.
+- *Result:* a scan killed by SIGKILL leaves no file of its own making, because it
+  made none.
+- *Unchanged:* `lib/model-record-epic.py`; the kill stays SIGKILL with no grace
+  period (A52's cleanup depends on it).
+
+**Not chosen.** (a) The supervisor makes and removes the files: a new agreement
+between two files about a path, for a file that has no reader. (b) SIGTERM before
+SIGKILL: changes A52's cleanup and still depends on timing. (c) A shell variable in
+place of the file in all modes: changes how modes that have no defect read the
+HTTP status.
+
+**Remaining risk, reported and not exempted.** Bash 3.2 writes a here-string to a
+file in `TMPDIR` and removes its name at once (recalled, not checked). A SIGKILL
+between the two would leave an `sh-thd*` file. This design does not close that: the
+scan keeps its here-strings. If such a file shows, report it; no case, path or name
+pattern is exempted from a leak report for it.
+
+**Test Seam (QA).** The gate's own command line, with `mktemp` and `sort` taken
+from `PATH`. One scan is started directly; the supervisor is not part of the arm.
+
+- *Context:* the files `kind`, `detail`, `comments`, `reviews` and `issues`.
+  `detail` needs a title line and then a `time<TAB>body` line, or the scan returns
+  at `:422` before it reaches the hold point. The others may be empty.
+- *Recorder:* a `mktemp` first on `PATH` that runs the real one, appends each path
+  it printed to a record, and prints that path.
+- *Recorder proof, before the kill arm:* one gate run outside scan mode, with a
+  stub `gh` and a closing reference that answers HTTP 404, through the same
+  recorder. The record is not empty, the gate prints its "does not exist and was
+  ignored" line, and no recorded path is left after it ends. So an empty record in
+  the kill arm cannot pass for a recorder that is not reached, and the removal
+  outside scan mode (AC3) is checked too.
+- *Kill arm, with a fresh record:* a `sort` first on `PATH` leaves a mark and then
+  blocks; in a scan the first `sort` is at `:474`, after `:449-450` [V]. The scan
+  runs in a process group of its own. Once the mark is there, the arm kills the
+  group with SIGKILL, waits for the scan, and asserts that no recorded path exists.
+  A scan that ends without the mark fails the arm. A bound on the wait for the mark
+  may only fail the arm, never pass it.
+- *Red and green:* at `1aa7220` one recorded file is left on every run, and the arm
+  names it. With the fix the record is empty. No sleep, race or load level decides
+  the result.
+- The arm judges by itself, without a leak report, and removes what a red run
+  leaves.
+
+**Must stay green, with no assertion or fixture changed.** S573, and the other epic
+traversal cases on the same fixture (S549-S574, S578-S584, S588); S565 among them
+holds the legacy bytes, and the legacy path also runs a scan. The gate cases: S130,
+S183, S186, S189, S196, S202, S230, S231, S237, S257-S264, S266, S377, S962, S976,
+S982, S984, S985. S400 (bundle parity). On macOS, S571 and S573 can be red under
+#1165's leak report for the known leaks; on `main`, without that report, they are
+judged as they stand.
+
+**AC consistency (Product decides).**
+
+- **AC1, AC2:** met. Neither is contradicted or narrowed.
+- **AC3:** narrowed in one edge: "exit status, stdout and stderr are the same" does
+  not hold for a scan whose `mktemp` fails, which now runs to its normal result.
+  *Recommendation:* accept it; the old line reported the failure to make a file
+  that nothing reads.
+- No other AC is contradicted or narrowed.
+
+**Violated when:** a scan makes a file or directory through `mktemp`; the parent
+takes over the file; a mode other than `--epic-evaluate` changes its output, status
+or messages; or a leak of an `sh-thd*` file is exempted instead of reported.
+
+**Effort:** design done here. Developer small (two lines in the gate and a CHANGELOG
+bullet). QA small (one case with two arms).
+
+#### A151 amendment 1 (Architect, Planning, PR #1195 CI, 2026-12-28): #1190's gate change against S415 AC7 and S593 — RESERVED-PROTECTION EDIT, maintainer approval pending
+
+Conflict step (OR19) after CI on PR #1195 at `03990b8f87f074acae5d29d86969a794b3398c79`.
+Class `design`: A151 changed the gate and did not say how two existing pins on it
+accept the change, the gap A89 addendum 2 and A90 addendum 1 closed for #828 and
+#759. The code follows A151, and the tests are correct for what they claim. A151's
+text above is not edited. [V] is read or taken from the CI evidence; [A] is this
+decision; [M] is the maintainer's. The gate is `skills/pre-merge-review/model-record-gate.sh`.
+
+**Measured.** [V]
+
+- The change is one hunk: two code lines gain two spaces of indentation, inside a new
+  `if`/`fi`, below two new comment lines.
+- S415 AC7 compares whole code lines with the merge base, indentation included, so
+  both lines count as edited.
+- S593 compares the whole file with its base plus the pairs in `SUBSTITUTIONS`
+  (`test/fixtures/temporary-panel-645.py`). S819 arm B runs S593 and fails with it.
+
+**The gate stays as it is at `03990b8`.** [A] No form of an edit to this file passes
+S593, because S593 pins every byte. Leaving the two lines unindented inside the `if`
+would satisfy S415 only: it misformats a merge guard to suit a line comparison and
+still needs the S593 pair. Moving the fix to the supervisor stays rejected (A151,
+"Not chosen" (a)). The Developer changes nothing.
+
+**S415 AC7: decided.** [A] Its closed list may follow a change that a design entry
+names line by line; that is not reserved to the maintainer (A89 addendum 2; used
+again in A90 addendum 1 D2). What the pin protects is the record reader and
+classifier. These two lines are older than #599 (`9a0b9da`), but they only make and
+remove the file for the closing-issue status; they read and classify no record. QA
+adds exactly these two merge-base lines to `allow`, once each, labelled
+`#1190 (A151 amendment 1)`:
+
+```
+issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+trap 'rm -f "$issue_error_file"' EXIT
+```
+
+Every other merge-base line must still survive, and all controls stay. S415's Then
+clause names the two lines next to the #759 lines.
+
+**S593: the route, not decided here.** [M] The rule, from A62 addendum 1: "this
+addendum changes a protection that A54 D6 reserves to the maintainer (S593's byte pin
+on `hooks/` and `skills/pre-merge-review/`)". A89 addendum 2 applies it to this file:
+"Neither pin is QA's to update when the gate changes legitimately." The route is the
+one #828, #759 and #735 took: one registered exact pair, `GATE1190`. The gate stays
+byte-pinned, is not released, and no base moves. *Recommendation: approve.*
+Releasing the gate from the pin is rejected again: an added early `exit 0` would then
+pass S593.
+
+Old text (two lines, each with its newline):
+
+```
+issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+trap 'rm -f "$issue_error_file"' EXIT
+```
+
+New text (six lines, each with its newline):
+
+```
+# A context scan reads no closing issue and can be killed with SIGKILL, which
+# runs no trap: it makes no file (A151).
+if [ "$epic_mode" -ne 1 ]; then
+  issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+  trap 'rm -f "$issue_error_file"' EXIT
+fi
+```
+
+[V] The old text occurs once at `b22b476` (`:433-434`) and once at `bf05422`, the
+`v0.14.0` commit that #1186 makes the base (`:449-450`). The gate has the same bytes
+at `bf05422` and at `1aa7220`, and the pair is the whole difference from `1aa7220` to
+`03990b8`. So the same pair is right under either base.
+
+*Reserved-protection record, for the merge card of PR #1195:* "Approve that S593's
+byte pin on `skills/pre-merge-review/model-record-gate.sh` accepts one more exact
+change, #1190's: the two lines of the old text above become the six lines of the new
+text above, and nothing else in the file may change." The card shows both texts. The
+PR does not merge without that approval. If it is refused, A151 cannot land as
+designed, and the item comes back to the Architect.
+
+**Order with #1186.** [A] QA registers the pair **after** `main`, with #1186 in it, is
+merged into this branch. #1186 empties `SUBSTITUTIONS` and removes the older gate
+groups. Registering first would put the pair in a list that #1186 deletes, and the
+merge would then conflict in reserved text.
+
+- [V] When this was written, `gh pr view 1186` gave `OPEN`, `mergedAt` null and head
+  `f159acb`, so the merge is to be confirmed first.
+- With #1186 in: `SUBSTITUTIONS` holds one entry, the gate's path with `GATE1190`. The
+  pair does not enter the #706 chain or its table, which S593 keeps disjoint, and
+  `freeze-resets.md` is not edited: it lists what a restart dropped.
+- If #1190 must go first: append `GATE1190` after `GATE759` in the gate's entry. #1186
+  then keeps the pair when it merges `main`, because its base does not hold this
+  change. Dropping it turns S593 red.
+
+**QA does, in one commit after that merge:** the two `allow` lines and S415's wording;
+`GATE1190` with a comment that cites this amendment and A54 D6; and one S593 bullet
+"Amended by #1190 (A151 amendment 1; RESERVED-PROTECTION EDIT, A54 D6)" that gives the
+pair and says the maintainer's approval is asked on the merge card of PR #1195. It
+does not say the approval was given. The existing per-pair, one-byte, extra-byte and
+early-`exit 0` controls apply to the pair; no new control is needed. Then D6 on the
+new head and a fresh Review; the approval at `03990b8` does not carry over.
+
+**Must stay green, added to A151's list.** For S415 and S593 this amendment replaces
+"with no assertion or fixture changed".
+
+- Pins on the gate's bytes or lines: **S415**, **S593**, **S819** (runs S534, S548,
+  S593 and S626).
+- Rules over the gate's source text: S192, S235, S548 (S534 runs it; S587 follows its
+  oracle), S735, S960, S980.
+- Cases that run the gate or a copy of it and were not listed: S204, S206, S236,
+  S1042. S263 puts a stub in the gate's place and is listed already.
+- With #1186 in: S1326 and S1327 (the freeze's registration), and S725.
+
+[V] At `03990b8` CI had 879 passes and 3 failures: S415, S593 and S819.
+
+**#1165, reported only.** [V] At `f205af7` its diff from `1aa7220` touches nothing
+under `hooks/`, `skills/`, `lib/` or `test/behavior/`, and neither
+`pipeline-override.sh` nor `orchestrator-core-pins.tsv`. S593 and S725 pin only such
+paths, so it has no exposure to either. A later commit on that branch needs the same
+look.
+
+**AC consistency.** No AC of #1190 is contradicted or narrowed further than A151
+says.
+
+**Falsifiers.** On the new head S415, S593 and S819 pass; a gate copy with another
+merge-base line edited fails S415; one byte changed outside the pair, or the pair left
+out, fails S593.
+
+**Violated when:** the pair is taken from other bytes than `03990b8`'s; the gate is
+released from the pin or a base moves for this change; S415's list gains a third line
+for #1190; or the PR merges without the maintainer's approval of the pair.
+
+**Effort:** QA small (two fixtures and two scenario texts). Developer none.
+
+### A156 — Deferred lows of #1173, #1180 and #1182: no change to what the personal-data report matches; the threat model's structure is reviewed, not tested (#1183; F17; follows A144, A146 and A148) — Planning 2026-12-26
+
+[V] is read at 8827944; (recalled) is knowledge not looked up here. AC4's design is
+A144 addendum 2.
+
+**Decision 1: the three `design` findings.** `report.py` keeps its three finding
+patterns, and `allow.tsv` keeps its rows.
+
+- **`encoded-name-prefix-allowed`: accepted as a limit, to be stated.** The encoded
+  form writes a dash both for a slash and for a dash inside a name. So an allowed name
+  followed by a dash is either that account with a folder, or a longer account name, and
+  the text cannot tell which. Reporting both would report every encoded path of an
+  allowed name that goes on, against S1345. The finding's own check accepts a statement
+  in **both** the list and the threat model. So the comment on `home-name` in
+  `allow.tsv` must say it too (AC1); no row changes.
+- **`home-path-after-tag-missed`: out of this item.** A fix looks possible without
+  weakening S1345: `>` can leave the look-behind, and a compiler flag can be told from a
+  plain letter. [V] No tracked file outside `test/` holds a home path in either form.
+  But the finding closes only with both, and the flag part is a new rule with its own
+  look-alikes.
+- **`email-pattern-accuracy`: out of this item.** Its false alarms are image names with
+  `@2x` before the extension and package file names with a version after `@`. A144
+  Decision 2 says a package version after `@` is not a match; that is true of a bare
+  version, not of an archive's file name. Telling them apart needs a list of file
+  extensions, and some extensions are also real top-level domains.
+
+The last two belong together in one item on the patterns. It should come before the
+maintainer judges the 20 pull requests of A144 Decision 6 item 5, because a change of
+the patterns halfway makes one count out of two different checks. Whether that count
+then restarts is that item's question.
+
+**Decision 2: S1349 becomes review-only.** Everything it asserts is text in an
+information document. The headings, labels and threat numbers are the form of that one
+document, not a rule about the whole tree, and no script reads them. Recommended to QA,
+who proposes the group: group B, guarded by S1348 and S1350, and the case file goes.
+
+| What S1349 asserts | After this item |
+|---|---|
+| Threats, entries, Decision 219 limits, Gitleaks, the accepted locations, "planned" | Information: Review |
+| Blocking does not start by itself (AC9 of #748) | S1348: the step must stay report-only |
+| No home path text in the document | S1350 runs the report on it |
+
+No behavior of F17 is named by S1349 alone; S1344 to S1348 hold the report's behavior.
+Accepted loss: S1349's own search was wider than the report's patterns, so a path in a
+skipped form in this document is now Review's to see, as in every other file.
+
+**Decision 3: A148 needs no addendum.** It says that no token is left on disk and that
+none is named in the file, and never that the job has none. The two texts that go
+further are corrected (AC7), and QA takes "credential-free" out of S1359's heading and
+its case header. What holds: the checkout step gets the job's read-only token (its
+default; recalled), `persist-credentials: false` keeps it off the disk, and the scan
+step is passed none. In `zizmor.yml` only the comment changes.
+
+**Decision 4: what T6 may claim (AC2).** [V] from the cases. No more than this:
+
+| Workflow | Case | What it checks |
+|---|---|---|
+| `epic-auto-close.yml` | S603 | exactly its three named permissions |
+| `macos.yml` | S219 | the whole file, permissions included |
+| `zizmor.yml` | S1359 | trigger, `contents: read` alone, no secret or expression |
+| `ci.yml` | S80, S1348 | two read permissions are present; the report step has no expression in `run:` |
+| `secret-scan.yml` | S146 | the Gitleaks step is there and unconditional |
+
+Not covered, and to be said: no case limits the permissions of `ci.yml` or
+`secret-scan.yml`, none requires an action pinned by commit, and none looks for event
+text in the scripts of every workflow. They run in CI through `./check`. The document's
+introduction says at which commit checks were read; this list was read at 8827944.
+
+**Decision 5: AC8.** One case on Seam 1 of A148, no new hook. Beside an ordinary
+workflow file that has a finding stand, in turn, a `.yml` link to a file outside the
+workflows directory and a `.yml` link to a directory. The reason is exactly
+`not a regular file file=<path>`, and the link's target is never scanned. The ordinary
+file is needed: without it, a dropped link to a directory ends in `no workflow file`
+instead of a clean `done`. The link to a file goes red without the check in `run`, the
+link to a directory without the one in `workflow_paths`. The case is green on today's
+script, so its red proof is those two scratch copies, recorded in QA's report.
+
+**Required checks (OR48(2)).** Developer: `./check --no-tests`; S1344 to S1348, S1350;
+S1356 to S1359; for the comment in `zizmor.yml` also S742; for the `CHANGELOG.md` entry
+S284, S286 and S1191. QA: those of its own changes, and S1296,
+S1297 and `check-scenario-file-sync.sh` for the review-only markers. On the pull
+request: the report's `done` line and the trial's `done` line. No `CHANGES.md` entry:
+adopters get nothing.
+
+**AC consistency.** None contradicted. Differences recommended to Product: AC1 also
+covers the comment in `allow.tsv` and the e-mail gap (an address whose part before `@`
+ends in a letter outside ASCII is missed); AC3 keeps "Claude only"; AC7 says that a
+claim limited to the scan step is allowed.
+
+**Violated when:** a finding pattern or a row of `allow.tsv` changes in this item; a
+test asserts the wording of the threat model; a text says that the trial's job has no
+token; or #1173 is closed while a finding of Decision 1 is open without another home.
+
+**Effort:** Architect small (this entry). QA small to medium. Developer small.
+Reviewer small.
+
+### A156 addendum 1 — After the merge of `main` 43d8021, T6 also names S1368 and the workflow that starts after another one (#1183 AC2; F17; amends Decision 4; follows A150) — Planning 2026-12-28
+
+[V] is read at 43d8021 or in the merge 50af991. No test was run.
+
+**Why.** Decision 4 lists the cases that read this repository's workflow files, as read
+at 8827944. #885 (A150) has since added a sixth workflow, `macos-shard-report.yml`,
+and a case that reads it, S1368. T6 as merged names neither, so it no longer meets AC2.
+
+**Decision 4 gets one more row**, with the same rule, no more than this:
+
+| Workflow | Case | What it checks |
+|---|---|---|
+| `macos-shard-report.yml` | S1368 | its one trigger, `workflow_run` of `CI macOS`; exactly `contents: read` and `actions: read`; no repository secret; no expression in `run:` |
+
+- *Token.* The download step is passed the job's token by name [V], so T6 may say "no
+  repository secret" and not "no token".
+- *Trigger.* "No `pull_request_target` trigger" stays true [V]. But `workflow_run` also
+  runs on the default branch's commit after a run that a fork can cause (A150 Decision
+  4), so that sentence alone reads as more than it says. T6 names this one workflow
+  beside it, and says that it takes files from that run as data and checks out the
+  default branch.
+- *Introduction.* It says that S1368 was read at `43d8021`; the other cases keep
+  8827944.
+
+**What still holds** [V]. The other five rows: of their cases only S219 changed, and it
+still pins the whole of `macos.yml`. The three "not covered" sentences: S1368 looks for
+expressions in its own workflow only, and requires tags, not commits. The five
+`actions/checkout@v4` lines in T6 are a dated result at a named commit and stay. No
+tracked file outside `test/` holds a home path after a tag or a compiler flag. #1186
+touches no workflow, no file of the report and none of this item's cases.
+
+**Roles.** Developer: the T6 text and the introduction in `docs/threat-model.md`,
+nothing else for this addendum. QA: no new or changed case or scenario; the wording is
+Review's (Decision 2). Required checks for the Developer: those of A156, plus S1368 and
+S219. On the pull request, the trial's `done` line now shows `files=6`, or the number
+of workflow files at that head.
+
+**AC consistency.** None contradicted or narrowed; AC2 already asks for this.
+
+**Violated when**, added: T6 leaves out S1368, or says that the shard report's job gets
+no token.
+
+**Effort:** Developer trivial in size, a few lines. QA none. Reviewer small.
+
+### A166 — Two S1298 rows hold the meaning of #762's Shared paragraphs, and one case runs D6's `states`, `flag` and `limit` groups on the live tree with mutants and twins (#1198; F9, F37, F38, F76; D233; follows A134, A141, A142 and PR #1186) — Planning 2026-12-28
+
+[V] is read in the tree at 43d8021; (recalled) is knowledge not run here. No test was
+run.
+
+**Context.** PR #1186 restarted the contract-text freeze and retired six cases. The
+freeze still holds the bytes of the contract files, but a link that rewrites a rule and
+registers the new text in its own pair file passes it. Two sets of rules lost the check
+of what they mean [V: `test/fixtures/freeze-resets.md`, the two group judgments]:
+(1) the two Shared paragraphs of #762 in `skills/role-contracts/SKILL.md` (S1013,
+S1014; S1015's `d4` group is gone), and (2) D6's `states`, `flag` and `limit` groups of
+`test/fixtures/d6-texts-981.py` (S1044, S1046, S1047; S1050's case was their only
+runner, and S1045 runs only `phrase`). D233: add small tests so that a rewrite of such a
+rule goes red, registered or not. The manager settled Question 1 as option A (D233, on
+Product's recommendation, 2026-12-28), with two conditions: the failure line names the
+scenario (S1044, S1046 or S1047) next to the group, and the case reads the real tree's
+text.
+
+**Modules and Interface.** No new Module. `critical-rules.py` is deep already: one
+Interface, `check(rows, read)`, with two adapters (the repository reader, an in-memory
+reader) [V]. `d6-texts-981.py` is deep too: `check GROUP ROOT` prints one problem per
+line, and ROOT is the Seam, with two adapters here as well: the live tree
+(`$TEST_REPO_ROOT`) and a sandbox copy of the three files [V]. The deletion test: a
+module per rule, or a loader that reads a pair file to find the text, would only move
+the complexity to every caller and would bring back the per-link case that S1326 and
+F115 item 6 refuse. So the work is rows in one table and one case that calls an
+existing Interface.
+
+**Decision 1: #762 gets two rows in `critical-rules.tsv`, `s1013.1` and `s1014.1`**
+(the table's `s<scenario>.<n>` form [V]), one per paragraph. One pattern holds all
+facts of a paragraph, as `s741.5` and `s741.9` do, so more rows are not needed. Shape,
+not final wording; QA fixes the text with `list` and the controls:
+
+- Anchors: `p:**A read restriction stops the work` and `p:**Run guardrails scripts by
+  their literal path`. Each occurs once in the file and its paragraph ends at the blank
+  line [V], so the section is the paragraph, and control (b) sees `section not found`
+  when the line is removed.
+- Key terms are short phrases, each carrying one fact, and every negation word stands
+  inside a key term, because the free text may hold none (S1298, D14). Between key
+  terms there are only `.{0,n}` gaps, never literal free words, which control (e)
+  would refuse. Paragraph A, in this order: `a setting`, `a permission rule or a hook`,
+  `refuses`, `an input file or a skill`, `stop the work`, `report the path`, `the tool`,
+  `the refusal text`, `never read that file through another tool`, `never change a
+  setting`, `or add a directory`. Paragraph B: `type the variable's value`, `never the
+  variable or any other \$ expansion`, `a read-restricted project`, `refuses or asks
+  about such a command`, `take the value from your dispatch prompt`, `or run printenv
+  spec_driven_guardrails_dir once`, `do not look for the checkout another way`, `stop
+  that step`, `report that the variable is empty`, `naming the script`. Deleting any
+  clause removes a key term, so the pattern fails and the row is named. A reversal
+  (`never read` to `may read`; `never the variable` to `also the variable`; `do not
+  look` to `look`) leaves the pattern without its key term. A reworded paragraph that
+  keeps every fact and changes words between the key terms passes.
+- Gap widths: the widest free stretch of the live text plus slack, except the stop
+  chain of paragraph B (`do not look for the checkout another way`, `stop that step`,
+  `report that the variable is empty`, `naming the script`), whose gaps are at most 6
+  characters. The tight chain turns an alternative inserted into the stop clause red
+  (see Decision 2).
+- The count moves from 52 to 54 [Addendum 1: 55, here and wherever A166 says 54]: the heading of S1298 in `TEST-SCENARIOS.md`, its
+  `list` line count and `EXPECTED_ROWS` in its case [V: line 57]. Nothing else in the
+  case or the checker changes. The #1186 ledger's "Reset 1" text keeps its 52 (AC11).
+
+*Rejected.* (a) One row for both paragraphs: the two paragraphs are two anchors, and a
+reversal in one would hide behind the other's match. (b) One row per fact: the same
+anchor many times, with no gain, because a pattern with every fact already fails when
+any one goes. (c) Groups in `read-block-762.py` run by a case: a new case and a read
+of a fixture for two paragraphs, against AC3, and it is the shape #1186 retired.
+(d) Reading the paragraph through the S725 pair: a registered rewrite changes what it
+reads.
+
+**Decision 2: the five forbidden tokens of S1015 (`readlink`, `find`,
+`.guardrails/source`, a Codex branch, a read of the checkout) are not held as such.**
+They are absence pins on one wording of a violation, and a row is a presence pattern.
+The meaning is the clause `do not look for the checkout another way`, with its
+negation inside a key term, so reversing or deleting it is red, and the tight stop
+chain makes an alternative inserted into it red. The fifth token (a read of the
+checkout) is that clause. [Superseded by Addendum 1, to the end of this paragraph: the
+five forms are held, by row `s1014.2` and one kept case.] What stays unheld: a new sentence elsewhere in the paragraph
+that adds a fallback (`readlink`, a `find`) and leaves the clause alone. A tail anchor
+(`$`) would hold an appended sentence, but it would also turn a harmless appended
+sentence red, which AC1's accepting twin forbids. This is the one place where the
+guard is weaker than S1015 was: see the report to the manager. AC2 allows this ("states
+why").
+
+**Decision 3: one scenario, one case, three groups on the live tree** (option A). The
+case is `test/cases/s<new>_...sh` (QA names it and the scenario), sources
+`test/fixtures/d6-texts-981-cases.sh` after `test/lib.sh`, and holds no copy of a
+sentence, no pair file, no loader variable and no chain. Order:
+
+1. *Live arms.* `d981_real states S1044/states`, `d981_real flag S1046/flag` and
+   `d981_real limit S1047/limit`. `d981_real` runs `check GROUP "$TEST_REPO_ROOT"` [V],
+   so it reads the PR's own bytes of the three files in place, read-only, and prints
+   `fail "<ID> — <problem>"` for each problem line [V]. The ID argument is the
+   scenario next to the group, which meets the manager's condition 1; the problem line
+   adds the unit (`shared:`, `or46:`, `policy:`, `or48:`). `lib.sh`'s `fail` does not
+   print the case name [V], so the ID carries it. A rewrite in a PR changes the bytes
+   these arms read, so registration cannot hide it (condition 2, AC7).
+2. *A copy of the live files.* One new helper in the shared helper file,
+   `d981_live ID`, builds `$SANDBOX/good` from the three live files (`mkdir -p` and
+   `cp`, no `git`, nothing outside the sandbox, bash 3.2 syntax). It does what
+   `d981_good` does for `sample` and leaves `d981_fresh`, `d981_plant`,
+   `d981_plant2`, `d981_caught` and `d981_positive` unchanged, so they work from it.
+   `d981_positive GROUP ID` then shows that the copy passes (the control that the copy
+   is satisfiable).
+3. *Mutants.* `d981_plant ID GROUP EXPECT LABEL OP ARGS` and `d981_plant2` with the
+   existing ops `put`, `edit`, `after` [V], each on a fresh copy of the live files, each
+   with the problem text the group prints [V] as EXPECT. They are AC5's list, grouped by
+   scenario: S1044 for `states` (state (a) removed from each of the three texts: EXPECT
+   `state (a)`; one other condition removed from each contract text, and the other
+   conditions moved inside the flag's parentheses: EXPECT `other condition missing outside
+   the flag's group`); S1046 for `flag` (a second flag added to each contract file, as
+   `after` on the unit and `edit` elsewhere in the file: EXPECT `names the flag 2 times`;
+   the condition dropped from each contract text: EXPECT `carries no condition`; the
+   policy's flag sentence naming it twice: EXPECT `names the flag more than once`); S1047
+   for `limit` (the exception removed: EXPECT `no exception for the whole ./check`; the
+   flag planted in the OR48(2) sentence: EXPECT `names the flag`; each of the two clauses
+   broken: EXPECT `the limit lost a clause`). QA may fold two plants that test the same
+   line.
+4. *Twins.* One per group, a reworded text that keeps every fact: a second new helper,
+   `d981_twin ID GROUP LABEL OP ARGS`, does `d981_fresh`, the op, then `fail`s with the
+   group's output when the group prints anything. The twin changes a word that no group
+   reads (for example `static check` in each contract unit, `CI runs it` in OR48(2)) and
+   for `flag` also a reword without parentheses, so the groups are shown to read facts
+   and not one wording, and a group that reports everything fails here.
+
+Where a mutant's key (the `edit` argument) comes from: the live sentence, as a short
+fragment that is a fact the group holds (`defines that mode`, the none-to-run clause,
+the exception clause). The facts are the stable part; a fragment that stops occurring
+once in the unit makes the helper print `the plant failed: <label>` and the case red, by
+name, which is the signal that a live sentence changed and a person must look. That is
+the cost of starting from the real files (AC5); see Risks.
+
+*Rejected.* (a) Option B, a case per group: three cases and three scenario edits for
+the same Interface; the manager decided against it. (b) Option C, S1298 rows: a row
+cannot say `once per file`, `outside the flag's group` or `names no flag` (AC4's
+reason). (c) A new op `copy` in `d6-texts-981.py`: the checks stay as they are (AC4),
+and the helper file already holds the case-side builders. (d) Mutants from `sample`:
+stable against a live reword, but they test the sample, not the live sentence (AC5);
+the live arms would still read the tree, so this is a cost trade, see Risks.
+
+**Decision 4: markers and entries** (QA's edits of its own artifacts). S1044, S1046,
+S1047 keep `Review-only` and gain the new scenario's ID in the marker list, e.g.
+`guarded by S<new>, S725, S548 (#1022)`; S1297 accepts the marker because the new case
+claims the ID [V: its refusals (f) and (g)]. S1013 and S1014 become `guarded by
+S725, S1298 (#1022)`, and their group changes from B to C in the entry text (write-spec:
+an effect and a guard that tests the meaning). The stale `Seam` lines naming a case that no longer
+exists (`s1013_...`, `s1014_...`, and the S1044, S1046 and S1047 lines) are corrected:
+the first two name rows `s1013.1` and `s1014.1`, the others name the new case and
+`check states|flag|limit`. S1013's "The exact bytes are pinned by S1015 and S725" loses
+S1015. The S1298 entry gains a #1198 bullet like its #1028 bullet.
+
+**Decision 5: AC8's evidence run is dropped for both families.** AC8 allows it when
+the design shows that S1327 and AC7 already prove it. The proof: the rows read their
+file through the repository reader of `critical-rules.py`, and the groups through
+`ROOT/<path>`; neither imports, names or is given a loader, a pair file, a chain or a
+base SHA, and S1326 arm 2 refuses a case or fixture that does. So a rewrite that
+registers its new text changes the bytes the new checks read, and the registration
+(S1327) has no path to them. The mutant is the proof (AC8's first sentence). If a
+reviewer wants the run anyway it is one evidence comment of QA, no code.
+
+**Decision 6: AC9 (QA's walk) uses these two mechanisms and no third.** [Superseded by Addendum 2: AC9's walk may use more than these two; see Addendum 2.] A row QA
+includes follows Decision 1 (a presence pattern with its negation in a key term) or
+Decision 3 (an existing group on the live tree). [Superseded by Addendum 2: these are the usual mechanisms, not the only ones.] A rule whose meaning neither can hold
+(an absence pin, a count, a place) is reported to the manager as not held and with
+that reason, not given a new mechanism (D143, S1326, F115 item 6). [Superseded by Addendum 2: a new mechanism is allowed when QA states what and why first, and a "not" goes in QA's AC9 table.] Growth beyond two
+rows and one case is stated by QA before it is written (AC10). [Superseded in its count by Addendum 1 and Addendum 2: the expected size is three rows and two small cases.] On Product's first
+reading I agree with the "Likely not" rows; the S1111 tokens are absence pins
+that `s741.3` to `s741.14` already replace by meaning.
+
+**Seams for QA.** (1) `critical-rules.py check|controls|list` on the real tree
+(54 rows) and, with `--root`, on a scratch root where one clause of each paragraph is
+deleted in turn and where one key term is reversed (the row is named, exit 1), and on a
+scratch root with a reworded paragraph that keeps every fact (exit 0). (2) The D6 case
+as in Decision 3. (3) S1297 on the three changed markers. All with no network, no
+model and no `git`; scratch copies live in `$SANDBOX`, outside any repository (F117).
+
+**Existing cases that must change (QA).** S1298's case (the count, in two places and
+its heading comment [V]); `test/fixtures/d6-texts-981-cases.sh` (two functions added;
+S1045's case uses the helper and stays green unedited). `TEST-SCENARIOS.md`: the entries
+of Decision 4. To stay green unedited: S725, S626, S659, S548, S1045, S1297, S1326,
+S1327, S721, S722, and the S1298 arms apart from the count. Note S1326 arm 2 scans
+the new case and helper text: neither may name a loader variable or a pair file, and
+their comments name the sentences and the issue, not a link's place.
+
+**Required checks for the Developer (OR48(2)).** There is no product code. The
+Developer's step confirms D6 on the exact head: `./check --no-tests`; the new case;
+the S1298 case; S1045, S1297, S1326, S1327; AC11's `git diff <base>...<head> -- <path>`
+over the 24 frozen paths and `test/behavior/orchestrator-diff.stamp`.
+
+**Risks.**
+
+1. *A mutant key goes stale on a legitimate reword.* The live arms stay green and the
+   case goes red at the plant, by label. The cost is one edit of a short fragment, and
+   it falls exactly when a rule sentence changes. The alternative (Rejected d) costs
+   the live link; the manager or Product may choose it, and nothing else changes.
+2. *A unit is found by its start* ("D6 requires", "D6:", "Full ./check"; `d6-texts-981.py`
+   [V]). A reword that changes the start makes every group report `no sentence starts
+   with ...`, red and by name. That is an existing property of the checks, which
+   AC4 keeps.
+3. *S1298's strength.* Meaning by key terms against the reversal, not an understanding
+   of the sentence (S1298's own limit). A free word replaced by its opposite is caught
+   only where that word is a key term; QA chooses them and `list` shows them.
+4. *The absence pins* (Decision 2).
+5. *Suite time.* About 20 plants and 3 twins, each a copy of three small files and one
+   or two `python3 -I` runs; seconds.
+6. *Wording of a row inside a key term.* A harmless change of a key term's own words
+   (`the refusal text` to `the refusal message`) is red and the row is edited. Short
+   key terms keep this rare.
+
+**AC consistency (Product decides).**
+
+- **AC2**: [superseded by Addendum 1: the five forms are held; AC2 is met, not
+  narrowed] narrowed by Decision 2. The five forbidden tokens are not held as absence
+  pins; the clause `do not look for the checkout another way` is. *Recommendation:*
+  accept, and say so in S1014's entry as a limit.
+- **AC4**: says the groups run "on a copy of the three real files, through `d981_real`".
+  `d981_real` reads the tree in place, read-only. *Recommendation:* read AC4 as "on the
+  real files"; the copy serves the mutants, twins and the satisfiability control. No
+  effect on what goes red.
+- **AC8**: the evidence run is dropped as AC8 itself allows (Decision 5).
+- **AC5**: followed as written, with Risk 1.
+- **AC3, AC6, AC7, AC9 to AC12**: no difference. AC10's "two to four rows and one small
+  case" is two rows, one case and two functions in the existing helper file.
+- No AC changes what a rule means.
+
+**Falsifying check per AC** (the observable condition a correct build meets).
+
+- **AC1**: in a scratch root, deleting each clause of paragraph A in turn (trigger,
+  stop, report path/tool/refusal text, no other tool, no setting, no directory) and
+  reversing `never read` and `never change` each make `critical-rules.py check --root
+  <scratch>` exit 1 naming `s1013.1`; the live tree and a reword that keeps the facts
+  exit 0.
+- **AC2**: the same for `s1014.1`: each clause deleted, `never the variable` reversed,
+  `do not look` reversed, a word inserted into the stop chain beyond its gap, each red
+  naming the row; a reword keeping the facts is green. [Superseded by Addendum 1:
+  an added fallback sentence in the paragraph is red, naming `s1014.2`.] Stated limit: an added
+  fallback sentence elsewhere in the paragraph is green.
+- **AC3**: `check`, `controls` and `list` exit 0 with 54 rows, every listed span with at
+  least two bracketed key terms and a differing flipped span; the S1298 heading,
+  `list` count and `EXPECTED_ROWS` say 54; `git diff` shows no new case file and no new
+  fixture file for #762; S1297 is green with S1013 and S1014 naming S1298.
+- **AC4**: the three live arms print nothing at the head; the copy passes
+  `d981_positive`; one clause removed from the live sentence in a scratch tree (state
+  (a) from OR46(e)) makes the group print its problem and the case fail with
+  `S1044/states —` in the line.
+- **AC5**: each mutant of Decision 3 item 3 makes its group print EXPECT, and its twin
+  prints nothing; a mutant that the group does not report fails the case with
+  `<ID>/neg — ... by group <group>`.
+- **AC6**: S1044, S1046 and S1047 each name the new scenario in their marker; S1297
+  accepts them; deleting the new case file turns the three dependent headings red.
+- **AC7**: `grep` of the new case and the helper finds no loader variable, no pair
+  file, no chain, no base SHA; S1326 arms 1 and 2 stay green.
+- **AC8**: Decision 5's argument holds as long as AC7's grep is empty; if it is not,
+  the run returns.
+- **AC9**: one table in QA's report, every row of the "Guards now: nothing" list and
+  of the ledger tables with include or not and a reason; every included rule held by
+  Decision 1 or 3, or reported as not held. [Superseded by Addendum 2: an included rule is held by an S1298 row, an existing group or a small kept case, or a stated addition (AC10).]
+- **AC10**: the diff adds two table rows, one case, one scenario and two functions;
+  QA states beforehand any addition beyond that. [Superseded by Addendum 1 and Addendum 2: three rows, two small cases.]
+- **AC11**: `git diff <base>...<head> -- <path>` is 0 lines for each frozen path and
+  the stamp; S725, S626, S659, S548, S1045, S1326, S1327, S1297 stay green and S1298's
+  assertions are unchanged apart from the count; the ledger's "Reset 1" section has no
+  diff.
+- **AC12**: no `curl`, `gh`, `git` or model call in the new case, helpers or rows
+  (a failing stub on `PATH` for `git` does not fire); scratch copies only under
+  `$SANDBOX`.
+
+**Violated when:** a new check names or reads a pair file, a loader, a chain or a base
+SHA; a mutant starts from `sample` while the live arms are missing; a live arm reads
+a copy and not the tree; a failure line names the group but not the scenario (or the
+reverse); a row has a negation word in its free text or a literal free word; or a rule
+text is edited in this item.
+
+**Effort:** design done here. QA small to medium (two rows, about 25 plants and twins
+in one case, two helper functions, five entries). Developer: nothing to build; D6 and
+promotion only.
+
+#### Addendum 1 (#1198, 2026-12-28): the five absence pins of S1014 are held by a third row, `s1014.2`, and one kept case
+
+[V] is read in the tree at 10d02e1; (recalled) is knowledge not run here. No test was
+run. This addendum supersedes the sentences of A166 marked above (Decision 2 from "What
+stays unheld", the AC2 line of "AC consistency", the AC2 "Stated limit", and the count 54,
+which reads 55). Nothing else of A166 changes.
+
+**Why.** The manager withdrew the earlier limit ("S1298 rows or the existing groups" was
+an example, not the maintainer's words). What binds is D233: "I don't want to be
+convicted to thorough reviews to catch this." Decision 2 left the bypass that #762 was
+written against able to return in one new sentence (`readlink`, a `find`, `.guardrails/source`,
+a Codex branch, a read of the checkout), seen only by Review. That is the dependence D233
+refuses, so option 1 (state the limit) is rejected. Option 3 (anchor the tail of
+`s1014.1`) turns a harmless appended sentence red as well, which breaks the accepting
+twin of AC1 and teaches editors to loosen the row; rejected. Option 2 is chosen, in its
+smallest form.
+
+**Mechanism.** A third row in `critical-rules.tsv`, `s1014.2`, with the same anchor as
+`s1014.1` (`p:**Run guardrails scripts by their literal path`). A row stays a regex over
+the normalized section, so the absence list is a zero-width negative lookahead at the
+start of its pattern: `\A(?!.*(?:<the five forms>))`, then two key terms taken from the
+first sentence of the paragraph (the heading phrase and `where a skill or contract
+writes`) with a short `.{n,m}?` gap that holds no negation word. The lookahead consumes no
+character, so it adds no free text; the five forms stand in one non-capturing group, so
+they are not key terms. The key terms are only there so that the row passes S1298's
+rules (two key terms, a flip, no empty match); `flip_term` and `flip_to` reverse the
+first. QA fixes the exact text with `list`, `check` and `controls`.
+
+*Code reused.* `critical-rules.py` is unchanged, as is the table's seven columns:
+`locate` and the `p:` anchor already find the paragraph (the anchor line to the next blank
+line), so the scope is that one paragraph and nothing is added to find it. Of
+`read-block-762.py` nothing that does this remains [V]: #1186 (43d8021) removed
+`AC7_FORBIDDEN`, `forbid_problems`, `low` and the paragraph locator with the `d4` group;
+the file now holds only the `policy` and `policy-text` groups. What is reused is the
+list: the five regexes of `AC7_FORBIDDEN` (`git show fad9c76:test/fixtures/read-block-762.py`,
+the last version that has it), joined as one alternation. Restoring the group instead
+would bring back a locator, a `mutate` branch and a case that duplicate `locate`
+(deletion test: the complexity is already in `critical-rules.py`).
+
+**The five forms**, on the normalized text (lower case, backticks and asterisks stripped),
+as S1015 held them [V: fad9c76]: `readlink`; `\bfind\b`; `\.guardrails/source` (no `\b`
+before the dot, which would never match after a space); `\bcodex\b`; and
+`\b(?:cat|ls|read) .{0,160}?checkout\b`. The live paragraph holds none of them [V: lines
+847-852]; `read-restricted` has a hyphen, so the fifth form does not see it.
+
+**Why a row of its own.** (1) A red names `s1014.2`: a reader sees "a fallback was added"
+and not "a clause was lost" (`s1014.1`), where both say `pattern does not match the
+section`. (2) `s1014.1` stays pure presence, with S1298's controls on it unchanged and its
+tight stop chain (Decision 1). (3) The short span keeps the negation words of the paragraph
+(`never`, `do not`) out of the free text, which they would enter if the lookahead rode on
+`s1014.1`'s long span.
+
+**What guards the lookahead.** S1298's controls (a), (b), (c) and (e) delete, reverse or
+reword the matched span; none of them can see the lookahead weakened or dropped. So the
+list is guarded only by a kept case. That case is not S1298's: S1298's case states that
+no line of it finds or replaces a span of a live file, and these arms must (A134 D14 item
+6). QA may make it S1014's own case again (its entry already says "each of those planted
+in a scratch copy is reported by name", and its marker then names the case next to S725
+and S1298) or give it a new scenario; the choice is QA's.
+
+**Mutants and twin.** In `$SANDBOX`, outside any repository: a copy of the live
+`skills/role-contracts/SKILL.md`; a scratch table made of the header and the live rows
+`s1014.1` and `s1014.2`, cut from the live table without change (so the case reads the
+live pattern and holds no copy of it). One control: the unchanged copy gives exit 0 for
+both rows. Five mutants, each the copy with one sentence appended to the end of the
+paragraph (the last words `naming the script.` replaced once, as the D6 mutants do, so a
+reworded paragraph makes the case say `the plant failed: <label>` and turn red by name),
+and each sentence carries exactly one form: `If that prints nothing, run readlink on
+.claude/settings.json.`; `Else find the path with find.`; `Else read .guardrails/source.`
+(this holds `.guardrails/source` and neither `readlink`, `find` nor Codex); `Codex roles
+do something else.`; `Or cat a file in the checkout.` Each makes `critical-rules.py check
+--root <scratch> --table <scratch table>` exit 1, name `s1014.2` and not `s1014.1`. The
+twins: a harmless sentence appended (`Name the script in the report.`) gives exit 0; and
+one with near-miss words (`Finding the path is the dispatcher's job.`) gives exit 0, so
+the forms are whole words and not substrings. A checker or row that is red for
+everything fails the twins, and a row without its lookahead fails the five mutants.
+
+**Within S1326 and F115 item 6.** The case reads the live `SKILL.md` and the live table
+and nothing else: no loader variable, no pair file, no chain, no base SHA, no place in a
+chain (the paragraph is found by its own heading text through the row's anchor), no `git`,
+no network. S1326 arm 2 stays green over the new case.
+
+**AC consistency (Product decides).**
+
+- **AC2**: met within AC3's mechanism (an S1298 row), so "states why" is not used and
+  S1014's entry carries no limit for these five forms.
+- **AC3**: "one row per paragraph as the floor, more only where one pattern cannot hold the
+  facts" holds: an absence cannot be a key term, so `s1014.2` is the third row. "No new
+  case" differs: one small case for the mutants of `s1014.2`, because S1298's own case may
+  not edit a live span. The row count in S1298's heading, `list` line count and
+  `EXPECTED_ROWS` is 55. The S1298 entry's #1198 bullet says that a lookahead states an
+  absence, that the generated controls do not exercise it, and which case does.
+- **AC10**: "two to four rows and one small case" becomes three rows and two small cases
+  (the D6 case and this one); stated here before it is written, as AC10 asks.
+- **AC1, AC4 to AC9, AC11, AC12**: no difference.
+
+**Limits that remain, stated.** (1) Only this paragraph: a fallback in a new paragraph, in
+another file, or in the policy sentence of step 3 of `policy/WORKFLOW.md` (whose own
+forbidden list went at fad9c76, #1163, and which S1019 holds only for sync of copies) is
+not seen; the policy sentence is outside D233's two Shared paragraphs, so QA's AC9 walk
+judges it. (2) A fallback worded outside the five forms is not seen. (3) A harmless
+appended sentence that holds one of the five words as a whole word (`find`, `codex`) goes
+red and the row is edited; S1015 had the same cost. (4) The check was not run here.
+
+**Falsifying check.** In a scratch copy, each of the five sentences makes `check --root`
+exit 1 naming `s1014.2` and not `s1014.1`; the two twins and the unchanged copy exit 0;
+removing one form from the row's alternation in the scratch table turns that form's mutant
+green and the case red naming it; `check`, `controls` and `list` exit 0 on the live tree
+with 55 rows and `s1014.2` listed with two bracketed key terms.
+
+**Independence.** The D6 case (Decision 3), `s1013.1` and `s1014.1` do not depend on this
+addendum. Only the row count does: QA may author those first at 54 and move the count to
+55 once with `s1014.2`.
+
+**Effort.** One row and one small case more than A166: QA small. Developer: nothing to
+build.
+
+#### Addendum 2 (#1198, 2026-12-28): what AC9's walk may use when a rule needs a meaning check
+
+No test was run. This is design text only. It supersedes the sentences of Decision 6 marked
+in place above, and nothing else of A166 changes.
+
+**Why.** On 2026-12-28 the manager withdrew "S1298 rows or the existing groups" as a
+constraint. It was the manager's example of something simple, not the maintainer's words
+(Addendum 1 records the same withdrawal). What binds is D233: "I don't want to be convicted
+to thorough reviews to catch this." AC10 of #1198, as Product amended it, says: "If QA needs
+more for AC9, it states what and why before it writes it." Decision 6 closed that route with
+"not given a new mechanism". This addendum restores the route and changes no other limit.
+
+**What AC9's walk may use.** For a rule that needs a meaning check, the walk may use:
+
+1. **S1298 rows** in `test/fixtures/critical-rules.tsv`, as Decision 1 and Addendum 1 use
+   them: a presence pattern with its negation inside a key term or, for an absence, a row
+   with a lookahead (`s1014.2`).
+2. **The existing groups**, run as they are on the live bytes of the files they check, as
+   Decision 3 runs D6's `states`, `flag` and `limit`.
+3. **A small kept case**, like Addendum 1's: one case for the rule. It reads the live file
+   and its live rows, builds any copy in `$SANDBOX` at run time, and stores none.
+4. **Anything beyond those**, which QA states with its reason before it writes it, in its
+   stage report on #1198 (AC10). Growth past AC10's expected size (three S1298 rows and two
+   small cases, as Addendum 1 records) is stated the same way.
+
+**The limits stay (D143, S1326, F115 item 6).** Whichever of the four a check uses:
+
+- it has no per-link case: one row or one case for a rule, never one per link of a chain
+  or per pair file;
+- it names no link, pair file, loader variable or place, in its row, case or helper;
+- it reads the live bytes of the real files only, with no pair file, chain, loader variable
+  or base SHA (AC7);
+- it stores no written-out copy (AC10);
+- it runs no `git`, uses no network and no model (AC12).
+
+S1326 arm 2 scans every new case and helper for loader and pair-file names.
+
+**AC9's "not" stands as AC9 defines it.** A row is "not" only for the reasons AC9 gives. QA
+records each include or not, with its reason, in the AC9 table of its report.
+
+**Marked, not deleted.** In Decision 6, these are superseded: the heading sentence ("uses
+these two mechanisms and no third"); the sentence that lists Decision 1 and Decision 3 as
+the mechanisms a row follows; the sentence that refuses a new mechanism and reports a rule
+"as not held"; and the growth sentence's count, which Addendum 1 moved to three rows and two
+small cases. The growth sentence's rule and the rest of Decision 6 stand.
+
+**AC consistency (Product decides).**
+
+- **AC9**: the design no longer narrows it. AC9 says an included rule follows AC3 or AC4,
+  D143 and the AC7 rule; AC10 says what happens when QA needs more. Read together, they give
+  the four items above. No difference is left.
+- **AC10**: restated, not changed. Expected size: three rows and two small cases; more is
+  stated first.
+- **AC1 to AC8, AC11, AC12**: no difference from this addendum. A rule held under item 4 gets
+  the same mutant proof as the others (AC8).
+- No AC changes what a rule means.
+
+**Falsifying check.** With the bracketed markers removed, Decision 6 reads as it did at
+9743fb9. `git diff 9743fb9 -- ARCHITECTURE.md` has hunks only in Decision 6 and at the end of
+the file.
+
+**Effort.** Design only. No new QA work: the three rows and two small cases already planned
+fit items 1 to 3. Item 4 costs one statement before it is written, and only if it is used.
+
+### A168 — S942's timeout arm climbs a ladder of deadlines until the commit list was requested, and reads "not waited out" from the fake `gh` call log (#1199; F80; class `test`; AC4 route A; changes that one arm, no production code and no fake) — Planning 2026-12-28
+
+Read at `43d8021d05c236b07748cbfd09407d43c7654405`. No test was run.
+
+**Problem.** `verify` has one wall-clock budget for the whole run (`DEADLINE`,
+`local-macos-evidence.sh:243-244`, `:331-354`) and reads the commit list last.
+The arm gives it 3 s and needs the commit read to be the call that expires. On a
+slow machine the budget ends on an earlier read, or after `verify` started the
+commit read and before the fake recorded it.
+
+**Decision 1: route A, by retrying an attempt that never reached the read.** No
+single deadline is right on every machine, and `verify` offers no way to start the
+clock at one read. So the arm does not assume that 3 s is enough; it observes
+whether it was.
+
+- The arm makes at most three attempts, with deadlines of 3, 12 and 48 s.
+- An attempt is **inconclusive** when the fake recorded no commit-list request and
+  the result is `code=lookup.timeout`. Only then does the next rung run.
+- Every other attempt is **conclusive** and is judged at once, pass or fail. So is
+  the 48 s attempt, whatever it shows.
+- Each attempt has its own `World` (`s942-x-timeout-<D>`), so nothing a killed
+  fake left, its state file included, reaches the next one.
+
+Both places where 3 s can end too early give the same observation (no record,
+`lookup.timeout`), so one rule covers both.
+
+The last rung is above `verify`'s default of 45 s, under which every other
+`verify` run of S942 already has to finish. The arm therefore adds no speed limit
+tighter than the rest of the case. 48 s is the cap that AC4 allows: it turns a
+read that is never reached into a failure.
+
+**Decision 2: what the fake records, and when. The fake does not change.**
+
+| Record | Written | Means |
+|---|---|---|
+| `calls.jsonl.started` (`World.started()`) | in `fault()`, just before the sleep | the request reached the fake |
+| `calls.jsonl` (`Result.calls`) | after dispatch, in `finally` | the fake ran to its end; a killed fake writes nothing |
+
+"The commit list was requested" is a `commits` entry in the first. "`verify` did
+not wait for the slow read" is **no** `commits` entry in the second. That
+replaces `r.elapsed < 30`, which measured the machine as much as the read.
+
+The fake sleeps **D + 25 s** (28, 37, 73), not a fixed 40 s. Its clock starts at
+the request, and `verify` has at most D left then. So the read completes only if
+`verify` let it live more than 25 s past its deadline. Slow reads before it do not
+count. This also catches a `verify` that ignores the test setting and uses 45 s,
+as `r.elapsed < 30` does today. What the machine can still affect is only whether
+one kill comes more than 25 s late.
+
+**Decision 3: a hang is ended by group kill.** Each attempt runs `verify` through
+`run_caller` (`[MODULE, "verify", str(w.pr)]`, `cwd=w.dir`, `timeout=150`), not
+through `verify()`. `verify()` uses `subprocess.run`, whose timeout raises past
+the arm and kills only the shell, not the `python3` under it. 150 s is above the
+longest sleep, so a waiting `verify` returns and is judged by the call log. A
+return code of 124 is conclusive.
+
+**The arm, complete.** It becomes its own function, called by `s942()` for what is
+now the third row of the fault loop. The other two rows (HTTP 502, HTML) keep
+their inputs, world names, `verify()` call and all three checks, the 30 s one
+included.
+
+```text
+for D in (3, 12, 48):
+    w = fresh run_world; fail.commits = sleep D+25, stdout "{}", exit 0
+    r = run_caller(w, verify, deadline=D, timeout=150)
+    requested = a "commits" entry in w.started()
+    if requested or r.f.get("code") != "lookup.timeout": break
+expect(r, label, "blocked", "lookup.timeout", waiter="stop")
+check(requested,           "... the commit list was never requested")
+check(not commit_reads(r), "... verify waited for the slow commit-list read")
+```
+
+Each message carries the label, the last D and `r.f.get("reason")`, which names
+the `gh` call the deadline ended. The label no longer says "3 s".
+
+**How the arm catches each defect of AC1.**
+
+| Defect | What the arm sees | Time to fail, unslowed |
+|---|---|---|
+| (a) waits for the slow read | a completed `commits` call | about 30 s |
+| (b) wrong verdict, code or waiter | `expect` fails; a code other than `lookup.timeout` ends the ladder | about 3 s |
+| (c) `pending` with a run hint | `expect` fails on `capacity-pending` | about 3 s |
+| (d) `lookup.timeout`, list never requested | three inconclusive attempts, then `requested` is false | about 63 s at most |
+| (e) never returns | group kill, exit 124, `expect` fails | 150 s |
+
+Unchanged code on an unslowed machine needs one attempt of about 3 s, as today.
+
+**Narrower than today, and accepted.** Today's arm fails a `verify` that ends the
+read on time and then needs 30 to 150 s to exit; this arm passes it. None of
+AC1's defects is of that kind, and catching it needs a bound on the whole run,
+which is what failed here.
+
+**No change** to `local-macos-evidence.sh` (the test side meets the criteria), to
+`lme-858-gh.py`, or to the `verify()` and `run_caller` helpers.
+
+**#1191** (open at reading) changes `local-macos-evidence.sh` in the `run` path
+and does not touch `verify`, `lme-858.py` or `lme-858-gh.py`. It changes nothing
+here.
+
+**Seams for QA.**
+
+1. `lme-858.py <tree> 942` with `SANDBOX` set, on a copy of the repository: the
+   exit status and the `FAIL: S942` lines. With the delays of AC2, AC3 or AC4 it
+   is red on `main` for the reason "the commit list was never requested".
+2. The copy's `test/fixtures/lme-858-gh.py`. A delay on one of the reads before
+   the commit list (AC2; AC1 (d) with a delay above 48 s), or a delay in `fault()`
+   before the `.started` write for `commits` (AC3). To limit a delay to the
+   timeout arm, test that `state["fail"]["commits"]` holds `sleep`, which is so
+   before and after the change. For "one run only" (AC4) use a marker file in the
+   copy: each attempt has a fresh world, so its state carries no count.
+3. The copy's `local-macos-evidence.sh`, for AC1 (a), (b), (c) and (e). For (a),
+   a `p.wait()` without the kill keeps the verdict right and leaves only the call
+   log to catch it, so it is the sharpest mutant.
+
+No scenario selector is added to run the arm alone. A permanent check therefore
+costs a whole S942 run (60 to 120 s); one that delays only the first attempt
+covers the ladder.
+
+**Files.** QA: `TEST-SCENARIOS.md` (the timeout arm's wording in S942, and
+S1420-S1423 as needed) and new case files with their helpers. Developer:
+`s942()` and the new function in `test/fixtures/lme-858.py`. QA leaves that file
+alone, so it stays a file the Developer may edit.
+
+**Affected checks:** every case that loads `lme-858.py`: `s920` to `s931`,
+`s933`, `s934`, `s941` to `s945`; then `./check --no-tests`.
+
+**AC consistency:** the design meets AC1 to AC4, and AC5 allows the two wording
+changes.
+The issue's third point, "`verify` returns within 30 s, so it did not wait out
+the sleeping read", keeps its purpose and loses the number (see "Narrower than
+today"). *Recommendation:* S942 says "without waiting for the slow read to
+finish" for the expired deadline, and keeps "within 30 seconds" for the failed
+call and the HTML.
+
+**The same pattern elsewhere, not covered.** S923's comments arm
+(`lme-858.py:766-770`) has the same cause and the same fake, but fails the other
+way: it passes although the comments read was never requested. This ladder with
+kind `comments` would fit it. S939's `run` arm (`lme-857.py:1115-1126`) shares
+only the assumption: its 3 s covers one read, and it uses another fake with its
+own log. Neither changes here.
+
+*Rejected:* a longer single bound (route B: still a number about the machine, and
+it needs hosted measurements); a test setting in `verify` that starts the clock at
+a chosen read (production code for one arm); taking the `reason` text as proof of
+the request (the code under test would be its own witness); measuring the machine
+first (a later delay in one run still fails); more than three rungs (only adds run
+time to defect (d)).
+
+**Effort.** QA medium: the scratch runs for AC1 to AC4 are the bulk, and (d) and
+(e) take minutes each. Developer small: one function, about 30 lines. Reviewer
+small.
+
+**Falsifying check.** With the fake's commit-list read delayed by 5 s before it
+records, in the first attempt only, S942 passes and the sandbox holds a second
+timeout world. With a read before the commit list delayed by more than 48 s on
+every attempt, S942 fails naming this arm.
+
+**Violated when:** the arm judges an attempt that never reached the read while a
+rung is left; it retries an attempt that did reach it; or it decides "did not
+wait" from elapsed time.
+
+### A168 addendum 1 — S923's comments arm climbs the same ladder, in one helper shared with S942's arm (#1199; F80; class `test`; AC6-AC9; adds one arm, no production code and no fake; changes no A168 decision for S942) — Planning 2026-12-28
+
+Read at `0b3c81a1f4e3446149e59585b115fed0822cf06c`. No test was run.
+
+**Scope.** A168's title, problem statement and "changes that one arm" now also
+cover S923's arm "a lookup outlives the 3 s test deadline"
+(`lme-858.py:766-770`), called the comments arm here. This addendum replaces
+A168's "The same pattern elsewhere, not covered".
+
+**Problem.** The comments read is the last call before `select_record`
+(`local-macos-evidence.sh:1041`), under the same single budget. The arm checks
+only `lookup.timeout` and the elapsed time, so a budget that ends on an earlier
+read passes: it fails the other way from S942, as a coverage gap.
+
+**Decision 1: one helper for both arms.** The ladder now has two real callers.
+Without the helper, its rungs, its inconclusive rule and its two observations
+would be written twice and could drift apart.
+
+```text
+expired_read_arm(label, kind, what, stdout, new_world)   # new_world(D): a fresh World, no fault set
+for D in (3, 12, 48):
+    w = new_world(D); w.s["fail"] = {kind: {"sleep": D + 25, "stdout": stdout, "exit": 0}}
+    r = run_caller(w, [MODULE, "verify", str(w.pr)], w.dir, timeout=150,
+                   extra={"LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS": str(D)})
+    requested = a `kind` entry in w.started()
+    if requested or r.f.get("code") != "lookup.timeout": break
+expect(r, label, "blocked", "lookup.timeout", waiter="stop")
+check(requested, "<label>: the <what> was never requested")
+check(no `kind` entry in r.calls, "<label>: verify waited for the slow read to finish")
+```
+
+| Argument | S942 | S923 |
+|---|---|---|
+| `label` | "AC13 the commit-list read outlives the test deadline" | "the comments read outlives the test deadline" |
+| `kind` | `commits` | `comments` |
+| `what` | "commit list" | "comments read" |
+| `stdout` | `{}` and a newline | `[]` and a newline |
+| `new_world(D)` | `run_world("s942-x-timeout-<D>", ["capacity", "success", "success"])` | `valid_world("s923-deadline-<D>")` |
+
+For S942 this is A168's pseudocode with the four varying values as arguments:
+same rungs, worlds, observations and first message.
+
+**Decision 2: the comments arm's observations.** "Requested" is a `comments`
+entry in `w.started()`, a check S923 does not make today. "Not waited out" is no
+`comments` entry in `r.calls`. The fake needs no change: `fault()` writes
+`.started` for any sleeping read (`lme-858-gh.py:181-188`).
+
+In this arm the call log is the only thing that catches a `verify` that waits.
+After the `[]` it goes on to the commit-list read (`:891`, `:1010`) with no
+budget left, and answers `blocked` `lookup.timeout` `waiter=stop`, the expected
+result.
+
+The `reason` text holds only the first two `gh` arguments
+(`local-macos-evidence.sh:335-351`), so for this read it says `gh api
+--paginate`. It stays a diagnostic; no check reads it.
+
+**How the comments arm catches each defect of AC6.**
+
+| Defect | What the arm sees | Time to fail, unslowed |
+|---|---|---|
+| (a) waits for the slow read | a completed `comments` call | about 30 s |
+| (b) wrong verdict, code or waiter, `pending` included | `expect` fails | about 3 s |
+| (d) `lookup.timeout`, comments never requested | three inconclusive attempts, then `requested` is false | about 63 s at most |
+| (e) never returns | group kill, exit 124, `expect` fails | 150 s |
+
+**Against today.** Narrower, and accepted by the manager for both arms: a
+`verify` that ends the read on time and then takes 30 to 150 s to exit fails
+today and passes now. S942's and S923's scenario texts both state it. Stricter:
+a machine on which even 48 s does not reach the comments read now fails S923.
+Every other `verify` run of S923 already has to finish under the default 45 s.
+
+**S939 stays out** (holding pen). Its 3 s covers one read, and the ladder does
+not fit without new design: its fake records each call once, before serving it
+(`lme-857-gh.py:368-369`), so nothing shows whether the read completed; its 30 s
+limit (`lme-857.py:1126`) would fail a correct 48 s attempt; and `run` prints no
+`code=` line for the inconclusive rule.
+
+**Seams for QA.**
+
+1. `lme-858.py <tree> 923` with `SANDBOX` set, on a copy of the repository: the
+   exit status and the `FAIL: S923` lines. On `main` the red evidence is AC6 (d):
+   S923 passes although it should fail. The delays of AC7, AC8 and AC9 also pass
+   on `main`, so exit status proves nothing there. Read the deadline world's
+   `calls.jsonl.started`: `s923-deadline` on `main`, the highest
+   `s923-deadline-<D>` after the change.
+2. The copy's `test/fixtures/lme-858-gh.py`. Limit every delay to the comments
+   arm with `(state.get("fail", {}).get("comments") or {}).get("sleep")`; S923's
+   other arms fault `comments` without `sleep`. This holds before and after the
+   change. A delay on an earlier read, such as `user` (AC7; AC6 (d) with more
+   than 48 s), goes before `fault()`'s early return, since that read has no
+   fault. A slow responder on the comments read (AC8) goes before the `.started`
+   write, for `kind == "comments"` only. "One run only" (AC9) needs a marker
+   file.
+3. The copy's `local-macos-evidence.sh`, for AC6 (a), (b) and (e). AC6 (d) can
+   also be a mutant that raises `lookup.timeout` in place of `lookup_comments`
+   when the test deadline is set; it fails in seconds.
+
+**Files.** As in A168, with S923 added. QA: the comments arm's wording in S923,
+and the weakening in both scenarios. Developer: `s942()`, `s923()` and the helper
+in `test/fixtures/lme-858.py`. A168's affected checks already cover S923.
+
+**AC consistency:** the design meets AC6 to AC9, and keeps A168's answer for AC1
+to AC5. S923's "within 30 seconds" keeps its purpose and loses the number.
+*Recommendation:* S923 says `blocked` `lookup.timeout`, `waiter=stop`, the
+comments read requested, and no wait for the slow read to finish.
+
+**Effort.** QA: A168's medium, plus the S923 scratch runs. Developer small: one
+helper and two calls. Reviewer small.
+
+**Falsifying check.** With the comments read delayed by 5 s before the fake
+records it, in the first attempt only, S923 passes and the sandbox holds a second
+deadline world. With the `user` read delayed by more than 48 s on every attempt
+of this arm, S923 fails naming it.
+
+**Violated when:** S923 passes without a recorded comments request; one arm's
+ladder or rule differs from the other's; or either arm decides "did not wait"
+from the verdict or from elapsed time.
+
+### A162 — After the suite, the local evidence run asks git from a copy of the git directory made before the suite, never from the clone's own `.git` (#1196; F80; needed by #887 whichever mechanism it takes; follows A87's D860-3 and the role-clone view of N3; A83, A84, A88 and the record unchanged) — Planning 2026-12-28
+
+[V] is read at 1aa7220, or at c084e98 for #1191; (recalled) is git's behaviour from
+its documentation or source, not run here. No git probe and no test was run for this
+entry. Line numbers are those of 1aa7220.
+
+**The idea.** N3 had to build a view from a clone that was already untrusted. This
+script made the clone itself, so there is a moment when all of it can be trusted:
+after the preflight, before the identity check runs the first tested code. It keeps
+a copy of `.git` from that moment, and every later git call names that copy. No list
+of dangerous settings is needed, because the clone's own settings are never read.
+
+**Decision 1: the trusted copy.** Directly after the preflight and the case count
+(`:1487-1491`), before section 4, the script makes in `$WORK`, outside the clone:
+
+- `trusted.git`: a `cp -R` of the clone's `.git`. A real copy: no hard link, no
+  symbolic link and no alternate to the clone's objects, since the suite can write
+  those. It carries `HEAD` (detached at M), the remote as `gh` wrote it, and the
+  file-mode, case and Unicode settings that `git clone` chose for this disk.
+- its `index`, removed and made anew with `read-tree M`. It holds no file times or
+  sizes, so the later check reads the content of every tracked file, also when the
+  suite restored a time stamp (recalled).
+- its `info/attributes`, one line: `* -text -ident -filter !working-tree-encoding`.
+  This file outranks every `.gitattributes` (recalled), so files compare byte for byte.
+- `ignore`: a copy of the root `.gitignore` of the just verified tree, or an empty
+  file when M has none.
+- in a shell variable, the output of `ls-files -s` on the new index: M's list of
+  modes, blobs and paths.
+
+A step that fails is `die 1`. So is an entry of mode 160000 in that list: for a
+submodule `git status` starts a second git that reads the submodule's own settings
+(recalled). M has no `.gitmodules` today [V].
+
+**Decision 2: is the tree still M?** Two calls, both with `--git-dir=<trusted.git>`,
+`--work-tree=<clone>` and, as `cgit` does now, no system or global config:
+
+1. `status --porcelain --untracked-files=no`: changed, deleted or re-moded tracked files;
+2. `ls-files --others --exclude-from=<ignore>`: every other file that M's own root
+   rules do not ignore. With this form git reads no `.gitignore` of the work tree, no
+   `info/exclude` and no `core.excludesFile` (recalled), so an untracked `.gitignore`
+   that ignores itself is listed like any other file.
+
+The tree is M only when each call exits 0 **and** prints nothing on stdout or stderr.
+Stderr counts because git exits 0 after a warning that it could not open a directory
+(recalled). This closes Product's finding 1.
+
+The same check runs once before the suite, right after Decision 1. If it cannot pass
+on the untouched tree (say, M gains a converting `.gitattributes`), the run stops at
+once and not after 45 minutes. The existing preflight stays as it is.
+
+**Decision 3: is the clone's own git state still at M?** Decision 2 no longer looks
+at the clone's `.git`, so on its own it would accept what is refused today (an empty
+commit, a staged leftover) and what AC4 must refuse. This part reads files, and gives
+git only one of them, as data:
+
+- `.git` is a directory and no link; `.git/HEAD` and `.git/index` are regular files
+  and no links;
+- `.git/HEAD` equals `trusted.git/HEAD` byte for byte (`cmp`);
+- a copy of `.git/index`, read through the trusted copy (`GIT_INDEX_FILE`) with
+  `ls-files -s`, exits 0 and prints the saved list. The index bytes themselves may
+  differ: a `git status` in a test rewrites them. Assume-unchanged and skip-worktree
+  bits are not in the list, and Decision 2 ignores them because it has its own index.
+
+These replace the two `rev-parse` calls at `:1556`. Any failure is `die 1`.
+
+**Decision 4: the remote.** `remote_merge_sha` runs `ls-remote origin` with
+`--git-dir=<trusted.git>` and `$WORK` as its directory. The caller's system and
+global config still apply, so authentication and the fixtures' `insteadOf` keep
+working. An unreadable remote gives an empty answer, which is not M: a refusal, as now.
+
+**Shape** (the Developer may restructure it if the checks below hold; about 35 lines):
+
+```bash
+tgit() { # git on the tested files, with the git directory from before the suite
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+    git -C "$CLONE" --git-dir="$TRUSTED" --work-tree="$CLONE" "$@"
+}
+tree_is_m() {
+  local out
+  out="$(tgit status --porcelain --untracked-files=no 2>&1)" && [ -z "$out" ] &&
+    out="$(tgit ls-files --others --exclude-from="$WORK/ignore" 2>&1)" && [ -z "$out" ]
+}
+clone_state_is_m() {
+  local g="$CLONE/.git" out
+  [ -d "$g" ] && [ ! -L "$g" ] && [ -f "$g/HEAD" ] && [ ! -L "$g/HEAD" ] &&
+    [ -f "$g/index" ] && [ ! -L "$g/index" ] && cmp -s "$g/HEAD" "$TRUSTED/HEAD" &&
+    cp "$g/index" "$WORK/clone-index" &&
+    out="$(GIT_INDEX_FILE="$WORK/clone-index" tgit ls-files -s 2>/dev/null)" &&
+    [ "$out" = "$INDEX_OF_M" ]
+}
+```
+
+**Module and seams.** No new Module and no new Interface: `run <pr>`, its exit codes
+and its output stay. The complexity sits behind three functions in the script. QA
+tests through the existing Seam only: `run 7` with the fixture suite
+(`test/fixtures/lme-857.py`, a new suite mode per plant), the fake `gh`, the real git,
+and the caller's `$HOME/.gitconfig` that maps the remote to a local repository. No
+test setting is added.
+
+**Ownership.** QA: scenarios, cases, fixture modes and the `**Covers:**` line. The
+Developer: `local-macos-evidence.sh`, its `--help` and header comment, and the
+`CHANGELOG.md` bullet. `PRD.md` does not change.
+
+**Text for `--help` (AC7)**, a paragraph of its own under `run`; wording is free, the
+three statements are not: the checks after the suite use a copy of the git directory
+made before it, not the clone's own git settings, hooks, ignore files or index; a
+check that cannot be done refuses the run; this does not isolate the suite and does
+not prove an honest run. `LIMIT_TEXT` stays as it is: it is part of the record comment.
+
+**Falsifying checks.** `run` deletes its clone at exit, so the control needs a copy:
+the fixture suite plants, then copies the whole clone to its out directory, and the
+control runs the ordinary git command there after `run` ended, with a marker of its own.
+
+| AC | The design is wrong when | On today's script (read, not run) |
+| --- | --- | --- |
+| AC1 | any of the seven plants leaves its marker during `run`, or its control leaves none. A plant only in `.git` must also still publish; one that adds an untracked file must refuse | red |
+| AC2 | any of the listed ways to hide an added, modified, deleted or re-moded file ends in exit 0 or a posted comment, or its control does not read clean. Add: a same-size edit with the old time stamp put back; an untracked file in an unreadable directory | red for the listed ways |
+| AC3 | with `remote.origin.url`, and separately `url.*.insteadOf`, planted and the real merge ref moved, a record is posted | red |
+| AC4 | a garbage index, a missing index, no `.git`, a `.git` file or link to a repository with a clean M, or an empty commit ends in anything but exit 1 without a record | red for the garbage index and the pointer; the others are controls that may be green |
+| AC5 | a suite that writes only `.DS_Store`-like files under M's committed root rules, or runs `git status` itself, does not publish the same record fields; or S875 to S890 or S936 to S940 changes or fails | green, must stay green |
+| AC6 | `local-macos-evidence.sh run <this PR>` on the final head does not exit 0 | to be run |
+| AC7 | `--help` lacks one of the three statements | red |
+
+For AC6 the plain `run` is the check: it applies the new code to the real suite's
+clone. It takes about 45 minutes and the lock, and posts its log and record on the
+pull request, as every run does. The orchestrator schedules it.
+
+Mutants that QA's cases must catch: `trusted.git` made after the suite; its objects
+linked to the clone's; `--exclude-standard` in place of `--exclude-from`; an exit
+status ignored in Decision 2 or 3; the `info/attributes` line dropped (an untracked
+`.gitattributes` in a directory that M ignores, with a tracked file below it);
+`ls-remote` run in the clone.
+
+**Interaction with #1191** [V, c084e98]. No conflict in meaning, and none of its lines
+is touched. Its EXIT trap keeps `suite.out` whenever the suite started and `PUBLISHED`
+is not 1. Every new refusal after the suite is a `die 1` before `PUBLISHED=1`, so the
+output is kept, which is what a maintainer needs then. A failure in Decision 1 comes
+before `suite.out` exists, so nothing is kept. The trap runs no git and removes
+`$WORK`, with the copy in it. Both change `--help` under `run`: the new paragraph goes
+after #1191's. QA and the Developer start from the main that contains #1191.
+
+**Rejected.** (a) `-c` overrides or a list of forbidden keys: the set is open (A87).
+(b) N3's view, with objects and refs linked to the clone: right where no trusted moment
+existed; here the suite could change the objects that M is compared with. (c) Compare
+`.git` before and after, as F1-B does: an honest test that runs `git status` rewrites
+the index, and `.gitignore` and `.gitattributes` in the work tree stay unsolved. (d) A
+second clone after the suite: network and time, and M may have moved. (e) Hashing each
+file in a loop: git's modes, links and quoting written again. (f) Deleting `.git` or
+moving it away during the suite: the tests use it.
+
+**Limits and risks.**
+
+- The copy lies beside the clone and the suite runs as the same user, so a suite that
+  looks for it can change it. That is "outside the clone", a non-goal here. **#887 must
+  keep `$WORK/trusted.git` and `$WORK/ignore` out of the suite's reach**; its mechanism
+  then needs nothing else from this script's git calls.
+- A suite that restores the tree, a process that writes later, a forged output, and
+  programs on `PATH` stay as they are (#1196, Non-goals).
+- As today, git does not report empty directories, anything inside a directory named
+  `.git`, or a change of letter case only on a case-insensitive disk (recalled).
+- With a `reftable` repository `HEAD` is a fixed placeholder (recalled), so `cmp` would
+  not see an empty commit there. Decision 2 still holds the files to M.
+- The run needs disk space for one more copy of `.git`, and a few seconds.
+- Side effect: `ls-files --exclude-from` does not read the user's default ignore file
+  either. The preflight still does. Product's finding 2 stays its own item.
+- Main risk: a recalled git behaviour is wrong. Each one that carries a decision is
+  under a falsifying check above, and a wrong one about honest trees fails S875 first.
+
+**AC consistency.** No AC is contradicted. **AC5 is narrowed in one case that does not
+occur today:** "committed ignore rules" means M's root `.gitignore`. That is the only
+tracked one [V]. If M gains a nested `.gitignore`, files that only it ignores make the
+run refuse; it never passes wrongly. *Recommendation:* accept; Product decides. Also
+note for AC4: `run` refuses a missing `.git` today already, so that arm need not be red.
+
+**Violated when:** a git call after the identity check starts runs without
+`--git-dir=<trusted.git>`; the copy is made or refreshed after tested code ran, or
+shares files with the clone; the exit status or stderr of a tree check is dropped; or
+the copy's `config` is taken from anywhere but the untouched clone.
+
+**Effort:** design done here. Developer small (about 35 lines plus text). QA medium: the
+plants with their controls are most of the work.

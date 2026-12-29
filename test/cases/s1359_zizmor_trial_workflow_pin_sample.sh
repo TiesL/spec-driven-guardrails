@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# S1359 — The trial has a workflow of its own with a read-only, credential-free
-# job; its pin and sample have the designed form; nothing else runs it (#1170
-# AC1-AC5, AC7; A148 D1-D3).
+# S1359 — The trial has a workflow of its own with a read-only job; its pin and
+# sample have the designed form; nothing else runs it (#1170 AC1-AC5, AC7; A148
+# D1-D3).
 # Covers: F17
 
 set -uo pipefail
