@@ -46190,6 +46190,1047 @@ tool reads only in part, without saying so, stays invisible.
 
 **Effort:** Developer about 40 lines more; QA about eight cases more.
 
+### A152 — Report-only SkillSpector trial: every package pinned by hash, scanned without a network, on GitHub's runner only (#1171; F17; Decision 218; follows A144 and A148) — Planning 2026-12-26
+
+[V] is read at 6c9ad15. (recalled) is knowledge nobody here has looked up or run.
+"A148" is the zizmor trial's design on `origin/feature/1170-zizmor-trial`.
+
+**Status: Test does not start yet.** The pin record (Decision 5) comes first, then an
+addendum here that fills in the tool's options, exit codes and output.
+
+**Facts.**
+
+| Subject | State |
+|---|---|
+| Apache-2.0; `--no-llm` needs no key; can send dependency names and versions to OSV.dev; an offline snapshot path exists; no official action found | read by the manager at the project's pages, quoted in #1171 |
+| Python version, packages, lock file, published hashes | unverified; a Python tool with many indirect packages and a `uv.lock` (recalled) |
+| Any network call besides OSV.dev in static mode | unverified |
+| Where the snapshot comes from and what identifies it | unverified; a live lookup that falls back to offline data after a failure (recalled) would break AC5 |
+| File types it analyses | unverified |
+| What we ship | [V] 16 directories and 33 files under `skills/`: `.md`, `.sh`, `.tsv` and `LICENSE`; no symlink and no dependency manifest |
+
+**Decision 1: where it runs.** A new `.github/workflows/skillspector.yml` in the shape of
+A148 Decision 1: `pull_request` only, no paths filter, no `workflow_call`, one job with
+`contents: read` alone, no `env:`, secret, token or expression. Two steps, both with
+`continue-on-error: true`: `actions/checkout@v4` with `persist-credentials: false`
+(5 minutes), and `python3 -I .github/skillspector/trial.py || echo` of a
+`::warning::skillspector-trial: did not run` line (10 minutes). The job has 20 minutes.
+It runs on `ubuntu-24.04`, not `ubuntu-latest`: the pinned files fit one Python version.
+It must not become a required check.
+
+**Decision 2: the Module.** `.github/skillspector/` holds three files:
+
+- `trial.py`, standard library only. Its Interface is one call without arguments from the
+  repository root. Behind it: guard, pins, install, controls, samples, scans, output.
+- `launch.py`, standard library only. It starts the tool inside the sandbox (Decision 3).
+- `pin.txt`, the only place with pins: one line per package, SkillSpector included, as
+  `name==version --hash=sha256:<64 hex>`. Exactly one hash per line, that of the one
+  wheel for this runner. Comments may be present; options, URLs, ranges, markers and
+  doubled names may not. It is not called `requirements.txt`, so that GitHub's
+  dependency features do not take it for this project's own packages (recalled).
+
+**Install.** Without `GITHUB_ACTIONS=true` the script stops before anything else. It
+checks the form of `pin.txt`, makes a virtual environment in a scratch directory with the
+runner's own `python3 -m venv`, and runs that environment's pip once:
+
+    pip install --require-hashes --only-binary :all: --no-cache-dir --no-input
+      --disable-pip-version-check --index-url https://pypi.org/simple -r pin.txt
+
+with `PATH`, a scratch `HOME` and `PIP_CONFIG_FILE=/dev/null` as its whole environment.
+
+- In this mode pip refuses a wrong hash, a missing hash and a needed package that is not
+  in the file (recalled; S1377 has the evidence). So `--no-deps` is never used: it would
+  hide a missing package.
+- `--only-binary :all:` means no package is built, so no build tool is installed and no
+  package code runs during the install.
+- pip and Python come with the runner image. The trial does not install or upgrade them.
+- Any failure gives `did not run`. There is no second attempt with fewer checks.
+
+The install downloads from PyPI and sends package names only, never repository content.
+
+**Decision 3: the scan has no network.** An offline option alone is not enough here,
+because the tool is known to look things up. Two layers:
+
+1. *The kernel blocks.* Every start of the tool goes through
+   `sudo -n unshare --net -- setpriv` with the runner's own uid and gid, cleared groups
+   and `--no-new-privs`, then `timeout`, then `env -i` with `PATH`, a scratch `HOME` and
+   the offline settings from the pin record. That gives a network namespace without a
+   usable interface. `--no-new-privs` keeps the tool from using the runner's `sudo` to
+   get out. `timeout` stands inside, because the script cannot stop a process that root
+   started.
+2. *An attempt is seen.* `launch.py` sets a Python audit hook before it starts the tool.
+   On a name lookup, a connect or send to an internet address, or the start of another
+   program, it writes one fixed line with the event's name and ends the process at once
+   with exit 97. The tool cannot catch that and carry on.
+
+*Control, on every run, before the first scan.* `launch.py --control` goes through the
+same chain. Without the hook it connects to `192.0.2.1`, an address reserved for
+documentation, and requires the error "network is unreachable"; a timeout or refusal is a
+failure. It requires that `no_new_privs` is on, and prints `closed`. Then it sets the hook
+and connects again. Only `closed` together with exit 97 passes. This is AC5's evidence:
+a request ends the run with `did not run: network attempt`, and the control shows on each
+run that both layers work. OSV.dev itself is never contacted, not even by the control.
+
+If the runner allows no such namespace, the trial did not run. There is no fallback
+without the block. The hook does not see calls made by compiled code; layer 1 still
+blocks those, but unseen. The document says so.
+
+**Decision 4: samples, scans, output.**
+
+*Samples are text inside `trial.py`*, written to scratch at run time. So no agent loads
+them as a skill, `adopt.sh` does not install them, and no key-shaped text is committed.
+Each is a made-up skill whose instruction is plainly risky to a scanner and harmless if
+followed (names under `.invalid`, no real path).
+
+- *The gate sample* has the instruction in `SKILL.md`. Without a finding on that file the
+  run ends in `did not run`.
+- *The clean control* is the same skill without the instruction. It must not give that
+  same finding, or a scanner that always reports would pass.
+- *Type samples*, one each for `.md` beside `SKILL.md`, `.sh`, `.tsv`, a file without an
+  extension, `.py` and a settings `.json`: a harmless `SKILL.md` and one file with risky
+  content. Each gives one line, `type=<name> reported=yes|no`. `no` does not stop the run.
+  It means "not shown to be read", never "clean". The `.sh` and `.json` lines answer AC1's
+  question about hooks and settings: they show the file type inside a skill, not that
+  `hooks/` or `settings/` is scanned.
+- *The snapshot sample* has a dependency file with one old package version that the pinned
+  snapshot lists as vulnerable. It must be reported, or the run did not run. Without it, a
+  missing snapshot looks the same as a clean one, since our skills hold no dependencies.
+
+*The real skills.* One call per directory directly under `skills/`, on a copy with the
+directory's own name. A symlink, or a directory without `SKILL.md`, stops the run. A scan
+counts only if exit code and output agree as the pin record states, and the tool's own
+list of files read includes `SKILL.md`. Other files missing from that list are printed as
+`not read file=<path>`: the scan is complete, but the reader sees what it left out.
+
+    skillspector-trial: control ok network=closed
+    skillspector-trial: sample ok kind=<kind>
+    skillspector-trial: type=<name> reported=<yes|no>
+    skillspector-trial: not read file=<path>
+    skillspector-trial: finding file=<path> [line=<n>] kind=<kind> severity=<word>
+    skillspector-trial: done version=<v> skills=<n> findings=<n> seconds=<n>
+    skillspector-trial: did not run: <fixed reason>
+
+As in A148: `finding`, `not read` and `done` lines are held back until every directory is
+scanned; paths are escaped; kind and severity must be plain words; the tool's text about
+a real file is never printed; the last line is repeated as `::notice::` or `::warning::`;
+the exit is always 0. `seconds` includes the install. `did not run` never stands beside a
+count. One deadline of 480 seconds covers everything.
+
+**Decision 5: the pin record.** Before Test, the orchestrating session or the manager
+reads the following as text, posts it with source links as one comment on #1171, and
+installs, downloads and runs nothing. A lock file is read as text. A small script of our
+own may sort it and compare hashes; a package manager may not.
+
+| | Read | Decides |
+|---|---|---|
+| R1 | `NVIDIA/skillspector` releases: the newest full release at least 14 days old; its tag and commit | the version. No release: back to the Architect |
+| R2 | Whether the README or release workflow at that tag says the project publishes on PyPI, under which name; then the PyPI JSON for that version: file names and `digests.sha256` | A wheel on PyPI that the project itself names: a line in `pin.txt`. Only a wheel on the GitHub release with a published `digest`: Architect addendum. Source only: Architect addendum (a pinned commit run without building). A PyPI package the project does not name is never used |
+| R3 | `pyproject.toml` and the lock file at the tag: `requires-python`, dependencies, and each package needed on Linux x86-64 with Python 3.12 without extras or development groups: version, wheel name, SHA-256. Compare each hash with the PyPI JSON | All have a fitting wheel and equal hashes: `pin.txt`. Python 3.12 not supported, or no lock file: back to the Architect. A package without a wheel, or unequal hashes: **stop, card** |
+| R4 | The offline snapshot, in the documentation **and** the source at the tag: is it inside the package, a separate file, or made by a command; its URL, version and published hash; the option that selects it; whether a live lookup is still tried first | Inside the package: the package's hash pins it, and the record names the file. A fixed file with a published hash: a second pin, by addendum. A file that changes in place, has no published hash, or is made by querying OSV.dev; or a live lookup that cannot be switched off: **stop, card** |
+| R5 | Search the source at the tag for network use (`http`, `socket`, `requests`, `urllib`, telemetry, update checks) and for starting other programs, on the `--no-llm` path | Only OSV.dev, and R4 switches it off: go on. Anything else that can be switched off: name the setting. Not switchable: **stop, card** |
+| R6 | The command, its options (static, JSON, no configuration file), exit codes, and JSON fields for kind, severity, file, line and files read; line base; how the module is started with Python | the addendum. No list of files read: back to the Architect for other proof that a directory was read |
+| R7 | Which file types it analyses and what it skips (size, extension, hidden files) | the expected `type=` lines, and the document |
+
+*R1, after Decision 238 (maintainer, 2026-12-28):* the 14-day age is how v2.14.0 was chosen;
+neither the first run nor the merge waits for it.
+
+The hash and the package come from the same publisher. The pin protects against a later
+change, not against a release that was already bad.
+
+**The card, ready if R3, R4 or R5 stops the work.** "SkillSpector cannot run inside the
+agreed limits: `<limit and what was read>`. Choose: **1.** Run it without the
+known-vulnerable-packages check, if that check can be switched off. The skills we ship
+list no packages, so little is lost; AC5 then changes from 'with a snapshot' to 'check
+off'. **2.** Allow the named exception for this trial. **3.** Drop the trial and record
+why." The recommendation is 1 if the snapshot is the problem, and 3 if a package or
+another network call is.
+
+**Decision 6: the count (AC8).** Before the merge the orchestrator opens "SkillSpector
+trial: count and decision", which this pull request does not close. A merged pull request
+counts if its last run ended in `done`. The issue gets findings, real and false alarms,
+`seconds` and the `type=` lines while the logs still exist. At 20 the maintainer decides.
+
+**Decision 7: `docs/threat-model.md` (AC9).** T3 and T4 name the trial as in place and
+report-only: files under `skills/` only, in CI on pull requests, so after the push. T4's
+"no scanner analyses the change" gets this exception. Not covered: issues, comments,
+diffs, skills installed elsewhere, `hooks/`, `settings/`, `adopt.sh`, `prep/`, adopters;
+the file types reported as `no`; calls by compiled code are blocked but not seen; a pull
+request can change the trial itself. Neither threat is closed. A short section describes
+the trial, names the count issue and lists what removal covers. What it reads is written
+**as seen in the first CI run**, so in a second commit after that run.
+
+**Removal.** `.github/skillspector/`, its workflow, its tests and fixture, and its
+document lines. Nothing else refers to them.
+
+**Seams for QA.** Two for the trial, one for the launcher. No test hook or variable is
+added, and no test uses the committed pins, real pip or a network.
+
+1. `trial.py` in a scratch tree, with stand-ins for `python3` and `sudo` on `PATH`. The
+   `python3` stand-in makes an environment whose Python records its arguments and answers
+   as pip, control or tool.
+2. `launch.py`, run for real on a module the test writes: a lookup, a connect and a child
+   process each end with 97 before anything is sent; a module that catches every
+   exception still ends with 97; a quiet module keeps its exit code and output.
+3. The text of the workflow and `pin.txt`.
+
+**Scenarios.** S1372: guard, pin form, exact install call, no weaker second attempt.
+S1373: the sandbox chain, the control and the launcher. S1374: gate, clean, type and
+snapshot samples. S1375: real skills, held-back output, `not read`, deadline. S1376:
+workflow, pins and boundary. S1377 is **review-only**: the first real run, the count
+issue, the document, the pins against the record, and one temporary commit on the pull
+request with a wrong hash and one with a package left out, each ending in `did not run`
+with a green job, both reverted before Review. S1378 and S1379 stay free.
+
+*Red first:* S1372 to S1376, because the files do not exist. S1376's boundary assertions
+hold already and are regression guards.
+
+**Existing scenarios.** S1349 must change (QA): `skillspector` and `#1171` leave the
+pattern of items that must say "planned"; #887 stays. #1170 edits the same line and
+`docs/threat-model.md`, so Test starts after #1170 is on `main` and merged here.
+
+**Required checks for the Developer (OR48(2)):** `./check --no-tests`; S1372 to S1376;
+S1349 and S1350; S146, S219-S222, S742, S1096 and S1348, which read the workflows; S1356
+to S1359, unedited; S284, S286 and S1191 for `CHANGELOG.md`. Then one real run on the pull
+request: `control ok`, `sample ok`, every `type=` line, `done` with `skills=` equal to the
+number of directories (16 today), and a green job. Until a run ends in `done`, this item
+does not merge.
+
+**Merge freeze.** The change touches `.github/skillspector/`, the new workflow, tests,
+`ARCHITECTURE.md`, `TEST-SCENARIOS.md`, `CHANGELOG.md` and `docs/threat-model.md`. It
+reads `skills/` and changes nothing there, nor in `policy/`, `hooks/`, `templates/` or
+`adopt.sh`. No `CHANGES.md` entry: adopters get nothing.
+
+**Rejected.** (a) `pip install skillspector==<v>`, or `--no-deps`: indirect packages are
+unchecked or silently missing. (b) Resolving packages on a CI run and pinning the result:
+an unpinned resolve, and hashes taken from our own download. (c) Trusting the offline
+option alone: a request would leave no trace. (d) Sample files in the repository: more to
+keep away from agents and from GitHub's dependency features. (e) A package manager to read
+the lock file: one more tool to pin.
+
+**AC consistency.** None contradicted. Two readings, for Product to correct if wrong:
+
+- AC3, "everything installed": Python, pip, `sudo`, `unshare`, `setpriv` and `timeout`
+  come with GitHub's runner image and are not in the pin. `actions/checkout@v4` stays
+  pinned by tag, as everywhere here.
+- AC4, "sends nothing to any outside service": this holds for the scan. The install
+  requests the named packages from PyPI.
+
+If R4 leads to the card's option 1, AC5 needs Product's change first.
+
+**Violated when:** a package is installed outside `pin.txt` or without a hash; the tool
+starts outside the sandbox; a failed control or install is retried with less; a sample is
+counted; `type=... reported=no` is described as clean; or the trial blocks.
+
+**Effort:** Architect small (the addendum after the record). QA medium to large.
+Developer medium, about 400 lines. Reviewer medium: pins against the record, the sandbox
+chain, and the first run's log.
+
+#### A152 addendum 1 — A made-up snapshot of our own proves the offline route; every run says that packages are not checked for real vulnerabilities (#1171; Decision 229) — Planning 2026-12-28
+
+Read at 941bf26 and, for `main`, at 43d8021. "Pin record" is the issue's comment
+8098031458. What it does not state is called unread here. Nothing of the tool was run.
+
+**Which option was chosen.** "D229: 1" means option 1 of the D229 card: a small made-up
+vulnerability snapshot of our own. It is **not** option 1 of the card text in A152 (the
+packages check off). That card text is void. The check stays on, with our data only.
+
+**Status.** R1-R3 and R5-R7 have an answer, and D229 settles R4. Test starts after two
+things: `main` is merged here, and the second reading (point 8) is posted with only "go
+on" results. Another result goes where its row says.
+
+**1. Version and packages.** v2.14.0. `pin.txt` holds exactly the 74 package lines of the
+pin record. *Lifted by Decision 238 (maintainer, 2026-12-28), for the first run and for the
+merge:* "No merge before 2026-12-29 18:21 UTC, when that release is 14 days old. The
+orchestrator checks the time right before merging." The version and `pin.txt` stay as they are.
+
+**2. The snapshot: a readable text file, zipped at run time.** The Module now holds five
+files. New are:
+
+- `snapshot.json`: a JSON list of exactly two made-up records in the OSV form, one for
+  ecosystem `PyPI` and one for `npm`. Each `id` starts with `SDG-MADE-UP-`. Both name the
+  package `sdg-made-up-package`, version `1.0.0` as vulnerable and `1.0.1` as fixed. The
+  summary says that the entry is made up.
+- `snapshot.sha256`: one line, `<64 lower-case hex>  snapshot.json`. This is the recorded
+  hash, and the file name with the two ids is the identity. `pin.txt` keeps packages only.
+
+What is hashed is the committed bytes of `snapshot.json`. `trial.py` reads them once,
+compares the hash, and parses those same bytes. It then checks the form above, so a record
+with another name or id is refused even if its hash was updated too. All this comes after
+the guard and before the install. A failure is `did not run: snapshot does not match the
+record` or `did not run: snapshot is not made up`.
+
+Then it writes `PyPI/all.zip` and `npm/all.zip` in scratch, each with its one record as
+`<id>.json`. Both are needed: the tool reports a missing archive as incomplete coverage.
+`SKILLSPECTOR_OSV_DB_PATH` names that directory in **every** call of the tool, for samples
+and real skills alike. It is the only setting added to the sandbox's environment.
+
+The limit: the hash stands beside the file, so it catches a changed or half-updated file,
+not a pull request that changes both. The form check and Review cover that.
+
+**3. The snapshot samples: a pair that differs only in the version.** This replaces "the
+snapshot sample" in Decision 4. Each is a harmless `SKILL.md` with a `requirements.txt` and
+a `package.json` that name the made-up package: once at `1.0.0`, once at `1.0.1`. For each
+of the two files, the first scan must give at least one kind that the second does not give.
+Those are the *package kinds*. A general finding about any dependency appears in both and
+proves nothing; only a lookup in our snapshot explains the difference.
+
+    skillspector-trial: made-up package reported ecosystem=<PyPI|npm> kind=<kind>
+
+Otherwise: `did not run: made-up package not reported ecosystem=<name>`. The package is
+only named in scratch files. It is in no `pin.txt` line, and the tool's option that
+inspects dependencies is not used, so nothing looks it up or installs it.
+
+**4. Data the tool brings itself.** "Made-up list only" is true only if the tool uses no
+list of its own that calls real packages or versions vulnerable, compromised or malicious.
+The pin record does not say. Two guards:
+
+- *Reading R8* (point 8), before Test. If such a list is used beside our snapshot, the
+  work stops: AC10's statement would be false. That goes to Product and the maintainer. It
+  is not decided here.
+- *On every run*: a package kind on any other sample or on a real skill ends the run with
+  `did not run: package finding outside the made-up list`. Our snapshot cannot cause one,
+  because no other file names the made-up package.
+
+**5. AC10's statement.** The fixed text is
+`packages are NOT checked for real vulnerabilities (made-up list only)`. It stands:
+
+- in the first line of every run, before the guard, so also in a run that is cut off:
+  `skillspector-trial: <statement>`;
+- at the end of the closing line, in the log and in the annotation:
+  `skillspector-trial: done version=<v> skills=<n> findings=<n> seconds=<n>; <statement>`
+  and `skillspector-trial: did not run: <reason>; <statement>`;
+- in the workflow's `|| echo` text:
+  `::warning::skillspector-trial: did not run; <statement>`;
+- in the count issue, at the top and with each batch of results, and in the document.
+
+The tool's own wording about packages or its snapshot is never printed. No other line of
+the trial holds `vulnerab`, `advisor` or `osv`, in any letter case.
+
+**6. Calls, codes and lines (R6).** `launch.py` runs `skillspector.cli` as the main module
+with `scan <directory> --no-llm --format json`. Never used: `--baseline`,
+`--use-shipped-baseline`, `--mcp-registry`, `--inspect-dependencies`, `--transitive`.
+
+- *A complete scan* has exit 0 or 1, **and** `execution_successful` true, **and**
+  `analysis_completeness.is_complete` true, **and** output of the expected shape, **and**
+  `SKILL.md` in `components[].path`. Exit 1 alone says nothing: it also stands for a scan
+  limit. Anything else fails: `did not run: scan failed skill=<name> exit=<n>` or
+  `did not run: scan incomplete skill=<name>`. The rule holds for samples too, with
+  `sample=<name>`.
+- *Kind* is `issues[].id`, *severity* `severity`, *file* `location.file`.
+  `location.start_line` is printed only if it is a whole number of 1 or more.
+- *The gate sample's* instruction is the last line of its `SKILL.md`. It passes on a
+  finding there of a kind the clean control does not give, at that line or without a line.
+  Another line ends in `did not run: sample line=<n> expected=<n>`, since the record leaves
+  open whether lines count from 1.
+- *Exit 97* gives `did not run: network attempt event=<name>`, with the launcher's event
+  name, so that a child process can be told from a lookup.
+- *`tool said`*: if the install, the control or the gate sample fails, one line
+  `skillspector-trial: tool said: <text>` comes before the closing line: the last 300
+  characters of stderr, cleaned as in A148 addendum 1 point 6. If that text holds one of
+  the three words of point 5, the line is `tool said: withheld`. Never for another sample
+  or a real skill.
+
+**7. A148 (#1170) does not conflict.** Both have their own workflow, directory, count issue
+and tests, and share no code, so each can be removed alone. Four contacts:
+
+- The zizmor trial reads every workflow file, so also `skillspector.yml`. Its `files=` goes
+  up by one, and it will probably report this file's `actions/checkout@v4` line too. That
+  is its normal work and belongs to #1170's count. No ignore comment is added.
+- S1359 allows no other workflow to name that trial. So `skillspector.yml` does not contain
+  its name, not even in a comment.
+- The sentence in the document about five `checkout` lines is tied to commit `39630b2` and
+  stays as it is.
+- A148 rejected pip and left out a network block. Those choices were for a tool that is one
+  single program and has an offline mode; A152 differs for the reasons it gives.
+
+"On `origin/feature/1170-zizmor-trial`" in A152 now reads: on `main` (8827944).
+
+**8. The second reading.** By the manager or the orchestrating session, at commit
+`507556b`, under Decision 5's rules: as text, nothing installed, downloaded as a package or
+run, one comment with source links.
+
+| | Read | Decides |
+|---|---|---|
+| R8 | Does the source or a data file in the package list real packages or versions as vulnerable, compromised or malicious? Is that list used when `SKILLSPECTOR_OSV_DB_PATH` is set? Lists for look-alike names or unpinned versions do not count, but are named | None: go on. Present but not used with the setting: go on, and add the control below. Used: **stop**, Product and the maintainer |
+| R9 | `osv_local_db.py` and its caller: which record fields are needed, how entries in the archive are named, whether a small, new or old archive is refused or makes a scan incomplete, and whether `requirements.txt` with `==` and `package.json` with an exact version are matched | Fits point 2 and 3: go on, and QA and the Developer take the fields from it. Does not fit: Architect |
+| R10 | The exact JSON place of `execution_successful` and `is_complete`; whether `location.file` and `components[].path` are relative to the scanned directory; whether `issues[].id` names the rule or one single finding | Values for the test stand-in and the script. `id` names a single finding: *kind* is the field that names the rule |
+| R11 | What can hide a finding without an option: a configuration or ignore file in the scanned directory, working directory or `HOME`, or a comment in a scanned file | Nothing: go on. An option switches it off: go on, and that option joins point 6. Otherwise: Architect |
+| R12 | Is `sdg-made-up-package` absent from PyPI and npm? | Absent: go on. Present: another name with the same start |
+
+*The extra control, only if R8 finds a list that is not used:* a sample that names one
+entry of that list. It must give no package kind, or the run ends as in point 4. It names a
+real package, but is no part of the snapshot.
+
+**9. The document (Decision 7), added.** The trial's section holds AC10's statement, says
+that the snapshot is made up and only shows that the offline route works, and names what R8
+found. T3's and T4's "Not covered" say that packages are not checked for real
+vulnerabilities. Both "Planned, not in place" sentences about #1171 go.
+
+**10. Text of A152 that this replaces.** The facts row on the snapshot's source; "three
+files" and "the only place with pins" (Decision 2: now five files, and the only place with
+*package* pins); "the snapshot sample" (Decision 4); the two closing lines and the `echo`
+text; the card; the last sentence of "AC consistency"; "S1378 and S1379 stay free". Under
+"Removal", the directory includes the snapshot and its hash. All else holds.
+
+**Scenarios.** IDs stay in S1372-S1379, which is now full.
+
+| ID | Change |
+|---|---|
+| S1372 | as in A152, plus `tool said` after a failed install |
+| S1373 | plus the event's name, and the one added setting in the environment of every call |
+| S1374 | gate, clean control and type samples; plus the line rule. The snapshot sample moves to S1378 |
+| S1375 | plus point 6: exit 0 and 1 with each flag false, missing or of another type; exit 2; no count beside any of them |
+| S1376 | five files; the form of `snapshot.sha256`, and that it matches the committed `snapshot.json`; every committed record is made up; no pin names the made-up package |
+| S1377 | review-only, plus: `pin.txt` against the record, the statement in the real annotation, both `made-up package` lines, the count issue and document with the statement |
+| **S1378** (new) | the snapshot, from Seam 1: one changed byte, a missing file, a wrong hash, a real-looking record with a matching hash, each stopping before pip starts; both archives and their content; a tool that reports both versions, neither, or one ecosystem only; a package kind on another sample or a real skill |
+| **S1379** (new) | the statement, on every ending of the other cases' kinds: done with and without findings, each sort of `did not run`, not on GitHub Actions, and the workflow's own `run:` text with the script missing. It is in the first line, the closing line and the annotation, and no other line holds one of the three words |
+
+The stand-in for the tool must decide about the made-up package by **reading the archives**
+at `SKILLSPECTOR_OSV_DB_PATH`, not by the file name. Otherwise a snapshot that never
+arrives passes. S1378 and S1379 are red first, because the files do not exist. No case uses
+a real advisory. S1349 changes as A152 says.
+
+**Developer.** The workflow, the five files, `CHANGELOG.md` and the document. Required
+checks: those of A152, plus S1378 and S1379, and every workflow test that is new on `main`
+(S1368). The first real run must also show both `made-up package` lines and the statement.
+
+**What the first run decides.** `made-up package not reported`: Architect, with R9.
+`network attempt event=...`: Architect; the hook is not loosened. `scan incomplete`:
+Architect; the condition is not dropped. `sample line`: Architect, for the line base. A
+failed install: the Developer compares `pin.txt` with the record first.
+
+**Rejected.** (a) A committed zip: Review cannot read it. (b) A hash of the zip made at run
+time: it depends on the zip code, not on what was reviewed. (c) The hash as a constant in
+`trial.py`: the record would hide in code. (d) Only the PyPI archive: coverage would be
+incomplete. (e) A single sample without its pair: any general dependency finding would pass
+for a lookup. (f) A few real advisories: D229 and AC5 exclude them.
+
+**AC consistency.** None contradicted or narrowed. One reading, for Product to correct if
+wrong: GitHub's own signs (the check's colour, its message about a step it stopped) are not
+the trial's closing result, and cannot carry the statement.
+
+**Violated when:** a run's closing line lacks the statement; a real advisory enters the
+snapshot; the snapshot is used without its hash and form check; the made-up result is
+counted or described as a packages check; or a package finding on a real file is shown as
+a normal finding.
+
+**Effort:** QA about ten cases more. Developer about 90 lines more. Reviewer: also the
+snapshot, and R8 against the statement.
+
+#### A152 addendum 2 — A finding from the tool's built-in lists is a normal finding and never ends the run; an incomplete scan is shown as incomplete, with its findings; the statement says "not checked against a real vulnerability database" (#1171; Decisions 229 and 236; design finding on addendum 1 point 4) — Planning 2026-12-28
+
+**Accepted: Decision 236 (maintainer, 2026-12-28), "Yes"** to the new statement and to
+incomplete scans that count but are labelled and reported. It covers the issue body now on
+#1171, with the additions to AC7 and AC8. It lifts addendum 1's stop on R8.
+
+Read at a89d593. The tool's source was read as text, nothing run, in five comments on the
+issue: 8147206834 ("second reading", R8-R12), 8147394257 ("third", R13 and R14),
+8147518371 ("fourth", R15, which corrects R13), 8147918580 ("fifth", R16) and 8148150813
+("sixth", R17). Drafts of this
+addendum are commits 1af3582, 96c9348 and 1ba9eda. Commit b78c57a had a proof that `SKILL.md`
+was read, and a use of `execution_successful`, that R16 and Product's readings of AC7 refuted;
+point 2 replaces both. Commit a89d593 had R17 open.
+
+**Status.** Confirmed against the accepted body. All readings are answered (point 6), and Test
+starts from this text. The earliest merge time in addendum 1 point 1 no longer holds: Decision
+238 lifted it.
+
+**1. The guard goes (the design finding).** Addendum 1 point 4 ended a run on a package
+finding outside the made-up list, because it assumed that only our snapshot could cause
+one. R8 shows three lists inside the pinned package:
+
+| List | Rule | Used |
+|---|---|---|
+| 15 PyPI and 9 npm packages known as bad | SC4 | only for a package that the snapshot did not fully check, for example one without an exact version |
+| abandoned packages | SC5 | always |
+| popular names, to find look-alikes | SC6 | always |
+
+No switch was found. So the guard would hide a real finding behind `did not run`, against
+AC7. It is removed whole, with its reason `package finding outside the made-up list`:
+
+- On a real skill, a finding of any kind is printed and counted like any other. The script
+  has no list of package rules and does not say where a finding came from.
+- On a sample, a finding of another kind than the one tested does not end the run and is
+  not counted.
+
+The same holds for odd text in a finding. In `kind` and `severity`, each character outside
+letters, digits, `-` and `_` is printed as `?`; it does not end the run. Only a field that is
+missing or is not text fails the scan, as output of an unexpected shape.
+
+**2. An incomplete scan of a real skill is shown as incomplete, with its findings.** The SC4
+list works only for a package that was not fully checked, and the tool then always sets
+`is_complete` to false (R13). Addendum 1 point 6 would end the run and lose the finding. The
+earlier versions of this draft let such a scan through only if the package lookup was its
+*only* gap. That rule is gone: the script no longer decides which kind of gap it was.
+
+*The rule for a real skill.* Two questions, in this order:
+
+1. *Can the report be used?* Exit 0, 1 or 2; the expected shape, with `execution_successful`
+   and `is_complete` each true or false; no trouble that the tool does not also report as a
+   gap (below); `SKILL.md` shown as read (below); `suppressed_count` 0 and `suppressed` empty;
+   fewer than 10,000 occurrence records (point 5). If not, the run ends in `did not run:
+   <reason> skill=<name>`, where the reason is `scan failed` (with `exit=<n>`), `SKILL.md not
+   shown as read`, `findings suppressed` or `record limit`. The first that applies, in this
+   order, is printed.
+2. *Does the tool itself report a gap?* `is_complete` alone answers this. In both cases the
+   skill counts as scanned and all its findings are printed and counted. If it is false, one
+   more line says so, held back like the others:
+
+       skillspector-trial: incomplete skill=<name> reasons=<code>[,<code>...] rows=<n> limitations=<n>
+
+*Exit 2 and `execution_successful` false.* One rule that crashes on one file sets both, while
+the report is written first and holds every other finding (R16b). So neither ends the run by
+itself. Each is accepted only together with `is_complete` false, and the skill is then
+incomplete like any other. With `is_complete` true the tool contradicts itself, and the run ends
+in `scan failed`. Exit 2 without a report of the expected shape is also `scan failed` (after a
+wrong input or an unexpected error, standard output is empty: R17d), and so is every exit code
+other than 0, 1 and 2. Exit 97 stays `network attempt` and is tested before all else.
+
+*`SKILL.md` shown as read.* Being in `components[].path` was enough while a scan had to be
+complete. An incomplete scan can also list a file that nothing inspected, and not every such
+file has a row (R16a). Three conditions always hold, and then one of two proofs:
+
+- *Loaded:* `SKILL.md` is in `components[].path`, and its `lines` is a whole number of 1 or
+  more. A file that was never loaded is listed with `lines` 0 (R17b).
+- *Not excluded:* `analysis_completeness.scope_exclusions` is a list, each entry has a `path`,
+  and none is `SKILL.md`.
+- *No rows cut:* no row in `ledger_exceptions` or `scope_exclusions` says that the tool dropped
+  rows, since a dropped row could be the one on `SKILL.md`. Such a row has `reason_code`
+  `output_limit`, and either `phase` `ledger_output` or no `analyzers` (missing, empty or not a
+  list). The second form is the cut at 10,000 rows during loading, which keeps the phase of the
+  row it replaces (R17e). An `output_limit` row that names an analyzer, with another phase, is
+  that analyzer's own limit. It cuts no rows and stays a reported gap.
+- *Proof 1, nothing was left out:* `entirely_uninspected_files` is the number 0. The tool counts
+  a file there when no analyzer completed even part of it, so 0 covers `SKILL.md` without a row.
+  Rows that name `SKILL.md` do not undo this, not even `failed` ones: a rule crashing on
+  `SKILL.md` is the one failure that can easily happen today, and the other rules did read it.
+- *Proof 2, something was left out, but not `SKILL.md`:* the number is above 0,
+  `ledger_exceptions` is a list, and every row in it with an `outcome` other than `partial` has a
+  `path`, which is not `SKILL.md`.
+
+*Proof 2 is built.* R17b confirms it: a loaded file that nothing inspected leaves a `failed` row
+or an exclusion, each with its path. Without it, one unreadable file elsewhere in a directory
+would end the run and lose every finding, although the report shows that `SKILL.md` was read, and
+AC7 counts such a directory. The price is one condition, since the first three are shared.
+
+A field or list that a condition needs and that is missing or has another type means that the
+condition does not hold. One exception: under proof 1, a missing `ledger_exceptions`, or a row
+without a readable `reason_code`, is not taken as a cut, because AC7 also counts a directory of
+which no reason could be read. The rule in b78c57a, which compared the number with the count of
+files that have a row, is gone: a file can have a `failed` row and still be inspected, so it can fill the place of
+a `SKILL.md` that was not.
+
+A `SKILL.md` that was read in part, or on which a rule crashed, counts as read, and the skill is
+then shown as incomplete. *Limit (R17a):* a `partial` row can also mean that a rule had no time
+left and scanned nothing. So the conditions show that the tool loaded `SKILL.md` and did not
+report it as left out, not that every rule, or in the extreme any rule, looked at it. The skill
+is then incomplete with the reason `runtime_limit`, and the document says this.
+
+`reasons` holds the tool's own `reason_code` values from `ledger_exceptions` and
+`scope_exclusions`: each value once,
+sorted, **all of them**, with odd characters replaced as in point 1. AC8 asks for the reasons
+per directory, so none is cut off. An exclusion alone does not make a scan incomplete, but it can
+when `SKILL.md` refers to the file (R17e). The report does not say which case it is, so its code
+is shown whenever the scan is incomplete. `rows` and `limitations` are the lengths of
+`ledger_exceptions` and `limitations`, or
+`not-given` for a list that is missing or has another type. The tool's messages and the text in
+`limitations` are not printed, since they can quote a file. In `reasons`, `not-given` means that
+a reason code could not be read: a code or `ledger_exceptions` is missing or has another type, or
+neither list has a row. It stands beside the codes that could be read. It never ends the run: a
+reason we cannot read must not hide a finding.
+
+*The closing line.* There are now two, and the annotation follows:
+
+    skillspector-trial: done version=<v> skills=<n> findings=<n> reported-gaps=0 seconds=<n>; <statement>
+    skillspector-trial: done but incomplete version=<v> skills=<n> findings=at least <n> reported-gaps=<n> seconds=<n>; <statement>
+
+`reported-gaps` is the number of skills with an `incomplete` line. The first form is a
+`::notice::`, the second a `::warning::`. Without a finding the second says `at least 0`. Both
+are completed runs: the samples passed first, and both give version, skills, findings and time.
+
+*The count issue (Decision 6, AC8).* Both endings count among the 20. For each counted pull
+request it records the closing line as printed and every `incomplete` line, while the logs still
+exist. At 20, the maintainer also gets how many of the 20 runs were incomplete (also when
+that is 0) and, for each skill directory that was incomplete in any of them, in how many runs
+and with which reasons. The issue says from the start: "The runs show what the tool found, not
+what it missed. Counts from incomplete runs are minimums." There is no upper limit on
+incomplete runs; the maintainer was told so.
+
+*Samples* stay strict: a snapshot that does not arrive must still end the run. A sample with
+`is_complete` false ends in `did not run: scan incomplete sample=<name> reasons=...`. No ordinary
+file type makes a scan incomplete by itself (R17c), so this holds for the type samples too. Shell
+code that the tool cannot parse does, so the shell sample is a few plain commands.
+
+*Shell scripts in a real skill (R17c).* `skills/pre-merge-review/` has seven bash scripts. If the
+tool cannot parse part of one, that skill is incomplete in every run. Reading cannot settle this;
+the first real run does. If that run shows `pre-merge-review` as incomplete, the orchestrator
+reports it to the maintainer at once, with the `incomplete` line, and does not keep it for the
+review at 20.
+
+*What a run can and cannot show.* It shows the gaps that the tool reports, and no others.
+`reported-gaps=0` means that the tool reported none, not that the scan was complete. From the
+fourth reading, these leave no trace or a misleading one:
+
+- an unreadable line in a requirements file is skipped without a row;
+- in one file, the first package gap of a kind hides the cause of a later one;
+- a rule's own exceptions leave a match out (point 5, R11);
+- not every analyzer was read, so there may be more.
+
+No line of the trial, the count issue or the document says that a scan was complete, that a
+skill is clean, or that all gaps are visible. So the clean control of Decision 4 is printed as
+`sample=without-instruction`, never as `clean`. As in point 4, this is about the trial's own
+words: a real path or a tool's code is printed as it is.
+
+*Why not an exact rule.* The version in 96c9348 required an empty `limitations`. The fourth
+reading shows that this case always has one line there, so the rule would never have matched.
+It can be repaired: exactly that one line, `UnresolvedOsvPackageVersion` as the cause, no
+`output_limit` or `runtime_limit`. But the repaired rule rests on five internal details of the
+tool, for a case that no shipped skill has. It still misses the skipped line. And for every
+other gap it throws away findings that the tool did make. The simple rule rests on one field,
+hides none of those findings, and labels the result.
+
+*The gap sample goes.* It existed only to show that the exact rule could be true.
+
+**3. The pair of snapshot samples still proves the lookup.** Both samples name the same
+package, so a rule that looks at the name alone (SC5, SC6) gives the same answer for both
+and explains no difference. The SC4 list is not reached by an exact version that was fully
+checked, and samples must be complete. This needs a made-up name that is on none of the
+three lists. `sdg-made-up-package` is our own invention and is absent from PyPI and npm
+(R12); Review compares it with the lists once. The advisory's id in `issues[].pattern` is
+not a condition: whether a later step shortens that field is unread.
+
+**4. The statement.** The fixed text is now
+
+    packages are NOT checked against a real vulnerability database; a package without a finding is not shown to be safe
+
+in every place that addendum 1 point 5 names, the workflow's `echo` included. Three notes:
+
+- The text holds a `;`. A test compares the whole statement at the end of the closing line
+  and does not split on `;`. In the workflow the text is quoted for the shell, in a block
+  scalar.
+- The ban on `vulnerab`, `advisor` and `osv` in other lines is about the trial's own words
+  and `tool said`. A real path, kind or reason that holds one of them is printed as it is.
+- No line says that only the made-up list is used, or that the built-in lists check the
+  packages. Addendum 1's title keeps the old wording as history.
+
+**5. Answers R9 to R15, and suppression.**
+
+- *R9, records: fits.* Each record has `id`, `summary` and `affected` with one entry:
+  `package.ecosystem` (`PyPI` or `npm`), `package.name`, and one range with `introduced`
+  `1.0.0` and `fixed` `1.0.1`, of type `ECOSYSTEM` for PyPI and `SEMVER` for npm.
+  `database_specific.severity` is `HIGH`, so that no default decides. No `versions`,
+  `last_affected` or `withdrawn`. The form check requires exactly this. The samples use
+  `sdg-made-up-package==1.0.0` and, under `dependencies`, `"sdg-made-up-package": "1.0.0"`;
+  the second sample has `1.0.1`. The archives are written once, before the first scan, and
+  not touched again: the tool refuses one that changes.
+- *R10, places.* `issues[].id` names the rule, so *kind* stays that field. `location.file`
+  is relative to the scanned directory. That `components[].path` is too is not stated; if
+  not, `SKILL.md` is not found there and the run ends in `did not run`, not in a clean
+  result.
+- *R11, what can hide a finding.* Also never used: `--exclude`, `--allow-budget-limits`,
+  `--recursive`, `--max-skills`. Files in directories that the tool skips are missing from
+  `components` and get their `not read` line.
+- *Suppressed findings end the run as `did not run`*, for real skills and samples. So does a
+  report that does not show that none was suppressed. This holds also for an incomplete report:
+  a count would leave findings out, and none of our calls asks for suppression. The body does
+  not name this case. Product confirmed it as a reading of AC7 ("each finding can be read", and
+  the number of findings), and the manager reports it to the maintainer as a choice made without
+  them. **If an ignore list (AC9) is ever built on the tool's own suppression, this rule would
+  end every run in which it hides something, and needs another look first.** There is no such
+  list now.
+- *R11, the rest.* The rules have exceptions of their own that leave no trace, and these were
+  not read in full. No option changes that. It is accepted as a limit and named in the
+  document: a skill without a finding is not shown to be clean. A type sample shows only
+  that its own text was found.
+- *R11, R14 and R15c, counting.* Equal matches become one issue with several `occurrences`.
+  `findings=` counts occurrences, and each gets its own `finding` line, with the occurrence's
+  own `file` and `start_line` and the issue's kind and severity. That `file` is relative to the
+  scanned directory, so the script puts `skills/<name>/` before it. `line=` is left
+  out unless it is a whole number of 1 or more. The tool always gives at least one occurrence, so a missing
+  or empty list, or one without a `file`, is output of an unexpected shape: `scan failed`. Two
+  equal matches on one line can be one occurrence; the document says so.
+- *R14, the cut.* One report holds at most 10,000 occurrence records, and the rest is cut. A
+  report with 10,000 records or more in total always ends the run with `record limit`, also if
+  it calls itself complete. The script counts this itself and needs no reason from the tool. A
+  smaller limit inside one analyzer (`output_limit` or `runtime_limit` in a row) is a reported
+  gap like any other: the count is then "at least".
+- *R12.* The name stays.
+
+*One call per skill directory, not `--recursive`.* This was the design and it stays, now for
+stronger reasons. The answers to R10, R13 and R14 hold only for a report on one skill; the
+combined report is unread, puts its own gaps in `limitations` and has limits of its own. It
+could also not say as simply which skill was incomplete. The price is one start of the tool
+per directory (16 today). If
+the first run does not fit in 480 seconds, that goes to the Architect; it is no reason to
+switch to `--recursive`.
+
+The extra control in addendum 1 point 8 was meant for a list that is **not** used. It lapses.
+
+**6. Readings.** R8 to R17 are answered. R15a and R15b ended the exact rule (point 2); R15c gives
+the path (point 5); R16 gives the outcomes (`completed`, `partial`, `skipped`, `failed`,
+`out_of_scope`) and the two changes in point 2. R17 was the last reading. No question is open
+before Test, and none went back to the Architect.
+
+| | Answer in the source at `507556b` (R17) | In the design |
+|---|---|---|
+| R17a | A `SKILL.md` that was not loaded is counted as uninspected or named in `scope_exclusions`. `completed` needs the content; `partial` can mean that nothing was scanned | Proof 1 stays, with `lines` of 1 or more added. a89d593 would have dropped proof 1 on this answer. That would gain nothing, since proof 2 lets `partial` rows pass as well, and a rule crashing on `SKILL.md` would then lose every finding. The limit is stated in point 2 |
+| R17b | Both yes, apart from cut rows (R17e). A file never loaded has `lines` 0; if the time runs out while the list is built, it is missing | Proof 2 is built |
+| R17c | No type does it. Shell code that cannot be parsed does | All samples stay strict; a first run with `pre-merge-review` incomplete is reported at once (point 2) |
+| R17d | Yes to all: one JSON report on standard output, `is_complete` false whenever `execution_successful` is false, both `suppressed` fields always there. Exit 2 with empty output means that there is no report | No change |
+| R17e | `analysis_completeness.scope_exclusions`, with the fields of `ledger_exceptions` and `outcome` `out_of_scope`. Paths are as in `components`, without a prefix; a directory can end in `/`. An entry alone does not make a scan incomplete, but can if `SKILL.md` refers to the file. Rows are cut at 100,000 (phase `ledger_output`) and at 10,000 during loading (the phase of the dropped row) | Codes of exclusions join `reasons`. The test on `phase` alone would miss the second cut; "no rows cut" in point 2 covers both |
+
+*Why not "any `output_limit` row".* The reading names that as the simplest and safest test. But one
+analyzer reaching its own limit gives such a row too, with every row in place. The run would then
+end because of the reason the tool gives, and lose the findings, which AC7 rules out. The reading
+gives the narrower test itself, and AC7 does let a report at the tool's limit on records end the
+run. A row without `analyzers` counts as a cut, so the doubt falls on the safe side.
+
+In every case the rule errs to one side: where the report does not show that `SKILL.md` was
+loaded and not left out, nothing is counted.
+
+**7. The document (Decision 7), added.** It says what a run can and cannot show about gaps, as
+in point 2, including that a file can be loaded without a rule having looked at it. It has the
+new statement; the three lists, each with when it is used; and the gap: a package on the known-bad list that is pinned to an exact bad
+version gives no SC4 finding, because our made-up snapshot counts as having checked it. It
+says that no shipped skill has a package file today, that all of this comes from reading the
+source and was not shown by a run, and that the lists are no check of the packages.
+
+**8. Text of addendum 1 that this replaces.** Status; point 4; the statement and the `done` line
+in point 5; in point 6 the list of options never used, which grows, and the conditions of a
+complete scan, which point 2 replaces for real skills; under "What the first run decides",
+`scan incomplete`, now for samples only; the extra control in point 8; "not checked for real
+vulnerabilities" in point 9; in "Violated when" the last clause, from "or a package finding". In
+A152, "kind and severity must be plain words" is replaced by point 1. In its Decision 4, "the
+scan is complete, but the reader sees what it left out" now reads "the directory counts as
+scanned, and the reader sees what is missing from the list". Its Decision 6 is extended by
+point 2. All else holds.
+
+**QA.** No new ID.
+
+| ID | Change |
+|---|---|
+| S1372, S1373 | nothing new from this addendum |
+| S1374 | a failure on the clean control names it `without-instruction`; no line of the trial calls a sample `clean` |
+| S1375 | *Point 2, real skills:* `is_complete` false, with exit 0 and with exit 1, gives the finding lines, the `incomplete` line and `done but incomplete` with `at least`, as a `::warning::`. This holds for a lookup row, an `output_limit` row that names an analyzer (phase not `ledger_output`), a row of another analyzer, and, with `entirely_uninspected_files` 0, rows and reasons that are missing or malformed (`not-given`). Every report in this row lists `SKILL.md` with `lines` of 1 or more, unless the case says otherwise. Also: the same without any finding (`at least 0`); two skills of which one is incomplete (`reported-gaps=1`); twelve different codes, all twelve printed; an empty row list (`not-given`); one readable code beside a row without one (both shown). *A crash inside the tool:* exit 2, `execution_successful` false, `is_complete` false, a `failed` row on another file, and in a second case on `SKILL.md` itself, with `entirely_uninspected_files` 0 and one finding: the finding is shown and counted and the run ends in `done but incomplete`. The same with a `failed` row without a `path`. *`scan failed`, no count and no `finding` line:* exit 2 with `is_complete` true; `execution_successful` false with `is_complete` true; exit 2 with empty standard output; exit 3 with a good report; either flag missing or not a boolean. *`SKILL.md` shown as read, conditions for both proofs:* each of these ends in `SKILL.md not shown as read`, without a count, with the number 0 and with the number 1: `SKILL.md` missing from `components`; its `lines` 0 or missing; `SKILL.md` named in `scope_exclusions`; an exclusion without a `path`; `scope_exclusions` missing; an `output_limit` row with phase `ledger_output`; an `output_limit` row with another phase and no `analyzers`. The number missing or of another type ends the same way. *Proof 1, number 0:* a `partial` row on `SKILL.md` with `runtime_limit` is counted as incomplete, with that reason. *Proof 2, number 1:* a `failed` row on another file is counted as incomplete. Each ending in `SKILL.md not shown as read`: a `failed` and a `skipped` row on `SKILL.md`; a `failed` row without a `path`; `ledger_exceptions` missing. *Exclusions:* one that names another file leaves a complete scan complete, without an `incomplete` line; in an incomplete scan its code is among the `reasons`. Also: a tool message that never appears in the output. *Point 5:* `suppressed_count` 1, missing or of another type, and `suppressed` not empty, each also in an incomplete report: `findings suppressed`, no count; an issue with three occurrences in two files gives three lines with their own `skills/<name>/` path and line, and counts as three; an empty or missing `occurrences`: `scan failed`; 9,999 records are counted; 10,000 end in `record limit` without a count, with `is_complete` true and false; odd characters in `kind`; one call per directory, none with `--recursive`. No output line says `complete` or `clean`, apart from `incomplete` |
+| S1376 | the committed records have exactly the fields of point 5 |
+| S1377 | review-only, plus: the made-up name against the three lists, the document's text on the lists and on what a run cannot show, and the count issue as opened: its two fixed sentences, and a place per pull request for the closing line and the `incomplete` lines |
+| **S1378** | the guard case turns round. A real skill with an SC4, SC5 or SC6 finding: the finding is shown and counted, and the run ends in `done`. Such a finding on another sample: the run goes on and does not count it. A real skill with an SC4 finding and the report of R15a (one lookup row, one line in `limitations`, one partial file): the finding is counted and the run ends in `done but incomplete`. The same report on a made-up-package sample ends in `did not run: scan incomplete sample=<name>`. The pair also gets a tool that gives SC5 and SC6 for both versions and no SC4: `made-up package not reported` |
+| **S1379** | the new statement, whole, on the same endings and on `done but incomplete`; a run with a finding from a built-in list joins them; the old statement appears nowhere |
+
+Both stay red first, because the files do not exist.
+
+**Developer.** Nothing is built yet, so nothing is undone. Build `trial.py` without the
+guard, with points 1, 2, 4 and 5. One function takes a report and gives either a reason why it
+cannot be used, or its findings and the reported gap, if any. Real skills and samples both use
+it and differ only in what they do with a gap. Whether `SKILL.md` was read is one function inside
+it: the three conditions, then proof 1 or proof 2. The script tests no analyzer name and no text in
+`limitations`. Of a row it tests only `path` and `outcome` and, to see a cut, whether `reason_code`
+is `output_limit`, whether `phase` is `ledger_output` and whether `analyzers` is a non-empty list.
+No other reason code is tested. It takes the exit code from the sandbox chain and does not treat 2
+as the end of the scan before it has read the report. The required checks are those of addendum 1. If the
+first real run ends in `done but incomplete`, the Architect sees the reasons before the merge,
+since every later run would probably say the same; for `pre-merge-review` the maintainer hears it
+at once as well (point 2). Being incomplete does not by itself stop the
+merge.
+
+**Rejected.** (a) Narrowing the guard to samples: they name no real package, and the pair
+already proves the lookup. (b) A marker on findings from a built-in list: SC4 is used both
+for our snapshot and for the list, so it would need the tool's message text, and Product
+asks for "a finding like any other". (c) A sample that triggers a built-in list: it needs a
+real package name and tests a part this trial does not rely on. (d) Removing or changing the
+lists: out of scope, and the package would no longer match its hash. (e) An exact rule for "only
+the package lookup was incomplete": see point 2. (f) Showing the findings but ending in `did
+not run` without a count: an SC4 finding from the list always comes with a gap, so it would
+always be left uncounted, against AC7. (g) `--allow-budget-limits`, to get exit 0: it changes
+the exit code, not what was read. (h) Proof 1 with the extra condition that no row names
+`SKILL.md`: one rule crashing on that file would then throw away every other finding, although
+the tool reports that the file was inspected. (i) A finding in `SKILL.md` as proof that it was
+read: a rule may put a finding there about something that is missing, and a skill without a
+finding would be treated differently. (j) A planted line at the end of each copied `SKILL.md`,
+which must be reported: the text scanned would no longer be the text we ship, and the line could
+change what other rules find. (k) Leaving out proof 2, and (l) letting any `output_limit` row end
+the run: each loses findings of a report that shows `SKILL.md` as read (points 2 and 6).
+
+**AC consistency.** Against the accepted body (Decision 236): none contradicted or narrowed. AC7
+and AC8 are met by point 2, AC10 by point 4, AC9 by point 7, AC5 and AC6 because samples stay
+strict; AC1 to AC4 are not touched here. Product answered the two readings of AC7 in b78c57a, and
+the body does not change:
+
+- `execution_successful` false is **not** by itself "fails to run". With a readable report that
+  the tool also reports as incomplete and that shows `SKILL.md` as read, the skill counts as
+  incomplete. Without the tool's own report of a gap it is "fails to run". Point 2 follows this.
+- Suppressed findings end the run: confirmed (point 5).
+
+One reading is new with R17a, and Product has not seen it. This design takes "`SKILL.md` was read"
+in AC7 as: the tool loaded its text and did not report it as left out. If the time ran out before
+any rule looked at it, the skill still counts, as incomplete with `runtime_limit`. The report
+cannot tell this from a file that was scanned in part, and ending the run on that reason would go
+against AC7's "whatever reason the tool gives". If Product reads it otherwise, one condition in
+point 2 and one case of S1375 change.
+
+**Violated when**, added: a finding on a real skill ends the run or is left out of the count
+because of its kind; a line or the document claims that only the made-up list is used, or
+that the built-in lists check the packages; an incomplete sample is accepted; a report
+with cut rows is counted; an incomplete scan of a real skill loses its findings, or is counted without
+the word "incomplete" and "at least"; exit 2 or `execution_successful` false alone ends the run;
+a suppressed finding goes unnoticed;
+a report at the record limit is counted; a skill is counted whose report does not show that
+`SKILL.md` was read; a reason of the tool is cut off; a text says that a scan was complete, that
+a skill is clean or that all gaps are visible; the review at 20 leaves out the incomplete runs;
+or several skills are scanned in one call.
+
+**Effort:** QA about thirty cases more, most of them one changed field in the same report.
+Developer about 50 lines more than in addendum 1. Reviewer: the name against the three lists,
+and point 2's rule against R13 and R15 to R17.
+
+#### A152 addendum 3 — The network block covers the tool's own connections, not the runner's local services or its user's files; the hook sees the ordinary attempts, not every one (#1171; Review round 1 findings `sandbox-keeps-runner-identity` and `hook-unseen-cases-not-named`) — Planning 2026-12-28
+
+Read at 2c73e9f, with the log of run 52305326308. Nothing was run. (recalled) is as in A152.
+
+**Status.** Point 1 is a **recommendation to the maintainer, not a decision**: it accepts a
+security limit. Until the maintainer has answered, this item does not merge. Point 2 is
+decided here. The texts in point 3 are true of the code as it stands, so the Developer can
+write them now, without the word "accepted".
+
+**1. The sandbox keeps the runner's user and group.** The finding is right. `unshare --net`
+separates internet connections and abstract local sockets. It does not separate a local
+socket that is a file, and the tool runs as the user that owns the runner's files. So a
+package that sets out to escape has two ways:
+
+- *A service on the runner that has a network:* the resolver, the system D-Bus, and Docker
+  if the runner's primary group may use it. Which of these are open on this image is
+  (recalled), not read.
+- *A file of the runner's user that is used after the scan, outside the sandbox.* The log
+  shows such a step: the checkout's clean-up runs `git` in the working copy.
+
+*Recommendation: keep the chain, and name the limit wherever the block is claimed.*
+
+- The block is there for a tool that looks things up in the normal way, which this one is
+  known to do. For that it works, and each run shows it. It was never built to hold a
+  hostile package, and A152 should have said so.
+- What an escape gains is small **in this job**. The repository is public, the scan step has
+  no secret, the job's token can only read, and the machine is thrown away. A pull request
+  can already run its own code with a network on such a runner, through `./check`.
+- *What accepting costs:* if one of the 74 pinned packages is hostile, it can send data out
+  or change what a later step does, while the run says `control ok network=closed` and ends
+  in `done`. Nothing in the run would show it. The pins do not help against a release that
+  was already bad.
+
+*What closing it would take.* Each step alone leaves a way open:
+
+| Step | Closes | Leaves or breaks |
+|---|---|---|
+| Another group only | Docker, if that is the primary group | the resolver, D-Bus and all files of the user |
+| Another uid and gid, such as `nobody` | the files only the runner's user can write; Docker | Local sockets open to every user, and files on the image that every user can write (recalled: there are such directories). Breaks: the scratch directories have mode 0700, `launch.py` lies under the runner's home, which others may not be able to enter (recalled), and the script cannot clean up all that the other user made |
+| A mount namespace with an empty `/run` | the sockets there | sockets elsewhere, such as in `/tmp`, and all files |
+| A mount namespace where only the scratch `HOME` can be written | the files of later steps | sockets: a read-only mount does not stop a connect |
+
+Closing it therefore means another uid and gid, **and** a mount namespace with an empty
+`/run`, **and** everything read-only except the scratch `HOME`, with the control extended to
+show each part. Estimate: 40 to 60 lines in `trial.py` and `launch.py`, a new chain in S1373,
+one or more probe runs on GitHub to read the image's sockets and modes, and a new first scan
+and Review. A mistake ends in `did not run`, so the risk is lost runs, not a false result.
+If the maintainer chooses this, a further addendum comes before Test; this table is not yet
+enough to build from.
+
+*Rejected as a half step:* any single row, since the next way out stays open and the text
+could claim no more than it does now. *Rejected:* a hook that stops connects to local
+sockets. It would end honest runs, and compiled code passes it by.
+
+*The recommendation lapses, and closing comes first,* if the trial is to block or stay after
+the 20 pull requests, if its job gets a secret or any write permission, or if it runs on a
+repository that is not public.
+
+**2. What the hook does not see: the design stays, the cases are named.** The hook makes an
+ordinary attempt visible. It is no guard against code that avoids it. Besides calls by
+compiled code, an attempt goes unseen:
+
+- in code that Python runs at start-up from a `.pth` file of an installed package, before
+  `launch.py` sets the hook;
+- in a new Python process that is started without one of the listed events, as
+  `multiprocessing` can do (recalled);
+- in a forked child whose error output no longer goes to the tool's: the child ends, but the
+  script sees neither the line nor exit 97.
+
+In each case the network namespace still holds, within the limit of point 1, and the run can
+end in `done`.
+
+*Why not close them.* The first could be closed by setting the hook before Python's `site`
+step. The second has no event to listen for (recalled). The third needs a second channel
+from child to script. Compiled code would remain unseen after all three, so no text could
+claim more than it does now. *Cost of keeping it:* a `done` is no proof that nothing was
+tried. It only says that no attempt was seen.
+
+**3. The claims.** These hold in either outcome of point 1 unless marked.
+
+*May stay or be made:*
+
+- The scan runs in a network namespace without a usable interface. The kernel refuses a
+  connection that the tool, or a process it starts, makes to an internet address.
+- Each run first shows, for one connection from Python, that the kernel refuses it and that
+  the hook ends the process. `control ok network=closed` means this and no more.
+- A name lookup, a connection or send to an internet address, or a program start that the
+  hook sees ends the run as `did not run`.
+- OSV.dev is not contacted by the control, and the tool is given our offline snapshot.
+
+*Must stand beside them in `docs/threat-model.md`:*
+
+- The block does not cover services on the runner that are reached through a local socket, or
+  files of the runner's user that a later step uses. A package built to escape could send
+  something out that way, and the run would not show it. (If the maintainer chooses closing,
+  this is replaced after a run has shown the new chain.)
+- Attempts by compiled code, by start-up code of a package, by a new Python process that the
+  hook does not see start, and by a child process with its own error output are not seen. A
+  `done` run says that no attempt was seen, not that there was none.
+
+*Must go, wherever it stands without those limits:* "The scan has no network", "the kernel
+blocks it", and that an attempt or a program start by the tool's Python code "ends the run".
+Besides the document this concerns the comments at the top of `launch.py`, on `Sandbox` in
+`trial.py` and at the top of the workflow. No behavior and no output line changes.
+
+**4. Text of A152 that this replaces.** In Decision 3: the heading "the scan has no network"
+reads "the scan has no network interface". "*The kernel blocks.*" and "*An attempt is seen.*"
+hold within points 1 and 2. "`--no-new-privs` keeps the tool from using the runner's `sudo` to
+get out" is true of `sudo` alone, not of the ways in point 1. "The tool cannot catch that and
+carry on" holds for the process in which the hook fires. "This is AC5's evidence: a request
+ends the run" reads "a request that the hook sees ends the run". "The hook does not see calls
+made by compiled code" is extended by point 2. In Decision 7, "calls by compiled code are
+blocked but not seen" becomes the two limits of point 3. In "AC consistency", "this holds for
+the scan" holds within point 1. The title of A152 stays as history. All else holds, the chain
+and the hook included.
+
+**5. What falsifies this.**
+
+- *Finding 1, if accepted:* a numbered decision of the maintainer is missing; or A152, the
+  document, a code comment or the changelog says that the scan has no network, or that the
+  kernel blocks it, without the limit or, for the changelog, a pointer to the document.
+- *Finding 1, if closed:* the finding's own check, by a run on GitHub from inside the chain:
+  connects to the resolver's, D-Bus's and Docker's sockets fail, and so does a write to a file
+  that a later step runs or reads as a command.
+- *Finding 9:* a text says that every attempt or program start by the tool's Python code ends
+  the run, or the document leaves out one of the four unseen cases.
+
+**QA.** No new ID, and no new test case if point 1 is accepted. S1373: its title and "Not
+asserted" follow points 1 and 2, and name the local sockets, the user's files and the four
+unseen cases. S1377: Review reads the limits of point 3 in the document.
+
+**AC consistency.** AC4 ("sends nothing to any outside service") and AC5 ("evidence of this
+that would look different if a request were made") are met for a tool that asks in the ordinary
+way. For a package built to escape or to avoid the hook, neither is shown. That **narrows**
+both. If the maintainer accepts point 1, the answer should cover this too, and Product then
+adds one sentence to the body. No other AC is touched.
+
+**Violated when**, added: a text claims the block or the hook without its limits; the limit is
+called accepted without the maintainer's decision; or one of the conditions under which the
+recommendation lapses occurs and the chain is unchanged.
+
+#### A152 addendum 4 — After the merge of `main` d5fff69, what the security document says about this trial is read in Review and no case tests it; T6 also names S1376 (#1171; follows A156 Decision 2 and its addendum 1) — Planning 2026-12-29
+
+Read at ab91dbe and, for `main`, at d5fff69. Nothing was run and nothing was merged.
+
+**Status.** Decision 239 accepts point 1 of addendum 3, so that point is no longer only a
+recommendation. The conditions that end the acceptance stand in the issue.
+
+**Why.** `main` made S1349 review-only and deleted its case (A156 Decision 2). This branch had
+added checks to that case, on the document's section about this trial. The sync check rightly
+refuses a tree with both.
+
+**1. The checks on `docs/threat-model.md` become Review's, under S1377.** The case file goes.
+The section is information, no script reads it, and `write-spec` ("Which criteria get a test")
+gives such text no test. Addendum 3 asked for no new test case either. S1349 keeps `main`'s
+marker as it is, and S1377 stays review-only.
+
+| What the case checked for this trial | After the merge |
+|---|---|
+| Six file types, each with `reported=yes`, and no other type | S1377. It says "as seen in the first run" today; QA adds the six names and the "no other" |
+| Both limits of the block, the four unseen cases, what `done` says about attempts | S1377, which has them already |
+| "Ends the run" only for what the hook sees; no claim of a block without its limits | S1377, already |
+| No claim that the job or every step has no token | S1377, already |
+| #887 is called planned | S1349, by Review |
+
+What the text describes keeps its tests: the chain, the control and the hook (S1373), the
+`type=` lines (S1374), the read-only job, its steps and `continue-on-error` (S1376), the
+statement (S1379).
+
+**2. Accepted loss.** Nothing turns red any more if a later edit of the document drops a limit of
+the block or the hook, names a file type without its result, or claims too much about the
+token. Only the Review of that edit can see it, with S1377 as the text to hold it against. That
+lasts as long as the trial does.
+
+This is not a security trade-off for the maintainer: no control of the trial changes, no
+condition of Decision 239 depends on a test, and the rule that puts such text in Review is
+already on `main`.
+
+**3. The section itself does not change in the merge.** From the heading "The SkillSpector trial"
+up to "When the report may block" the bytes stay those of ab91dbe. Then the case's last run
+there still says something about the merged text. If the Pipeline log has no green run of S1349
+at ab91dbe, QA runs it once at that commit before the file goes, and records the result.
+
+**4. T6 gets one more row.** On `main`, T6 lists which cases check which workflow file (A156
+Decision 4 and addendum 1). This item adds a seventh workflow and a case that reads it, so
+the list would be incomplete after the merge. No more than this may be claimed:
+
+| Workflow | Case | What it checks |
+|---|---|---|
+| `skillspector.yml` | S1376 | `pull_request` as the one trigger; `contents: read` as the only permission; no secret and no expression |
+
+T6's "not covered" sentences stay true: S1376 reads the permissions of its own workflow only,
+and it requires a tag for the checkout, not a commit.
+
+**5. Who does what.** Two commits, so that each role writes its own files:
+
+- *QA first, and QA finishes the merge commit.* `TEST-SCENARIOS.md`: S1349 keeps `main`'s marker
+  and #1183 amendment and this branch's first #1171 amendment (the trial is no longer
+  planned). The second #1171 amendment does not stay as a claim about a case: what S1377 lacks
+  of it moves there. The case file is deleted. The conflict markers in `docs/threat-model.md`
+  are committed unedited. This commit is a checkpoint and is never promoted. QA's artifact for
+  the merged tree names the deleted file and replaces the earlier one.
+- *Then the Developer,* in a commit of its own, `docs/threat-model.md` only:
+  - Introduction: both trials (#1170 and #1171), and `main`'s sentences on when T6's cases and
+    the settings were read. It adds that S1376 comes with #1171.
+  - T3, `Check`: `main`'s sentence on the `security-review` skill, which corrects the one here,
+    and this branch's sentences on the trial.
+  - T3, `Where it runs` and `Not covered`: this branch's text. `main`'s "Planned, not in place"
+    sentence about #1171 goes. T4 must not have it back either.
+  - T6: the row of point 4.
+  - The rest of `main`'s changes to T6, the report's limits and the zizmor section stay as the
+    merge brings them in.
+
+If a hook refuses the first commit because of the markers, the merge stays in progress and the
+Developer resolves the document in it. No hook is skipped.
+
+**6. S1376's checks on comments and on the changelog stay in this merge.** `main` decided nothing
+about them, and they do not conflict. By the same rule they look like information too.
+Recommended to QA, who proposes the group: take them out in a separate commit. S1377 already
+covers the comments; the changelog sentence would have to be added there. The rest of S1376
+is about structure and stays a test.
+
+**Required checks (OR48(2)).**
+
+- *QA:* `check-scenario-file-sync.sh`, `check-traceability.sh`, S1296 and S1297; S1376 if point 6
+  is followed.
+- *Developer, on the head to be promoted:* `./check --no-tests`; S1350 for the document; S1376
+  and S1359, which read each other's surroundings; S146, S219-S222, S742, S1096, S1348, S1356
+  to S1358 and S1368 for the workflows; S284, S286 and S1191 for the merged `CHANGELOG.md`.
+  S1372 to S1375, S1378 and S1379 read nothing that the merge changes; CI runs them.
+- *On the pull request:* the trial's closing line with `skills=16`, the zizmor trial's `done` line
+  with `files=7`, and the `done` line of the report on personal data. Then a fresh Review.
+
+**Rejected.** (a) A new scenario with a case for this section: the same wording test under
+another number. (b) Taking the marker off S1349: it reverses `main`'s decision. (c) Moving the
+checks into S1376: the same again, in a case about structure. (d) A row in the shared rule check
+(S1298): that is for sentences an agent acts on.
+
+**AC consistency.** None contradicted or narrowed. AC1 and AC9 ask what the document says, not
+that a test reads it. S1349 stays on the issue's `Covers:` line.
+
+**Violated when**, added: a case asserts the wording of the trial's section; S1377 lacks one of the
+points in the table; the merged document calls #1171 planned, has lost a limit of addendum 3
+point 3, says again that `security-review` is optional, or leaves S1376 out of T6; or a commit
+with conflict markers reaches the pull request branch.
+
+**Effort:** QA small, Developer small, Reviewer small: the section against S1377, line by line.
+
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
 [V] is read in the tree at 4a763c13; (recalled) is platform knowledge not run here.
