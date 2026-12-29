@@ -1,0 +1,10 @@
+--- stdout
+FAIL line:   FAIL  s303_d
+region ?; Tests: 3 passed, 1 failed.
+static checks before shellcheck: 8 s; outer shellcheck: 22 s
+test suite: 45 s; static share of ./check: 40.0%
+cases: 3; sum of per-test time: 75 s; busy workers: 1.88 of 4; negative durations: 0
+the 14 check-calling cases (s124 s112 s39 s2 s121 s40 s41 s32 s5 s92 s274 s35 s1 s93): 0 s = 0% of the sum
+other 3 cases: mean 25.0 s, median 20.0 s
+--- stderr
+--- status 0

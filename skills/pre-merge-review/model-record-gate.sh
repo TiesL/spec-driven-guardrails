@@ -446,8 +446,12 @@ add_bodies() { # rank, source label, time<TAB>encoded-body rows
   done <<<"$3"
 }
 notes=''
-issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
-trap 'rm -f "$issue_error_file"' EXIT
+# A context scan reads no closing issue and can be killed with SIGKILL, which
+# runs no trap: it makes no file (A151).
+if [ "$epic_mode" -ne 1 ]; then
+  issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+  trap 'rm -f "$issue_error_file"' EXIT
+fi
 if [ "$epic_mode" -eq 1 ]; then
   issue_rows="$(cat "$context/issues")"
   add_bodies 0 'issue comment' "$issue_rows" || exit 1

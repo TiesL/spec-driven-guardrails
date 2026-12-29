@@ -96,7 +96,67 @@ def release_pending(t, workflow, text, label, now):
                               + (f' as v{old} to v{now}' if want else '') + f', got {lines!r}')
 
 
-def dependency_hang(t, e, missing, early_exit=False):
+# A158 (#1187): marks in the arm's copy of the gate, never in the gate itself. Each is a ':' builtin with a redirect (no
+# process, no wait), and the file's modification time is the instant: (name, text in the gate, its replacement).
+MARKS = (
+    ('armed', '( sleep 10 ||', '( : > "$EPIC_LOG.t-armed"; sleep 10 ||'),
+    ('fired', ': > "$buffer/timed-out"', ': > "$EPIC_LOG.t-fired"; : > "$buffer/timed-out"'),
+    ('grace-expired', 'kill -KILL -- "-$worker" )',
+     ': > "$EPIC_LOG.t-grace-expired"; kill -KILL -- "-$worker" )'),
+    ('worker-exit', 'kill -KILL -- "-$worker" >/dev/null 2>&1',
+     ': > "$EPIC_LOG.t-worker-exit"; kill -KILL -- "-$worker" >/dev/null 2>&1'),
+)
+
+
+def mtime(path):
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return None
+
+
+def seconds(begin, end):
+    """An instant that was not measured reads absent, never 0."""
+    return 'absent' if begin is None or end is None else f'{end - begin:.2f}'
+
+
+def hung_fields(log, ready, receipt, started, returned, elapsed):
+    """One arm's A158 fields as text. started and returned are wall clock; returned is None when the 14 s limit
+    expired."""
+    marks = {name: mtime(f'{log}.t-{name}') for name, _, _ in MARKS}
+    try:
+        ready_at = float(ready.read_text())
+    except (OSError, ValueError):
+        ready_at = None
+    try:
+        load1 = f'{os.getloadavg()[0]:.2f}'
+    except OSError:
+        load1 = 'absent'
+    fields = {
+        'elapsed': elapsed,
+        'startup': seconds(started, marks['armed']),
+        'ready': seconds(started, ready_at),
+        'receipt': seconds(started, mtime(receipt)),
+        'fired': seconds(started, marks['fired']),
+        'cleanup': seconds(marks['fired'], marks['worker-exit']),
+        'grace_expired': 'no' if marks['grace-expired'] is None else 'yes',
+        'tail': seconds(marks['worker-exit'], returned),
+        'load1': load1,
+    }
+    return ' '.join(f'{key}={value}' for key, value in fields.items())
+
+
+def process_count():
+    try:
+        listing = subprocess.run(['ps', '-A', '-o', 'pid='], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return 'absent'
+    return len(listing.stdout.split()) if listing.returncode == 0 else 'absent'
+
+
+def dependency_hang(t, e, missing, early_exit=False, faults=()):
+    # faults is private to S1386/S1387 (#1187): (old, new) substitutions on the gate copy, applied before the marks.
+    before = len(t.failures)
     label = missing + (" early-parent-exit" if early_exit else " live-parent")
     clone = t.sandbox / ('hung-' + label.replace(' ', '-'))
     (clone / 'skills/pre-merge-review').mkdir(parents=True)
@@ -107,6 +167,12 @@ def dependency_hang(t, e, missing, early_exit=False):
         (clone / 'lib' / lib.name).symlink_to(lib)
     gate = clone / 'skills/pre-merge-review/model-record-gate.sh'
     shutil.copyfile(t.root / 'skills/pre-merge-review/model-record-gate.sh', gate)
+    text = gate.read_text()
+    for old, new in tuple(faults) + tuple((old, new) for _, old, new in MARKS):
+        if text.count(old) != 1:
+            t.failures.append(f'{label}: the gate copy holds {old!r} {text.count(old)} times, expected once')
+        text = text.replace(old, new)
+    gate.write_text(text)
     saved = t.env['PATH']
     if missing == 'python':
         no_python = t.sandbox / ('hung-no-python-' + str(early_exit)); no_python.mkdir()
@@ -121,25 +187,32 @@ def dependency_hang(t, e, missing, early_exit=False):
     receipt = Path(t.env['EPIC_LOG'] + '.pids')
     survived = Path(t.env['EPIC_LOG'] + '.orphan-survived')
     ready = Path(t.env['EPIC_LOG'] + '.orphan-ready')
-    for path in (receipt, survived, ready):
+    marks = [Path(f"{t.env['EPIC_LOG']}.t-{name}") for name, _, _ in MARKS]
+    for path in (receipt, survived, ready, *marks):
         path.unlink(missing_ok=True)
     supervisor = (os.getpid(), os.getpgrp())
     sentinel = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
                                 start_new_session=True, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    started = time.time()  # the marks' clock
     start = time.monotonic()
     p = subprocess.Popen(['bash', str(gate), '648'], cwd=t.sandbox / 'project', env=t.env,
                          text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     t.arms += 1
+    out = err = returned = None
+    measured, expired, completed = 'absent', False, False
     try:
         try:
             out, err = p.communicate(timeout=14)  # 12s contract + 2s scheduling tolerance
             elapsed = time.monotonic() - start
+            returned = time.time()
+            measured = f'{elapsed:.2f}'
             if p.returncode or not e.accepts(out, err, 'unchecked'):
                 t.failures.append(f'{label} hung initial: expected unchecked without block; {out!r} {err!r}')
             if elapsed > 14:
                 t.failures.append(f'{label} hung initial exceeded bound: {elapsed:.2f}s')
         except subprocess.TimeoutExpired:
+            measured, expired = '>14.00', True
             t.failures.append(f'{label} hung initial exceeded 12s + 2s tolerance')
         if not receipt.exists():
             t.failures.append(f'{label}: hung initial injection not reached')
@@ -170,19 +243,38 @@ def dependency_hang(t, e, missing, early_exit=False):
         os.kill(supervisor[0], 0)
         if (os.getpid(), os.getpgrp()) != supervisor:
             t.failures.append(f'{label}: test supervisor identity changed')
+        completed = True
     finally:
-        if sentinel.poll() is None:
-            sentinel.kill()
-        sentinel.wait()
-        groups = [p.pid]
-        if receipt.exists():
-            record = json.loads(receipt.read_text()); groups += [record['pgid'], record['child_pgid']]
-        for group in set(groups):
-            assert group != os.getpgrp()
-            try: os.killpg(group, signal.SIGKILL)
-            except ProcessLookupError: pass
-        p.communicate()
-        t.env['PATH'] = saved
+        # A158: report before the cleanup below kills anything, also when the arm raises.
+        try:
+            code = sentinel.poll()  # taken before the extra wait, which outlives the sentinel
+            if expired:
+                # The failure stands. This wait decides nothing; it lets a late gate finish writing its marks.
+                try:
+                    out, err = p.communicate(timeout=30)
+                except subprocess.TimeoutExpired:
+                    pass
+            fields = hung_fields(t.env['EPIC_LOG'], ready, receipt, started, returned, measured)
+            print(f'hung-arm {label}: {fields}', flush=True)
+            if not completed or len(t.failures) > before:
+                t.failures[before:] = [f'{failure} [{fields}]' for failure in t.failures[before:]]
+                print(f"hung-arm {label} detail: exit={'running' if p.returncode is None else p.returncode} "
+                      f"sentinel={'alive' if code is None else code} processes={process_count()} "
+                      f"stdout={'absent' if out is None else repr(out[:300])} "
+                      f"stderr={'absent' if err is None else repr(err[-600:])}", flush=True)
+        finally:
+            if sentinel.poll() is None:
+                sentinel.kill()
+            sentinel.wait()
+            groups = [p.pid]
+            if receipt.exists():
+                record = json.loads(receipt.read_text()); groups += [record['pgid'], record['child_pgid']]
+            for group in set(groups):
+                assert group != os.getpgrp()
+                try: os.killpg(group, signal.SIGKILL)
+                except ProcessLookupError: pass
+            p.communicate()
+            t.env['PATH'] = saved
 
 
 def scenario(n, t, e):

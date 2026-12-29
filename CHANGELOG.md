@@ -21,6 +21,37 @@ point.
   With that report in place, S1109 no longer runs the #1065 cases a second
   time, S274 calls `check` three times instead of 18, and S1096's `check` runs
   skip shellcheck. Nothing changes for adopters.
+- #1199: S942 and S923 no longer assume that `verify` reaches the slow read
+  within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
+  then 48 s) until that read was requested, and S923 now checks that it was. A
+  `verify` that ends the read on time and then takes 30 to 150 s to exit now
+  passes them. Test-only; nothing changes for adopters.
+- #1196: After the suite, `local-macos-evidence.sh run` no longer trusts the
+  tested clone's own git settings, hooks, ignore files, attributes or index. It
+  checks the tree and the merge ref with a copy of the git directory made before
+  any tested code ran, and refuses a clone it cannot check. New files count as
+  ignored only by the root `.gitignore` of the tested tree. This does not isolate
+  the suite or prove an honest run. The record does not change. Nothing changes
+  for adopters.
+- #1187: A local macOS evidence run that started the suite and published no
+  record now keeps the suite output, in
+  `$HOME/Library/Logs/local-macos-evidence/`, readable by you alone; stderr
+  names the file. The newest five are kept, and a passing run keeps nothing.
+  The file is not evidence and is never posted. A run stopped by the timeout or
+  an interrupt has only its `ok`/`FAIL` progress lines. The hung-fetch test
+  arms of S572, S583 and S584 also report their elapsed and cleanup time; no
+  limit changes. The cause of the one S572 failure is still unknown. Nothing
+  changes for adopters.
+- #1190: A context scan of the merge gate (`--epic-evaluate`) no longer makes a
+  temporary file, so a scan that is killed leaves none behind in your temporary
+  directory. Every other gate run is unchanged.
+- #1183: The report on home paths and e-mail addresses in this repository's CI
+  now masks a file name that holds `##[`, an old-style runner command, the same
+  way it masks a suspect path. `docs/threat-model.md` now says which home paths
+  and addresses the report skips, which test cases read the workflow files, when
+  the Reviewer contract calls for `security-review`, and which token the zizmor
+  job's steps get. What the report matches is unchanged. Nothing changes for
+  adopters.
 - #885: The macOS CI of this repository now keeps every case's timing. With
   `TEST_TIMINGS_OUT` set to a file name, `test/run.sh` writes each case's
   shard, wall time, CPU time and exit code there. Each macOS shard uploads that

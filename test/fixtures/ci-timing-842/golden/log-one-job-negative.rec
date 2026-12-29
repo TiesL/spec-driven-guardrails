@@ -1,0 +1,8 @@
+--- stdout
+region ?; Tests: 6 passed. (no 'check: test suite' marker: macOS-style log, suite measured from first ok line)
+cases: 6; sum of per-test time: 230 s; busy workers: 2.09 of 3; negative durations: 1
+the 14 check-calling cases (s124 s112 s39 s2 s121 s40 s41 s32 s5 s92 s274 s35 s1 s93): 60 s = 26% of the sum
+WARNING: 1 negative durations: the glob-order assumption failed (macOS sorts by locale); per-test values below are NOT reliable, only the sum and busy workers are
+other 4 cases: mean 42.5 s, median 60.0 s
+--- stderr
+--- status 0

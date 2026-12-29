@@ -1,0 +1,2 @@
+the run produced no log lines of the shape job, step, timestamp and text
+macos	Run tests	no timestamp on this line

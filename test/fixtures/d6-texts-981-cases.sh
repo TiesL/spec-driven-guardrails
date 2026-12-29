@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034
-# Shared by test/cases/s1044-s1047 (#981): source after test/lib.sh.
+# Shared by the D6 text cases (S1045 for #981, S1412 for #1198): source after test/lib.sh.
 # Seam: the D6 static-check clause of policy/WORKFLOW.md, the Shared D6 sentence and the
 # OR46(e) D6 sentence, and the OR48(2) limit sentence, through test/fixtures/d6-texts-981.py.
 
@@ -24,7 +24,20 @@ d981_good() {
   d981 sample "$TEST_REPO_ROOT" "$SANDBOX/good" || fail "$1 — the control tree could not be built"
 }
 
-# d981_positive GROUP ID: the sample passes the group (the check is satisfiable).
+# d981_live ID: builds $SANDBOX/good, a copy of the three real files as they stand in the tree under
+# test (#1198). The mutants start from it, so a reword of a live sentence is what they see. Nothing is
+# stored, git is not run, and the copy is made in the sandbox.
+d981_live() {
+  local rel
+  rm -rf "$SANDBOX/good"
+  for rel in policy/WORKFLOW.md skills/role-contracts/SKILL.md skills/role-contracts/ORCHESTRATOR.md; do
+    mkdir -p "$SANDBOX/good/$(dirname "$rel")" && cp "$TEST_REPO_ROOT/$rel" "$SANDBOX/good/$rel" \
+      || { fail "$1 — the copy of the real tree could not be built: $rel"; return; }
+  done
+}
+
+# d981_positive GROUP ID: $SANDBOX/good (the sample, or the copy of the real tree) passes the group
+# (the check is satisfiable).
 d981_positive() {
   local p
   p="$(d981 check "$1" "$SANDBOX/good")"
@@ -57,6 +70,28 @@ d981_plant() {
   d981_fresh
   d981 "$op" "$SANDBOX/bad" "$@" || { fail "$id — the plant failed: $label"; return; }
   d981_caught "$id" "$group" "$expect" "$label"
+}
+
+# d981_twin ID GROUP LABEL OP ARGS... [-- OP ARGS...]: the accepting twin of a plant. A fresh copy gets
+# one or more ops that reword a sentence and keep every fact; the group must then report nothing, so a
+# group that reports everything, or one that is bound to one wording, fails here.
+d981_twin() {
+  local id="$1" group="$2" label="$3"
+  shift 3
+  local cur=() a p
+  d981_fresh
+  for a in "$@" "--"; do
+    if [ "$a" != "--" ]; then cur+=("$a"); continue; fi
+    [ "${#cur[@]}" -gt 0 ] || continue
+    d981 "${cur[0]}" "$SANDBOX/bad" "${cur[@]:1}" || { fail "$id — the plant failed: $label"; return; }
+    cur=()
+  done
+  p="$(d981 check "$group" "$SANDBOX/bad" 2>&1)"
+  if [ -z "$p" ]; then
+    echo "ACCEPTED: $id [$group] $label"
+  else
+    fail "$id/twin — $label was reported by group $group: $(printf '%s' "$p" | head -n 2 | tr '\n' '|')"
+  fi
 }
 
 # d981_plant2 ID GROUP EXPECT LABEL OP1 ARGS1 -- OP2 ARGS2: two ops on one fresh sample.

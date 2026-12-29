@@ -11,6 +11,9 @@
 # canonical v1 record as PR comments under the authenticated gh account. It
 # accepts only the maintainer's own pull requests (A84 addendum, #884). See
 # usage() for the evidence limit, the exit codes and the duration.
+# From the first command of the tested tree on, its clone may have changed: every
+# later git call names the copy of the git directory made before that (tgit,
+# remote_merge_sha; A162, #1196). A new git call there must do the same.
 #
 # `verify` (A88; #858) is read-only: from GitHub data alone (no clone, no
 # local git) it gives one typed CI verdict for a PR, the only place that
@@ -74,6 +77,16 @@ run <pr-number>
   complete log as a linked chain of PR comments, then one comment holding
   the canonical v1 record ($SCHEMA). On success it prints
   record_comment_url=<url> and log_url=<url>.
+
+  A run that started the suite and did not publish keeps a copy of the suite
+  output in \$HOME/Library/Logs/local-macos-evidence/ and names the file on
+  stderr. The newest five such files are kept.
+
+  The checks after the suite use a copy of the git directory made before it.
+  They do not use the clone's own git settings, hooks, ignore files or index;
+  only the root .gitignore committed in M decides which new files are ignored.
+  A check that cannot be done refuses the run. This does not isolate the suite,
+  and it does not prove an honest run.
 
   run accepts only the maintainer's own pull requests: the PR's head
   repository is its base repository, its author is the authenticated login,
@@ -1118,6 +1131,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 # --- lock, cleanup, signals -------------------------------------------------
 LOCK_DIR="${LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR:-/tmp/local-macos-evidence.$(id -u).lock}"
 LOCK_OWNED=0
+PUBLISHED=0 # 1 only after publication succeeded; anything else keeps suite.out
 WORK=""
 CHILD=""
 
@@ -1134,8 +1148,38 @@ kill_child() {
   CHILD=""
 }
 
+# A158 (#1187): copy suite.out out of $WORK, byte for byte and for the owner
+# alone, then keep only the five newest such copies. The copy is not evidence:
+# it is never posted or read back. A failure warns once and changes nothing.
+keep_suite_output() {
+  local dir="${HOME:-}/Library/Logs/local-macos-evidence" stamp file path name
+  local shape='^[0-9]{8}T[0-9]{6}Z-pr[1-9][0-9]*-[0-9a-f]{12}-[0-9]+\.log$'
+  stamp="${STARTED_UTC//-/}"
+  file="$dir/${stamp//:/}-pr$PR-${H:0:12}-$$.log"
+  if [ -z "${HOME:-}" ] ||
+    ! (umask 077 && mkdir -p "$dir" && chmod 700 "$dir" && cat "$WORK/suite.out" >"$file") 2>/dev/null; then
+    rm -f "$file" 2>/dev/null # no partial copy
+    echo "local-macos-evidence: warning: could not keep the suite output at $file" >&2
+    return 0
+  fi
+  echo "local-macos-evidence: suite output kept at $file" >&2
+  # Names start with the run's start time, so name order is age. The new file
+  # always stays, with the four newest others; other names are never touched.
+  for path in "$dir"/*.log; do
+    name="${path##*/}"
+    if [ "$path" != "$file" ] && [ -f "$path" ] && [[ $name =~ $shape ]]; then
+      printf '%s\n' "$name"
+    fi
+  done | LC_ALL=C sort -r | tail -n +5 | while IFS= read -r name; do
+    rm -f "$dir/$name"
+  done
+}
+
 cleanup() {
-  kill_child
+  kill_child # first, so that suite.out is final
+  if [ "$PUBLISHED" -ne 1 ] && [ -n "$WORK" ] && [ -f "$WORK/suite.out" ]; then
+    keep_suite_output
+  fi
   if [ -n "$WORK" ] && [ -d "$WORK" ]; then
     chmod -R u+w "$WORK" 2>/dev/null
     rm -rf "$WORK"
@@ -1173,6 +1217,7 @@ DEADLINE=$(( $(date +%s) + DEADLINE_SECONDS ))
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/local-macos-evidence.XXXXXX")" || die 1 "cannot create a temporary directory"
 WORK="$(cd "$WORK" && pwd -P)"
 CLONE="$WORK/clone"
+TRUSTED="$WORK/trusted.git" # the clone's .git from before any tested code ran
 SUITE_HOME="$WORK/home"
 LOG="$WORK/run.log"
 
@@ -1212,9 +1257,51 @@ run_bounded() {
 }
 
 # Git on the clone without system or global config, so a caller excludes
-# file or alias cannot hide or alter what status and rev-parse report.
+# file or alias cannot hide or alter what status and rev-parse report. Only
+# for use before the tested code runs: it reads the clone's own .git.
 cgit() {
   GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -C "$CLONE" "$@"
+}
+
+# Git on the clone's files with the trusted git directory (A162). It also drops
+# config from the caller's environment. --no-optional-locks: status must not
+# store file times in the trusted index, or a later check would skip content.
+tgit() {
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=0 GIT_CONFIG_PARAMETERS='' \
+    git --no-optional-locks -C "$CLONE" --git-dir="$TRUSTED" --work-tree="$CLONE" "$@"
+}
+
+# Makes the trusted git directory from the preflighted clone; sets INDEX_OF_M.
+# A real copy: the suite can write the clone's files, so none may be shared.
+make_trusted() {
+  cp -R "$CLONE/.git" "$TRUSTED" &&
+    rm -f "$TRUSTED/index" && tgit read-tree "$M" && # an index without file times
+    mkdir -p "$TRUSTED/info" &&
+    echo '* -text -ident -filter !working-tree-encoding' >"$TRUSTED/info/attributes" &&
+    : >"$WORK/ignore" || return 1
+  if [ -f "$CLONE/.gitignore" ] && [ ! -L "$CLONE/.gitignore" ]; then
+    cp "$CLONE/.gitignore" "$WORK/ignore" || return 1
+  fi
+  INDEX_OF_M="$(tgit ls-files -s)"
+}
+
+# The files are exactly M's, plus files that M's root .gitignore ignores. Any
+# output counts, also on stderr: git exits 0 after a directory it cannot open.
+tree_is_m() {
+  local out
+  out="$(tgit status --porcelain --untracked-files=no 2>&1)" && [ -z "$out" ] &&
+    out="$(tgit ls-files --others --exclude-from="$WORK/ignore" 2>&1)" && [ -z "$out" ]
+}
+
+# The clone's own .git still has HEAD at M and M's entries in its index. Reads
+# files only; git gets a copy of the index, as data.
+clone_state_is_m() {
+  local g="$CLONE/.git" out
+  [ -d "$g" ] && [ ! -L "$g" ] && [ -f "$g/HEAD" ] && [ ! -L "$g/HEAD" ] &&
+    [ -f "$g/index" ] && [ ! -L "$g/index" ] && cmp -s "$g/HEAD" "$TRUSTED/HEAD" &&
+    cp "$g/index" "$WORK/clone-index" &&
+    out="$(GIT_INDEX_FILE="$WORK/clone-index" tgit ls-files -s 2>/dev/null)" &&
+    [ "$out" = "$INDEX_OF_M" ]
 }
 
 # Live H, B and state of the PR, from one lookup: sets PR_HEAD PR_BASE.
@@ -1240,8 +1327,10 @@ lookup_pr() {
   PR_BASE="$2"
 }
 
+# The remote as the trusted git directory names it, with the caller's system and
+# global config (authentication). Empty when it cannot be read, which is not M.
 remote_merge_sha() {
-  git -C "$CLONE" ls-remote origin "refs/pull/$PR/merge" 2>/dev/null | cut -f1
+  git -C "$WORK" --git-dir="$TRUSTED" ls-remote origin "refs/pull/$PR/merge" 2>/dev/null | cut -f1
 }
 
 ensure_newline() {
@@ -1490,7 +1579,16 @@ cgit checkout --quiet --detach "$M" || die 1 "checking out M failed"
 CASES="$(cgit ls-tree --name-only "$M" test/cases/ | grep -c '^test/cases/[^/]*\.sh$')"
 [ "$CASES" -gt 0 ] || die 1 "M has no test/cases/*.sh"
 
+# The last moment at which the clone can be trusted (A162). The checks that
+# follow the suite run once here, so that a tree they cannot pass stops now.
+make_trusted || die 1 "cannot make the trusted copy of the clone's git directory"
+case $'\n'"$INDEX_OF_M" in
+  *$'\n160000 '*) die 1 "M has a submodule, which the checks after the suite do not support" ;;
+esac
+tree_is_m && clone_state_is_m || die 1 "the untouched tree of M does not pass the checks that follow the suite"
+
 # --- 4. the two commands, in the controlled environment ---------------------
+# From here on the clone may have changed: no cgit, only tgit and remote_merge_sha.
 mkdir "$SUITE_HOME" || die 1 "cannot create the temporary HOME"
 JOBS_ARG=""
 [ -z "$JOBS" ] || JOBS_ARG="TEST_JOBS=$JOBS"
@@ -1552,9 +1650,8 @@ PASS_COUNT="$(summary_count '^Tests: [0-9][0-9]* passed\.$')" ||
 [ "$RUN_COUNT" = "$CASES" ] && [ "$PASS_COUNT" = "$CASES" ] ||
   die 1 "the suite ran $RUN_COUNT cases ($PASS_COUNT passed), but M has $CASES test/cases/*.sh files"
 
-[ -z "$(cgit status --porcelain --untracked-files=all)" ] || die 1 "the run changed the tested tree (postflight status is not clean)"
-[ "$(cgit rev-parse HEAD)" = "$M" ] && [ "$(cgit rev-parse 'HEAD^{tree}')" = "$TREE" ] ||
-  die 1 "the run changed the tested revision or tree"
+tree_is_m || die 1 "the run changed the tested tree, or it cannot be checked (postflight status is not clean)"
+clone_state_is_m || die 1 "the run changed the clone's tested revision or index, or they cannot be read"
 ENDED_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 lookup_pr
@@ -1571,3 +1668,4 @@ LME_REPO="$REPO" LME_PR="$PR" LME_LOGIN="$LOGIN" LME_WORK="$WORK" LME_LOG="$LOG"
   LME_MACOS_VERSION="$MACOS_VERSION" LME_MACOS_BUILD="$MACOS_BUILD" LME_ARCH="$ARCH" \
   LME_STARTED="$STARTED_UTC" LME_ENDED="$ENDED_UTC" LME_CASES="$CASES" LME_BLOB="$BLOB" \
   LME_LIMIT="$LIMIT_TEXT" lme_py publish || die 1 "publication failed"
+PUBLISHED=1
