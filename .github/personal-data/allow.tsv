@@ -4,7 +4,10 @@
 #   email-domain   that domain and its subdomains, any case
 #   email-address  the whole address, any case
 #   email-local    the exact part before the at sign
-#   home-name      the exact user name in a home path, plain or dash-encoded
+#   home-name      the user name that report.py reads from a home path. In the
+#                  dash-encoded form it reads up to the first hyphen only, so a
+#                  longer name that starts with this one and a hyphen is let
+#                  through too
 # A row that allows a real person's address or name is wrong: this file would
 # then publish it.
 email-domain	example	reserved for examples (RFC 2606)

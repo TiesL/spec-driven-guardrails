@@ -1,0 +1,10 @@
+check	Set up job	2026-12-23T09:00:00.0000000Z Current runner version: '2.330.0'
+check	Run ./check	2026-12-23T09:00:00.0000000Z check: bash -n
+check	Run ./check	2026-12-23T09:00:08.0000000Z check: shellcheck
+check	Run ./check	2026-12-23T09:00:30.0000000Z check: test suite
+check	Run ./check	2026-12-23T09:00:45.0000000Z   ok    s300_a
+check	Run ./check	2026-12-23T09:00:50.0000000Z   ok    s301_b
+check	Run ./check	2026-12-23T09:01:00.0000000Z   FAIL  s303_d
+check	Run ./check	2026-12-23T09:01:10.0000000Z   ok    s302_c
+check	Run ./check	2026-12-23T09:01:15.0000000Z Tests: 3 passed, 1 failed.
+check	Complete job	2026-12-23T09:01:20.0000000Z Cleaning up orphan processes

@@ -107,6 +107,23 @@ for what, files in (("an empty directory", {}),
 # --- A real file fails: no finding and no count, also after other findings ------
 hit = [z.found()]
 
+# A link with a workflow name stops the run: to a file outside the directory, and
+# to a directory (#1183 AC8). a.yml stands beside it and is scanned first.
+for what, directory in (("a link to a file", False), ("a link to a directory", True)):
+    tree = lab.tree(files={"a.yml": two["a.yml"]}, responses={"a": z.answer(14, hit)})
+    target = os.path.join(tree.base, "outside")
+    if directory:
+        os.mkdir(target)
+    else:
+        z.write(target, z.workflow("linked"))
+    os.symlink(target, os.path.join(tree.repo, at + "b.yml"))
+    r = tree.run()
+    lab.did_not_run(what, r, reason="not a regular file file=" + at + "b.yml",
+                    tool_said=False)
+    kinds = [c["kind"] for c in r.real_calls()]
+    if kinds != ["a"]:
+        lab.bad(what, "expected a.yml alone to be scanned, got %r" % kinds)
+
 
 def broken(what, spec, file="b", reason=None):
     other = "a" if file == "b" else "b"

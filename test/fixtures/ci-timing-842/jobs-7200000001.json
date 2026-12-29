@@ -1,0 +1,12 @@
+{"jobs": [
+  {"name": "secret-scan / gitleaks", "status": "completed", "conclusion": "success", "startedAt": "2026-12-22T12:00:05Z", "completedAt": "2026-12-22T12:00:45Z", "steps": [
+    {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1, "startedAt": "2026-12-22T12:00:05Z", "completedAt": "2026-12-22T12:00:10Z"},
+    {"name": "Run gitleaks", "status": "completed", "conclusion": "success", "number": 2, "startedAt": "2026-12-22T12:00:10Z", "completedAt": "2026-12-22T12:00:40Z"},
+    {"name": "Complete job", "status": "completed", "conclusion": "success", "number": 3, "startedAt": "2026-12-22T12:00:40Z", "completedAt": "2026-12-22T12:00:45Z"}
+  ]},
+  {"name": "check", "status": "completed", "conclusion": "success", "startedAt": "2026-12-22T12:00:10Z", "completedAt": "2026-12-22T12:04:10Z", "steps": [
+    {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1, "startedAt": "2026-12-22T12:00:10Z", "completedAt": "2026-12-22T12:00:20Z"},
+    {"name": "Run ./check", "status": "completed", "conclusion": "success", "number": 2, "startedAt": "2026-12-22T12:00:20Z", "completedAt": "2026-12-22T12:04:00Z"},
+    {"name": "Complete job", "status": "completed", "conclusion": "success", "number": 3, "startedAt": "2026-12-22T12:04:00Z", "completedAt": "2026-12-22T12:04:10Z"}
+  ]}
+]}

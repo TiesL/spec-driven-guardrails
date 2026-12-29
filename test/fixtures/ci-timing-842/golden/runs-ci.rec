@@ -1,0 +1,11 @@
+--- stdout
+runs: 1 (7200000001, ...); events: push=1
+seconds                                         min median    max  spread
+wall (run created -> updated)                   270    270    270       0
+queue (run created -> job started)                5      5      5       0
+job total                                        40     40     40       0
+step: Set up job                                  5      5      5       0
+step: Run gitleaks                               30     30     30       0
+step: Complete job                                5      5      5       0
+--- stderr
+--- status 0

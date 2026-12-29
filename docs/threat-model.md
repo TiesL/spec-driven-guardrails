@@ -6,9 +6,16 @@ and, where said, about projects that adopt it. Nothing here is a guarantee.
 
 The checks named as in place were read from the repository at commit
 `0ada4de`, plus the check that #748 adds, the Reviewer security checklist that
+<<<<<<< HEAD
 #1169 adds and the two report-only trials that #1170 and #1171 add. The GitHub
 settings and the maintainer's own settings were recorded on 2026-12-26 and were
 not re-read for this document.
+=======
+#1169 adds and the report-only trial that #1170 adds. The test cases that T6
+names were read at commit `8827944`, except S1368, which was read at commit
+`43d8021`. The GitHub settings and the maintainer's own settings were recorded
+on 2026-12-26 and were not re-read for this document.
+>>>>>>> origin/main
 
 "Where it runs" means: pre-push, GitHub on push, CI, per Review, per release,
 or nowhere.
@@ -56,6 +63,7 @@ An issue, a comment, a diff, or a third-party or project skill.
 - **Check:** role permission profiles (accident prevention, not a security
   boundary), a fresh Reviewer each round, and a human approval before a merge
   into `main`. The Reviewer security checklist (#1169), on Claude and on Codex,
+<<<<<<< HEAD
   in each Review round. A Claude Reviewer may also call the `security-review`
   skill (#1129); that is optional and Claude only. Besides these, the
   SkillSpector trial (#1171), described below, scans the skills we ship and
@@ -71,6 +79,19 @@ An issue, a comment, a diff, or a third-party or project skill.
   be misled, and nothing enforces that it was done. It reads the change under
   review, not issues or comments that other roles read, nor third-party skills
   that no pull request adds.
+=======
+  in each Review round. The Reviewer contract also calls for the
+  `security-review` skill (#1129) on a change that touches one of its security
+  trigger categories; that skill is Claude only.
+- **Where it runs:** per Review, and in each agent role session.
+- **Not covered:** no automated check looks in incoming text for injected
+  instructions. The checklist is a judgment by a model that reads the same text
+  and can itself be misled, and nothing enforces that it was done. It reads the
+  change under review, not issues or comments that other roles read, nor
+  third-party skills that no pull request adds. Planned, not in place: the
+  SkillSpector trial on the skills we ship (#1171), planned to narrow part of
+  this.
+>>>>>>> origin/main
 
 ### T4: A harmful or careless change to a hook, skill, setting or script runs on every adopter's machine
 
@@ -114,13 +135,28 @@ A broad token, a moving action version, or event text in a script.
 
 - **Who is hurt:** this repository, and adopters who copy the CI template.
 - **Check:** explicit narrow permissions, a Gitleaks download pinned by
-  checksum, and no `pull_request_target` trigger. Besides these, the zizmor
-  trial (#1170), described below, reads this repository's workflow files and
-  reports what it finds. It is report-only and does not close this threat, which
-  stays open.
-- **Where it runs:** per Review; the trial runs in CI, on pull requests only, so
-  after the push.
-- **Not covered:** actions are pinned by tag only. In the trial's
+  checksum, and no `pull_request_target` trigger. One workflow,
+  `macos-shard-report.yml` (#885), starts after another one (`workflow_run`), a
+  run that a fork can cause; it takes files from that run as data and checks out
+  the default branch. Cases in the test suite check parts of the workflow files:
+  that the permissions in `epic-auto-close.yml` are exactly its three (S603);
+  the whole of `macos.yml`, header comments aside (S219); in `zizmor.yml`, the
+  trigger, `contents: read` as the only permission, and no secret or expression
+  (S1359); in `macos-shard-report.yml`, that the one trigger is `workflow_run`
+  of `CI macOS`, that the permissions are exactly `contents: read` and
+  `actions: read`, that no repository secret is used and that no `run:` text
+  holds an expression (S1368); that `ci.yml` holds `pull-requests: read` and
+  `issues: read` (S80) and that the script of its report step holds no
+  expression (S1348); and that the Gitleaks step in `secret-scan.yml` is there
+  and unconditional (S146). Besides these, the zizmor trial (#1170), described
+  below, reads this repository's workflow files and reports what it finds. It is
+  report-only and does not close this threat, which stays open.
+- **Where it runs:** per Review; the test cases run through `./check`, which CI
+  runs; the trial runs in CI, on pull requests only, so after the push.
+- **Not covered:** no test case limits the permissions of `ci.yml` or
+  `secret-scan.yml`, none requires an action pinned by commit, and none looks
+  for event text in the scripts of every workflow. Actions are pinned by tag
+  only. In the trial's
   [first CI run](https://github.com/TiesL/spec-driven-guardrails/actions/runs/51958621938),
   on commit `39630b2`, it reported each of the five `actions/checkout@v4` lines
   in `.github/workflows/` as `unpinned-uses`, severity High. The trial blocks
@@ -176,6 +212,18 @@ Its limits:
 - It does not see a line that is added and removed again in the same change.
 - It does not know Windows paths, or a path or address that is escaped or
   split.
+- It does not report a macOS or Linux home path directly after a letter, a
+  digit or one of `_` `.` `-` `}` `)` `>`, so not one after a closing tag or a
+  compiler flag either, nor one written without its first slash.
+- It does not report the dash-encoded form directly after a letter, a digit or
+  one of `_` `.` `-`.
+- It reads a user name only as far as letters, digits, `_`, `.` and `-` go, so a
+  longer name that goes on with any other character after an allowed one can be
+  let through. In the dash-encoded form a hyphen ends the name too, because
+  there a dash stands both for a slash and for a dash in a name: a user name
+  that starts with an allowed name followed by a hyphen is not reported.
+- It does not report an e-mail address whose part before `@` ends in an accented
+  letter, or another letter outside ASCII.
 - It helps against accidents, not against someone who hides data.
 - A pull request can change the script or the list itself; Review has to catch
   that.
@@ -183,9 +231,10 @@ Its limits:
 ## The zizmor trial
 
 `.github/workflows/zizmor.yml` runs `.github/zizmor/trial.py` on GitHub's runner,
-in a job that may only read the repository and gets no token. The script fetches
-the one release pinned in `.github/zizmor/pin.tsv`, checks its hash before
-opening the archive, and runs it offline. Nothing is installed on the
+in a job that may only read the repository. The checkout step is given the job's
+read-only token and does not leave it on disk; the scan step is passed no token.
+The script fetches the one release pinned in `.github/zizmor/pin.tsv`, checks its
+hash before opening the archive, and runs it offline. Nothing is installed on the
 maintainer's machine. The hash comes from the same project as the program, so it
 protects against a later change, not against a release that was already bad.
 
