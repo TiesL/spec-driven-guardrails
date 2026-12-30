@@ -3430,6 +3430,15 @@ def e16_named_seed_check():
            % (picked, position[0] if position else "none"))
 
 
+def s1096_check(lab):
+    """`./check --no-tests` in the lab clone, with the lab's environment plus CHECK_SKIP_SHELLCHECK when the suite has
+    set it (#1165 AC8, A143 amendment 8): shellcheck only warns in `check`, so no result depends on it. The runner under
+    test keeps `lab.env()` as it is."""
+    skip = {k: os.environ[k] for k in ("CHECK_SKIP_SHELLCHECK",) if k in os.environ}
+    return subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(skip), stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, timeout=1800)
+
+
 def s1096(runner):
     """The #731 boundary: hook mode, secret-scan.yml, push preconditions, strip, closed output, schemas, verify."""
     hook_mode()
@@ -3546,8 +3555,7 @@ def s1096(runner):
     wb(md_path, md_text + b"\nedited\n")
     r = lab.op("check-public", "--repo", lab.repo, want=False)
     expect(r.has("public-invalid", file="results.md"), "E3: results.md edited away from its rendering was not rejected")
-    check = subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(), stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=1800)
+    check = s1096_check(lab)
     expect(check.returncode != 0 and b"results.md" in check.stdout, "E3: ./check --no-tests did not fail on the edited results.md")
     # A107 addendum 5 K8 (AC18): step 3f is gated on the public files, not on the runner.
     runner_file = j(lab.repo, "test", "behavior", "merge-risk-run")
@@ -3555,15 +3563,13 @@ def s1096(runner):
     for label, change in (("absent", lambda: os.remove(runner_file)), ("mode 0644", lambda: os.chmod(runner_file, 0o644))):
         change()
         try:
-            check = subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(), stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, timeout=1800)
+            check = s1096_check(lab)
             expect(check.returncode != 0, "AC18: ./check --no-tests passed an edited results.md while the runner file is %s"
                    % label)
         finally:
             wb(runner_file, keep_runner, keep_mode)
     wb(md_path, md_text)
-    check = subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(), stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=1800)
+    check = s1096_check(lab)
     expect(check.returncode == 0, "AC18 control: ./check --no-tests failed in the lab with valid public files and the "
            "runner in place, so its failures above say nothing about step 3f")
     man_text = rb(man_path)
