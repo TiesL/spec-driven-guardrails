@@ -21,7 +21,7 @@ Every case acts only on the public Interface `local-macos-evidence.sh run
   with mkdir instead of the per-user /tmp one, so parallel cases and the
   nested suite of a real Mac run never contend with each other or with the
   outer run) and LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS (replaces the
-  90-minute wall deadline).
+  120-minute wall deadline).
 
 The tested merge tree carries short simulated suites: its
 test/platform-identity.sh and test/run.sh record what they observe in an
@@ -595,6 +595,39 @@ def s882():
         rc, out, err = p.returncode, o.decode("utf-8", "replace"), e.decode("utf-8", "replace")
     expect_refused(fx, rc, out, err, "interrupted run", codes=[130])
     after_stop(fx, "interrupt")
+    default_deadline()
+
+
+def default_deadline():
+    """#1210 AC1, AC2: the default deadline, observed by moving the script's `date +%s` clock during the suite."""
+    for moved, over in ((7000, False), (7200, True)):
+        label = "default deadline, clock moved %d s" % moved
+        fx = Fixture("s882-default-%d" % moved)
+        clock = os.path.join(fx.out, "clock")
+        write(os.path.join(fx.fakebin, "date"),
+              "#!/bin/sh\n[ \"$*\" = +%%s ] || exec /bin/date \"$@\"\no=0\n[ -r %s ] && o=$(cat %s)\n"
+              "echo $(($(/bin/date +%%s) + o))\n" % (q(clock), q(clock)), 0o755)
+        # The suite moves the clock, then stays running long enough for the deadline poll to see it.
+        suite = fx._suite("ok", 1).replace("#!/bin/bash\n", "#!/bin/bash\necho %d > %s\n/bin/sleep 3\n"
+                                           % (moved, q(clock)), 1)
+        work = os.path.join(fx.dir, "work")
+        g = lambda *a: sh(["git", "-C", work] + list(a), env=fx.gitenv)
+        g("checkout", "-q", "--detach", fx.H)
+        write(os.path.join(work, "test", "run.sh"), suite, 0o755)
+        g("commit", "-q", "-am", "clock suite")
+        head = g("rev-parse", "HEAD")
+        g("checkout", "-q", "--detach", fx.B)
+        g("merge", "-q", "--no-ff", "--no-edit", "-m", "Merge head into B", head)
+        g("push", "-q", "-f", fx.bare, "%s:refs/pull/%d/head" % (head, PR), "%s:refs/heads/feature" % head,
+          "HEAD:refs/pull/%d/merge" % PR)
+        rc, out, err = fx.run(timeout=120)
+        check(os.path.exists(clock), "%s: the suite never moved the clock" % label)
+        if over:
+            expect_refused(fx, rc, out, err, label, codes=[124])
+            check("7200-second wall deadline expired" in err,
+                  "%s: stderr does not name the 7200-second limit: %s" % (label, tail(err)))
+        else:
+            expect_ok(fx, rc, out, err, label)
 
 
 def after_stop(fx, label):
@@ -670,8 +703,9 @@ def s884():
     rc, out, err = fx.run(["--help"])
     text = norm(out + err)
     check(rc == 0, "--help exited %s" % rc)
-    check(re.search(r"45[- ]minute", text), "--help does not state the expected duration of about 45 minutes")
-    check(re.search(r"90[- ]minute", text), "--help does not state the 90-minute wall timeout")
+    check(re.search(r"76(?: to |-to-|-| - )80[- ]minute", text),
+          "--help does not state the measured duration of 76 to 80 minutes")
+    check(re.search(r"120[- ]minute", text), "--help does not state the 120-minute wall timeout")
     check(re.search(r"test_jobs", text), "--help does not state the TEST_JOBS limit")
 
 

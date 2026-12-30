@@ -123,7 +123,7 @@ def head_line(fx):
 
 def started_lines(fx):
     return [head_line(fx), PREFIX + "/bin/bash test/platform-identity.sh",
-            PREFIX + "/bin/bash test/run.sh (about 45 minutes; output in <work>/suite.out)"]
+            PREFIX + "/bin/bash test/run.sh (76 to 80 minutes; output in <work>/suite.out)"]
 
 
 def failed_suite_lines(fx):
