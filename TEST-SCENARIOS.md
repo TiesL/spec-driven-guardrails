@@ -7271,6 +7271,8 @@ S119 fail open as before.
 
 - Amendment #1169 (Decision 226, option 2; A146 addendum 2). One more Meaning-version move is approved, with exactly one Meaning-version line: `process-multi-agent-roles` 4 -> 5, whose field starts with `5 — #1169` and still names #645 and #646. The base's field is equal to it or at v4; the older #663 and #679 moves are in the base. Every other entry keeps its Meaning-version lines unchanged. Red on `a79627b`: the current field is still v4.
 
+- Amendment #1226 (D244, option (a); A176). The `process-multi-agent-roles` field also names #1022's duties and stays at 5. With a base at v5, the only accepted change is that added text (line wrapping aside); a base at v4 is accepted as under #1169. Every other entry keeps its Meaning-version lines unchanged. Red on `493037e` without this amendment: the field differs from the v5 base, and only a v4 base was accepted.
+
 ### Test strategy summary for S324-S336 (#516)
 - Shape: the guard (AC1-AC3) is deterministic and cheap, tested at one seam,
   `gh` on `PATH`, in one new file; the rule (AC4-AC6) is a judgment rule, so
