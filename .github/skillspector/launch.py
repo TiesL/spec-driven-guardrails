@@ -6,8 +6,8 @@
 
 trial.py calls this inside a network namespace without a usable interface, where
 the kernel refuses a connection to an internet address. That does not cover
-services reached through a local socket, or files of the runner's user that a
-later step uses.
+services reached through a local socket, or files of the runner's user that are
+used later: by the trial itself in the same step, or by a later step.
 
 The audit hook here makes an ordinary attempt visible. For a name lookup, a
 connection or send to an internet address, or a program start that it sees, it

@@ -131,10 +131,15 @@ def read_pin():
     """Checks the form of every line; returns the path and the tool's version."""
     path = os.path.join(HERE, "pin.txt")
     try:
-        with open(path, encoding="utf-8", newline="") as source:
-            lines = source.read().split("\n")
-    except (OSError, UnicodeError):
+        with open(path, "rb") as source:
+            data = source.read()
+    except OSError:
         raise DidNotRun("pin not readable")
+    # pip ends a line at more characters than "\n" and follows a declared
+    # encoding. Without both, it reads the same lines as the check below.
+    if re.search(rb"[^ -~\n]|coding[:=]", data):
+        raise DidNotRun("pin is not well formed")
+    lines = data.decode("ascii").split("\n")
     versions = {}
     for line in lines:
         if not line.strip() or line.startswith("#"):
@@ -258,7 +263,8 @@ class Sandbox:
 
     Its environment is PATH, a scratch HOME and the snapshot path only. It keeps
     the runner's user and group, so services reached through a local socket, and
-    files of that user that a later step uses, are not covered.
+    files of that user that are used later, by the trial itself in the same step
+    or by a later step, are not covered.
     """
 
     def __init__(self, python, archives, scratch, deadline):

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # S1372 — The trial installs only on GitHub Actions, from a well-formed pin,
 # with one exact pip call and no weaker second attempt (#1171 AC3, AC7; A152
-# Decision 2).
+# Decision 2). Also: a pin file that pip could read differently from the form
+# check is refused (#1217 AC2; A152 addendum 5 point 2).
 # Covers: F17
 
 set -uo pipefail
@@ -96,6 +97,30 @@ def malformed(what, pin):
 
 
 lab.each([lambda a=a: malformed(*a) for a in pins])
+
+# --- Text that pip could read as more than a comment (#1217; A152 addendum 5) ------
+# pip ends a line at more characters than "\n", and follows a declared encoding.
+hidden = "zzqa-hidden==1.0.0 --hash=sha256:" + "0" * 63 + "d"
+first, rest = s.PIN.split("\n", 1)
+# In UTF-7, +AAo- is a line end.
+utf7 = "# zzqa+AAo-" + hidden + "\n"
+disguised = [("a pin behind %r" % end, s.PIN + "# zzqa" + end + hidden + "\n")
+             for end in ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028",
+                         "\u2029")]
+disguised += [
+    ("an option line behind U+2028",
+     s.PIN + "# zzqa\u2028--extra-index-url https://zzqa.invalid/simple\n"),
+    ("UTF-7 declared in line 1", "# coding: utf-7\n" + s.PIN + utf7),
+    ("UTF-7 declared in line 2", first + "\n# coding: utf-7\n" + rest + utf7),
+    ("UTF-7 declared with =", "# coding=utf-7\n" + s.PIN + utf7),
+]
+
+
+def disguise(what, pin):
+    refused("pin: " + what, lab.tree(pin=pin).run(), reason="pin is not well formed")
+
+
+lab.each([lambda a=a: disguise(*a) for a in disguised])
 
 # --- A failed install ends the run: no second call, nothing scanned ----------------
 # The error text is longer than the 300 printed and holds runner commands.
