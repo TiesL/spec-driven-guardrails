@@ -13,14 +13,12 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1219: When the worker of the epic release check fails, the merge gate now
   names the failed step and how it ended (exit status or signal). The text that
   the gate drops stays out of its output; it goes to a private file only when
   `SDG_EPIC_ERROR_DIR` names a folder, as `local-macos-evidence.sh run` does
   (`$HOME/Library/Logs/sdg-epic-errors`). The gate decides the same. Adopters
   have nothing to do.
-=======
 - #1165: A test case of this repository that leaves something in its `TMPDIR`,
   or a path it made through `mktemp` that still exists when it ends, now turns
   that case and the run red. `test/run.sh` puts a `mktemp` of the case's own
@@ -29,7 +27,6 @@ point.
   With that report in place, S1109 no longer runs the #1065 cases a second
   time, S274 calls `check` three times instead of 18, and S1096's `check` runs
   skip shellcheck. Nothing changes for adopters.
->>>>>>> origin/main
 - #1217: Follow-up on the SkillSpector trial (#1171). The stated limit of its
   network block now also names a file that the trial itself uses later in the
   same step. The pin check refuses a `pin.txt` that holds anything but printable
