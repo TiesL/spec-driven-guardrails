@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 ## v0.15.0 — Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. (2026-12-30)
 
 In a project that runs the five-role pipeline, every Review round now answers
@@ -76,6 +75,11 @@ still in preparation and not active.
   go into the gate's own buffer directory, which the gate removes, so a process
   that ends between creating and removing one no longer leaves an empty file in
   `TMPDIR` (#1214). What the gate decides does not change.
+- #1219: When the worker of the epic release check fails, the merge gate now
+  names the failed step and how it ended (exit status or signal). The text that
+  the gate drops stays out of its output; it goes to a private file only when
+  `SDG_EPIC_ERROR_DIR` names a folder, as `local-macos-evidence.sh run` does
+  (`$HOME/Library/Logs/sdg-epic-errors`). The gate decides the same.
 
 **In this repository: security on record, and three report-only checks**
 
@@ -149,32 +153,6 @@ still in preparation and not active.
 - #842: `docs/measure-ci-timing.sh` now reports each job of a run that has
   several, such as the three macOS shards, on its own, with a row for the
   longest job. A run with one job is reported as before.
-=======
-- #1219: When the worker of the epic release check fails, the merge gate now
-  names the failed step and how it ended (exit status or signal). The text that
-  the gate drops stays out of its output; it goes to a private file only when
-  `SDG_EPIC_ERROR_DIR` names a folder, as `local-macos-evidence.sh run` does
-  (`$HOME/Library/Logs/sdg-epic-errors`). The gate decides the same. Adopters
-  have nothing to do.
-- #1165: A test case of this repository that leaves something in its `TMPDIR`,
-  or a path it made through `mktemp` that still exists when it ends, now turns
-  that case and the run red. `test/run.sh` puts a `mktemp` of the case's own
-  first on its `PATH`; it runs the real one unchanged and records what it made.
-  A kept run and a run with `TEST_LEAK_REPORT=off` are not judged, and say so.
-  With that report in place, S1109 no longer runs the #1065 cases a second
-  time, S274 calls `check` three times instead of 18, and S1096's `check` runs
-  skip shellcheck. Nothing changes for adopters.
-- #1217: Follow-up on the SkillSpector trial (#1171). The stated limit of its
-  network block now also names a file that the trial itself uses later in the
-  same step. The pin check refuses a `pin.txt` that holds anything but printable
-  ASCII and line feeds, or an encoding declaration. `docs/threat-model.md` now
-  says that the tool can leave a file other than `SKILL.md` out of a scan that
-  it calls complete. Nothing changes for adopters.
-- #1214: The epic release check no longer leaves empty `tmp` files in `TMPDIR`
-  when one of its processes ends between creating and removing one. Its
-  temporary files now go into the gate's own buffer directory, which the gate
-  removes. Nothing changes for adopters.
->>>>>>> origin/main
 - #1199: S942 and S923 no longer assume that `verify` reaches the slow read
   within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
   then 48 s) until that read was requested, and S923 now checks that it was. A
@@ -242,8 +220,8 @@ The maintainer's fallback when GitHub's macOS runners do not start
 2. **Codex projects with the optional guard bundle:** run
    `adopt.sh --runtime codex --hooks <project>` again. The changed bundle files
    are `lib/model-record-epic.py` and
-   `skills/pre-merge-review/model-record-gate.sh` (#1190, #1214). Until then the
-   hook keeps its earlier copies, and
+   `skills/pre-merge-review/model-record-gate.sh` (#1190, #1214, #1219). Until
+   then the hook keeps its earlier copies, and
    `adopt.sh --status --runtime codex <project>` reports the bundle `stale`.
 
 The skills reach a project as links into the guardrails checkout, so the new
