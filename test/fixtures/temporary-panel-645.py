@@ -1064,7 +1064,22 @@ GATE1190 = (
      b"  trap 'rm -f \"$issue_error_file\"' EXIT\n"
      b"fi\n"),
 )
-SUBSTITUTIONS = {'skills/pre-merge-review/model-record-gate.sh': GATE1190}
+# A174 (#1219; RESERVED-PROTECTION EDIT, A54 D6): the worker records which step failed, and still exits 1. Two exact
+# pairs; the gate stays byte-pinned and is not released. The maintainer's approval of this pin is asked on the merge
+# card.
+GATE1219 = (
+    (b"  python3 -I \"$helper\" collect \"$own_dir/model-record-gate.sh\" \"$number\" \"$epic_tmp\" \"$remaining\""
+     b" || exit 1\n"
+     b"  python3 -I \"$helper\" manifest \"$epic_tmp\" > \"$epic_tmp/rows\" || exit 1\n",
+     b"  # Name the failed step and its status for the supervisor; the worker still exits 1 (A174).\n"
+     b"  step_failed() { printf '%s %s\\n' \"$1\" \"$2\" > \"$epic_tmp/failed-step\"; exit 1; }\n"
+     b"  python3 -I \"$helper\" collect \"$own_dir/model-record-gate.sh\" \"$number\" \"$epic_tmp\" \"$remaining\""
+     b" || step_failed collect \"$?\"\n"
+     b"  python3 -I \"$helper\" manifest \"$epic_tmp\" > \"$epic_tmp/rows\" || step_failed manifest \"$?\"\n"),
+    (b"      *) exit 1;;\n",
+     b"      *) step_failed rows 1;;\n"),
+)
+SUBSTITUTIONS = {'skills/pre-merge-review/model-record-gate.sh': GATE1190 + GATE1219}
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
 # EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases

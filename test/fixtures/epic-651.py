@@ -494,8 +494,11 @@ class Check:
         for suffix in ('', '.counts', '.detail', '.slow', '.viol', '.conc', '.counts.lock', '.conc.lock'):
             Path(self.env['EPIC_LOG'] + suffix).unlink(missing_ok=True)
         cmd = ['bash', str(gate or self.root / 'skills/pre-merge-review/model-record-gate.sh'), str(getattr(self, 'pr_number', 648))]
+        # A174: a failure planted on purpose must not fill the error folder that this case inherited.
+        inherited = kind == 'unchecked' and self.env.get('SDG_EPIC_ERROR_DIR') == os.environ.get('SDG_EPIC_ERROR_DIR')
+        env = {k: v for k, v in self.env.items() if not (inherited and k == 'SDG_EPIC_ERROR_DIR')}
         try:
-            p = subprocess.run(cmd, cwd=self.sandbox / 'project', env=self.env, text=True,
+            p = subprocess.run(cmd, cwd=self.sandbox / 'project', env=env, text=True,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
             ok = p.returncode == 0 and accepts(p.stdout, p.stderr, kind, names, absent, attributed, exact, line, causes, banned)
             if not ok:
