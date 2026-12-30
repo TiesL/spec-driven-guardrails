@@ -4233,10 +4233,12 @@ and the stamp or a paid behavior run.
 
 ### F117 — A suite run removes its own temporary files, also after it is stopped (#1160)
 
-**Serves:** #1160 AC5, AC6, AC8 and AC9; maintainer decision D222 (2026-12-26).
+**Serves:** #1160 AC5, AC6, AC8 and AC9; maintainer decision D222 (2026-12-26); #1165 AC5; maintainer decision D225 (2026-12-26).
 **Status: decided (D222), built.**
 
 A case removes its sandbox when it ends, whether it passed or failed. Inside a suite run, the case's other temporary files are removed right after it, before the next case of that worker starts. A case that uses several sandboxes or labs removes each one when it is done with it, before it builds the next. An explicit opt-in keep, for debugging, is the only exception.
+
+In a suite run without keep and without `TEST_LEAK_REPORT=off`, a case that leaves something in its `TMPDIR`, or a path it made through `mktemp` that still exists when it ends, turns that case and the run red.
 
 A run stopped by `INT`, `TERM`, `HUP` or `KILL` to its process group removes what it made, shortly after its processes have exited. What remains after a reboot, the next full or filtered run of `test/run.sh` with the same temporary base directory names and does not remove. A run with keep set leaves its files, also when it is stopped, and no later run removes them.
 
