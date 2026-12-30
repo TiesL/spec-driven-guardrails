@@ -49724,98 +49724,6 @@ case are unchanged.
 **Effort:** Developer small (one line and a comment). QA small (one fixture, one
 case, four arms).
 
-<<<<<<< HEAD
-### A176 — The v0.15.0 release notes: the meaning v5 text also names #1022, the `CHANGES.md` snapshot and its hash move first, and #1219 stays separable (#1226; F15, F16; follows the form of A138; D244 option (a)) — Planning 2026-12-30
-
-A new record, as A138 was for v0.14.0: no existing record plans this release.
-No design changes. `v0.15.0` is a proposal; `vN` below is the approved version.
-
-**Decision 1: the D244 text.** The `**Meaning version:**` field of
-`process-multi-agent-roles` in `CHANGES.md` stays at 5, still starts
-`5 — #1169`, keeps #645 and #646 inside it, and also names #1022's two duties
-(AC7). No v6, no other entry's version moves, no `WORKFLOW-ADOPTION.md` line
-(AC8). The `README.md` meaning-version sentence names #1022 as AC7 quotes it.
-*Rejected:* meaning v6 (D244).
-
-**Decision 2: what QA changes** (Test; no new scenario, case file or ID, and no
-assertion on wording of the section, the v5 field or the README sentence).
-
-- `test/fixtures/baseline/CHANGES.md.snapshot`: the new v5 field, nothing else.
-- `test/fixtures/old-role-name-685.py` (S757): re-pin the snapshot's SHA-256, with
-  the usual "Re-pinned for ..., prior SHA-256" comment line.
-- Both in one commit. Red-before-green: S90, and S588
-  (`release-663.py`, "`CHANGES.md` must match the approved ... snapshot"), are red
-  until the Developer's `CHANGES.md` is byte-identical to the snapshot; S757 is
-  green on QA's head.
-- S336, S627, S284 and S286 are not edited.
-
-**Decision 3: files and order.**
-
-1. Architect: this record.
-2. QA: Decision 2.
-3. Developer, one commit: `CHANGES.md` (byte-identical to the snapshot; a
-   wording the Developer or the maintainer wants different goes back to QA
-   first), `CHANGELOG.md` and `README.md` (together, because S286 compares them).
-   - `CHANGELOG.md`: `## Unreleased` stays first with no entry; below it
-     `## vN — <theme> (<YYYY-MM-DD>)` with the summary paragraphs, the moved and
-     added entries, known limits, upgrade notes and "Corrections to v0.14.0"
-     (AC1-AC6). The published v0.14.0 section stays byte-identical.
-   - `README.md`: one new top row with the same date and theme, and the
-     meaning-version sentence.
-   - No line, paragraph or note of this commit mentions #1219.
-4. Only after PR #1224 has merged: merge `main` into the work branch, then one
-   separate Developer commit. It moves #1219's entry from `## Unreleased` into the
-   section as **one separate bullet**, and adds "#1219" to the list in upgrade
-   note 2 (AC5). Nothing else in the notes depends on it, so without PR #1224 this
-   commit is simply not made. Releasing without #1219 is not decided. Recheck the
-   "no new `CHANGES.md` question" and "no scaffolded file to refresh" statements
-   against the merged commit. A conflict in `CHANGELOG.md` is the Developer's; one
-   in `ARCHITECTURE.md` is the Architect's (A174-A175 and this record both append).
-5. Then D6, promotion and one Review.
-
-**What the existing cases require of the text** (none is a new pin):
-
-- Heading exactly `## vX.Y.Z — title (YYYY-MM-DD)`; the README row's date and
-  theme equal it; neither holds `|` or `v0.2.0` (S284, S286 counts five
-  `v0.2.0` in `README.md`).
-- No line that names `vN`, in the section or in `README.md`, contains
-  `unreleased` or `propos` (S286). The README overview lines S286 reads stay.
-- The v5 field matches `5 — #1169 ... #645 ... #646` (S336); #646 appears nowhere
-  else in `CHANGES.md` outside that field (S627).
-- `CHANGES.md` holds no `#685` and not the old role name (S757).
-- The requirements A138 lists for one-bullet and one-heading uniqueness still
-  hold.
-
-**Before the tag** (`release-branch-workflow`; AC9, AC11).
-
-- No release branch, so no holistic review; the PR gets the ordinary Review.
-- The merge request carries the version bump proposal (minor, v0.15.0: a meaning
-  version moved) and the maintainer's approval covers the texts and the version.
-- The PR description links the deferred-lows bundles, rechecked before the merge.
-  It states what stays due: the heading date equals the author date of the tagged
-  commit (compared before the tag; a merge on a later day needs a further commit
-  of `CHANGELOG.md` and `README.md`), the contract-text freeze restart after the
-  tag (A141, a separate QA work item) and archiving closed board items.
-- No tag and no publication by the pipeline.
-
-**Affected checks** (by name): `s90`, `s284`, `s286`, `s336`, `s627`, the S588
-case, the S757 case, `s1191`, the cases A138 lists as reading `CHANGELOG.md`,
-`CHANGES.md` or `README.md`, `./check-traceability.sh`,
-`./check-scenario-file-sync.sh`, `./check-no-dutch.sh`.
-
-**AC consistency:** no AC of #1226 is contradicted or narrowed. AC10 names S90;
-the S757 hash pin and S588 are further checks on the same change.
-
-**Falsifying check.** On the Developer's head `./check` is green with no fixture
-edit beyond Decision 2; `CHANGES.md` equals the snapshot; dropping the #1219
-commit leaves a consistent release text.
-
-**Violated when:** a test asserts wording of the release section; another meaning
-version moves; `CHANGELOG.md` and `README.md` disagree on a committed head; the
-v0.14.0 section changes; #1219 is mentioned outside step 4's two places.
-
-**Effort:** QA small (one field, one hash). Developer medium (release text).
-=======
 ### A174 — A failed epic worker is reported with its step and its exit status or signal; the text that the gate drops goes to a private file, and only when `SDG_EPIC_ERROR_DIR` names a folder (#1219; F66; D246; D247; amends A89 addendum 1's "`supervise()`" bullet; one variable added to A83's suite environment; RESERVED-PROTECTION EDIT for S593) — Planning 2026-12-30
 
 **Amended in place on 2026-12-30 by D246** ("option 3"). The first version (commit
@@ -50075,4 +49983,94 @@ prefix; or a time limit, a cap or a verdict changes for this item.
 version: about 55), evidence script about 6, gate 5 added and 3 removed, one CHANGELOG
 bullet. About half of the helper's lines are the private file. Developer small. QA
 medium: two drivers, four cases, two pins, three lines in `Check.run`.
->>>>>>> origin/main
+
+### A176 — The v0.15.0 release notes: the meaning v5 text also names #1022, the `CHANGES.md` snapshot and its hash move first, and #1219 stays separable (#1226; F15, F16; follows the form of A138; D244 option (a)) — Planning 2026-12-30
+
+A new record, as A138 was for v0.14.0: no existing record plans this release.
+No design changes. `v0.15.0` is a proposal; `vN` below is the approved version.
+
+**Decision 1: the D244 text.** The `**Meaning version:**` field of
+`process-multi-agent-roles` in `CHANGES.md` stays at 5, still starts
+`5 — #1169`, keeps #645 and #646 inside it, and also names #1022's two duties
+(AC7). No v6, no other entry's version moves, no `WORKFLOW-ADOPTION.md` line
+(AC8). The `README.md` meaning-version sentence names #1022 as AC7 quotes it.
+*Rejected:* meaning v6 (D244).
+
+**Decision 2: what QA changes** (Test; no new scenario, case file or ID, and no
+assertion on wording of the section, the v5 field or the README sentence).
+
+- `test/fixtures/baseline/CHANGES.md.snapshot`: the new v5 field, nothing else.
+- `test/fixtures/old-role-name-685.py` (S757): re-pin the snapshot's SHA-256, with
+  the usual "Re-pinned for ..., prior SHA-256" comment line.
+- Both in one commit. Red-before-green: S90, and S588
+  (`release-663.py`, "`CHANGES.md` must match the approved ... snapshot"), are red
+  until the Developer's `CHANGES.md` is byte-identical to the snapshot; S757 is
+  green on QA's head.
+- S336, S627, S284 and S286 are not edited.
+
+**Decision 3: files and order.**
+
+1. Architect: this record.
+2. QA: Decision 2.
+3. Developer, one commit: `CHANGES.md` (byte-identical to the snapshot; a
+   wording the Developer or the maintainer wants different goes back to QA
+   first), `CHANGELOG.md` and `README.md` (together, because S286 compares them).
+   - `CHANGELOG.md`: `## Unreleased` stays first with no entry; below it
+     `## vN — <theme> (<YYYY-MM-DD>)` with the summary paragraphs, the moved and
+     added entries, known limits, upgrade notes and "Corrections to v0.14.0"
+     (AC1-AC6). The published v0.14.0 section stays byte-identical.
+   - `README.md`: one new top row with the same date and theme, and the
+     meaning-version sentence.
+   - No line, paragraph or note of this commit mentions #1219.
+4. Only after PR #1224 has merged: merge `main` into the work branch, then one
+   separate Developer commit. It moves #1219's entry from `## Unreleased` into the
+   section as **one separate bullet**, and adds "#1219" to the list in upgrade
+   note 2 (AC5). Nothing else in the notes depends on it, so without PR #1224 this
+   commit is simply not made. Releasing without #1219 is not decided. Recheck the
+   "no new `CHANGES.md` question" and "no scaffolded file to refresh" statements
+   against the merged commit. A conflict in `CHANGELOG.md` is the Developer's; one
+   in `ARCHITECTURE.md` is the Architect's (A174-A175 and this record both append).
+5. Then D6, promotion and one Review.
+
+**What the existing cases require of the text** (none is a new pin):
+
+- Heading exactly `## vX.Y.Z — title (YYYY-MM-DD)`; the README row's date and
+  theme equal it; neither holds `|` or `v0.2.0` (S284, S286 counts five
+  `v0.2.0` in `README.md`).
+- No line that names `vN`, in the section or in `README.md`, contains
+  `unreleased` or `propos` (S286). The README overview lines S286 reads stay.
+- The v5 field matches `5 — #1169 ... #645 ... #646` (S336); #646 appears nowhere
+  else in `CHANGES.md` outside that field (S627).
+- `CHANGES.md` holds no `#685` and not the old role name (S757).
+- The requirements A138 lists for one-bullet and one-heading uniqueness still
+  hold.
+
+**Before the tag** (`release-branch-workflow`; AC9, AC11).
+
+- No release branch, so no holistic review; the PR gets the ordinary Review.
+- The merge request carries the version bump proposal (minor, v0.15.0: a meaning
+  version moved) and the maintainer's approval covers the texts and the version.
+- The PR description links the deferred-lows bundles, rechecked before the merge.
+  It states what stays due: the heading date equals the author date of the tagged
+  commit (compared before the tag; a merge on a later day needs a further commit
+  of `CHANGELOG.md` and `README.md`), the contract-text freeze restart after the
+  tag (A141, a separate QA work item) and archiving closed board items.
+- No tag and no publication by the pipeline.
+
+**Affected checks** (by name): `s90`, `s284`, `s286`, `s336`, `s627`, the S588
+case, the S757 case, `s1191`, the cases A138 lists as reading `CHANGELOG.md`,
+`CHANGES.md` or `README.md`, `./check-traceability.sh`,
+`./check-scenario-file-sync.sh`, `./check-no-dutch.sh`.
+
+**AC consistency:** no AC of #1226 is contradicted or narrowed. AC10 names S90;
+the S757 hash pin and S588 are further checks on the same change.
+
+**Falsifying check.** On the Developer's head `./check` is green with no fixture
+edit beyond Decision 2; `CHANGES.md` equals the snapshot; dropping the #1219
+commit leaves a consistent release text.
+
+**Violated when:** a test asserts wording of the release section; another meaning
+version moves; `CHANGELOG.md` and `README.md` disagree on a committed head; the
+v0.14.0 section changes; #1219 is mentioned outside step 4's two places.
+
+**Effort:** QA small (one field, one hash). Developer medium (release text).
