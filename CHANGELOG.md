@@ -13,6 +13,14 @@ point.
 
 ## Unreleased
 
+- #1165: A test case of this repository that leaves something in its `TMPDIR`,
+  or a path it made through `mktemp` that still exists when it ends, now turns
+  that case and the run red. `test/run.sh` puts a `mktemp` of the case's own
+  first on its `PATH`; it runs the real one unchanged and records what it made.
+  A kept run and a run with `TEST_LEAK_REPORT=off` are not judged, and say so.
+  With that report in place, S1109 no longer runs the #1065 cases a second
+  time, S274 calls `check` three times instead of 18, and S1096's `check` runs
+  skip shellcheck. Nothing changes for adopters.
 - #1217: Follow-up on the SkillSpector trial (#1171). The stated limit of its
   network block now also names a file that the trial itself uses later in the
   same step. The pin check refuses a `pin.txt` that holds anything but printable

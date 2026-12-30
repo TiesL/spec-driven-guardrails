@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from urllib.parse import parse_qs
@@ -1207,14 +1208,18 @@ exec "$EPIC_REAL_AWK" "$@"
         builds = ([['-dynamiclib', '-arch', 'arm64', '-arch', 'arm64e'], ['-dynamiclib']] if darwin and os.uname().machine == 'arm64'
                   else [['-dynamiclib']] if darwin else [['-shared', '-fPIC']])
         built = False
-        for flags in builds:
-            try:
-                built = subprocess.run(['cc'] + flags + ['-o', str(lib), str(source)] + ([] if darwin else ['-ldl']),
-                                       capture_output=True, text=True).returncode == 0
-            except OSError:
-                built = False
-            if built:
-                break
+        # The compiler can leave empty directories in its TMPDIR (#1165), so
+        # the build alone gets one of its own, removed when the build ends.
+        with tempfile.TemporaryDirectory(prefix='s571-cc-') as build_tmp:
+            for flags in builds:
+                try:
+                    built = subprocess.run(['cc'] + flags + ['-o', str(lib), str(source)] + ([] if darwin else ['-ldl']),
+                                           capture_output=True, text=True,
+                                           env=dict(os.environ, TMPDIR=build_tmp)).returncode == 0
+                except OSError:
+                    built = False
+                if built:
+                    break
         if not built:
             t.failures.append('S571 job-control EPERM: could not build the setpgid preload library with cc')
             return
