@@ -13,6 +13,12 @@ point.
 
 ## Unreleased
 
+- #1219: When the worker of the epic release check fails, the merge gate now
+  names the failed step and how it ended (exit status or signal). The text that
+  the gate drops stays out of its output; it goes to a private file only when
+  `SDG_EPIC_ERROR_DIR` names a folder, as `local-macos-evidence.sh run` does
+  (`$HOME/Library/Logs/sdg-epic-errors`). The gate decides the same. Adopters
+  have nothing to do.
 - #1217: Follow-up on the SkillSpector trial (#1171). The stated limit of its
   network block now also names a file that the trial itself uses later in the
   same step. The pin check refuses a `pin.txt` that holds anything but printable

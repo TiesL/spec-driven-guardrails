@@ -107,6 +107,11 @@ TEST_JOBS: the suite uses test/run.sh's default of at most four workers.
 A caller TEST_JOBS of 1 to 4 lowers that and is recorded in the record; any
 other non-empty value is refused before anything runs.
 
+SDG_EPIC_ERROR_DIR: run sets it for the suite to
+\$HOME/Library/Logs/sdg-epic-errors. A failed epic worker writes the text that
+the merge gate does not show to a private file there (A174). run itself does
+not make the folder.
+
 $LIMIT_TEXT
 
 Exit codes: 0 record published; 2 usage, prerequisite or malformed lookup,
@@ -1596,7 +1601,8 @@ JOBS_ARG=""
 # shellcheck disable=SC2086
 suite_env() {
   run_bounded "$1" "$CLONE" /usr/bin/env -i HOME="$SUITE_HOME" PATH="$SUITE_PATH" \
-    LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 ${JOBS_ARG:+"$JOBS_ARG"} $2
+    LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 ${JOBS_ARG:+"$JOBS_ARG"} \
+    SDG_EPIC_ERROR_DIR="${HOME:+$HOME/Library/Logs/sdg-epic-errors}" $2
 }
 log_command() {
   # log_command <command> <output file> <exit code>
