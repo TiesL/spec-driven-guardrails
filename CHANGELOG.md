@@ -13,6 +13,7 @@ point.
 
 ## Unreleased
 
+<<<<<<< HEAD
 - #1165: A test case of this repository that leaves something in its `TMPDIR`,
   or a path it made through `mktemp` that still exists when it ends, now turns
   that case and the run red. `test/run.sh` puts a `mktemp` of the case's own
@@ -21,6 +22,12 @@ point.
   With that report in place, S1109 no longer runs the #1065 cases a second
   time, S274 calls `check` three times instead of 18, and S1096's `check` runs
   skip shellcheck. Nothing changes for adopters.
+=======
+- #1214: The epic release check no longer leaves empty `tmp` files in `TMPDIR`
+  when one of its processes ends between creating and removing one. Its
+  temporary files now go into the gate's own buffer directory, which the gate
+  removes. Nothing changes for adopters.
+>>>>>>> origin/main
 - #1199: S942 and S923 no longer assume that `verify` reaches the slow read
   within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
   then 48 s) until that read was requested, and S923 now checks that it was. A
@@ -62,6 +69,16 @@ point.
   `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
   `docs/macos-shard-balance.md`. Shard assignment does not change. Nothing
   changes for adopters.
+- #1171: This repository's CI now tries out SkillSpector, a scanner for agent
+  skills, on the skills it ships. It runs on GitHub's runner only, without a
+  language model, with every package pinned by version and hash. The install
+  downloads the packages from PyPI; the scan runs in a network namespace without
+  a usable interface, which has limits. It is report-only: it blocks nothing and
+  runs on pull requests, after the push. A run ends in `done` or
+  `done but incomplete` with counts, or says `did not run`. Packages are not
+  checked against a real vulnerability database. What it cannot see, and what
+  that block does not cover, are in `docs/threat-model.md`. Nothing changes for
+  adopters.
 - #1170: This repository's CI now tries out zizmor, a checker for GitHub
   workflows, on its own workflow files. It runs offline on GitHub's runner only,
   pinned by version and hash, and is report-only: it blocks nothing and runs on
