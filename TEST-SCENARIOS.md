@@ -21531,3 +21531,15 @@ Every arm is one `run 7` whose fixture suite plants something in its own clone a
 - Not asserted here: AC6, the real suite's clone, is one real `run` on this item's PR.
 - Seam: as S1404, plus `--help`; case `test/cases/s1407_lme_honest_run_and_help.sh`.
 - Red-before-green: red because the emptied clone is refused and `--help` has no such paragraph; the first two arms are green and must stay so.
+
+## #1214 — The epic traversal leaves no temporary file behind (A171; F66)
+
+### S1426 — No temporary file of the epic traversal outlives the gate run, however its process ends (#1214 AC2, AC5; A171)
+**Covers:** F66
+- Given: a compliant release-epic fixture, a gate run with a TMPDIR of its own, and in turn: a collector pool thread that calls `os._exit(1)` right after a named temporary file is created; a pool thread that sends SIGKILL to its own process there; the supervisor that sends SIGKILL to itself there; and a `gh` child that leaves a file in `$TMPDIR` on a read that only the traversal makes.
+- When: the public gate runs once per arm and returns.
+- Then: in every arm a file was recorded, no recorded file exists and the run's TMPDIR is empty. The three arms that end a process give `unchecked`, never a pass, and no timeout cause. The `gh` arm passes as it does without the file.
+- AC5: the case judges the leftover itself and removes nothing before it does; it does not use a leftover check of the test runner.
+- Counterexamples: a fix that only waits for the pool threads before the exit; a fix that only names a directory in the one `TemporaryFile` call, which the `gh` arm refuses.
+- Seam: `Check.copied_tree` of `test/fixtures/epic-651.py` with a hook on `tempfile._mkstemp_inner` in the copied helper, and a `gh` wrapper on PATH; `test/fixtures/tmp-leftover-1214.py`, case `test/cases/s1426_no_temp_file_left.sh`.
+- Red-before-green: red because each arm's file is still in the run's TMPDIR after the gate has returned.

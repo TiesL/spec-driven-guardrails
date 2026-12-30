@@ -49097,3 +49097,187 @@ the copy's `config` is taken from anywhere but the untouched clone.
 
 **Effort:** design done here. Developer small (about 35 lines plus text). QA medium: the
 plants with their controls are most of the work.
+
+### A171 — Every temporary file of the epic traversal goes into the gate's buffer directory, which the gate removes after the traversal has ended, so a process that dies with a file still named leaves nothing behind (#1214; F66; S569; concerns A52's collector; blocks #1165) — Planning 2026-12-29
+
+Read at `d5fff69df1ae796cc4b0faa4d3812e0b6b739139`. [V] is read there or in the
+installed Python; [R] is reasoned from that code and not run. No case, suite or
+experiment was run for this entry.
+
+**Status: decided by addendum 1 below, which also lifts the Developer hold.** The
+text up to that addendum is the first Planning round, before the trace. Its
+"open" status, its hold and its closing paragraph are superseded.
+
+**First round: open.** Reading the code leaves one candidate creator. It does not
+explain the number of files (two), and no leftover has been matched to a creation,
+which #1214 AC1 asks for.
+
+**Candidate, not ruled out: a pool thread of the collector.**
+
+- [V] `lib/model-record-epic.py:271` (`Runner.process`) calls
+  `tempfile.TemporaryFile()` for every child process, with or without data.
+- [V] The `python3` on `PATH` here is `/usr/bin/python3`, Python 3.9 of the Command
+  Line Tools. macOS has no `O_TMPFILE`, so its `tempfile.py` creates a named file,
+  `tmp` plus 8 characters (`_mkstemp_inner`, line 251), runs Python code (`abspath`,
+  line 262) and only then unlinks it (line 616). The thread needs the interpreter
+  lock again before that unlink.
+- [V] A collector that fails prints its cause and calls `os._exit(1)` (`:914-918`).
+  It does not wait for its pool threads (`:524-526`). The main thread sets the
+  abort flag only when it sees the failure (`:240`), and a thread past the check at
+  `:263` goes on to create its file.
+- [R] A thread that is between create and unlink at that exit leaves an empty file
+  that no process holds. That matches the names, sizes and `lsof` results in #1214.
+
+**Ruled out by reading.**
+
+| Creator | Why not |
+| --- | --- |
+| The collector's main thread | It is the thread that calls `os._exit`, so it is not inside `process` then |
+| The supervisor (`:868-878`) | [V] One thread. It exits only after its one call has returned. The gate signals it only at the deadline (`model-record-gate.sh:389-393`), and the recorded runs of the whole case are shorter than one deadline |
+| The recognition helper | [V] `Recognition.process` feeds stdin through a pipe (`:555-560`) |
+| A SIGKILL from `kill_descendants` | [V] Its targets on this path are fake `gh` processes, which make no temporary file, and the gate's shell modes, which start no Python. The supervisor kills after the worker has exited |
+| The fixture and the fake `gh` | [V] `test/fixtures/epic-651.py` uses no `tempfile` |
+| `mktemp`, here-strings, the `gettempdir` probe | Other name shapes (`tmp.` plus 10, `sh-thd*`, 8 characters without `tmp`) |
+| #1165's `judge_leftovers` | [V] It lists the case's TMPDIR and creates nothing in it. The check is not at fault; A143 amendment 8 is unchanged |
+
+**Not explained.**
+
+- *Two files.* [R] In the arm `1200 aggregate REST-call budget` (15th of 16) the
+  call count is 5 after recognition, 10 after the release, epic, timeline and pull
+  reads, 109 after 99 candidates and 1198 after 99 times 11 child reads. The
+  pull-detail phase therefore admits one call before the 1200th raises, so this arm
+  predicts at most one file. In the last arm (`64 MiB aggregate response budget`)
+  all 12 candidate reads are submitted before the ninth large response fails, so it
+  predicts none. Eight judged runs left two files, and in both diagnostic runs the
+  two were born in the same second. Either this reading misses something or there
+  is another creator.
+- *Only at the end of the case.* [R] A file can be left only when a collector exits
+  while a thread is starting a call. The birth times point to the last two arms,
+  but do not show which.
+- *The kept-sandbox pair.* [V] In `lib/`, the gate, the fixture and `test/lib.sh`,
+  `TEST_KEEP_SANDBOX` changes only `sandbox_destroy`, after all arms. No code
+  difference reaches the collector. Timing or chance is not ruled out.
+
+**Evidence needed before the Developer may start.** A trace in a scratch copy of the
+tree, never committed, that records each `tempfile` name before the file is created
+(audit event `tempfile.mkstemp`: process, thread, helper mode, function) and each
+helper exit with its cause. It records nothing between create and unlink. S569 runs
+directly, each run with its own TMPDIR, up to 10 times, until at least two runs have
+left files. Each leftover is then matched to its records.
+
+| Outcome | Meaning |
+| --- | --- |
+| Every leftover was created in `process` by a `collect` process that has an `exit1` record | The candidate is established; the exit cause names the arm |
+| A creator has no exit record | That process ended another way, for example by a signal; the SIGKILL row above is wrong |
+| A leftover has no creation record | The helper did not create it; the candidate is refuted for that file |
+| No run leaves a file | Inconclusive. If tracing suppresses the leftovers, that goes to the maintainer (AC1) |
+
+A second Architect round then records the fix, its Seam (AC2) and the cases that
+must stay green, as an addendum to this entry. Until then nothing in `lib/` or
+`test/` changes for #1214.
+
+**AC consistency.** No AC is contradicted or narrowed. This entry holds AC1 as a
+condition on the start of Implementation.
+
+#### A171 addendum 1 — The traced cause, the fix, its Seam and what must stay green (#1214) — Planning 2026-12-29
+
+**Established.** The first round's trace was run at `d5fff69` ([result](https://github.com/TiesL/spec-driven-guardrails/issues/1214#issuecomment-8195162205)).
+Two of nine runs each left one file. Both were created in `Runner.process` by a
+`mode=collect` process, on a pool thread, 0.85 ms and 0.90 ms before that
+process's `exit1 REST call cap` (arm 15). That is H1: `os._exit(1)` ends a pool
+thread between the creation of the named file and its unlink. It meets AC1.
+
+**Still open.** Why the judged runs left two files and the traced runs one. By the
+call count, arm 15 admits one pool-thread creation at its end, and by reading the
+last arm leaves none. H3 is therefore not refuted for the second file, and H2 was
+not observed. The fix below does not depend on either answer for any creator
+inside the traversal.
+
+**Decision.** `supervise` in `lib/model-record-epic.py` sets `TMPDIR` in its own
+environment to its `root` argument, before it first creates a temporary file or
+starts a process. Nothing else changes: no line of `Runner`, no line of the gate.
+
+- [V] `root` is the gate's buffer directory (`model-record-gate.sh:359`, `:387`).
+  The gate waits for the supervisor and then removes that directory, on success,
+  failure and watchdog expiry (`:395-407`).
+- [V] Python's `tempfile` takes `TMPDIR` as its first candidate and reads it at
+  the first use. `-I` ignores only the `PYTHON*` variables.
+- [R] The supervisor's own file, the collector's (all threads), and any temporary
+  file that a descendant makes by the `TMPDIR` rule (a shell's here-string file,
+  `gh`) therefore lie in that directory.
+- [V] `:271` is the helper's only temporary file. The recognition step, which runs
+  before and outside this, feeds its children through pipes (`:555-560`).
+
+**Invariant.** No temporary file of the traversal outlives the gate run that made
+it, whether its creator returns, calls `os._exit` or is killed.
+**Violated when:** a process of the traversal creates a temporary file in a
+directory that the gate does not remove.
+
+**Where it does not hold.** Both are already so for the buffer directory itself,
+and no case here reaches them.
+
+- The gate shell is killed. The buffer directory stays, with the files now inside.
+- The watchdog's final `kill -KILL` takes the supervisor before it has killed the
+  worker's tree. A surviving worker can then write while the directory is removed.
+
+**Options weighed.**
+
+| Option | Own exit (H1) | External kill | Another creator | Cost and risk |
+| --- | --- | --- | --- | --- |
+| **Chosen:** the buffer directory, through `TMPDIR` | yes | yes | yes, in the traversal, if it follows `TMPDIR` | One line and a comment. The read loop, the 10 s limit, the 8 MiB and 64 MiB caps, the call budget and the stdin bytes are untouched |
+| A new directory that the supervisor makes and removes | yes | not of the supervisor | as above | A second lifecycle beside one that already exists |
+| The same `TMPDIR`, set in the gate | yes | yes | as above | Same effect, but edits a guard, and every case that runs the gate would need to stay green |
+| No named file: feed stdin through a pipe | yes | yes | no | macOS has no unnamed file, so a pipe written inside the bounded read loop, with its broken-pipe path. The child's stdin pipe also enters `kill_descendants`' pipe discovery. It touches the limits and caps |
+| Wait for the pool threads before `os._exit` | yes | no | no | The exit can wait for in-flight reads, so a cap cause can turn into a deadline |
+| Create the file inside the locked section, after the abort check | yes, on pool threads | no | no | Small, but leaves every kill route and the main thread's `SIGTERM` route |
+
+**Seam (AC2).** The existing copied tree: `Check.copied_tree(name, helper=...)` in
+`test/fixtures/epic-651.py`, which copies the gate and the helper and replaces
+text that occurs exactly once. The substitution adds, after the helper's
+`from urllib.parse import quote` line, a hook on `tempfile._mkstemp_inner`. In the
+chosen mode, after the real function has created the named file, the hook appends
+that path to a record file in the sandbox and then ends its own process. The
+unlink therefore never runs: no race, load or repetition. The hook also sets
+`tempfile._O_TMPFILE_WORKS = False`, so that Linux takes the named path too.
+
+Each arm is one gate run. It asserts that the record holds a path (the injection
+was reached) and that no recorded path exists after the gate has returned.
+
+| Arm | Where the process ends or the file is left | Verdict |
+| --- | --- | --- |
+| 1 | `collect`, on a pool thread, `os._exit(1)`: the traced mechanism | `unchecked` |
+| 2 | `collect`, on a pool thread, `SIGKILL` on itself | `unchecked` |
+| 3 | `supervise`, `SIGKILL` on itself: the supervisor's own file | `unchecked` |
+| 4 | No hook. A `gh` wrapper, on the traversal-only endpoint `issues/608/timeline`, leaves a file in `$TMPDIR` and records it | `pass` |
+
+All four are red on `d5fff69` and green with the fix. Arm 4 holds the property
+that separates this design from naming a directory in the one `TemporaryFile`
+call. The test lives in its own fixture and case file, loading `epic-651.py` as a
+module (as `hung-arm-1187.py` does), and QA assigns its scenario ID. It does not
+edit `epic-651.py`, `s569_exact_caps.sh` or `test/lib.sh`, and it does not rely
+on #1165's check.
+
+**Keep green.** These run the changed code or read its file:
+
+- every case that sources `epic-651-helpers.sh`: `s549` to `s574` (26 cases),
+  `s578` to `s584` (7) and `s588`;
+- `s407` (the bundled gate on a release head), `s1042` (copies the helper into a
+  guard bundle), `s408`, `s960`, `s534`, `s544` and `s548` (read the helper's
+  text);
+- the new case, and `./check --no-tests`.
+
+The other bundle cases copy the helper byte for byte and never reach `supervise`.
+
+**For AC3.** The fix changes neither the runner, the case, the leftover check nor
+a fixture. [V] Of those, `test/fixtures/epic-651.py` alone differs between
+`56fe739` and `d5fff69`. A fixed tree made by merging the fix into `56fe739` keeps
+the baseline's blobs, so the baseline can be reused. A leftover on the fixed tree
+would come from outside the traversal or ignore `TMPDIR`, and goes back to the
+Architect.
+
+**AC consistency.** No AC is contradicted or narrowed. AC5 holds: the cleanup is
+by the gate, which owns the creating processes; #1165's check, the runner and the
+case are unchanged.
+
+**Effort:** Developer small (one line and a comment). QA small (one fixture, one
+case, four arms).

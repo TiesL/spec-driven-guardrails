@@ -869,6 +869,9 @@ def supervise(gate, number, root, remaining):
     # The outer deadline covers shell parsing too. Keep every output private
     # until the worker has completed successfully. Kill all descendants on
     # timeout, including subprocesses started in their own REST groups.
+    # A171: a process can end with a temporary file still named. Keep them all
+    # in the buffer directory, which the gate removes after the traversal.
+    os.environ['TMPDIR'] = str(root)
     r = Runner(gate, remaining)
     rc, raw, err = r.process(['bash', gate, '--epic-worker', str(root), number, str(remaining)], limit=remaining)
     if rc:

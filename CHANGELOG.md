@@ -13,6 +13,10 @@ point.
 
 ## Unreleased
 
+- #1214: The epic release check no longer leaves empty `tmp` files in `TMPDIR`
+  when one of its processes ends between creating and removing one. Its
+  temporary files now go into the gate's own buffer directory, which the gate
+  removes. Nothing changes for adopters.
 - #1199: S942 and S923 no longer assume that `verify` reaches the slow read
   within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
   then 48 s) until that read was requested, and S923 now checks that it was. A
