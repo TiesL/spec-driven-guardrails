@@ -13,7 +13,6 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1165: A test case of this repository that leaves something in its `TMPDIR`,
   or a path it made through `mktemp` that still exists when it ends, now turns
   that case and the run red. `test/run.sh` puts a `mktemp` of the case's own
@@ -22,12 +21,10 @@ point.
   With that report in place, S1109 no longer runs the #1065 cases a second
   time, S274 calls `check` three times instead of 18, and S1096's `check` runs
   skip shellcheck. Nothing changes for adopters.
-=======
 - #1214: The epic release check no longer leaves empty `tmp` files in `TMPDIR`
   when one of its processes ends between creating and removing one. Its
   temporary files now go into the gate's own buffer directory, which the gate
   removes. Nothing changes for adopters.
->>>>>>> origin/main
 - #1199: S942 and S923 no longer assume that `verify` reaches the slow read
   within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
   then 48 s) until that read was requested, and S923 now checks that it was. A
