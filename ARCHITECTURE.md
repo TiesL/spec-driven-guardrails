@@ -47267,13 +47267,17 @@ write them now, without the word "accepted".
 **1. The sandbox keeps the runner's user and group.** The finding is right. `unshare --net`
 separates internet connections and abstract local sockets. It does not separate a local
 socket that is a file, and the tool runs as the user that owns the runner's files. So a
-package that sets out to escape has two ways:
+package that sets out to escape has three ways (the third was added by addendum 5):
 
 - *A service on the runner that has a network:* the resolver, the system D-Bus, and Docker
   if the runner's primary group may use it. Which of these are open on this image is
   (recalled), not read.
 - *A file of the runner's user that is used after the scan, outside the sandbox.* The log
   shows such a step: the checkout's clean-up runs `git` in the working copy.
+- *A file of the runner's user that the trial itself uses later in the same step*
+  (addendum 5, #1217). The acceptance of this way is Decision 239 as extended by Decision
+  242. It ends on the same conditions: the scanner starts blocking merges, stays after the 20
+  pull requests, gets a secret or more rights, or is used on a private project.
 
 *Recommendation: keep the chain, and name the limit wherever the block is claimed.*
 
@@ -47348,9 +47352,11 @@ tried. It only says that no attempt was seen.
 *Must stand beside them in `docs/threat-model.md`:*
 
 - The block does not cover services on the runner that are reached through a local socket, or
-  files of the runner's user that a later step uses. A package built to escape could send
-  something out that way, and the run would not show it. (If the maintainer chooses closing,
-  this is replaced after a run has shown the new chain.)
+  files of the runner's user that are used later: by the trial itself in the same step (added
+  by addendum 5), or by a later step. A package built to escape could send
+  something out that way, and the run would not show it. The acceptance is Decision 239, as
+  extended by Decision 242 to the trial's own use, with the end conditions in point 1. (If the
+  maintainer chooses closing, this is replaced after a run has shown the new chain.)
 - Attempts by compiled code, by start-up code of a package, by a new Python process that the
   hook does not see start, and by a child process with its own error output are not seen. A
   `done` run says that no attempt was seen, not that there was none.
@@ -47502,6 +47508,172 @@ point 3, says again that `security-review` is optional, or leaves S1376 out of T
 with conflict markers reaches the pull request branch.
 
 **Effort:** QA small, Developer small, Reviewer small: the section against S1377, line by line.
+
+#### A152 addendum 5 — The stated limit also covers a file that the trial itself uses later in the same step; the pin check refuses any text that pip could read differently; a file the tool leaves out of a complete scan is named as a limit in the document (#1217; Decisions 239 and 242; deferred lows of PR #1206) — Planning 2026-12-30
+
+[V] is read at b3b9f4f. (recalled) is as in A152. Nothing of the trial, the tool or pip was
+run.
+
+**Status.** Point 1 only makes the texts match Decisions 239 and 242. Points 2 to 4 go beyond
+a correction, so the manager sees them before QA writes scenario text from them.
+
+**Why here.** Every point changes a rule or a limit of A152, and nothing new gets a structure
+of its own. A reader of the trial finds it in one place. A172 and A173 stay unused.
+
+**1. The limit (AC1).** Addendum 3 points 1 and 3 are amended in place, because someone who
+reads only those must not think that a later step is the only user. The rest of addendum 3
+stands.
+
+- *The route in the finding.* [V] `trial.py` looks `sudo` up through the step's `PATH` at every
+  start of the sandbox, and that lookup happens outside the namespace. The tool gets the same
+  `PATH`. If a directory on it that the runner's user may write comes before `sudo`'s own, a
+  package can put a program named `sudo` there, and the next start runs it with a network.
+  That the hosted image has such a directory is (recalled). No run has shown it, and no text
+  may say or suggest otherwise.
+- *The consequence is said too.* Such a package could also write the reports that follow, so
+  the run could still end in `done`. The accepted finding says this. Leaving it out would make
+  the limit look smaller than what was accepted, so it widens nothing.
+- *Other files under the same words.* [V] The runner's user can also write `launch.py` and the
+  installed environment, which later starts use inside the namespace. A changed one could
+  falsify a report. That start still has no usable interface, so it adds no way out of its
+  own. Neither the finding nor Decision 242 names these files. The document states the limit
+  in general words and does not list them.
+
+*The bullet in `docs/threat-model.md`*, up to its unchanged last sentence on when the
+acceptance ends:
+
+> The block does not cover services on the runner that are reached through a local socket, or
+> files of the runner's user that are used later: by the trial itself in the same step, or by a
+> later step. The tool keeps the runner's user and group. A package built to escape could send
+> something out that way, and the run would not show it. Through a file that the trial itself
+> uses, it could also write the reports that follow, so the run could still end in `done`. The
+> maintainer accepted this limit (Decision 239, extended by Decision 242 to the trial's own use
+> in the same step).
+
+The text at the top of `launch.py`, the `Sandbox` text in `trial.py` and S1373's "Not asserted"
+name both users: the trial itself later in the same step, and a later step. S1377 asks for both,
+for the consequence and for both decisions. The workflow comment and the changelog entry of
+#1171 point to the document and stay as they are.
+
+**2. The pin check (AC2).** `read_pin` reads the bytes of `pin.txt`. It ends in `pin is not well
+formed` if they hold
+
+- any byte other than printable ASCII (space to `~`) and `\n`, or
+- `coding` followed directly by `:` or `=`, anywhere in the file.
+
+The line check that follows is unchanged and works on those same bytes.
+
+*Why this is enough.* [V] Two local copies of pip, 21.2.4 and 26.0.1, were read as text. Both
+split with `splitlines()`. Both choose the encoding from a byte order mark, then from a comment
+that matches `coding[:=]` in the first two lines, then a default. So the encoding route is real,
+which the finding had only from memory. In printable ASCII with `\n`, `splitlines()` and a split
+at `\n` give the same lines, there is no byte order mark, and UTF-8 or the runner's locale read
+the same text. Only a declared encoding such as UTF-7 could still turn plain ASCII into a line
+end, and the second rule refuses that. The runner's own pip was not read.
+
+*Within Decision 2's form.* The file, its lines and its one hash per line do not change. "Comments
+may be present" now reads: in printable ASCII, without an encoding declaration. A tab or an
+accented letter in a comment is refused as well. That errs to the safe side, and the committed
+file holds neither [V]. It is about four lines of code, so the smallest-change bound is met and
+nothing is left open.
+
+*One existing reason changes:* a file that is not UTF-8 ended in `pin not readable` and now ends
+in `pin is not well formed`, as AC2 asks for text that hides behind an encoding. No case asserts
+the old reason [V].
+
+*For QA, in S1372, without a new ID.* Rows that are red now: a comment with a well-formed pin
+behind each of `\r`, `\x0b`, `\x0c`, `\x1c`, `\x1d`, `\x1e`, `\x85`, U+2028 and U+2029; one with an
+option line behind such a character; and `# coding: utf-7` in the first and in the second line,
+with a pin behind `+AAo-`, which is a line end in UTF-7. Each ends in exactly that reason and
+starts nothing. The good scratch pin, which has a comment, stays the accepted twin. That the
+committed `pin.txt` is accepted is read from the trial's run on the pull request, which must pass
+the install; no case uses the committed pins.
+
+*Rejected.* (a) `splitlines()` in the check: it leaves the encoding route. (b) Doing the same
+decoding as pip: a copy of pip's rules that must follow pip. (c) Giving pip a cleaned copy: what
+is installed would no longer be the reviewed file.
+
+**3. A file the tool leaves out of a complete scan (AC3): the document says so.** One bullet under
+"What a run cannot show":
+
+> The tool can leave out a file other than `SKILL.md` and still call its scan complete. Such a
+> file does not count as a gap, and no line names it unless it is missing from the tool's list of
+> files (`not read file=<path>`). So `done` with `reported-gaps=0` does not show that every file
+> was read.
+
+| Route | For | Against |
+|---|---|---|
+| **Chosen:** the document | True of the script as it stands [V], and the reading R17e says that an exclusion alone leaves a scan complete. One bullet, no code | The reader learns that it can happen, not in which run or for which file |
+| The run's output | Names the file | A new line form or a new kind of gap; reverses addendum 2 point 2 and an assertion of S1375; how often the tool excludes a file as a matter of course is unread, so the lines could be noise; and the output would change halfway through the count of 20 |
+| A reading of the pinned source | Would close the finding if the case cannot occur | R17b and R17e already point the other way, so another reading would probably not close it |
+
+Good enough here (D143): the trial blocks nothing, and for `SKILL.md` the same signs end the run.
+If the trial is to block or to stay, this choice is looked at again. Addendum 2 point 2, S1375 and
+every output line stay as they are. S1377 asks for the bullet.
+
+**4. S1376 without wording checks, and without "credential-free" (AC4, AC6).** This carries out
+addendum 4 point 6. The section "What the comments and the changelog claim" leaves the case, with
+the sentence about it in the case header and the scenario's amendment on it. QA records the group
+of each of the four texts. The proposal is group A: they describe, and no agent acts on them.
+
+S1377 lacks part of what the assertions held [V]. QA adds the right-hand column:
+
+| Removed assertion | S1377 today | To add |
+|---|---|---|
+| No "no network" or "the kernel blocks it" without the limits of the block, in the three comments | has it | the wider limit of point 1 |
+| Nothing says that the first, every or any attempt ends the run without saying what the hook sees or does not | "every attempt or program start" | the first and any attempt |
+| Nothing says that the job, or every step, has no token or credential | the document and the workflow comment only | the texts in `launch.py` and on `Sandbox`; the word credential |
+| `CHANGELOG.md` has an entry for #1171. A sentence there that says "without a network" is about the scan, or the entry names the download from PyPI. An entry that says it points to `docs/threat-model.md` | nothing | all of it |
+
+*No longer covered by a test, from AC4:* nothing turns red when an edit of one of the three
+comments drops the limit beside a claim of the block, says that every attempt ends the run, or
+says that the job has no token; or when the changelog entry goes, claims more, or loses its
+pointer. Only the Review of that edit can see it, as addendum 4 point 2 accepts for the document.
+
+*From AC6:* nothing. No assertion reads the title or the case header. Still tested by S1376:
+`contents: read` alone, `persist-credentials: false`, and no `env:`, secret, `github.token` or
+expression. The new title says "with a read-only job", as S1359's does.
+
+The chain, the control and the hook (S1373), the `type=` lines (S1374) and the statement (S1379)
+keep their tests.
+
+**5. The section heading (AC5).** It says that the scan runs in a network namespace without a
+usable interface, instead of "without a network", and names addenda 1 to 5. The title of A152
+stays as history (addendum 3 point 4).
+
+**Files.**
+
+| Role | Files |
+|---|---|
+| QA | `TEST-SCENARIOS.md` (the section heading, S1372, S1373, S1376, S1377); `test/cases/s1372_skillspector_trial_install.sh`; `test/cases/s1376_skillspector_trial_workflow_pins.sh` |
+| Developer | `.github/skillspector/trial.py` (`read_pin` and the `Sandbox` text); `.github/skillspector/launch.py` (the text at the top only); `docs/threat-model.md` (the two bullets); `CHANGELOG.md` (one entry for #1217) |
+
+No change to `pin.txt`, the snapshot, the workflow, the fixture, `PRD.md` or `CHANGES.md`. No new
+scenario ID is needed, so S1427 to S1430 stay unused.
+
+**Required checks (OR48(2)).**
+
+- *QA:* S1372 (the new rows red, all others green), S1376, S1296, S1297,
+  `check-scenario-file-sync.sh`, `check-traceability.sh`.
+- *Developer, on the head to be promoted:* `./check --no-tests`, which D6 requires; S1372, S1373,
+  S1376 and S1379; S1350 for the document; S284, S286 and S1191 for the changelog. S1374, S1375 and
+  S1378 meet the change only through a good pin, which S1372 covers; CI runs them.
+- *On the pull request:* the trial's run ends in `done` or `done but incomplete` with `skills=`
+  equal to the number of directories under `skills/`.
+
+**AC consistency.** None contradicted or narrowed. AC2's falsifying check speaks of a comment line;
+the rule here also covers the wider check in the finding, "whichever line end or declared encoding
+carries that line". AC7 needs nothing here.
+
+**Violated when**, added: a text names a later step as the only user of the runner's files, calls
+more accepted than Decisions 239 and 242 do, or presents the image's `PATH` as shown by a run; a pin
+file with another byte or an encoding declaration reaches pip; the bullet of point 3 is missing while
+the output does not name such a file; or a claim in the table of point 4 is held by neither a case nor
+S1377.
+
+**Effort:** Architect small (this entry). QA small: about twelve rows, one block removed, five texts.
+Developer small: about four lines of code, two comments, two bullets, one entry. Reviewer small, but
+security-related: point 1 against the two decisions, word by word.
 
 ### A150 — Case timings are a file the runner writes on request; the shard report runs in a workflow of its own after `CI macOS`, so it is never a check on a pull request (#885; epic #899; F43; supersedes A86's source for the weights) — Planning 2026-12-26
 
