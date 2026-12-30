@@ -13,6 +13,12 @@ point.
 
 ## Unreleased
 
+- #1219: When the worker of the epic release check fails, the merge gate now
+  names the failed step and how it ended (exit status or signal). The text that
+  the gate drops stays out of its output; it goes to a private file only when
+  `SDG_EPIC_ERROR_DIR` names a folder, as `local-macos-evidence.sh run` does
+  (`$HOME/Library/Logs/sdg-epic-errors`). The gate decides the same. Adopters
+  have nothing to do.
 - #1165: A test case of this repository that leaves something in its `TMPDIR`,
   or a path it made through `mktemp` that still exists when it ends, now turns
   that case and the run red. `test/run.sh` puts a `mktemp` of the case's own
