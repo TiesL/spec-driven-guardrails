@@ -263,12 +263,15 @@ snapshot.
 The block and the hook have limits:
 
 - The block does not cover services on the runner that are reached through a
-  local socket, or files of the runner's user that a later step uses: the tool
-  keeps the runner's user and group. A package built to escape could send
-  something out that way, and the run would not show it. The maintainer accepted
-  this limit (Decision 239). The acceptance ends if the scanner starts blocking
-  merges, stays after the 20 pull requests, gets a secret or more rights, or is
-  used on a private project.
+  local socket, or files of the runner's user that are used later: by the trial
+  itself in the same step, or by a later step. The tool keeps the runner's user
+  and group. A package built to escape could send something out that way, and
+  the run would not show it. Through a file that the trial itself uses, it could
+  also write the reports that follow, so the run could still end in `done`. The
+  maintainer accepted this limit (Decision 239, extended by Decision 242 to the
+  trial's own use in the same step). The acceptance ends if the scanner starts
+  blocking merges, stays after the 20 pull requests, gets a secret or more
+  rights, or is used on a private project.
 - Attempts by compiled code, by start-up code of a package, by a new Python
   process that the hook does not see start, and by a child process with its own
   error output are not seen. A `done` run says that no attempt was seen, not
@@ -335,6 +338,10 @@ source at the pinned version. No run has shown them.
   the time ran out. That skill is then shown as incomplete, with the reason
   `runtime_limit`.
 - Two equal matches on one line can be counted as one.
+- The tool can leave out a file other than `SKILL.md` and still call its scan
+  complete. Such a file does not count as a gap, and no line names it unless it
+  is missing from the tool's list of files (`not read file=<path>`). So `done`
+  with `reported-gaps=0` does not show that every file was read.
 
 ### The tool's built-in lists
 

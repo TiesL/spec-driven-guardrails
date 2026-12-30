@@ -13,6 +13,12 @@ point.
 
 ## Unreleased
 
+- #1217: Follow-up on the SkillSpector trial (#1171). The stated limit of its
+  network block now also names a file that the trial itself uses later in the
+  same step. The pin check refuses a `pin.txt` that holds anything but printable
+  ASCII and line feeds, or an encoding declaration. `docs/threat-model.md` now
+  says that the tool can leave a file other than `SKILL.md` out of a scan that
+  it calls complete. Nothing changes for adopters.
 - #1214: The epic release check no longer leaves empty `tmp` files in `TMPDIR`
   when one of its processes ends between creating and removing one. Its
   temporary files now go into the gate's own buffer directory, which the gate
