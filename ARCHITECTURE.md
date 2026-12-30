@@ -49454,9 +49454,17 @@ case are unchanged.
 **Effort:** Developer small (one line and a comment). QA small (one fixture, one
 case, four arms).
 
-### A174 — A failed epic worker is reported with its step, its exit status or signal and its own message; the supervisor limits and cleans that text before it writes it (#1219; F66; amends A89 addendum 1's "`supervise()`" bullet; RESERVED-PROTECTION EDIT for S593) — Planning 2026-12-30
+### A174 — A failed epic worker is reported with its step and its exit status or signal only; its full error text goes to a private file, and only when `SDG_EPIC_ERROR_DIR` names a folder (#1219; F66; D246; amends A89 addendum 1's "`supervise()`" bullet; one variable added to A83's suite environment; RESERVED-PROTECTION EDIT for S593) — Planning 2026-12-30
 
-Read at `262527fb63423319c9195fc68f2de48b37edf59b`. [V] is read there; [R] is
+**Amended in place on 2026-12-30 by D246** ("option 3"). The first version (commit
+`863f588`) showed the worker's message in the public output after cleaning it. The
+maintainer chose to show no message at all. The entry is rewritten, not followed by
+an addendum, because it is not on `main` and nothing was built from it: a reader
+should find one design, without the dropped cleaning rules. The gate's change is the
+same as in the first version.
+
+Read at `262527fb63423319c9195fc68f2de48b37edf59b`, and #1165's runner at
+`a2aa3f1dd98527c50df0539e95dca9dfbb0c6ce0`. [V] is read there; [R] is
 reasoned from that code and not run; [M] is the maintainer's. No case or probe was
 run for this entry. The gate is `skills/pre-merge-review/model-record-gate.sh`, the
 helper is `lib/model-record-epic.py`.
@@ -49479,66 +49487,105 @@ as before. If the file cannot be written, the worker still exits 1 and the step 
 reported as unknown. `supervise` accepts only one of the three names and a number of
 at most three digits; anything else also counts as unknown, never as an error.
 
-**Decision 2 — `supervise` writes at most two lines for a failed worker.** First the
-worker's own cause line, if there is one, then the summary. The order is as today.
+**Decision 2 — The public output holds fixed words and numbers, never error text.**
+`supervise` writes the worker's cause line if there is one, then the summary. The
+order is as today.
 
 | Line | Form |
 | --- | --- |
-| Cause | `epic traversal incomplete: <cause>`: the last stderr line of the worker with that prefix |
-| Summary, step known | `epic traversal incomplete: worker failed: step <step>, exit status <n><end>` |
-| Summary, worker ended by a signal, no step known | `epic traversal incomplete: worker failed: ended by signal <n> (<name>), no failed step known<end>` |
-| Summary, other status, no step known | `epic traversal incomplete: worker failed: exit status <n>, no failed step known<end>` |
+| Cause | `epic traversal incomplete: <fixed cause>` |
+| Summary, step known | `epic traversal incomplete: worker failed: step <step>, exit status <n>` |
+| Summary, worker ended by a signal, no step known | `epic traversal incomplete: worker failed: ended by signal <n> (<name>), no failed step known` |
+| Summary, other status, no step known | `epic traversal incomplete: worker failed: exit status <n>, no failed step known` |
 
 - A step status above 128 whose remainder is a known signal gets
   ` (128+<n>, as for <name>)` after it, for example `(128+9, as for SIGKILL)`.
-- `<end>` is `; message: <text>` when the worker wrote any other text on stderr,
-  otherwise `; cause above` when there is a cause line, otherwise `; no message`.
-- When a step is known, the worker's own status 1 is not mentioned.
-- The message is everything on stderr except the cause line. It includes bash's own
-  notice about a killed child, which carries a line number. Text that a step writes
-  to stdout is not reported: that is partial output.
-- The summary starts with the known prefix, so unprefixed text reaches the gate's
-  stderr inside a line of known form.
+- *The helper's own causes stay byte for byte*: `deadline`, `subprocess timeout`,
+  `response cap` and the others. They are the exceptions of exactly the type
+  `Incomplete`. All their texts are fixed words in the helper [V].
+- *A cause with text from elsewhere is no longer public.* Today the text of a
+  `FetchError` (what `gh` printed) or of any other Python exception is copied too [V].
+  In the modes `supervise`, `collect` and `manifest` such an exception now gives the
+  fixed line `epic traversal incomplete: cause not shown`. The helper prints its
+  `repr` on a line of its own without the prefix. `repr` keeps it on one line, so text
+  inside it cannot pass for a cause line.
+- `supervise` writes only the worker's lines with the prefix, split at line feeds.
+  Other text does not even reach the buffer file that the gate searches, so a NUL
+  byte there cannot hide a cause, and a missing last line end cannot hide the summary.
+- When a time limit or an error stops the supervisor itself, no step has ended. Then
+  there is only the cause line, as today.
+- The gate's own lines (`deadline (whole-evaluation watchdog)`, `watchdog failed`,
+  the warning, stdout) do not change. Neither do the recognition step and the success
+  path: they are not a failed worker.
+- The lines are the same with and without the folder, and they do not name it.
+- No length rule is needed. A cause line and a summary line together stay under 250
+  characters [R], so both fit the 600 that a FAIL line shows (AC4).
 
-**Decision 3 — One place removes sensitive text: the supervisor, before it writes.**
-On a failure, every text that `supervise` writes has passed the steps below. That
-covers the cause line, the message, and the text of any exception that ends the
-supervisor itself. The gate's other lines are fixed text. The recognition step and
-the success path are out of scope and do not change.
+**Decision 3 — The full text goes to a private file, off by default.** The setting is
+the environment variable `SDG_EPIC_ERROR_DIR`, an absolute folder path. Unset, empty
+or relative means no file. `supervise` alone reads it, after the worker has ended.
 
-1. *Remove.* Work on the whole text, before it is split or cut. Replace by
-   `[removed]`, longest value first:
-   - each environment value, without surrounding white space, of 8 characters or
-     more. The environment is the one that the supervisor was started with, read
-     before `supervise` replaces `TMPDIR`; the buffer directory is added to it;
-   - `HOME` and its resolved form, at any length, when it is an absolute path other
-     than `/`, without a trailing slash;
-   - for a value that starts with `/`, also everything up to the next white space,
-     so a path below it goes with it;
-   - then GitHub token forms: `gh`, one of `p o u s r`, `_`, or `github_pat_`,
-     followed by any run of letters, digits, `_`, `.` and `-`.
-2. *Make plain.* Control characters and line ends become a space, any other
-   character outside printable ASCII becomes `?`, and runs of spaces become one.
-   Lines are told apart before this, to find the cause line.
-3. *Cut.* A longer text keeps its start and its end, with ` ... ` between them.
+- *When:* a failed worker, and an exception outside `Incomplete` in the supervisor
+  itself, for example a refused fork. Not when a time limit ended the worker: then the
+  fixed cause says all there is. A passing run writes nothing.
+- *Content:* the UTC time, the PR number and the summary on the first line, then the
+  worker's stderr as it is, in the bytes it had (for the supervisor's own error: the
+  words `cause not shown`, then its `repr`). No cleaning and no cut; the 8 MiB
+  response cap of `process()` bounds it. A cleaned private file would lose what it is
+  for.
+- *Name:* `epic-worker-<UTC time>-<process id>.log`. Nothing from the error, the PR
+  title or a path is in it.
+- *Private:* the file is made with mode 600, whatever the umask, and only if no file
+  or link of that name exists. A missing folder is made with mode 700; it is made only
+  when there is something to write.
+- *Outside a repository:* the folder is resolved first. If it or a parent holds
+  `.git`, nothing is written.
+- *Ten files are kept.* After a write, older files of exactly this name form are
+  removed. Other names are never touched.
+- *A failure changes nothing.* Every step, the removal included, stands in one block
+  that catches every exception and says nothing. The verdict is `unchecked` before the
+  block starts, and the exit status stays 1. The block runs inside the 120 seconds: a
+  folder that hangs meets the gate's watchdog as any other step does.
 
-Values are compared in the decoding that the worker's stderr gets (UTF-8 with
-`surrogateescape`), so bytes that are not UTF-8 raise no error.
+**Decision 4 — Who sets the folder.** No workflow file and no default does.
 
-**Decision 4 — Lengths.** The message is at most 200 characters, the summary line
-310 and the cause line 280. With the line end between them that is at most 591, so
-both fit the 600 characters that a FAIL line shows (AC4). The step and the status
-stand before the message and are never cut. Both ends are kept because the useful
-part of a traceback is its last line, and a step's own message comes before bash's
-notice. A one-line message of up to 90 characters is therefore always whole.
+- *The local full run:* `local-macos-evidence.sh run` starts the suite with a cleaned
+  environment [V], so the caller's shell cannot pass the variable. `suite_env` adds
+  one argument with the caller's `$HOME/Library/Logs/sdg-epic-errors`, or an empty
+  value without a `HOME`. The script does not make the folder: S1385 asserts that a
+  passing run makes nothing in `$HOME/Library` [V]. `--help` names variable and folder.
+- *A run by hand* (`test/run.sh`, `./check`, or the gate itself): whoever starts it
+  sets the variable in the shell. `test/run.sh` passes its environment on [V], so it
+  does not change, and neither does #1165's version of it.
+- *GitHub:* no workflow sets it [V], so hosted runs write no file.
+- *The evidence record does not change.* Its `environment` keys are compared exactly,
+  so a new key would refuse every existing record [V]. The variable cannot affect a
+  passing result, and the record names the script's own blob, which shows it. A83's
+  list of the suite environment gains this one variable.
+
+**Test runs.**
+
+- *Survival:* the path is absolute and lies outside the case's sandbox, `HOME` and
+  `TMPDIR`. The case and the runner remove only their own directories, so the file
+  stays.
+- *#1165's leak report* judges a case's `TMPDIR` and the paths made through `mktemp`
+  [V]. The file is neither: Python opens it, elsewhere. S1426, which lists its own
+  `TMPDIR`, is not touched either.
+- *Failures on purpose:* S569 to S574 plant far more than ten failures. They would
+  push out the one file that is wanted. So `Check.run` in `test/fixtures/epic-651.py`
+  drops the variable for an arm that expects `unchecked`, if it still has the value
+  that the case inherited. A driver that sets a folder of its own keeps it. The S571
+  arm that failed expects a pass, so it writes its file.
 
 **Why these choices.**
 
 | Question | Chosen | Not chosen, and why |
 | --- | --- | --- |
-| Redact, allow-list or cut | Remove, then cut | An allow-list of known messages fails AC3: the unknown message is the one wanted. Only a cut leaks. Cutting first can leave part of a secret that no longer matches |
-| Where | The helper's `supervise` | In the gate: string work on arbitrary bytes in Bash 3.2, inside a guard. In both: two copies of one rule |
-| Minimum of 8 characters | Yes | Without it, `SHLVL=1` or `LANG=C` would remove the exit status or single letters. The check of AC6 plants 20 or more |
+| Public message | None (D246) | Cleaning and cutting: a rule that must know every secret, about 45 lines, for text that the file now holds whole |
+| Outside causes | One fixed line | Keep them: `gh` and Python text stays public. Print the exception's type: more than D246 allows |
+| Where the file is written | The helper's `supervise` | The gate: more pinned lines in a guard. The test runner: it never sees the worker's text |
+| Setting | An environment variable | A default folder: not off by default. A file in `HOME`: test cases have their own `HOME` |
+| Who makes the folder | The helper, when it writes | The evidence script: breaks S1385 |
 | Step status | A file in the buffer directory | A line on stderr would mix with the step's text and need parsing. The worker's exit status alone cannot name the step |
 | Without a gate edit | No | Running each step under a second process in the helper would leave the gate alone, but misses a step that never starts (status 126 or 127) or whose outer process is killed, and it changes the process tree that the kill logic owns. A `BASH_ENV` trap would reach every nested shell |
 
@@ -49589,41 +49636,59 @@ A171 addendum 1. A substitution at the helper's `elif mode == 'collect':` or
 `elif mode == 'manifest':` line plants the failure: write given bytes, then exit
 with a code, send a signal to itself or to its parent (the worker), raise
 `Incomplete`, or print an unknown row. The planted bytes come from a file, so a
-planted token is in no environment variable. `epic-651.py` is not edited: the new
-driver loads it as a module.
+planted token is in no environment variable. The new driver loads `epic-651.py` as a
+module; that file changes only in `Check.run`, as said under "Test runs". S1434 uses
+the fixture class of `test/fixtures/lme-857.py`, as S1384 does.
 
 | Scenario | Arms |
 | --- | --- |
-| S1431: the failure is named (AC1-AC4) | `collect` and `manifest` exit 7 and write nothing; an unknown row; `collect` kills itself; `collect` kills the worker; a plain message with exit 7, and the same with SIGKILL; a long traceback, which keeps its last line and the lengths of decision 4; NUL, escape and non-UTF-8 bytes beside plain words; a raised `Incomplete('deadline')`, whose exact line is still there with `; cause above`; the S571 arm "timeline-only candidate HTTP 404", expected to pass, whose recorded FAIL text holds step, status and message; a run without a plant that passes with empty stderr |
-| S1432: the report does not leak (AC6) | The three planted strings beside plain words, once in a message and once in a raised cause; a token across the place of the cut; a three-character `HOME`; `HOME` empty and `/`; a short environment value that is also in the message and stays. Plain words survive in every arm |
+| S1431: the failure is named (AC1, AC2, AC4, AC5) | `collect` and `manifest` exit 7; an unknown row; `collect` kills itself; `collect` kills the worker; text without a last line end, then exit 7; lines with NUL, escape and non-UTF-8 bytes, then a raised `Incomplete('deadline')`, whose exact line and the summary are both there; an exception outside `Incomplete` in the worker, and one in the supervisor; the S571 arm "timeline-only candidate HTTP 404", expected to pass, whose recorded FAIL text holds step and status; a run without a plant that passes with empty stderr |
+| S1432: nothing leaks (AC6) | A planted token, home path and environment value beside plain words, once as a step's stderr and once in a raised exception. Each runs without the folder and with it. No planted string and no plain word is in stdout or stderr, the two outputs are equal byte for byte, and without the folder no file is made anywhere in the arm's directories |
+| S1433: the private file (AC3) | The text whole and byte for byte after the summary; mode 600 and folder mode 700 under umask 0; the name form; eleven older files and some of other names: ten of the form stay, the others are untouched; the arm's `TMPDIR` empty and the file still there after the gate returns; no file for a passing run. No write, and the same output and exit status, for: a relative path, a folder in a repository, a path that is a file, a folder that cannot be written. Through `Check.run`: an arm that expects `unchecked` leaves an inherited folder empty, one that expects a pass and fails fills it |
+| S1434: who sets the folder (AC3) | `local-macos-evidence.sh run`: the simulated suite sees the folder below the caller's `HOME`; a passing run does not make it; the record's `environment` is as today; a value in the caller's shell does not reach the suite. No file in `.github/workflows/` names the variable |
 
-Every planted arm also checks exit 0 and the unchanged `role-play-unchecked:` line
-as the whole stdout. At the merge base S1431 is red on the missing step and status,
-and S1432 on the raised cause, which is copied as it is today.
+Every planted arm of S1431 to S1433 also checks exit 0 and the unchanged
+`role-play-unchecked:` line as the whole stdout. Every arm sets or clears the folder
+itself. At the merge base S1431 is red on the missing step and status, S1432 on the
+raised exception, which is copied as it is today, S1433 on the missing file and S1434
+on the unset variable.
 
 **Must stay green, assertions unchanged.** S549 to S574, S578 to S584, S588 and
-S1426 (they run the traversal); S1369 (gate scans); S400, S407, S408 and S1042
-(bundle); S192, S235, S534, S544, S548, S735, S960 and S980 (rules over the text of
-the two files). S415, S593 and S819, which runs S593, change only as said above.
+S1426 (they run the traversal); S1386 and S1387 (they load `epic-651.py`); S1369
+(gate scans); S400, S407, S408 and S1042 (bundle); S192, S235, S534, S544, S548,
+S735, S960 and S980 (rules over the text of the two files); S875 to S890, S1384 and
+S1385 (the evidence run). S415, S593 and S819, which runs S593, change only as said
+above.
 
-**Limits, accepted.** The removal knows whole values and GitHub token forms. It does
-not catch an environment value under 8 characters, a value that a step printed
-escaped, encoded or in pieces, another vendor's token that is in no environment
-variable, or home paths when `HOME` is empty or `/`. An environment value that equals
-ordinary words removes those words from the text, never from the step or status. An
-exit with 128+n cannot be told from signal n (accepted in AC2).
+**Limits, accepted.** Without the folder, a failure gives only step and status: the
+text that `gh` printed, for example a rate limit, is not shown and not kept. The file
+can hold secrets; mode 600 is its only protection, and the user's backups may copy it.
+A folder below a `HOME` that is itself a git repository is refused. A write that the
+watchdog or a full disk stops leaves a short file. Text that `gh` prints during
+recognition is still copied to the gate's stderr, as today: it is not a failed worker.
+An exit with 128+n cannot be told from signal n (accepted in AC2).
 
-**AC consistency.** AC1 to AC5 are met as written. AC5's "assertions unchanged" is
-about cases that exercise the traversal; S415 and S593 pin the gate's text. AC6 is
-met as its falsifier states it. Its sentence "must not contain a value taken from the
-environment" is narrowed to values of 8 characters or more, and for home paths to a
-`HOME` that names a directory other than `/`: read literally, `SHLVL=1` would forbid
-the exit status 1.
+**AC consistency.** AC1, AC2 and AC5 are met as written. AC5's "assertions unchanged"
+is about cases that exercise the traversal; S415 and S593 pin the gate's text. D246
+replaces AC3, AC4 and AC6 as the first version read them, so Product aligns them:
 
-**Violated when:** `supervise` writes worker or exception text that has not passed
-decision 3; text is cut before the removal; the worker exits with another status than
-before; the gate copies a line without the known prefix; or a time limit, a cap or a
-verdict changes for this item.
+- *AC3:* the message is not public. With `SDG_EPIC_ERROR_DIR` set to a usable folder,
+  the worker's whole stderr is in one private file there. Without it there is no file,
+  and no text anywhere. The local evidence run sets it; no workflow does.
+- *AC4:* the 600 characters of a FAIL line hold the cause line and the whole summary,
+  with step and status or signal. It asks for no message.
+- *AC6:* public output holds only fixed text, step names, numbers and signal names,
+  with and without the folder. The private file is not public output and is not
+  cleaned; it is readable by the user alone.
 
-**Effort:** design done here. Developer small (about 45 lines in the helper, 5 in the
-gate, one CHANGELOG bullet). QA medium: one driver, two cases, two pins.
+**Violated when:** text that is not fixed in the helper reaches the public output of a
+failed worker; a file is written without the setting, inside a repository, or readable
+by others; its name holds something from the error; a failed write changes the output,
+the verdict, the exit status or a time cap; a workflow sets the folder; the worker
+exits with another status than before; the gate copies a line without the known
+prefix; or a time limit, a cap or a verdict changes for this item.
+
+**Effort:** design done here. Estimated changed lines: helper about 55, evidence
+script about 6, gate 5 added and 3 removed, one CHANGELOG bullet. The first version
+had about 45 in the helper; the cleaning rules are gone, the file is new. Developer
+small. QA medium: two drivers, four cases, two pins, three lines in `Check.run`.
