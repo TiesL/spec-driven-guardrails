@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # S1109 — the leak witness is the runner's own report: a case that leaves something in its TMPDIR, or a path it made through mktemp, turns red, and so does the run (#1065 AC8, AC9; #1165 AC5; A108 addendum 1 D6; A143 amendment 8)
-# Covers: F1, F90
+# Covers: F1, F90, F117
 #
 # The scenarios of #1065 run once each as their own cases; this case does not run them again. It plants leaks in a copy
 # of the real harness and asks the copied runner to judge them, so that the report under test is the report that judges
