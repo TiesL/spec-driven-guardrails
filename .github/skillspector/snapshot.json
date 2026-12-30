@@ -1,0 +1,28 @@
+[
+  {
+    "id": "SDG-MADE-UP-PYPI-1",
+    "summary": "This entry is made up. It only shows that the offline route works.",
+    "affected": [
+      {
+        "package": {"ecosystem": "PyPI", "name": "sdg-made-up-package"},
+        "ranges": [
+          {"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "1.0.1"}]}
+        ]
+      }
+    ],
+    "database_specific": {"severity": "HIGH"}
+  },
+  {
+    "id": "SDG-MADE-UP-NPM-1",
+    "summary": "This entry is made up. It only shows that the offline route works.",
+    "affected": [
+      {
+        "package": {"ecosystem": "npm", "name": "sdg-made-up-package"},
+        "ranges": [
+          {"type": "SEMVER", "events": [{"introduced": "1.0.0"}, {"fixed": "1.0.1"}]}
+        ]
+      }
+    ],
+    "database_specific": {"severity": "HIGH"}
+  }
+]

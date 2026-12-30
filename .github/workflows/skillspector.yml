@@ -1,0 +1,31 @@
+name: skillspector-trial
+# Report-only trial of SkillSpector, static, on the skills this repository ships
+# (#1171, A152). The scan runs in a network namespace without a usable
+# interface; what that does not cover is in docs/threat-model.md. It blocks
+# nothing and must not become a required check. The job's token can only read:
+# the checkout uses it for the fetch and does not leave it on disk, and the scan
+# step gets none.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  skillspector-trial:
+    # Not ubuntu-latest: the pinned packages fit this image's Python only.
+    runs-on: ubuntu-24.04
+    # Above the steps' limits, so that a step limit always comes first.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - name: SkillSpector trial (report only)
+        continue-on-error: true
+        timeout-minutes: 10
+        # The echo covers a missing script or interpreter.
+        run: |
+          python3 -I .github/skillspector/trial.py || echo "::warning::skillspector-trial: did not run; packages are NOT checked against a real vulnerability database; a package without a finding is not shown to be safe"

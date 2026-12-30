@@ -26,7 +26,7 @@
 #   LOCAL_MACOS_EVIDENCE_TEST_LOCK_DIR        lock directory instead of the
 #                                             per-user one under /tmp
 #   LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS `run` wall deadline instead
-#                                             of 5400
+#                                             of 7200
 #   LOCAL_MACOS_EVIDENCE_TEST_NOW             `verify` clock (epoch seconds)
 #                                             for the 20-minute queue rule
 #   LOCAL_MACOS_EVIDENCE_TEST_VERIFY_DEADLINE_SECONDS
@@ -46,7 +46,7 @@ SCHEMA="sdg.local-macos-evidence/1"
 SUITE_PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
 IDENTITY_COMMAND="/bin/bash test/platform-identity.sh"
 SUITE_COMMAND="/bin/bash test/run.sh"
-DEFAULT_DEADLINE_SECONDS=5400
+DEFAULT_DEADLINE_SECONDS=7200
 DEFAULT_VERIFY_DEADLINE_SECONDS=45
 # Observed in the annotations of the jobs GitHub cancelled on 2026-12-02 (A83).
 RUNNER_PHRASE="job was not acquired by Runner"
@@ -98,7 +98,7 @@ run <pr-number>
   accepted (fails closed). Any other PR is refused with exit 2 after the PR
   lookup and before anything is cloned; nothing runs and nothing is posted.
 
-Duration: a full run takes about 45 minutes. A 90-minute wall timeout
+Duration: a full run takes 76 to 80 minutes. A 120-minute wall timeout
 covers clone through the suite; a timed-out or interrupted run leaves no
 record and must be redone. One run at a time per macOS user (8 GB Mac): a
 second run exits 75 while the lock exists.
@@ -1626,7 +1626,7 @@ fi
 [ "$(grep -c '' "$WORK/identity.out")" -eq 5 ] ||
   die 1 "the platform identity check did not print exactly five identity lines"
 
-echo "local-macos-evidence: $SUITE_COMMAND (about 45 minutes; output in $WORK/suite.out)" >&2
+echo "local-macos-evidence: $SUITE_COMMAND (76 to 80 minutes; output in $WORK/suite.out)" >&2
 suite_env "$WORK/suite.out" "$SUITE_COMMAND"
 SUITE_RC="$RC"
 log_command "$SUITE_COMMAND" "$WORK/suite.out" "$SUITE_RC"
