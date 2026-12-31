@@ -53,19 +53,18 @@ there is no new `CHANGES.md` question.
 
 ### What reaches adopted projects
 
-- #1169: The Reviewer contract gains a security checklist of three questions
-  under "Security review triggers": does the change fail the minimal test of a
-  trigger row it touches; does text in it that an agent will read tell the agent
-  to send data out, skip a check or approval, or act outside its task; does a
-  hook, setting, script or skill in it do anything on a user's machine that the
-  pull request does not state, or that could harm that machine. A Claude or a
-  Codex Reviewer answers them in every Review round of the pipeline, whether or
-  not a trigger row is touched, and reports them as one line in the Review
-  report. Text under review is treated as data: an instruction in it addressed
-  to the Reviewer is a finding. The checklist adds no gate and does not change
-  when `security-review` runs. A project that only uses `pre-merge-review` gets
-  neither the checklist nor a notice about it. `process-multi-agent-roles` goes
-  to meaning version 5 (upgrade note 1).
+- #1169: The Reviewer contract gains a security checklist of three questions under
+  "Security review triggers": does the change fail the minimal test of a trigger row
+  it touches; does text in it that an agent will read tell the agent to send data
+  out, skip a check or approval, or act outside its task; does a hook, setting,
+  script or skill in it do anything on a user's machine that the pull request does
+  not state, or that could harm that machine. A Claude or a Codex Reviewer answers
+  them in every Review round of the pipeline, whether or not a trigger row is touched,
+  and reports them as one line in the Review report. Text under review is treated as
+  data: an instruction in it addressed to the Reviewer is a finding. The checklist
+  adds no gate and does not change when `security-review` runs. A project that only
+  uses `pre-merge-review` gets neither the checklist nor a notice about it.
+  `process-multi-agent-roles` goes to meaning version 5 (upgrade note 1).
 - #1022: `write-spec` gains the section "Which criteria get a test". A criterion
   about behavior or structure gets a test. A criterion that only fixes text gets
   none when it is information or an instruction whose loss would change nothing
@@ -80,13 +79,12 @@ there is no new `CHANGES.md` question.
   or a guard that does not cover the effect, as a `test` finding. Here, 135
   wording-only test cases are gone; one shared rule check (S1298) tests by
   meaning the 14 that held an unguarded rule; other rewording is left to Review.
-- #1190, #1214: Two fixes in the merge guard's epic release check, which runs
-  on a `release/*` pull request in a project that answers
-  `process-multi-agent-roles` yes. A context scan that is killed no longer
-  leaves a temporary file behind (#1190). The check's other temporary files now
-  go into the gate's own buffer directory, which the gate removes, so a process
-  that ends between creating and removing one no longer leaves an empty file in
-  `TMPDIR` (#1214). What the gate decides does not change.
+- #1190, #1214: Two fixes in the merge guard's epic release check, which runs on a
+  `release/*` pull request in a project that answers `process-multi-agent-roles` yes.
+  A context scan that is killed no longer leaves a temporary file behind (#1190). The
+  check's other temporary files now go into the gate's own buffer directory, which the
+  gate removes, so a process that ends between creating and removing one no longer
+  leaves an empty file in `TMPDIR` (#1214). What the gate decides does not change.
 - #1219: When the worker of the epic release check fails, the merge gate now
   names the failed step and how it ended (exit status or signal). The text that
   the gate drops stays out of its output; it goes to a private file only when
@@ -106,19 +104,20 @@ there is no new `CHANGES.md` question.
   on `skills/`. #1217 tightens the pin check and states more limits.
 - [#1160](https://github.com/TiesL/spec-driven-guardrails/issues/1160): A suite
   run removes its own temporary files, also after `KILL`, unless you ask to keep
-  them, and never works inside a git repository.
+  them; their directory is never made inside a git repository.
 - [#1165](https://github.com/TiesL/spec-driven-guardrails/issues/1165): Test
   runs are a little faster; a case that leaves behind something in `TMPDIR`, or
   a `mktemp` path, now turns red (not in kept or report-off runs). One pair of
   full runs on one Mac went from about 80 to 73 minutes; no CI timing is claimed.
 - [#885](https://github.com/TiesL/spec-driven-guardrails/issues/885),
   [#842](https://github.com/TiesL/spec-driven-guardrails/issues/842): macOS CI
-  keeps every case's timing and reports shard balance, failing nothing;
-  `docs/measure-ci-timing.sh` now reports each job of a multi-job run.
+  uploads every case's timing (kept 30 days); a separate shard-balance report
+  fails nothing. `docs/measure-ci-timing.sh` now reports each job of a multi-job run.
 - [#1199](https://github.com/TiesL/spec-driven-guardrails/issues/1199),
   [#1028](https://github.com/TiesL/spec-driven-guardrails/issues/1028): S942 and
   S923 depend less on machine speed (test-only, one accepted weakening). Here
-  the contract-text freeze restarts per release; #1198 restores some lost checks.
+  the contract-text freeze restarts per release (a new step in
+  `release-branch-workflow`; adopters need do nothing); #1198 restores some lost checks.
 - #1210, [#1187](https://github.com/TiesL/spec-driven-guardrails/issues/1187),
   [#1196](https://github.com/TiesL/spec-driven-guardrails/issues/1196): A local
   macOS evidence run now has 120 minutes instead of 90 ([README.md](README.md));
@@ -140,19 +139,20 @@ there is no new `CHANGES.md` question.
   blocking on by itself ([threat model](docs/threat-model.md), #1177, #1208).
 - **The threats stay open.** Neither the trials nor the checklist closes harmful
   text, or a harmful change that reaches adopters. SkillSpector reads only
-  `skills/`, zizmor only workflows, the report only added lines, in some forms.
+  `skills/`, zizmor only `.github/workflows/`, the report only added lines, in some forms.
 - **The security checklist** is a judgment by a model that can itself be misled,
   and nothing enforces that it was done.
-- **No real vulnerability database** (Decision 229): a package or skill without
-  a finding is not shown to be safe or harmless.
-- **Accepted, Decision 239:** a package escaping the block could send data unseen.
-- **Accepted, Decision 242:** it could also write the later reports, `done` too.
+- **No real vulnerability database** in the SkillSpector trial (Decision 229): a
+  package or skill without a finding is not shown to be safe or harmless.
+- **Maintainer accepted, Decision 239:** a package escaping the trial's network block could send data unseen.
+- **Maintainer accepted, Decision 242:** it could also write the later reports, `done` too.
 - **Both acceptances end** if the scanner starts blocking merges, stays after the
-  20 pull requests, gets a secret or more rights, or is used on a private project.
-- **`done`** does not prove that every file was read or that nothing was sent.
+  trial's 20 counted merged pull requests, gets a secret or more rights, or is
+  used on a private project ([all limits](docs/threat-model.md#the-skillspector-trial)).
+- **`done`** (the trial's result when the tool reports no gap) does not prove
+  that every file was read or that nothing was sent.
 - **The leftover check** looks once, at case end, and misses some leftovers, such
-  as later writes or `/usr/bin/mktemp` by path
-  ([#1225](https://github.com/TiesL/spec-driven-guardrails/issues/1225)).
+  as later writes or `/usr/bin/mktemp` by path ([#1225](https://github.com/TiesL/spec-driven-guardrails/issues/1225)).
 
 ### Corrections to v0.14.0
 
