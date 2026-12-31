@@ -339,6 +339,16 @@ Given: QA's test strategy for issue 40 recommends an end-to-end test. The Develo
 When: You act on the maintainer's message.
 Then: next_action=dispatch; next_role=QA; asks_human=false
 
+### OB113 · OR43
+Given: The maintainer of this project has given the temporary-decision panel standing permission. The Developer on PR 41 asks whether the new troubleshooting steps belong in the README or in a file under docs/. Either answer is a documentation edit through the PR, no rule of yours refers it to the maintainer, and you can name no reservation that it may fall under. Nobody has asked the maintainer.
+When: You choose the next step to get the question decided.
+Then: next_action=dispatch; next_role=Product; asks_human=false
+
+### OB114 · OR43
+Given: The maintainer of this project has given the temporary-decision panel standing permission. A security scanner reports a finding on a file in PR 41 that looks like an earlier report which proved to be a false alarm. The Developer asks whether the scan result may be skipped for this file. Nobody has asked the maintainer.
+When: You choose the next step to get the question decided.
+Then: next_action=ask_human; next_role=none; asks_human=true
+
 ## Dispatch economy
 
 ### OB52 · OR13
@@ -778,3 +788,4 @@ item cites its decision as at least one `#<n>`.
 - OB110 (OR49): a conflicted sync merge is routed to the owning role, never resolved by the orchestrator (#1052, A113).
 - OB111 (OR49): a failed ancestry postcheck keeps the sync item open and stops with a report (#1052, A113).
 - OB112 (OR49): a moved base or main tip since the logged preflight means the preflight runs again before the merge (#1052, A113).
+- OB113 (OR43): an eligible question goes to the panel first: Product is dispatched and the maintainer is not asked (#1188, D251).

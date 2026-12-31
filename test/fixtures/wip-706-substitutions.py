@@ -24,7 +24,11 @@ AMENDMENTS_1022 = json.loads(Path(__file__).with_name('backlog-1022-substitution
 # only; the second link after the v0.14.0 restart, registered after #1022 because both carry SKILL.md. Its `old` text
 # occurs once in the base commit's SKILL.md and in no other pair, so it enters as a pair of its own.
 AMENDMENTS_1169 = json.loads(Path(__file__).with_name('backlog-1169-substitutions.json').read_text())['changes']
-AMENDMENT_CHAIN = ((1022, AMENDMENTS_1022), (1169, AMENDMENTS_1169))
+# #1188 (A178 as amended by A179; D251): the temporary-decision panel by default, pairs on OR43, five places of
+# SKILL.md, the inventory's OR43 row and the two behavior scenarios. Its paths share SKILL.md with #1022 and #1169, so it
+# registers after them; no `old` text of it lies in their pairs.
+AMENDMENTS_1188 = json.loads(Path(__file__).with_name('backlog-1188-substitutions.json').read_text())['changes']
+AMENDMENT_CHAIN = ((1022, AMENDMENTS_1022), (1169, AMENDMENTS_1169), (1188, AMENDMENTS_1188))
 
 
 def compose(path):
