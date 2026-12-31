@@ -49986,8 +49986,9 @@ medium: two drivers, four cases, two pins, three lines in `Check.run`.
 
 ### A178 — The temporary-decision panel by default: sort every question first, then convene the panel; the orchestrator's seat never settles a vote below the model floor; every choice is reported (#1188; F67, F68, F69; D231; follows A54; amends A54 D3's floor for one seat) — Planning 2026-12-31
 
-**Status: proposal.** The target is contract text, so only the maintainer can accept
-it. Nothing is built before the maintainer approves the blocks below. Read at
+**Status: accepted by the maintainer on 2026-12-31 as D251, as amended by A179**
+([record](https://github.com/TiesL/spec-driven-guardrails/issues/1188#issuecomment-8253347173)).
+The blocks below, as amended by A179, are the approved text. Read at
 `b4ff5560f9ceb1057683931140ca1dfab77d72c8`. [V] is read there, [R] is reasoned, [M] is
 the maintainer's to decide.
 
@@ -50288,8 +50289,10 @@ amendment lines, the chain pairs), Developer small, plus the one behavior run.
 
 ### A179 — The third panel seat always counts: a fresh QA votes when Product and Architect disagree, the orchestrator is third only when they agree (#1188; F67, F68; D251; amends A178 decision 3 and its places 3 and 4; amends A54 D3's membership) — Planning 2026-12-31
 
-**Status: proposal.** Contract text, so only the maintainer can accept it. It answers the
-maintainer's input on D251, which approved nothing. A178 is not edited: where the two
+**Status: accepted by the maintainer on 2026-12-31 as D251**
+([record](https://github.com/TiesL/spec-driven-guardrails/issues/1188#issuecomment-8253347173)).
+Contract text, so only the maintainer can accept it. It answered the
+maintainer's input on D251, and D251 then accepted it. A178 is not edited: where the two
 differ, this entry replaces it, and the rest of A178 stands as proposed. Read at
 `f60fe8f1e1ab440f4d3a57795a173b04d26dbec5`. [V] is read there, [R] is reasoned.
 
