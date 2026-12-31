@@ -13,6 +13,9 @@ point.
 
 ## Unreleased
 
+- #1223: When S1095's check of a stopped run, or its setup on that run's ledger,
+  fails, the case now also prints the runner's error type and the ledger's `stop`
+  entries. Test-only; nothing changes for adopters.
 - #1219: When the worker of the epic release check fails, the merge gate now
   names the failed step and how it ended (exit status or signal). The text that
   the gate drops stays out of its output; it goes to a private file only when
