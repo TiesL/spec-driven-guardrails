@@ -49984,7 +49984,6 @@ version: about 55), evidence script about 6, gate 5 added and 3 removed, one CHA
 bullet. About half of the helper's lines are the private file. Developer small. QA
 medium: two drivers, four cases, two pins, three lines in `Check.run`.
 
-<<<<<<< HEAD
 ### A181 — A failed stop in S1095's arm (a) adds the runner's error type and the ledger's `stop` entries to the matrix's problem lines; test side only, closed values only, no verdict changes (#1223; F74; S1095; follows A107's lab and A112's "the lab's failures name themselves") — Planning 2026-12-31
 
 **Fact (read from code, not run).** When a worker or slot thread of `run` raises,
@@ -50094,7 +50093,6 @@ closed values of point 4; the diagnostic raises; or a file under `test/behavior/
 
 **Effort:** design done here. Developer small: about 50 added lines in `matrix.py`, and
 the changelog line. QA medium: the function's states and five scratch runs.
-=======
 ### A176 — The v0.15.0 release notes: the meaning v5 text also names #1022, the `CHANGES.md` snapshot and its hash move first, and #1219 stays separable (#1226; F15, F16; follows the form of A138; D244 option (a)) — Planning 2026-12-30
 
 A new record, as A138 was for v0.14.0: no existing record plans this release.
@@ -50185,4 +50183,3 @@ version moves; `CHANGELOG.md` and `README.md` disagree on a committed head; the
 v0.14.0 section changes; #1219 is mentioned outside step 4's two places.
 
 **Effort:** QA small (one field, one hash). Developer medium (release text).
->>>>>>> origin/main
