@@ -49984,6 +49984,115 @@ version: about 55), evidence script about 6, gate 5 added and 3 removed, one CHA
 bullet. About half of the helper's lines are the private file. Developer small. QA
 medium: two drivers, four cases, two pins, three lines in `Check.run`.
 
+### A181 — A failed stop in S1095's arm (a) adds the runner's error type and the ledger's `stop` entries to the matrix's problem lines; test side only, closed values only, no verdict changes (#1223; F74; S1095; follows A107's lab and A112's "the lab's failures name themselves") — Planning 2026-12-31
+
+**Fact (read from code, not run).** When a worker or slot thread of `run` raises,
+`Dispatcher.go` appends `stop reason=internal-error operation=run type=<Name>`, prints
+`internal-error type=<Name>` and exits 70. S1095 prints neither. Two orders exist. If
+the thread fails before the main thread acts on the TERM, no `stopped` is printed and
+both checks of arm (a) fail (the hosted failure's shape). If the TERM is acted on
+first, the stop-outcome check passes and only (b2)'s setup fails.
+
+**Decision.** All of it is in `test/fixtures/merge-risk-run-1035/matrix.py`. The case
+file, the runner and the bound set do not change: the case already turns every printed
+matrix line into a `FAIL` line.
+
+1. **One pure function, `stop_lines(out, ledger_path)`**, returns the lines as strings.
+   `out` is arm (a)'s parsed `Out` of `run`; `ledger_path` is (a)'s own
+   `<run-dir>/evidence/ledger.jsonl`. It records no problem itself and is the Seam QA
+   calls directly.
+2. **It reads two things.** The type is `out.value("internal-error", "type")`; no other
+   output line is read. The ledger is read by the function itself, split as
+   `Ledger.lines` splits it (complete lines only), each parsed as JSON; only entries of
+   kind `stop` are kept, in file order. It does not use the runner's modules.
+3. **The lines, in this order.** The type line:
+   - `stop diagnostic: runner error type: <type>`
+   - `stop diagnostic: runner error type: missing (run printed no internal-error type= line)`
+
+   Then either one line for each `stop` entry, or one of the two "missing" lines:
+   - `stop diagnostic: stop entry: reason=<reason> operation=<operation>`, followed by
+     ` type=<type>` when the entry has a `type`
+   - `stop diagnostic: stop entry: missing (the ledger holds no stop entry)`
+   - `stop diagnostic: stop entry: missing (the ledger could not be read)`
+
+   "Could not be read" covers a path that is not a regular file (absent and directory
+   included) and every `Exception` of opening, reading, parsing or taking the entries.
+   The exception is not bound to a name, so its text cannot be printed.
+4. **Closed values.** A type is printed only if it matches `[A-Za-z0-9]{1,40}\Z` (the
+   shape of `CORE.type_name`); a reason or operation only if it matches
+   `[a-z0-9-]{1,40}\Z`. A value that is not a string or does not match prints
+   `unprintable`. An absent `reason` or `operation` prints `missing`, and so does an
+   absent `type` on an entry whose reason is `internal-error`. No other field, count or
+   path is printed.
+5. **Said once, only on a failure.** `s1095` makes one `explain()` after `out`: its
+   first call passes each line of `stop_lines` to `problem()`, later calls do nothing.
+   It is called at exactly three places:
+   - after arm (a)'s stop-outcome `expect`, when that `expect` returned false;
+   - in `resume_after_pair_drift(lab, pair, explain)`, when the condition of the setup
+     `require` on (a)'s ledger is false, just before that `require`;
+   - in the same function, when copying (a)'s run directory or reading the copied
+     ledger raises an `Exception`; it then re-raises the same exception unchanged.
+
+   The `expect` and `require` conditions and messages stay byte for byte. After the
+   first place the lines follow their failure line; after the other two they come
+   before it, because `main` records a `Stop` or an unexpected exception last.
+6. **No verdict can change.** Every call is on a path that already fails: a problem is
+   recorded, the `require` is about to raise, or an exception is in flight. The function
+   only reads. A passing run reaches no call and prints nothing new.
+
+**AC consistency** (against #1223 as posted): none of AC1-AC5 is contradicted. One
+reading, which S1095's text already states: "the (b2) setup" is its setup on (a)'s
+ledger. The two later `(b2) setup:` requires (hash chain of the rewritten copy,
+preflight) follow a ledger check that passed and print no diagnostic.
+
+**Outside this item.** `main`'s handlers in `matrix.py` print the text of an unexpected
+exception, which can hold a temporary path. AC4 is about what the diagnostic adds, so
+they are not changed here. With an unreadable ledger their line appears after the
+diagnostic's.
+
+**Test Seam, for QA.** Nothing here adds a case to the suite (S1095). All on scratch,
+no repetition and no load.
+
+- *The function, all states:* load `matrix.py` as a module (as `lab_git_failure.py`
+  does), and call `stop_lines` with a made `Out` and a planted ledger path: absent; a
+  directory; mode 000; a line that is not JSON; a JSON line that is no object; empty;
+  entries without a `stop`; an `internal-error` entry without `type`; a path as a
+  reason. Put a marker string in another field, another entry and another output line.
+- *The whole case, on a scratch runner:* a new directory outside every repository with
+  copies of `lib/`, `hooks/` and `test/behavior/` (modes kept); only the copied
+  `merge-risk-run` is edited. Run from the work tree, with `TMPDIR` outside every
+  repository:
+  `python3 -I test/fixtures/merge-risk-run-1035/matrix.py s1095 --runner <scratch>/test/behavior/merge-risk-run`.
+- *Base plant:* a module class `QaPlantedStopError(Exception)`, raised with a marker
+  message in `Dispatcher.attempt` directly after `launch_session` returns, when `slot`
+  is `claude` and `b` is `CORE.blind(self.seed, *self.order[2])`. That session sleeps
+  600 s, so it returns when the stop has ended it.
+
+| Variant | Edit of the scratch runner | Expected |
+| --- | --- | --- |
+| V1, both checks (AC1, AC2) | base plant; `act_on_stop_request` returns at once | both failure lines; type `QaPlantedStopError`; one entry, `internal-error` with that type |
+| V2, (b2) only | base plant, with `self.request_stop("stopped")` before the raise | no stop-outcome line; two entries, `internal-error` with its type, then `stopped`; then the (b2) line |
+| V3, no `internal-error` line | V1; `go` does not `emit("internal-error", …)` | type missing; the entry still listed |
+| V4, no `stop` entry | V1; `go` appends no `stop` entry | type printed; "holds no stop entry" |
+| V5, unreadable ledger | V1; last in `go`, before it returns 70, the ledger file is replaced by a directory | stop-outcome line; type printed; "could not be read"; then `main`'s own exception line |
+
+In every variant the marker is absent from the output, and the failure lines of today
+are still there. Each variant ends the scenario at (b2), after arm (a). V1 on the
+`matrix.py` without this change shows today's two lines and no diagnostic (the red
+state).
+
+**Must stay green.** S1095 is the only case that runs the changed functions. These
+load `matrix.py` and so would fail on a load-time error: S1085 to S1099, S1125, S1136,
+S1151, S1152, S1155 to S1161, S1197, S1250, S1251, S1253 to S1259, S1304 to S1313,
+S1318, S1319, S1335 and S1339.
+
+**Violated when:** a passing run prints a `stop diagnostic` line; an S1095 condition or
+failure message differs; a diagnostic line holds anything but its fixed words and the
+closed values of point 4; the diagnostic raises; or a file under `test/behavior/`,
+`test/fixtures/merge-risk-v2/` or the bound set changes.
+
+**Effort:** design done here. Developer small: about 50 added lines in `matrix.py`, and
+the changelog line. QA medium: the function's states and five scratch runs.
 ### A176 — The v0.15.0 release notes: the meaning v5 text also names #1022, the `CHANGES.md` snapshot and its hash move first, and #1219 stays separable (#1226; F15, F16; follows the form of A138; D244 option (a)) — Planning 2026-12-30
 
 A new record, as A138 was for v0.14.0: no existing record plans this release.
