@@ -41,7 +41,7 @@ OR39	decided-row-model	judgment	2	S277,S311,OB29,OB30
 OR40	decided-row-low-finding	judgment	2	S277,S288,S291,S311,OB40,OB41,OB42,OB43,OB44
 OR41	decided-row-naming	judgment	2	S277,S311,S870,S871,OB45,OB101,OB102,OB103,OB104
 OR42	decided-row-notice-location	judgment	2	S279,S311,OB46
-OR43	never-decided-list	judgment	1	S278,S311,OB47,OB48,OB83
+OR43	never-decided-list	judgment	1	S278,S311,OB47,OB48,OB83,OB113,OB114
 OR44	record-template	core	2	S280,S311
 OR45	recommendation-not-accepted	judgment	1	S281,S283,S311,OB24,OB25,OB49,OB50,OB83
 OR46	no-agent-steps	judgment	1	S311,S317,S466,OB55,OB56,OB57,OB58,OB75,OB76,OB77,OB78,S469,OB79,OB80,OB81,OB84,OB85,OB86,OB87,OB88,OB89,OB90,OB91,OB92,OB93,OB94,OB95,OB97,OB98,OB100,OB105,OB106
