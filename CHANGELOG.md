@@ -13,11 +13,10 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1223: When S1095's check of a stopped run, or its setup on that run's ledger,
   fails, the case now also prints the runner's error type and the ledger's `stop`
   entries. Test-only; nothing changes for adopters.
-=======
+
 ## v0.15.0 — Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. (2026-12-31)
 
 In a project that runs the five-role pipeline, every Review round now answers
@@ -90,7 +89,6 @@ there is no new `CHANGES.md` question.
   check's other temporary files now go into the gate's own buffer directory, which the
   gate removes, so a process that ends between creating and removing one no longer
   leaves an empty file in `TMPDIR` (#1214). What the gate decides does not change.
->>>>>>> origin/main
 - #1219: When the worker of the epic release check fails, the merge gate now
   names the failed step and how it ended (exit status or signal). The text that
   the gate drops stays out of its output; it goes to a private file only when
