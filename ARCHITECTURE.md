@@ -50271,3 +50271,43 @@ reset merges without AC1's green record on R.
 
 **Effort:** QA small-to-medium (seven or so files; the cost is the evidence runs). Developer
 small (no edit; checks and PR).
+
+**A182 amendment (2026-12-31) — a change to `hooks/git-guardrails` takes no freeze registration;
+decision 6's `pair_only` form is withdrawn.** [A] Design finding from Product's report
+(comment 8267069446 on #1232); it holds. [V] below means read at 1bf219e; nothing was run.
+
+*Why [V].* In `s725_exact_freeze_allowances.sh`, lines 47-49 build `expected` from the base bytes
+with `controls(path, before)`. `controls` applies the loader's `TABLE` pairs only
+(`wip-706-substitutions.py:68-69`), and that list is empty for this path: the `pair_only` pairs
+that line 37 puts in the case's local `table` never reach it. Line 52 then requires every
+`pair_only` pair to accept `expected`, that is the base commit's own bytes: new text exactly
+once, old text absent once the new text is removed (lines 43-45). So an added pair that R's
+bytes do not already satisfy, which is any pair carrying a change made after R, is refused. S593
+offers no other route: the path is in `RELEASED`, and a `SUBSTITUTIONS` entry for it is refused
+(`593/substitution/paths-pinned`). A141 D4's last sentence, "A later pair-only link extends that
+object", does not hold for such a pair.
+
+*Decision.* Not a defect of the case: pair-only protection is an invariant, not a chain
+(#784 D2). After the restart:
+
+- A change that leaves the pair intact (new text exactly once, old text absent) registers
+  **nowhere**: no pair file, loader line, chain entry, `pair_only` entry or `SUBSTITUTIONS`
+  group. The freeze accepts it as it is. What guards the path's behavior (S718, S758-S764) and
+  the reserved protection (A54 D6) are unchanged.
+- A change that reverts, rewrites or duplicates the pair's new text, or restores the old text,
+  is refused by S725, and no registration admits it. It needs its own item that decides the
+  invariant and S725's control. None is in scope here.
+
+*What AC4 tests for this path.* In scratch copies of the reset head, with S725 and S593: (a) one
+byte flipped inside the pair's new text is red (unchanged); (b) a synthetic change outside the
+pair, for example one added comment line, with no registration, is accepted by both; (c) the
+pair reverted to its old text, and the new text duplicated, are red in S725. The "pair omitted"
+and "extra byte" mutants of the chain forms do not apply: nothing is registered, and an added
+byte outside the pair is accepted by design. An added `pair_only` pair whose new text is not at
+R need not be tried; if it is, the refusal is the expected result and no finding. No case,
+fixture or record changes for this arm, and decisions 1-5, the order and the owners stand.
+
+*AC consistency.* [A] AC4's `hooks/git-guardrails` bullet and A182's "AC4 narrows in one place"
+note are contradicted: there is no registration form to try and no refusal to report as a
+finding. Recommended to Product. AC1-AC3 and AC5-AC9: none contradicted or narrowed; AC7's
+pair-only invariant stays "kept".
