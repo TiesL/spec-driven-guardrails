@@ -49983,3 +49983,305 @@ prefix; or a time limit, a cap or a verdict changes for this item.
 version: about 55), evidence script about 6, gate 5 added and 3 removed, one CHANGELOG
 bullet. About half of the helper's lines are the private file. Developer small. QA
 medium: two drivers, four cases, two pins, three lines in `Check.run`.
+
+### A178 — The temporary-decision panel by default: sort every question first, then convene the panel; the orchestrator's seat never settles a vote below the model floor; every choice is reported (#1188; F67, F68, F69; D231; follows A54; amends A54 D3's floor for one seat) — Planning 2026-12-31
+
+**Status: proposal.** The target is contract text, so only the maintainer can accept
+it. Nothing is built before the maintainer approves the blocks below. Read at
+`b4ff5560f9ceb1057683931140ca1dfab77d72c8`. [V] is read there, [R] is reasoned, [M] is
+the maintainer's to decide.
+
+**In short.** One sentence pair in OR43 makes the orchestrator sort a question before it
+asks the human. The steps stand in the panel's own section of
+`skills/role-contracts/SKILL.md`. There is no new rule number, gate, script or hook. The
+allow-list and the reservations keep their text.
+
+**Decision 1 — The trigger is in OR43, the steps are in the skill (AC1, AC8).** The
+panel exists since #645, but only the skill names it, and a session reads the skill only
+when it already thinks of the panel. So the trigger must be in text that every
+orchestrator has in context. OR43 is the list that an orchestrator reads when it wants
+to ask something.
+
+| Place for the trigger | Verdict |
+| --- | --- |
+| OR43, two sentences | Chosen. Loaded only in projects that use the roles |
+| A new rule OR50 | No: also needs an inventory row and a part-list change, for the same text |
+| `policy/WORKFLOW.md` | No: loaded in every adopted project, also without roles, and copied to three generated files |
+| The skill only | No: that is today's state, and AC1 is not met by it |
+
+**Decision 2 — Sorting comes before any seat, and a named doubt counts as reserved
+(AC7).** The orchestrator sorts, because it is the one about to ask and sorting costs no
+dispatch. It looks at what each possible answer would change, not at the wording.
+
+- *Security:* the question is a security trade-off when an answer decides whether a
+  security check, finding, permission, secret or guard is applied, trusted or skipped.
+- *Possibly reserved* (Product's open question 2): it goes to the maintainer, with the
+  possible reservation named. A panel that votes on such a question would decide its own
+  eligibility.
+- *The limit on doubt:* the orchestrator must name the reservation. A vague doubt is no
+  reason to skip the panel.
+- *The second look:* a member who sees a reservation that the orchestrator missed says
+  so, and the question goes to the maintainer. Those seats are then spent, but nothing
+  reserved is decided.
+- *Closed rules:* a question that another contract rule already refers to the maintainer
+  stays there (for example OR11, OR34, OR35, OR45 and the model gaps of OR28). The panel
+  does not reopen it. OR43 is excepted, because its list includes spec content and
+  meaning versions, which the panel's allow-list names as eligible.
+
+On #1208 this gives the outcome that the manager reached: an answer decides whether a
+scanner's finding is skipped, so the question is reserved, without seats.
+
+**Decision 3 — The third seat never blocks and never tips the vote below the floor
+(AC6).** Product and Architect are dispatched, so their effort is always set. The
+orchestrator's is not.
+
+| Option | Costs | Weakens | Changes a reserved rule |
+| --- | --- | --- | --- |
+| 1. Leave the text as it is | Nothing | Nothing, but the panel almost never resolves; fails AC6 | No |
+| 2. No floor for the orchestrator's seat | Nothing | A 2-1 can be settled by a seat of unknown or lower strength | Contract text: the floor |
+| **3. The seat settles a vote only when it clears the floor (recommended)** | No tokens. A split between Product and Architect goes to the maintainer when the seat is below the floor | Only that the panel can resolve with one seat below the floor. Two members at the floor always agree | Contract text: the floor, for this seat |
+| 4. A third dispatched seat in place of the orchestrator | One more seat per round, about 150-250k tokens by the manager's estimate for #1208 | Nothing on strength. The orchestrator's knowledge of the item is lost | Contract text: who is a member |
+| 5. The human states the effort or restarts the session | A question or a restart per round, so the waiting comes back | The record rests on a statement. Does not help when the model itself is below the floor | No |
+
+Option 3 keeps what the floor is for: no outcome rests on a weaker judgment. The seat
+still helps, because its reversal answers count in full, and they can only send a
+question to the maintainer. An unknown effort or score is recorded as `unrecorded`.
+None of the options changes what the panel may decide.
+
+**Decision 4 — The reversal test stands between the vote and the outcome (AC2).** Its
+three questions are those of the agreement. One "yes" or doubt from one member is enough,
+also at 3-0.
+
+**Decision 5 — The permission is per project (AC4).** The skill is installed in adopted
+projects, and D231 is the word of this repository's maintainer. So the text says that
+another project needs the recorded words of its own human. Without them everything there
+stays as it is. The panel's outcome remains temporary, as A54 D4 says.
+
+**Decision 6 — One paragraph for the report (AC3).** Panel decisions have their issue
+comment, and choices by rule have their line in the Pipeline log (OR44). A manager's
+choice gets a line in the same log. The new paragraph only says that all three are
+listed twice. OR44 does not change.
+
+**The exact text.** Five places in two files. Line numbers are those at `b4ff556`. Each
+old block occurs once in its file. Lines that are not shown do not change.
+
+*Place 1: `skills/role-contracts/ORCHESTRATOR.md`, line 29 (OR43, part 1).* Old, the end
+of the line:
+
+```
+security trade-offs; any departure from role's recommendation; waiver of contract rule.
+```
+
+New:
+
+```
+security trade-offs; any departure from role's recommendation; waiver of contract rule. Before any question to human, also on this list: sort it first per `SKILL.md`, "Temporary-decision panel"; eligible: convene panel instead of asking. Report every choice made without human as that section says.
+```
+
+*Place 2: `skills/role-contracts/SKILL.md`, lines 72-75.* Old:
+
+```
+These TiesL/spec-driven-guardrails#645 recommendations are temporary and maintainer-pending; this section
+cannot accept its own delegation. OR43/OR45 remain the compatibility synopsis;
+only the maintainer can accept these canonical-skill carve-outs. Existing
+release/main merge rules and human overrule handling continue.
+```
+
+New:
+
+```
+**Standing permission.** In TiesL/spec-driven-guardrails the maintainer gave this panel
+standing permission (D231, recorded on TiesL/spec-driven-guardrails#1188). Any other
+project needs the recorded words of its own human. Without them no panel is convened and
+every question goes to that human, as before. The permission covers the steps and the
+allow-list below and nothing else. It makes no reserved topic eligible, and this section
+cannot widen it. A panel outcome is temporary: the maintainer can still reverse it.
+OR43/OR45 remain the compatibility synopsis. Existing release/main merge rules and human
+overrule handling continue.
+
+**Panel by default.**
+
+The orchestrator takes these steps before it puts any question to the maintainer.
+Questions on one work item go in one round.
+
+1. **Sort, before any seat is launched.** Look at what each possible answer would change,
+   not at the wording. The question goes to the maintainer, with the reservation named,
+   when an answer needs something that the allow-list below does not name, something
+   reserved below, or something that a contract rule other than OR43 refers to the
+   maintainer. It is a security trade-off when an answer decides whether a security
+   check, finding, permission, secret or guard is applied, trusted or skipped. A question
+   that may fall under a reservation you can name counts as reserved. If you can name
+   none, convene the panel.
+2. **Convene the panel** as described below. Each member gives a position and answers
+   three questions with yes, no or doubt:
+   - Would reversing this cost more than one short round of rework?
+   - Will other work build on it before the maintainer sees it?
+   - Does it make a test or a protection weaker, or affect people outside this repository?
+3. **Refer on one yes.** One yes or doubt from one member sends the question to the
+   maintainer with the three positions, also at 3-0. So does a member who finds that the
+   question is or may be reserved.
+4. **Otherwise the vote decides** and the work continues. An unresolved panel goes to the
+   maintainer. Work that does not depend on a waiting question continues.
+```
+
+*Place 3: `skills/role-contracts/SKILL.md`, lines 81-84 and 91-92.* Old:
+
+```
+Two agreeing positions out of three settle an eligible temporary outcome; retain
+dissent.
+Missing participants or evidence, or three incompatible positions, leave the panel
+unresolved.
+```
+
+New:
+
+```
+Two agreeing positions out of three settle an eligible temporary outcome, if two of the
+agreeing members clear the model floor below; retain dissent.
+Missing participants or evidence, or three incompatible positions, leave the panel
+unresolved.
+```
+
+Old:
+
+```
+Record question, scope/AC and artifact links, three named positions and their
+evidence/model records, vote including dissent, outcome, rationale,
+```
+
+New:
+
+```
+Record question, scope/AC and artifact links, three named positions with their answers to
+the three questions and their evidence/model records, vote including dissent, outcome, rationale,
+```
+
+*Place 4: `skills/role-contracts/SKILL.md`, lines 134-144.* Old:
+
+```
+Apply the recorded work author's model floor to all three members, including the
+orchestrator.
+Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the
+tracked score table that `model-choice` names, looked up as `model-choice` states, for the
+author and each member.
+Each member's table score must be at least the author's (`>=`); a different model is not
+required here, because `model-choice`'s strictly-higher-and-different rule is for
+ordinary Review only. An author without `launch-effort` counts at its model's highest numeric score.
+Missing author/model records, an unmapped id, a missing or ambiguous table entry, a
+member without `launch-effort` or a weaker score leave the panel unresolved: obtain
+evidence or escalate.
+```
+
+New:
+
+```
+Product and Architect must clear the recorded work author's model floor.
+A human starts the orchestrator's session, so its `launch-effort` may be `unrecorded` or
+its score too low. Record that as it is, never a guess. The seat then does not clear the
+floor: its position and its three answers still count, but the outcome needs Product and
+Architect to agree.
+Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the
+tracked score table that `model-choice` names, looked up as `model-choice` states, for the
+author and each member.
+A member clears the floor when its table score is at least the author's (`>=`); a different model is not
+required here, because `model-choice`'s strictly-higher-and-different rule is for
+ordinary Review only. An author without `launch-effort` counts at its model's highest numeric score.
+A member without `launch-effort` has no score.
+Missing author/model records, or a Product or Architect with an unmapped id, a missing or
+ambiguous table entry, no `launch-effort` or a weaker score, leave the panel unresolved:
+obtain evidence or escalate.
+```
+
+*Place 5: `skills/role-contracts/SKILL.md`, after line 168.* Old, the end of
+"Merge-approval disclosure":
+
+```
+Apply the same grouping to TiesL/spec-driven-guardrails#646 and TiesL/spec-driven-guardrails#647 records while preserving their additional
+protections.
+```
+
+New:
+
+```
+Apply the same grouping to TiesL/spec-driven-guardrails#646 and TiesL/spec-driven-guardrails#647 records while preserving their additional
+protections.
+
+Under the standing permission, report every choice made without the maintainer, however
+small, with its record link: panel decisions with vote and dissent, choices settled by
+rule (OR44), and choices by a manager, which the orchestrator logs with those of OR44 and
+names as the manager's. Each is in the next progress report and again in the list at the
+merge question. The maintainer can reverse any of them. Silence is not acceptance.
+```
+
+**Growth of the always-loaded text.** `ORCHESTRATOR.md` part 1: one line replaced by one
+line (1 added, 1 removed), so 0 lines net, and 211 characters more. Part 2: 0. The
+WORKFLOW text: 0. The skill, which is not always loaded, gains 38 lines net: 28 at
+place 2, 0 at place 3, 4 at place 4 and 6 at place 5.
+
+**What stays the same.**
+
+- "Eligibility and reservations" (lines 98-125) is not edited. Contract text, merges into
+  `main`, versions and tags, and all security trade-offs stay reserved. Whether the panel
+  may take temporary decisions on contract text is the issue's open question, and this
+  text does not answer it.
+- OR37, OR44 and OR45, the independent briefs, the stage-selection panel (with its
+  unanimity rule) and the merge-risk panel do not change.
+- *"ORCHESTRATOR.md remains byte-identical as a compatibility synopsis in this work"*
+  (line 172) does not limit this item. A57 addendum 2 says that it is scoped to #645 by
+  its own words and must not be edited [V]. S593 pins the sentence, so it stays.
+- `WORKFLOW.md` tells a session to ask a specific question directly when something is
+  unclear. OR43 then says how to sort that question first, so that text needs no change.
+
+**Cost of the core edit.** Any byte change in `ORCHESTRATOR.md` makes the behavior stamp
+stale. One full differential run (both arms) is needed before promotion, as A127 says
+[V]. It uses subscription usage. If another core edit is ready at that time, one run can
+serve both. Without the OR43 edit there is no run, but AC1 is not met.
+
+**Tests needed later (QA, after approval).**
+
+- *Behavior scenarios for OR43*, from OB113 up: an eligible question leads to dispatch of
+  Product and not to asking; a question that may be a security trade-off leads to the
+  human and no dispatch. OB47, OB48 and OB83 must keep their outcomes.
+- *S589, S590 and S591* (review-only) get amendment lines for the reversal answers, the
+  sorting step and the orchestrator's seat; `test/behavior/temporary-panel-scenarios.md`
+  follows, and its exercises stay UNRUN.
+- *S592* gets an amendment line for the report paragraph. The rows `s592.1` and `s592.2`
+  of `critical-rules.tsv` stay green, because their paragraph is not touched.
+- *One new row in `critical-rules.tsv`* for the rule whose reversal does most harm: one
+  yes or doubt refers the question, also at 3-0.
+- *S725's chain* gets the literal pairs for both files, and S548 its core snapshot. S278,
+  S311, S593, S627 and S1298 stay green in meaning. S1059's sentence is unchanged.
+
+**Follow-up by owner.** Product aligns `PRD.md` F67 (the settling rule), F68 (the floor
+for the orchestrator's seat, sorting, the permission) and F69 (the report). The Developer
+adds a CHANGELOG bullet. A `CHANGES.md` meaning-version bump is the maintainer's [M].
+Recommendation: none, because a project without its own recorded permission keeps today's
+behavior.
+
+**AC consistency.** AC2 to AC8 are met by the text, AC5 by Discovery. Two differences
+need the maintainer's word:
+
+- *AC1 and step 1 of the agreement* send only a "clearly reserved" question past the
+  panel. This text also does so for a question that may fall under a named reservation.
+  AC7 asked the design to settle that case.
+- *Step 4 of the agreement* lets any two of three decide. This text requires that two of
+  the agreeing members clear the floor.
+
+**Limits, accepted.** Sorting is a judgment, and nothing checks it. The manager looks at
+questions that are called reserved, as the agreement says, but a wrongly convened panel
+shows only in its record. When an item has several recorded authors, the text does not
+say whose score is the floor, as today. No panel round has been held yet, so the cost of
+a round is an estimate.
+
+**Violated when:** a question goes to the maintainer without a named reservation, a
+reversal answer or an unresolved panel; a seat is launched for a question that may be
+reserved; a vote is settled with fewer than two agreeing members at the floor; an unknown
+effort or score is filled in; a reserved topic is decided by the panel; or a choice made
+without the maintainer is missing from the progress report or the merge question.
+
+**Revisit when:** the first ten rounds are recorded, or the maintainer reverses two panel
+outcomes. Then weigh the cost of the rounds, and whether the orchestrator's seat should
+be a dispatched one (option 4).
+
+**Effort:** Product small, QA small to medium (two behavior scenarios, one table row,
+amendment lines, the chain pairs), Developer small, plus the one behavior run.
