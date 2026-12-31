@@ -126,12 +126,12 @@ there is no new `CHANGES.md` question.
   published none keeps its output. After the suite, the run no longer trusts the
   clone's git settings, hooks, ignore files, attributes or index; this does not
   isolate the suite or prove an honest run.
-- #1156: Stop and grading-repeat fixes before the #1035 controlled first run:
-  stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to the
-  group (`<id>` is the number of the printed `process-group id` line), and wait
-  for the process to end (its session gets 10 s). Do not stop with Ctrl-C or by
-  closing the terminal; the other stop and grading rules are in
-  [#1156](https://github.com/TiesL/spec-driven-guardrails/issues/1156).
+- #1156: For the merge-risk panel (in preparation, not active): stop and
+  grading-repeat fixes before the #1035 controlled first run. Stop `run`,
+  `grade`, `author` and `preflight` by `kill -TERM <id>`, not to the group
+  (`<id>` is the number of the printed `process-group id` line), and wait for the
+  process to end (its session gets 10 s); do not stop with Ctrl-C or by closing
+  the terminal (other rules: [#1156](https://github.com/TiesL/spec-driven-guardrails/issues/1156)).
 
 ### Known limits
 
