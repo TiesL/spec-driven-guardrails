@@ -13,7 +13,7 @@ point.
 
 ## Unreleased
 
-## v0.15.0 — Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. (2026-12-30)
+## v0.15.0 — Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. (2026-12-31)
 
 In a project that runs the five-role pipeline, every Review round now answers
 three security questions, and QA and the Reviewer follow a new rule for which
