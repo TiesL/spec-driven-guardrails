@@ -50285,3 +50285,232 @@ be a dispatched one (option 4).
 
 **Effort:** Product small, QA small to medium (two behavior scenarios, one table row,
 amendment lines, the chain pairs), Developer small, plus the one behavior run.
+
+### A179 — The third panel seat always counts: a fresh QA votes when Product and Architect disagree, the orchestrator is third only when they agree (#1188; F67, F68; D251; amends A178 decision 3 and its places 3 and 4; amends A54 D3's membership) — Planning 2026-12-31
+
+**Status: proposal.** Contract text, so only the maintainer can accept it. It answers the
+maintainer's input on D251, which approved nothing. A178 is not edited: where the two
+differ, this entry replaces it, and the rest of A178 stands as proposed. Read at
+`f60fe8f1e1ab440f4d3a57795a173b04d26dbec5`. [V] is read there, [R] is reasoned.
+
+**Recommendation.** Decide who is third after Product and Architect have answered:
+
+| Product and Architect | Third member | Extra seat | Outcome |
+| --- | --- | --- | --- |
+| Agree | The orchestrator | None | Settled 3-0 or 2-1. The orchestrator can dissent, and its three answers can still refer the question |
+| Disagree | A fresh QA, launched at the author's floor | One | Settled 2-1 by a vote at the floor, or unresolved if QA takes a third position |
+| Any "yes" or doubt | Not needed | None | To the maintainer, as in A178 |
+
+The third vote decides something only when the other two disagree. So that is the only
+time its strength matters, and the only time a seat is paid for. Every vote that settles
+a question comes from a launched seat, whose model and effort are set by the launch and
+chosen against that author's score. How the human started the orchestrator, or a manager,
+no longer matters.
+
+**Why QA.** Its contract is to look for what fails, which fits the reversal question on
+tests and protections. A Reviewer cannot sit before there is a PR, because the dispatch
+hook refuses a Reviewer brief without a PR number and head [V, `hooks/agent-dispatch.py`].
+A Developer would build the outcome. A second Architect would give one view two votes.
+
+**The strongest argument against it.** Product and Architect are both strong and
+independent. When they disagree, that is the best sign that the question is a real
+judgment call, which the maintainer may want to make. A178 sends it there for free. This
+entry spends a seat to keep it away, and that seat will often run on the same model as the
+other two, so it may share their blind spots. [R] The recommendation still stands: the
+agreement (D231) accepts 2-1 outcomes, a costly or hard-to-reverse question has already
+left through the reversal test, and each 2-1 is listed for individual scrutiny and can be
+reversed.
+
+**Direction 1: the orchestrator on a sufficiently capable model (for example Opus 5.6).**
+Not chosen as the solution for the seat. The maintainer can still run it that way.
+
+- *Model:* the session reports its own id, as every role does. It is not verified.
+- *Effort:* it counts only when the command that started the session set it. The A54
+  addendum of 2026-12-06 already allows that ("an explicit effort flag") [V], so no
+  contract change is needed. But the session cannot vouch for it: someone must record the
+  start command, and a resume without the flag or a later switch makes the record wrong.
+  Reading it back from the local transcript was considered and not proposed in A95 [V].
+- *An author who scored higher:* Opus 5.6 at high scores 61. Five table rows are higher:
+  Opus 5.6 max (65) and xhigh (62), Fable 5.2 max (62), GPT-6.2 Astra max and xhigh (62).
+  An author on one of those three models without a recorded effort also counts at its top
+  row. The seat then fails again, and only a restart helps. A launched seat is chosen
+  anew for each question.
+- *Cost:* the stronger model is paid for in every turn of the whole session, not only in
+  panel rounds. The repository has no price table, so there is no figure. Process: one
+  exact start command and one record per session, and again after each resume or switch.
+- *Weakens:* in a split, the orchestrator would vouch for its own seat at the moment when
+  its own position, already written down, decides the outcome.
+
+**Direction 2: the manager as third member.** Rejected.
+
+- *Model and effort:* the same gap, because a human starts that session too.
+- *Independence:* under the agreement the manager checks which questions are called
+  reserved, checks the outcomes and reports every choice [V, #1188]. As a member it would
+  check and report its own votes. That removes the one check on the panel from outside.
+- *Availability:* one manager serves up to three pipelines [V, #513]. A sound vote needs
+  the item's artifacts, so either the manager reads them, in a long session that also
+  relays the maintainer's words, or it votes without reading. Three questions at once
+  wait in line.
+- *Without a manager:* the skill already provides for managerless projects, and the
+  manager's rules (`MANAGER.md`) are outside this repository [V]. Those projects would
+  still need a second rule.
+- *Cost:* no launched seat, but the reading of every panel question lands in the
+  manager's context. Process: one relay per question, and a fallback rule.
+
+**Other alternatives.**
+
+| Alternative | Cost | Weakens |
+| --- | --- | --- |
+| A178 option 3: a split goes to the maintainer | No tokens. Every split waits | The third seat never counts, unless the orchestrator happens to clear the floor. This is the fallback if A179 is refused |
+| A178 option 4: a third launched seat in every round | One seat in every round, also when it cannot change the vote | Nothing. It also gives a strong dissent or "yes" when Product and Architect agree. Best choice if strength matters more than tokens |
+| Product and Architect answer each other's arguments | Two more launches, because seats of the estimated size are above the reuse limit of OR13 | Independence: each has then seen the other's position |
+| The orchestrator votes when it clears the floor, QA only when it does not | Saves a seat in some splits | Keeps the self-vouching of direction 1, and adds a branch |
+
+A seat is estimated at 150-250k tokens. A178 calls that the manager's estimate. The
+Pipeline log corrects this: it was the orchestrator's. No round has been held, so nothing
+is measured, and how often Product and Architect will disagree is unknown.
+
+**The exact text: four changes against A178.** All are in
+`skills/role-contracts/SKILL.md`. Line numbers are those at `f60fe8f`, where the file is
+the same as at `b4ff556`. A178's places 1, 2 and 5, the second block of its place 3, and
+the lines of its place 4 that are not shown here do not change.
+
+*Change 1 (new; A178 left this line alone): line 80.* Today and in A178:
+
+```
+The members are Product, Architect and the orchestrator.
+```
+
+New:
+
+```
+The members are Product, Architect and a third. The third is the orchestrator when Product
+and Architect agree, and a fresh QA when they disagree.
+```
+
+*Change 2 (withdraws the first block of A178's place 3): lines 81-84.* A178 proposed:
+
+```
+Two agreeing positions out of three settle an eligible temporary outcome, if two of the
+agreeing members clear the model floor below; retain dissent.
+Missing participants or evidence, or three incompatible positions, leave the panel
+unresolved.
+```
+
+New, which is today's text without any edit:
+
+```
+Two agreeing positions out of three settle an eligible temporary outcome; retain
+dissent.
+Missing participants or evidence, or three incompatible positions, leave the panel
+unresolved.
+```
+
+*Change 3 (replaces the first five lines of the new block in A178's place 4): contract
+lines 134-135.* Today:
+
+```
+Apply the recorded work author's model floor to all three members, including the
+orchestrator.
+```
+
+A178 proposed:
+
+```
+Product and Architect must clear the recorded work author's model floor.
+A human starts the orchestrator's session, so its `launch-effort` may be `unrecorded` or
+its score too low. Record that as it is, never a guess. The seat then does not clear the
+floor: its position and its three answers still count, but the outcome needs Product and
+Architect to agree.
+```
+
+New:
+
+```
+Product and Architect must clear the recorded work author's model floor, and so must QA
+when it sits.
+A human starts the orchestrator's session, so its `launch-effort` may be `unrecorded` or
+its score too low. Record that as it is, never a guess. It cannot decide a vote: the
+orchestrator is the third member only when Product and Architect already agree. Its three
+answers count in every round.
+When Product and Architect disagree on a question and no answer refers it, launch a fresh
+QA with the same brief. Do not tell it that they disagree. Its vote is the third, and the
+orchestrator's position stays in the record without a vote.
+A panel seat is not a pipeline stage: its return goes in the panel record without a marker.
+```
+
+*Change 4 (replaces the last three lines of the new block in A178's place 4): contract
+lines 142-144.* Today:
+
+```
+Missing author/model records, an unmapped id, a missing or ambiguous table entry, a
+member without `launch-effort` or a weaker score leave the panel unresolved: obtain
+evidence or escalate.
+```
+
+A178 proposed:
+
+```
+Missing author/model records, or a Product or Architect with an unmapped id, a missing or
+ambiguous table entry, no `launch-effort` or a weaker score, leave the panel unresolved:
+obtain evidence or escalate.
+```
+
+New:
+
+```
+Missing author/model records, or a Product, Architect or sitting QA with an unmapped id, a
+missing or ambiguous table entry, no `launch-effort` or a weaker score, leave the panel
+unresolved: obtain evidence or escalate.
+```
+
+The last line of change 3 prevents a side effect of a QA seat. The dispatch hook wants a
+marker command in every role brief [V], and a QA marker says `stage=Test`. Posted on the
+issue, it would make the Test stage look done.
+
+**Growth of the always-loaded text against A178.** `ORCHESTRATOR.md` part 1: 0 lines added,
+0 removed. Part 2: 0 and 0. The WORKFLOW text: 0 and 0. A178's own figures stay (one line
+replaced, 211 characters more). The skill, which is not always loaded, gains 6 lines more
+than under A178: 1 for change 1, 5 for change 3, 0 for changes 2 and 4. In total it gains
+44 lines net against today, where A178 had 38.
+
+**Reserved rules.**
+
+- *OR43:* not touched. No topic becomes eligible, and the allow-list keeps its text.
+- *Security:* not touched. Every security trade-off stays reserved, and sorting still
+  comes before any seat.
+- *Model floor:* the comparison (`>=`, the tracked table, no score without a recorded
+  effort) does not change. Which members it binds does change, as in A178: the
+  orchestrator is exempt, because its vote can no longer settle anything. QA is bound.
+- Changing who is a member is contract text, so it is the maintainer's to accept.
+
+**AC consistency.** AC6 is met: the orchestrator's seat never blocks, and no unknown value
+is filled in. A178's difference on step 4 of the agreement is replaced by this one: when
+Product and Architect disagree, the third vote is QA's and not the orchestrator's. A178's
+difference on AC1 stays. No other AC is contradicted or narrowed.
+
+**Needed later, on top of A178's list.** Product: F67 names the third member as above, and
+F68 the floor for QA. QA: the member list of S589 and S591 (A54 D6 fixes it as Product,
+Architect and orchestrator, and `test/fixtures/temporary-panel-645.py` line 93 repeats
+it), one split case in the S591 exercise, which stays UNRUN, and the changed literal pairs
+in S725's chain. This entry adds no behavior run, because it does not touch
+`ORCHESTRATOR.md`.
+
+**Limits, accepted.** When Product and Architect agree, the only third opinion is the
+orchestrator's, of unknown strength, so an error they share can pass. The orchestrator
+judges whether two positions agree; the record shows both. QA may guess that there is a
+split, because it is launched later. The seats' model and effort are self-reported, as
+everywhere. If the author counts at the top score of the table, only that top entry clears
+the floor, for every seat.
+
+**Violated when:** the orchestrator's position settles a split; QA is launched while an
+answer already refers the question, or is told of the split or of a position; a panel seat
+posts a stage marker; or a seat below the floor, or without a recorded effort, casts a
+vote that settles a question.
+
+**Revisit when:** the first ten rounds are recorded, or the maintainer reverses two
+outcomes that QA's vote decided. If such outcomes are reversed, return to A178 option 3.
+If the maintainer reverses outcomes on which Product and Architect agreed, take A178
+option 4. Then also weigh a preference for another model in the third seat.
+
+**Effort:** on top of A178: Product none extra, QA small, Developer none extra.
