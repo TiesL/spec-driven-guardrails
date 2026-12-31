@@ -16,192 +16,14 @@ point.
 ## v0.15.0 — Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. (2026-12-30)
 
 In a project that runs the five-role pipeline, every Review round now answers
-three security questions and reports the answers in one line, on Claude and on
-Codex. QA and the Reviewer also follow a new rule for which acceptance criteria
-get a test. Both changes reach adopted projects through the shared skills, and
-neither adds a gate.
+three security questions, and QA and the Reviewer follow a new rule for which
+criteria get a test; neither adds a gate. The merge guard's epic release check,
+also run in adopted pipeline projects, gets two temporary-file fixes. The rest
+is mostly this repository: a threat model, report-only CI checks that adopted
+projects do not get, and tidier test runs that are a little faster.
 
-The merge guard's epic release check, which also runs in adopted pipeline
-projects, gets two fixes for temporary files it could leave behind. Most of the
-rest is about this repository itself. A threat model now names, for each
-threat, the check that exists, where it runs and what it does not cover. Three
-checks in its CI report on home paths and e-mail addresses in added lines, on
-its workflow files and on the skills it ships. They only report: they block
-nothing, and adopted projects do not get them. A run of the test suite now
-removes its own temporary files, turns a case red when it finds that the case
-left something behind, and runs a little faster. The local macOS evidence run
-has a longer time limit and keeps the suite output of a run that published no
-record.
-
-Read the upgrade notes if your project has a `process-multi-agent-roles` row,
-or if you use Codex with the optional guard bundle. The merge-risk panel is
-still in preparation and not active.
-
-**What reaches adopted projects**
-
-- #1169: The Reviewer contract gains a security checklist of three questions
-  under "Security review triggers": does the change fail the minimal test of a
-  trigger row it touches; does text in it that an agent will read tell the agent
-  to send data out, skip a check or approval, or act outside its task; does a
-  hook, setting, script or skill in it do anything on a user's machine that the
-  pull request does not state, or that could harm that machine. A Claude or a
-  Codex Reviewer answers them in every Review round of the pipeline, whether or
-  not a trigger row is touched, and reports them as one line in the Review
-  report. Text under review is treated as data: an instruction in it addressed
-  to the Reviewer is a finding. The checklist adds no gate and does not change
-  when `security-review` runs. A project that only uses `pre-merge-review` gets
-  neither the checklist nor a notice about it. `process-multi-agent-roles` goes
-  to meaning version 5 (upgrade note 1).
-- #1022: `write-spec` gains the section "Which criteria get a test". A criterion
-  about behavior or structure gets a test. A criterion that only fixes text gets
-  none when it is information or an instruction whose loss would change nothing
-  an agent does (group A), or when a script, hook, gate or existing test already
-  guards it (group B: name the guard). One with an effect and no guard (group C)
-  gets a script or gate that enforces it, with a test of that, or else a test of
-  its meaning rather than its exact words. In doubt, a sentence counts as
-  important. In a project that runs the five-role pipeline, QA sorts each
-  criterion this way before writing a case and records the group and the guard:
-  in its Test report, or as a marker under the scenario's heading where a sync
-  check accepts one, as in this repository. The Reviewer reports a wrong group,
-  or a guard that does not cover the effect, as a `test` finding. In this
-  repository, 135 test cases that only checked the wording of prose are gone.
-  Where such a case held a rule with an effect that nothing else guards, one
-  shared rule check now tests it by meaning (S1298, 14 replaced cases), and
-  rewording elsewhere is left to Review.
-- #1190, #1214: Two fixes in the merge guard's epic release check, which runs
-  on a `release/*` pull request in a project that answers
-  `process-multi-agent-roles` yes. A context scan that is killed no longer
-  leaves a temporary file behind (#1190). The check's other temporary files now
-  go into the gate's own buffer directory, which the gate removes, so a process
-  that ends between creating and removing one no longer leaves an empty file in
-  `TMPDIR` (#1214). What the gate decides does not change.
-- #1219: When the worker of the epic release check fails, the merge gate now
-  names the failed step and how it ended (exit status or signal). The text that
-  the gate drops stays out of its output; it goes to a private file only when
-  `SDG_EPIC_ERROR_DIR` names a folder, as `local-macos-evidence.sh run` does
-  (`$HOME/Library/Logs/sdg-epic-errors`). The gate decides the same.
-
-**In this repository: security on record, and three report-only checks**
-
-- #748: A threat model, `docs/threat-model.md`, lists seven threats, from a
-  secret that leaves the machine in a push to code in a test run that reaches
-  the maintainer's own keys. For each it names who is hurt, the check that
-  exists, where it runs and what it does not cover, and it says that nothing in
-  it is a guarantee. It also records the protections set outside the repository:
-  GitHub secret scanning and push protection, for example, are on for this
-  repository only, not for adopters.
-- #748, #1183: CI now reports a macOS or Linux home path, its dash-encoded form,
-  or an e-mail address on a line that a change adds. It names the file, the line
-  and the kind, never the text, and it masks a file name that holds `##[`, an
-  old-style runner command. The allowed forms are listed, each with a reason, in
-  `.github/personal-data/allow.tsv`. It runs on pull requests and on pushes to
-  `main`, after the push, and blocks nothing. `docs/threat-model.md` also says
-  which home paths and addresses the report skips, which test cases read the
-  workflow files, when the Reviewer contract calls for `security-review`, and
-  which token the zizmor job's steps get.
-- #1170: CI tries out zizmor, a checker for GitHub workflows, on the files in
-  `.github/workflows/`. It runs offline on GitHub's runner only, pinned by
-  version and hash, on pull requests, and blocks nothing. A run ends in a `done`
-  line with counts, or says `did not run`.
-- #1171: CI tries out SkillSpector, a scanner for agent skills, on each
-  directory under `skills/`. It runs on GitHub's runner only, without a language
-  model or model key, and installs SkillSpector and every package it needs from
-  PyPI at versions and hashes pinned in the repository. The scan runs in a
-  network namespace without a usable interface, which has limits (see Known
-  limits). It runs on pull requests and blocks nothing. A run ends in `done`, in
-  `done but incomplete` (its count is then a minimum), or says `did not run`.
-  Packages are not checked against a real vulnerability database.
-- #1217: Follow-up on the SkillSpector trial. The stated limit of its network
-  block now also names a file that the trial itself uses later in the same step.
-  The pin check refuses a `pin.txt` that holds anything but printable ASCII and
-  line feeds, or an encoding declaration, so that its own check and pip read the
-  same lines. `docs/threat-model.md` now says that the tool can leave a file
-  other than `SKILL.md` out of a scan that it calls complete.
-
-**In this repository: tests and CI**
-
-- #1160: A suite run now removes its own temporary files. Everything a run makes
-  lies in one `sdg-test.*` directory below `TMPDIR`; a case's part goes when the
-  case ends, before its worker starts the next one, and a watcher in its own
-  process group removes the rest when the run ends, also after `KILL`. A second
-  `sandbox_create` in one shell removes the first sandbox, and each merge-risk
-  lab removes the earlier one. A directory that another run left is named and
-  never removed. `TEST_KEEP_SANDBOX=1` or `MRR_KEEP` keeps everything, and the
-  run names its directory. The harness never works inside a git repository: when
-  `TMPDIR` lies in one, a run or case uses the user's temporary directory or
-  `/tmp` instead, or stops.
-- #1165: Test runs are a little faster, and a leftover now fails the case. A
-  case that leaves something in its `TMPDIR`, or a path it made through `mktemp`
-  that still exists when it ends, now turns that case and the run red, whether
-  the case passed or failed. For this, `test/run.sh` puts a `mktemp` of the
-  case's own first on its `PATH`; it runs the real one unchanged and records
-  what it made. A kept run and a run with `TEST_LEAK_REPORT=off` are not judged,
-  and say so. With that report in place, S1109 no longer runs the #1065 cases a
-  second time, S274 calls `check` three times instead of 18, and S1096's `check`
-  runs skip shellcheck. In one pair of full runs on one Mac, a full local run
-  went from about 80 to 73 minutes (4804 to 4377 s); no CI timing is claimed,
-  and the default number of workers does not change.
-- #885: The macOS CI now keeps every case's timing. With `TEST_TIMINGS_OUT` set
-  to a file name, `test/run.sh` writes each case's shard, wall time, CPU time
-  and exit code there. Each macOS shard uploads that file (30 days), and a
-  separate workflow, `CI macOS shard report`, reports the balance of the three
-  shards after the run: a warning above 1.25 times the mean, the 75 slowest
-  cases and a candidate weights file. It is never a check on a pull request and
-  fails nothing. `test/shard-report.sh weights` builds
-  `test/macos-case-times.tsv` from three complete `main` runs; the rules are in
-  `docs/macos-shard-balance.md`. Shard assignment does not change.
-- #842: `docs/measure-ci-timing.sh` now reports each job of a run that has
-  several, such as the three macOS shards, on its own, with a row for the
-  longest job. A run with one job is reported as before.
-- #1199: S942 and S923 no longer assume that `verify` reaches the slow read
-  within 3 s. Their timeout cases repeat with a longer test deadline (3, 12,
-  then 48 s) until that read was requested, and S923 now checks that it was. A
-  `verify` that ends the read on time and then takes 30 to 150 s to exit now
-  passes them. Test-only.
-- #1028: The contract-text freeze of spec-driven-guardrails itself now restarts
-  at each release: its base moves to the released commit and the chain of
-  approved changes made up to it is emptied, with no frozen byte changed.
-  `release-branch-workflow` gains a step for this. Adopting projects have no
-  such freeze and do not have to do anything. Meaning checks for some of the
-  rules whose guard that restart removed are back (#1198).
-
-**In this repository: the local macOS evidence run**
-
-The maintainer's fallback when GitHub's macOS runners do not start
-(`local-macos-evidence.sh`).
-
-- #1210: A run now stops after 120 minutes instead of 90. A run that is not
-  finished at the limit still stops and publishes no record. The help text and
-  `README.md` now give the measured duration of a full run.
-- #1187: A run that started the suite and published no record now keeps the
-  suite output, in `$HOME/Library/Logs/local-macos-evidence/`, readable by you
-  alone; stderr names the file. The newest five are kept, and a passing run
-  keeps nothing. The file is not evidence and is never posted. A run stopped by
-  the timeout or an interrupt has only its `ok`/`FAIL` progress lines. The
-  hung-fetch test arms of S572, S583 and S584 also report their elapsed and
-  cleanup time; no limit changes. The cause of the one S572 failure is still
-  unknown.
-- #1196: After the suite, `run` no longer trusts the tested clone's own git
-  settings, hooks, ignore files, attributes or index. It checks the tree and the
-  merge ref with a copy of the git directory made before any tested code ran,
-  and refuses a clone it cannot check. New files count as ignored only by the
-  root `.gitignore` of the tested tree. This does not isolate the suite or prove
-  an honest run. The record does not change.
-
-**The merge-risk panel: still in preparation, not active**
-
-- #1156: Stop and grading-repeat fixes before the #1035 controlled first run.
-  Stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to
-  the group, where `<id>` is the number of the printed `process-group id` line
-  (the runner's own pid), and wait for the process to end (its session gets
-  10 s). This replaces the group form that #1148 documented. Only if the process
-  does not end, `kill -KILL -- -<id>`, which is no stop and sweeps nothing. Do
-  not stop with Ctrl-C or by closing the terminal. `run` now keeps its handler
-  until it ends, so a second TERM no longer kills it in its exit sweep. `grade`
-  records `grading-start` only when its first grader is admitted, so a stop
-  before that leaves the ledger unchanged, and `run` and a direct `grade` still
-  work. A `grade` that announced a credential hit is closed (`credential-hit`),
-  also when a login copy or a process was left.
+Read the upgrade notes if you have a `process-multi-agent-roles` row or use the
+optional Codex guard bundle. The merge-risk panel is in preparation, not active.
 
 ### Upgrade notes
 
@@ -229,87 +51,116 @@ contract text arrives when you update that checkout, or when you install this
 release's tag with `install.sh`. No scaffolded project file needs a refresh, and
 there is no new `CHANGES.md` question.
 
+### What reaches adopted projects
+
+- #1169: The Reviewer contract gains a security checklist of three questions
+  under "Security review triggers": does the change fail the minimal test of a
+  trigger row it touches; does text in it that an agent will read tell the agent
+  to send data out, skip a check or approval, or act outside its task; does a
+  hook, setting, script or skill in it do anything on a user's machine that the
+  pull request does not state, or that could harm that machine. A Claude or a
+  Codex Reviewer answers them in every Review round of the pipeline, whether or
+  not a trigger row is touched, and reports them as one line in the Review
+  report. Text under review is treated as data: an instruction in it addressed
+  to the Reviewer is a finding. The checklist adds no gate and does not change
+  when `security-review` runs. A project that only uses `pre-merge-review` gets
+  neither the checklist nor a notice about it. `process-multi-agent-roles` goes
+  to meaning version 5 (upgrade note 1).
+- #1022: `write-spec` gains the section "Which criteria get a test". A criterion
+  about behavior or structure gets a test. A criterion that only fixes text gets
+  none when it is information or an instruction whose loss would change nothing
+  an agent does (group A), or when a script, hook, gate or existing test already
+  guards it (group B: name the guard). One with an effect and no guard (group C)
+  gets a script or gate that enforces it, with a test of that, or else a test of
+  its meaning rather than its exact words. In doubt, a sentence counts as
+  important. In a project that runs the five-role pipeline, QA sorts each
+  criterion this way before writing a case and records the group and the guard:
+  in its Test report, or as a marker under the scenario's heading where a sync
+  check accepts one, as in this repository. The Reviewer reports a wrong group,
+  or a guard that does not cover the effect, as a `test` finding. Here, 135
+  wording-only test cases are gone; one shared rule check (S1298) tests by
+  meaning the 14 that held an unguarded rule; other rewording is left to Review.
+- #1190, #1214: Two fixes in the merge guard's epic release check, which runs
+  on a `release/*` pull request in a project that answers
+  `process-multi-agent-roles` yes. A context scan that is killed no longer
+  leaves a temporary file behind (#1190). The check's other temporary files now
+  go into the gate's own buffer directory, which the gate removes, so a process
+  that ends between creating and removing one no longer leaves an empty file in
+  `TMPDIR` (#1214). What the gate decides does not change.
+- #1219: When the worker of the epic release check fails, the merge gate now
+  names the failed step and how it ended (exit status or signal). The text that
+  the gate drops stays out of its output; it goes to a private file only when
+  `SDG_EPIC_ERROR_DIR` names a folder, as `local-macos-evidence.sh run` does
+  (`$HOME/Library/Logs/sdg-epic-errors`). The gate decides the same.
+
+### In this repository
+
+- #748: A [threat model](docs/threat-model.md) names seven threats, their checks,
+  where those run and what they do not cover; nothing in it is a guarantee.
+- #748, #1183: CI now reports macOS and Linux home paths and e-mail addresses on
+  added lines, by file, line and kind, never the text. #1183 also masks a file
+  name that holds `##[`, an old-style runner command.
+- #1170, [#1171](https://github.com/TiesL/spec-driven-guardrails/issues/1171),
+  [#1217](https://github.com/TiesL/spec-driven-guardrails/issues/1217): CI tries
+  out zizmor on `.github/workflows/` and SkillSpector, without a language model,
+  on `skills/`. #1217 tightens the pin check and states more limits.
+- [#1160](https://github.com/TiesL/spec-driven-guardrails/issues/1160): A suite
+  run removes its own temporary files, also after `KILL`, unless you ask to keep
+  them, and never works inside a git repository.
+- [#1165](https://github.com/TiesL/spec-driven-guardrails/issues/1165): Test
+  runs are a little faster; a case that leaves behind something in `TMPDIR`, or
+  a `mktemp` path, now turns red (not in kept or report-off runs). One pair of
+  full runs on one Mac went from about 80 to 73 minutes; no CI timing is claimed.
+- [#885](https://github.com/TiesL/spec-driven-guardrails/issues/885),
+  [#842](https://github.com/TiesL/spec-driven-guardrails/issues/842): macOS CI
+  keeps every case's timing and reports shard balance, failing nothing;
+  `docs/measure-ci-timing.sh` now reports each job of a multi-job run.
+- [#1199](https://github.com/TiesL/spec-driven-guardrails/issues/1199),
+  [#1028](https://github.com/TiesL/spec-driven-guardrails/issues/1028): S942 and
+  S923 depend less on machine speed (test-only, one accepted weakening). Here
+  the contract-text freeze restarts per release; #1198 restores some lost checks.
+- #1210, [#1187](https://github.com/TiesL/spec-driven-guardrails/issues/1187),
+  [#1196](https://github.com/TiesL/spec-driven-guardrails/issues/1196): A local
+  macOS evidence run now has 120 minutes instead of 90 ([README.md](README.md));
+  one not finished then publishes no record. A run that started the suite and
+  published none keeps its output. After the suite, the run no longer trusts the
+  clone's git settings, hooks, ignore files, attributes or index; this does not
+  isolate the suite or prove an honest run.
+- #1156: Stop and grading-repeat fixes before the #1035 controlled first run:
+  stop `run`, `grade`, `author` and `preflight` by `kill -TERM <id>`, not to the
+  group (`<id>` is the number of the printed `process-group id` line), and wait
+  for the process to end (its session gets 10 s). Do not stop with Ctrl-C or by
+  closing the terminal; the other stop and grading rules are in
+  [#1156](https://github.com/TiesL/spec-driven-guardrails/issues/1156).
+
 ### Known limits
 
-Two limits of the headline: the three checks in this repository's CI only
-report, and the security checklist is a model's judgment that nothing enforces.
-
-- **Report-only, in this repository only.** The report on home paths and e-mail
-  addresses and the two trials block nothing and run in CI after the push: the
-  report on pull requests and on pushes to `main`, the trials on pull requests
-  only. Adopted projects do not get them, and a pull request can change them.
-  After 20 counted merged pull requests the maintainer decides for each trial
-  whether to keep it, remove it, or make it blocking later as its own work item;
-  for the report, `docs/threat-model.md` says when the maintainer may decide to
-  make it block. Nothing turns blocking on by itself (#1177, #1208).
-- **The threats stay open.** Text that talks an agent into harm, and a harmful
-  change to a hook, skill, setting or script that reaches adopters, are not
-  closed by the trials or the checklist. SkillSpector reads only the files under
-  `skills/`: not `hooks/`, `settings/`, `adopt.sh` or `prep/`, and not issues,
-  comments, diffs or skills installed elsewhere. zizmor reads
-  `.github/workflows/` only, not `templates/ci.yml`, makes no check that needs
-  the network, does not look inside the actions a workflow uses, and reads each
-  file on its own. Its first run reported each of the five `actions/checkout@v4`
-  lines as `unpinned-uses`; actions stay pinned by tag.
-- **No real vulnerability database.** SkillSpector's offline lookup uses a small
-  made-up snapshot of our own, which shows only that the offline route works
-  (Decision 229). The tool's built-in lists are no check of the packages either.
-  A package without a finding is not shown to be safe, and a skill without a
-  finding is not shown to be harmless. The hashes protect against a later
-  change, not against a release that was already bad, and Python, pip and the
-  sandbox programs come with the runner image and are not pinned.
-- **The scan keeps the runner's user and group (Decision 239).** The network
-  block makes the kernel refuse a connection to an internet address. It does not
-  cover services on the runner that are reached through a local socket, or files
-  of the runner's user that a later step uses. A pinned package built to escape
-  could send data out that way, and the run would not show it. The maintainer
-  accepted this limit. It narrows two criteria of the trial, that the scan sends
-  nothing to an outside service and that no request reaches OSV.dev: for a
-  package built to escape the block or avoid the hook, neither is shown.
-- **One more route, accepted by Decision 242.** The same acceptance covers a
-  file that the trial itself uses later in the same step. Through such a file, a
-  package built to escape could write the reports that follow, so the run could
-  still end in `done`. `docs/threat-model.md` names this route.
-- **When the acceptance ends.** The acceptance of Decisions 239 and 242 ends if
-  the scanner starts blocking merges, stays after the 20 pull requests, gets a
-  secret or more rights, or is used on a private project.
-- **What `done` means.** The trial's audit hook does not see attempts by
-  compiled code, by a package's start-up code, by a new Python process that it
-  does not see start, or by a child process with its own error output.
-  `control ok network=closed` and `done` say that no attempt was seen, not that
-  there was none, and `done` says only that the tool reported no gap. The tool
-  can leave a file other than `SKILL.md` out of a scan that it calls complete;
-  such a file counts as no gap, so `done` with `reported-gaps=0` does not show
-  that every file was read.
-- **The report on home paths and e-mail addresses** reads only the lines a
-  change adds, not comments, commit data, history or binary files. It misses
-  some forms: Windows paths, an escaped or split path or address, a home path
-  directly after certain characters (such as after a closing tag or a compiler
-  flag), and an address with a letter outside ASCII before the `@`. It helps
-  against accidents, not against someone who hides data.
-- **What the leftover check does not see.** It looks once, when a case ends, so
-  a file that a process still running writes into the case's `TMPDIR` after that
-  is not seen. It does not see `/usr/bin/mktemp` called by path, a case that
-  resets `PATH`, a record of `mktemp` paths that cannot be written, or any other
-  tool that writes outside `TMPDIR`. On macOS it also misses a file made beside
-  a bare `mktemp` path, such as `"$f.err"` when only `$f` is removed. The other
-  way round, in a working directory that was removed, the runner's `mktemp`
-  might print an error line that the real one does not, which could turn a case
-  red without a leftover. No case is known to do any of these
+- **Report-only, in this repository only.** The three checks block nothing, run
+  in CI after the push, and a pull request can change them. Nothing turns
+  blocking on by itself ([threat model](docs/threat-model.md), #1177, #1208).
+- **The threats stay open.** Neither the trials nor the checklist closes harmful
+  text, or a harmful change that reaches adopters. SkillSpector reads only
+  `skills/`, zizmor only workflows, the report only added lines, in some forms.
+- **The security checklist** is a judgment by a model that can itself be misled,
+  and nothing enforces that it was done.
+- **No real vulnerability database** (Decision 229): a package or skill without
+  a finding is not shown to be safe or harmless.
+- **Accepted, Decision 239:** a package escaping the block could send data unseen.
+- **Accepted, Decision 242:** it could also write the later reports, `done` too.
+- **Both acceptances end** if the scanner starts blocking merges, stays after the
+  20 pull requests, gets a secret or more rights, or is used on a private project.
+- **`done`** does not prove that every file was read or that nothing was sent.
+- **The leftover check** looks once, at case end, and misses some leftovers, such
+  as later writes or `/usr/bin/mktemp` by path
   ([#1225](https://github.com/TiesL/spec-driven-guardrails/issues/1225)).
-- **The security checklist** is a judgment by a model that reads the same text
-  and can itself be misled, and nothing enforces that it was done. It covers the
-  change under review, not issues or comments that other roles read, nor
-  third-party skills that no pull request adds.
 
 ### Corrections to v0.14.0
-
-The published v0.14.0 section below is unchanged. This point corrects it.
 
 - **Stopping a trial-run operation:** the #1148 entry says that how to stop
   `run`, `grade`, `author` and `preflight` is in A136. The form A136 gave then,
   `kill -TERM -- -<id>` to the whole process group, also reaches the runner's
-  helper processes. It is replaced by `kill -TERM <id>` (#1156, above).
+  helper processes. It is replaced by `kill -TERM <id>` (#1156, above). The
+  published v0.14.0 section below is unchanged.
 
 ## v0.14.0 — More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. (2026-12-26)
 
