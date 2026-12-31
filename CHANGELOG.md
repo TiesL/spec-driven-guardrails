@@ -148,7 +148,7 @@ there is no new `CHANGES.md` question.
 - **Maintainer accepted, Decision 242:** it could also write the later reports, `done` too.
 - **Both acceptances end** if the scanner starts blocking merges, stays after the
   trial's 20 counted merged pull requests, gets a secret or more rights, or is
-  used on a private project ([all limits](docs/threat-model.md#the-skillspector-trial)).
+  used on a private project ([more limits](docs/threat-model.md#the-skillspector-trial)).
 - **`done`** (the trial's result when the tool reports no gap) does not prove
   that every file was read or that nothing was sent.
 - **The leftover check** looks once, at case end, and misses some leftovers, such
