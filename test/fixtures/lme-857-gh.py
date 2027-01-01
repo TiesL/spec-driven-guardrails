@@ -29,7 +29,10 @@ SHA once that many PR queries were answered), `head_when_file`
 (report a moved head once a file exists), `author` (login stamped on new
 comments), `fail_record_post` (POST of a body holding the v1 schema fails),
 `lost_post`/`swap_post` (1-based post ordinal returned as 404, or returned
-with the body of the post before it).
+with the body of the post before it). #1200 (A193 D6): `stall` ({point,
+marker, release, max, after}; see stall()) holds one request at point `pr`,
+`chunk_get`, `record_get`, `record_post_before` or `record_post_after`;
+`fail_record_after_store` stores the record and then fails the POST.
 
 #884 (A84 addendum "Seams"): the PR object carries `user.login` (the
 fixture login) by default. `pr_edit` ([[dotted path, value], ...]; value
@@ -120,6 +123,24 @@ def repo_obj(state):
         "defaultBranchRef": {"name": state["base_ref"]},
         "default_branch": state["base_ref"],
     }
+
+
+def stall(state, point):
+    """Hold the first request at `point` (#1200): write the fake's PID to `marker`, then wait for the
+    `release` file, at most `max` seconds. The state is saved first, so that a comment stored before the
+    stall stays when the fake is killed. A `pr` stall waits only once the file `after` exists."""
+    s = state.get("stall")
+    if not s or s.get("done") or s["point"] != point or (s.get("after") and not os.path.exists(s["after"])):
+        return
+    s["done"] = True
+    with open(STATE_PATH, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    with open(s["marker"] + ".tmp", "w") as f:
+        f.write(str(os.getpid()))
+    os.rename(s["marker"] + ".tmp", s["marker"])
+    end = time.time() + s.get("max", 25)
+    while not os.path.exists(s["release"]) and time.time() < end:
+        time.sleep(0.1)
 
 
 def comment_view(state, c):
@@ -279,6 +300,7 @@ def do_api(state, argv, args):
     if p == base and method == "GET":
         return emit(argv, repo_obj(state), expr, silent)
     if p == "%s/pulls/%d" % (base, pr) and method == "GET":
+        stall(state, "pr")
         head, basesha, merge = pr_identity(state)
         return emit(argv, edit_pr({
             "number": pr, "state": state.get("pr_state", "open"),
@@ -317,7 +339,15 @@ def do_api(state, argv, args):
         if method == "POST":
             if "body" not in fields:
                 die("HTTP 422: body is missing", 1)
-            return emit(argv, new_comment(state, fields["body"]), expr, silent)
+            is_record = SCHEMA_MARK in fields["body"]
+            if is_record:
+                stall(state, "record_post_before")
+            posted = new_comment(state, fields["body"])
+            if is_record:
+                stall(state, "record_post_after")
+                if state.get("fail_record_after_store"):
+                    die("HTTP 502: Bad Gateway (fake gh: record stored, response lost)")
+            return emit(argv, posted, expr, silent)
         if method == "GET":
             views = [comment_view(state, c) for c in state["comments"]]
             return emit(argv, [v for v in views if v is not None], expr, silent)
@@ -325,6 +355,7 @@ def do_api(state, argv, args):
         cid = p.rsplit("/", 1)[1]
         for c in state["comments"]:
             if str(c["id"]) == cid:
+                stall(state, "record_get" if SCHEMA_MARK in c["body"] else "chunk_get")
                 v = comment_view(state, c)
                 if v is None:
                     break
@@ -358,8 +389,12 @@ def check_repo(state, repo):
         die("GraphQL: Could not resolve to a Repository (fake gh)", 1)
 
 
+STATE_PATH = None
+
+
 def main():
-    state_path = sys.argv[1]
+    global STATE_PATH
+    state_path = STATE_PATH = sys.argv[1]
     argv = sys.argv[2:]
     with open(state_path + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
