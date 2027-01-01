@@ -49984,6 +49984,7 @@ version: about 55), evidence script about 6, gate 5 added and 3 removed, one CHA
 bullet. About half of the helper's lines are the private file. Developer small. QA
 medium: two drivers, four cases, two pins, three lines in `Check.run`.
 
+<<<<<<< HEAD
 ### A178 — The temporary-decision panel by default: sort every question first, then convene the panel; the orchestrator's seat never settles a vote below the model floor; every choice is reported (#1188; F67, F68, F69; D231; follows A54; amends A54 D3's floor for one seat) — Planning 2026-12-31
 
 **Status: accepted by the maintainer on 2026-12-31 as D251, as amended by A179**
@@ -50517,3 +50518,404 @@ If the maintainer reverses outcomes on which Product and Architect agreed, take 
 option 4. Then also weigh a preference for another model in the third seat.
 
 **Effort:** on top of A178: Product none extra, QA small, Developer none extra.
+=======
+### A181 — A failed stop in S1095's arm (a) adds the runner's error type and the ledger's `stop` entries to the matrix's problem lines; test side only, closed values only, no verdict changes (#1223; F74; S1095; follows A107's lab and A112's "the lab's failures name themselves") — Planning 2026-12-31
+
+**Fact (read from code, not run).** When a worker or slot thread of `run` raises,
+`Dispatcher.go` appends `stop reason=internal-error operation=run type=<Name>`, prints
+`internal-error type=<Name>` and exits 70. S1095 prints neither. Two orders exist. If
+the thread fails before the main thread acts on the TERM, no `stopped` is printed and
+both checks of arm (a) fail (the hosted failure's shape). If the TERM is acted on
+first, the stop-outcome check passes and only (b2)'s setup fails.
+
+**Decision.** All of it is in `test/fixtures/merge-risk-run-1035/matrix.py`. The case
+file, the runner and the bound set do not change: the case already turns every printed
+matrix line into a `FAIL` line.
+
+1. **One pure function, `stop_lines(out, ledger_path)`**, returns the lines as strings.
+   `out` is arm (a)'s parsed `Out` of `run`; `ledger_path` is (a)'s own
+   `<run-dir>/evidence/ledger.jsonl`. It records no problem itself and is the Seam QA
+   calls directly.
+2. **It reads two things.** The type is `out.value("internal-error", "type")`; no other
+   output line is read. The ledger is read by the function itself, split as
+   `Ledger.lines` splits it (complete lines only), each parsed as JSON; only entries of
+   kind `stop` are kept, in file order. It does not use the runner's modules.
+3. **The lines, in this order.** The type line:
+   - `stop diagnostic: runner error type: <type>`
+   - `stop diagnostic: runner error type: missing (run printed no internal-error type= line)`
+
+   Then either one line for each `stop` entry, or one of the two "missing" lines:
+   - `stop diagnostic: stop entry: reason=<reason> operation=<operation>`, followed by
+     ` type=<type>` when the entry has a `type`
+   - `stop diagnostic: stop entry: missing (the ledger holds no stop entry)`
+   - `stop diagnostic: stop entry: missing (the ledger could not be read)`
+
+   "Could not be read" covers a path that is not a regular file (absent and directory
+   included) and every `Exception` of opening, reading, parsing or taking the entries.
+   The exception is not bound to a name, so its text cannot be printed.
+4. **Closed values.** A type is printed only if it matches `[A-Za-z0-9]{1,40}\Z` (the
+   shape of `CORE.type_name`); a reason or operation only if it matches
+   `[a-z0-9-]{1,40}\Z`. A value that is not a string or does not match prints
+   `unprintable`. An absent `reason` or `operation` prints `missing`, and so does an
+   absent `type` on an entry whose reason is `internal-error`. No other field, count or
+   path is printed.
+5. **Said once, only on a failure.** `s1095` makes one `explain()` after `out`: its
+   first call passes each line of `stop_lines` to `problem()`, later calls do nothing.
+   It is called at exactly three places:
+   - after arm (a)'s stop-outcome `expect`, when that `expect` returned false;
+   - in `resume_after_pair_drift(lab, pair, explain)`, when the condition of the setup
+     `require` on (a)'s ledger is false, just before that `require`;
+   - in the same function, when copying (a)'s run directory or reading the copied
+     ledger raises an `Exception`; it then re-raises the same exception unchanged.
+
+   The `expect` and `require` conditions and messages stay byte for byte. After the
+   first place the lines follow their failure line; after the other two they come
+   before it, because `main` records a `Stop` or an unexpected exception last.
+6. **No verdict can change.** Every call is on a path that already fails: a problem is
+   recorded, the `require` is about to raise, or an exception is in flight. The function
+   only reads. A passing run reaches no call and prints nothing new.
+
+**AC consistency** (against #1223 as posted): none of AC1-AC5 is contradicted. One
+reading, which S1095's text already states: "the (b2) setup" is its setup on (a)'s
+ledger. The two later `(b2) setup:` requires (hash chain of the rewritten copy,
+preflight) follow a ledger check that passed and print no diagnostic.
+
+**Outside this item.** `main`'s handlers in `matrix.py` print the text of an unexpected
+exception, which can hold a temporary path. AC4 is about what the diagnostic adds, so
+they are not changed here. With an unreadable ledger their line appears after the
+diagnostic's.
+
+**Test Seam, for QA.** Nothing here adds a case to the suite (S1095). All on scratch,
+no repetition and no load.
+
+- *The function, all states:* load `matrix.py` as a module (as `lab_git_failure.py`
+  does), and call `stop_lines` with a made `Out` and a planted ledger path: absent; a
+  directory; mode 000; a line that is not JSON; a JSON line that is no object; empty;
+  entries without a `stop`; an `internal-error` entry without `type`; a path as a
+  reason. Put a marker string in another field, another entry and another output line.
+- *The whole case, on a scratch runner:* a new directory outside every repository with
+  copies of `lib/`, `hooks/` and `test/behavior/` (modes kept); only the copied
+  `merge-risk-run` is edited. Run from the work tree, with `TMPDIR` outside every
+  repository:
+  `python3 -I test/fixtures/merge-risk-run-1035/matrix.py s1095 --runner <scratch>/test/behavior/merge-risk-run`.
+- *Base plant:* a module class `QaPlantedStopError(Exception)`, raised with a marker
+  message in `Dispatcher.attempt` directly after `launch_session` returns, when `slot`
+  is `claude` and `b` is `CORE.blind(self.seed, *self.order[2])`. That session sleeps
+  600 s, so it returns when the stop has ended it.
+
+| Variant | Edit of the scratch runner | Expected |
+| --- | --- | --- |
+| V1, both checks (AC1, AC2) | base plant; `act_on_stop_request` returns at once | both failure lines; type `QaPlantedStopError`; one entry, `internal-error` with that type |
+| V2, (b2) only | base plant, with `self.request_stop("stopped")` before the raise | no stop-outcome line; two entries, `internal-error` with its type, then `stopped`; then the (b2) line |
+| V3, no `internal-error` line | V1; `go` does not `emit("internal-error", …)` | type missing; the entry still listed |
+| V4, no `stop` entry | V1; `go` appends no `stop` entry | type printed; "holds no stop entry" |
+| V5, unreadable ledger | V1; last in `go`, before it returns 70, the ledger file is replaced by a directory | stop-outcome line; type printed; "could not be read"; then `main`'s own exception line |
+
+In every variant the marker is absent from the output, and the failure lines of today
+are still there. Each variant ends the scenario at (b2), after arm (a). V1 on the
+`matrix.py` without this change shows today's two lines and no diagnostic (the red
+state).
+
+**Must stay green.** S1095 is the only case that runs the changed functions. These
+load `matrix.py` and so would fail on a load-time error: S1085 to S1099, S1125, S1136,
+S1151, S1152, S1155 to S1161, S1197, S1250, S1251, S1253 to S1259, S1304 to S1313,
+S1318, S1319, S1335 and S1339.
+
+**Violated when:** a passing run prints a `stop diagnostic` line; an S1095 condition or
+failure message differs; a diagnostic line holds anything but its fixed words and the
+closed values of point 4; the diagnostic raises; or a file under `test/behavior/`,
+`test/fixtures/merge-risk-v2/` or the bound set changes.
+
+**Effort:** design done here. Developer small: about 50 added lines in `matrix.py`, and
+the changelog line. QA medium: the function's states and five scratch runs.
+### A176 — The v0.15.0 release notes: the meaning v5 text also names #1022, the `CHANGES.md` snapshot and its hash move first, and #1219 stays separable (#1226; F15, F16; follows the form of A138; D244 option (a)) — Planning 2026-12-30
+
+A new record, as A138 was for v0.14.0: no existing record plans this release.
+No design changes. `v0.15.0` is a proposal; `vN` below is the approved version.
+
+**Decision 1: the D244 text.** The `**Meaning version:**` field of
+`process-multi-agent-roles` in `CHANGES.md` stays at 5, still starts
+`5 — #1169`, keeps #645 and #646 inside it, and also names #1022's two duties
+(AC7). No v6, no other entry's version moves, no `WORKFLOW-ADOPTION.md` line
+(AC8). The `README.md` meaning-version sentence names #1022 as AC7 quotes it.
+*Rejected:* meaning v6 (D244).
+
+**Decision 2: what QA changes** (Test; no new scenario, case file or ID, and no
+assertion on wording of the section, the v5 field or the README sentence).
+
+- `test/fixtures/baseline/CHANGES.md.snapshot`: the new v5 field, nothing else.
+- `test/fixtures/old-role-name-685.py` (S757): re-pin the snapshot's SHA-256, with
+  the usual "Re-pinned for ..., prior SHA-256" comment line.
+- Both in one commit. Red-before-green: S90, and S588
+  (`release-663.py`, "`CHANGES.md` must match the approved ... snapshot"), are red
+  until the Developer's `CHANGES.md` is byte-identical to the snapshot; S757 is
+  green on QA's head.
+- S336, S627, S284 and S286 are not edited.
+
+**Decision 3: files and order.**
+
+1. Architect: this record.
+2. QA: Decision 2.
+3. Developer, one commit: `CHANGES.md` (byte-identical to the snapshot; a
+   wording the Developer or the maintainer wants different goes back to QA
+   first), `CHANGELOG.md` and `README.md` (together, because S286 compares them).
+   - `CHANGELOG.md`: `## Unreleased` stays first with no entry; below it
+     `## vN — <theme> (<YYYY-MM-DD>)` with the summary paragraphs, the moved and
+     added entries, known limits, upgrade notes and "Corrections to v0.14.0"
+     (AC1-AC6). The published v0.14.0 section stays byte-identical.
+   - `README.md`: one new top row with the same date and theme, and the
+     meaning-version sentence.
+   - No line, paragraph or note of this commit mentions #1219.
+4. Only after PR #1224 has merged: merge `main` into the work branch, then one
+   separate Developer commit. It moves #1219's entry from `## Unreleased` into the
+   section as **one separate bullet**, and adds "#1219" to the list in upgrade
+   note 2 (AC5). Nothing else in the notes depends on it, so without PR #1224 this
+   commit is simply not made. Releasing without #1219 is not decided. Recheck the
+   "no new `CHANGES.md` question" and "no scaffolded file to refresh" statements
+   against the merged commit. A conflict in `CHANGELOG.md` is the Developer's; one
+   in `ARCHITECTURE.md` is the Architect's (A174-A175 and this record both append).
+5. Then D6, promotion and one Review.
+
+**What the existing cases require of the text** (none is a new pin):
+
+- Heading exactly `## vX.Y.Z — title (YYYY-MM-DD)`; the README row's date and
+  theme equal it; neither holds `|` or `v0.2.0` (S284, S286 counts five
+  `v0.2.0` in `README.md`).
+- No line that names `vN`, in the section or in `README.md`, contains
+  `unreleased` or `propos` (S286). The README overview lines S286 reads stay.
+- The v5 field matches `5 — #1169 ... #645 ... #646` (S336); #646 appears nowhere
+  else in `CHANGES.md` outside that field (S627).
+- `CHANGES.md` holds no `#685` and not the old role name (S757).
+- The requirements A138 lists for one-bullet and one-heading uniqueness still
+  hold.
+
+**Before the tag** (`release-branch-workflow`; AC9, AC11).
+
+- No release branch, so no holistic review; the PR gets the ordinary Review.
+- The merge request carries the version bump proposal (minor, v0.15.0: a meaning
+  version moved) and the maintainer's approval covers the texts and the version.
+- The PR description links the deferred-lows bundles, rechecked before the merge.
+  It states what stays due: the heading date equals the author date of the tagged
+  commit (compared before the tag; a merge on a later day needs a further commit
+  of `CHANGELOG.md` and `README.md`), the contract-text freeze restart after the
+  tag (A141, a separate QA work item) and archiving closed board items.
+- No tag and no publication by the pipeline.
+
+**Affected checks** (by name): `s90`, `s284`, `s286`, `s336`, `s627`, the S588
+case, the S757 case, `s1191`, the cases A138 lists as reading `CHANGELOG.md`,
+`CHANGES.md` or `README.md`, `./check-traceability.sh`,
+`./check-scenario-file-sync.sh`, `./check-no-dutch.sh`.
+
+**AC consistency:** no AC of #1226 is contradicted or narrowed. AC10 names S90;
+the S757 hash pin and S588 are further checks on the same change.
+
+**Falsifying check.** On the Developer's head `./check` is green with no fixture
+edit beyond Decision 2; `CHANGES.md` equals the snapshot; dropping the #1219
+commit leaves a consistent release text.
+
+**Violated when:** a test asserts wording of the release section; another meaning
+version moves; `CHANGELOG.md` and `README.md` disagree on a committed head; the
+v0.14.0 section changes; #1219 is mentioned outside step 4's two places.
+
+**Effort:** QA small (one field, one hash). Developer medium (release text).
+
+### A182 — The second freeze restart, at `v0.15.0`: A141's design and the skill step apply unchanged, QA does the whole change, the chain is empty on a released tree for the first time, and no digest moves (#1232; F115; follows A141, A142 and addenda 3, 6 and 7) — Planning 2026-12-31
+
+A new record and not a dated line under A141 or A142: those records are tied to #1028's own
+commits (rehearsal, six retirements, a new skill step), and a line there would read as amending
+them. This one changes no rule; it says what the procedure means for this restart. The
+procedure is `skills/release-branch-workflow/SKILL.md`, "Restarting the contract-text freeze at
+a release". [V] below means read at 71457a0; nothing was run.
+
+**Facts [V].** R = `929e340d3afb8ebb8f6bcc4b68b3b51d789f5402`; old base `bf05422`. Of the frozen
+paths, only `skills/role-contracts/SKILL.md` and
+`skills/pre-merge-review/model-record-gate.sh` differ between the two (`git diff --stat` over
+`hooks`, `skills`, `pipeline-override.sh`, the scenario file, the stamp and the pins file; the
+other two changed skills are not frozen). So the four `SNAPSHOTS` digests of A141 D4 keep their
+values. Dropped: chain links #1022 (2 pairs) and #1169 (1), and S593's `GATE1190` (1) and
+`GATE1219` (2). No file below is in the #1035 bound set. No contract text, protected script or
+bound-set file changes.
+
+**Decision.** [A]
+
+1. **One base record** (A141 D1): `base` = R, `tag` `v0.15.0`, `date` the tag commit's UTC date,
+   a one-line `base_provenance` that names retired identities in 7-character form only;
+   `changes` keeps its eight keys with empty lists and `pair_only` is unchanged.
+2. **Empty chain and empty S593.** `AMENDMENT_CHAIN = ()` with no `AMENDMENTS_` line and no
+   comment of a dropped link; the two pair files are deleted. `SUBSTITUTIONS = {}` in
+   `temporary-panel-645.py`, with `GATE1190`, `GATE1219` and their comments removed (a
+   reserved-protection edit, A54 D6, covered by the merge approval). `compose` and the other
+   loader functions are not edited. `set(BASE_TABLE).union()` still yields the eight keys.
+3. **No consumer loop is edited.** At Reset 1 two links stayed, so this is the first released
+   tree with `AMENDMENT_CHAIN` empty. By reading, S725, S709, S764, S593 and S626 need no edit
+   (A141 D6). A case that turns red on the empty chain alone is a `design` finding against this
+   record: stop, do not edit its loop.
+4. **Retired identity.** `bf05422` joins S1326's `RETIRED`. Two readers hold it as 40 hex
+   digits: the record and a comment in `stage-selection-647.py`. The comment is shortened to the
+   7-character form; no digest or code line there changes. S1326 is red on both before the reset
+   (the red-before-green of this item).
+5. **Ledger.** A section "Reset 2: v0.15.0" is appended with AC7's content. A142 addenda 6 and
+   7 bind every reset section, so it also carries B, the K1 and K3 commands, the derivation
+   table and the coverage result. K2 is expected empty (no case is deleted and no heading
+   removed), so K3 has no pattern and is recorded as empty. The presence check counts only
+   matches below the new heading: Reset 1's rows already hold some of the same paths.
+6. **Registration proof per path** (AC4). A table path other than `git-guardrails` registers as
+   a chain link; an S593-only path as a `SUBSTITUTIONS` group; the pair-only
+   `hooks/git-guardrails` as an added pair in `pair_only`, because S725 refuses a chain pair for
+   it (A141 D4).
+
+**Order and owners.**
+
+1. QA, before any fixture edit (AC1): in a fresh full clone at R with `origin/main`, the tags
+   and any other ref the old freeze reads, run the freeze family derived by grep on R's own tree
+   (the readers of the loader, the cases that load those fixtures, the stamp cases). Map every
+   hunk of `git diff bf05422 R -- <path>` for the whole-compared paths to a dropped row. Check
+   `git rev-parse v0.15.0^{commit}` and that R is an ancestor of `origin/main`. A red case or an
+   unmapped hunk stops the item.
+2. QA commit 1: S1326's case and scenario text gain `bf05422`. S1326 is red on two readers.
+3. QA commit 2: decisions 1, 2 and 4, the S593 scenario bullet, the ledger section. Green.
+4. QA on the head, in scratch copies: AC3, AC4, the digests (AC2: `git show R:<path>` and
+   `shasum -a 256`, four commands), AC6 (blob SHA of every bound-set path against the list).
+5. Developer: no authored change. D6 on the exact head, the whole suite once, AC5's empty
+   frozen-path diff and stamp check against the PR base, promotion, and the PR whose
+   description holds the dropped list and the evidence of AC1, AC3 and AC4 (AC9).
+
+**Scenario text (AC8).** S1326: the retired list in the Then-clause gains `bf05422`, and the
+counts of retired identities in its controls and counterexamples follow. S593: one appended
+dated bullet for #1232 saying that the #1190 and #1219 pairs end with this replacement, stay
+recorded in the ledger, and that `SUBSTITUTIONS` is empty; its #1028 bullet covers only the
+bullets above it. Older bullets stay. No new scenario ID.
+
+**Cases kept green.** Commit 2: S1326, S1327, S725, S548, S534, S544, S593 and the other cases
+that load `temporary-panel-645.py`, S626, S627, S659, S709, S764, the stamp cases, S147, S124.
+
+**Evidence and where it is recorded.** AC1 (commands, R, results, hunk mapping), AC3 (the path
+sets with strengths on PR base and head, and the loss reported for the
+`orchestrator-core-pins.tsv` key removed in a scratch copy) and AC4 (flips, added bytes, the
+registered change and its mutants; any sample named with its reason): QA's stage report, then
+the PR description. The ledger holds what was dropped, the digests and the derivation, not the
+run results.
+
+**AC consistency.** [A] AC1-AC3 and AC5-AC9: none contradicted or narrowed; the ledger's
+derivation table is a superset of AC7. AC4 narrows in one place, recommended to Product: "(pair
+file, loader line, chain entry)" holds for chain paths only; the other two forms are decision 6.
+
+**Violated when:** a digest or a frozen byte changes; a consumer loop or a loader function is
+edited; a freeze reader holds `bf05422` as 40 hex digits; an earlier ledger line changes; the
+reset merges without AC1's green record on R.
+
+**Effort:** QA small-to-medium (seven or so files; the cost is the evidence runs). Developer
+small (no edit; checks and PR).
+
+**A182 amendment (2026-12-31) — a change to `hooks/git-guardrails` takes no freeze registration;
+decision 6's `pair_only` form is withdrawn.** [A] Design finding from Product's report
+(comment 8267069446 on #1232); it holds. [V] below means read at 1bf219e; nothing was run.
+
+*Why [V].* In `s725_exact_freeze_allowances.sh`, lines 47-49 build `expected` from the base bytes
+with `controls(path, before)`. `controls` applies the loader's `TABLE` pairs only
+(`wip-706-substitutions.py:68-69`), and that list is empty for this path: the `pair_only` pairs
+that line 37 puts in the case's local `table` never reach it. Line 52 then requires every
+`pair_only` pair to accept `expected`, that is the base commit's own bytes: new text exactly
+once, old text absent once the new text is removed (lines 43-45). So an added pair that R's
+bytes do not already satisfy, which is any pair carrying a change made after R, is refused. S593
+offers no other route: the path is in `RELEASED`, and a `SUBSTITUTIONS` entry for it is refused
+(`593/substitution/paths-pinned`). A141 D4's last sentence, "A later pair-only link extends that
+object", does not hold for such a pair.
+
+*Decision.* Not a defect of the case: pair-only protection is an invariant, not a chain
+(#784 D2). After the restart:
+
+- A change that leaves the pair intact (new text exactly once, old text absent) registers
+  **nowhere**: no pair file, loader line, chain entry, `pair_only` entry or `SUBSTITUTIONS`
+  group. The freeze accepts it as it is. What guards the path's behavior (S718, S758-S764) and
+  the reserved protection (A54 D6) are unchanged.
+- A change that reverts, rewrites or duplicates the pair's new text, or restores the old text,
+  is refused by S725, and no registration admits it. It needs its own item that decides the
+  invariant and S725's control. None is in scope here.
+
+*What AC4 tests for this path.* In scratch copies of the reset head, with S725 and S593: (a) one
+byte flipped inside the pair's new text is red (unchanged); (b) a synthetic change outside the
+pair, for example one added comment line, with no registration, is accepted by both; (c) the
+pair reverted to its old text, and the new text duplicated, are red in S725. The "pair omitted"
+and "extra byte" mutants of the chain forms do not apply: nothing is registered, and an added
+byte outside the pair is accepted by design. An added `pair_only` pair whose new text is not at
+R need not be tried; if it is, the refusal is the expected result and no finding. No case,
+fixture or record changes for this arm, and decisions 1-5, the order and the owners stand.
+
+*AC consistency.* [A] AC4's `hooks/git-guardrails` bullet and A182's "AC4 narrows in one place"
+note are contradicted: there is no registration form to try and no refusal to report as a
+finding. Recommended to Product. AC1-AC3 and AC5-AC9: none contradicted or narrowed; AC7's
+pair-only invariant stays "kept".
+
+### A185 — The runner waits for its watcher at every end it chooses itself, not only the normal one, so a refused run returns with its files gone and a signal still ends it at once; a file beside a recorded path is counted, and a write after the report's one look is named as not seen (#1231 AC1-AC6; #1225 AC1-AC7; F1, F117; S841, S839, S1109; amends A143 amendment 2 E3 and amendment 8) — Planning 2027-01-01
+
+Read at `71457a03a52485e7de9e996ff292c1424425c19f`; line numbers are that commit's. Design only: nothing was built or run. (recalled) marks platform knowledge that was not run here. No change below is built before its probe has confirmed the case for it.
+
+**The gap the design answers.** A143 E3 lets the runner wait for its watcher at the normal end only (`test/run.sh:605-609`), so that a signal to the runner alone ends it at once. The runner's own refusals after the watcher has started end with a plain `exit 1` and so count as "any other end": the unreachable stand-in (`:196`), an unsafe case name (`:213`), a bad timing file (`:227-241`), a failed shard union (`:292`) and an empty shard (`:303`). Each can return while its run directory is still there. S841 and S839 end right after such a run, and the leak report looks once. Whether this made the CI leftover is not known.
+
+**D1. Probes (QA).** Every planted fault lies in a scratch copy or a planted case. None is committed, except D2's case. No probe touches `judge_leftovers`. A scratch copy needs only `test/*.sh`, `lib/*.sh`, `test/fixtures/runner829.sh` and the case files that are run.
+
+| Hypothesis | Seam and probe | Kept if | Refuted if |
+|---|---|---|---|
+| H1, the cleaner is late | The stand-in `rm` that the scratch copy's `runner829.sh` writes sleeps 10 s for an argument whose last part is `sdg-test.*`, and for no other (a worker also removes `sdg-test.*/c.*`). It logs each such call and its end to a file at an absolute path outside the case's `TMPDIR` and sandbox. Then `bash test/run.sh s841` | red in every run, S841's own assertions pass, the `FAIL:` line names the entries of the drop and double runs | green |
+| H2, the cleaner's `rm` is gone before it runs | By hand, a drop-variant copy of the runner with its own `TMPDIR` and, first on `PATH`, an `rm` that for such an argument removes itself and exits 1, and otherwise runs `/bin/rm` | the run directory is still there 10 s after the runner returned | it is gone |
+| H3, a process left behind holds the watcher's pipe | By hand, the same drop variant with no planted fault | the directory is still there after 10 s; `lsof` on `<run directory>/alive` names the holder | it is gone |
+| H4, the leftover is the control run's | No run of its own: H1's failure line and `control.out` | the control run's entry is listed, or `could not be removed` appears | neither |
+
+- The same commands without the sleep are H1's control and must be green.
+- H1 red in every run proves the **mechanism**: a late cleaner can make this failure. It does not prove that it did so in CI run 52975374327. The log cannot separate H1 to H4, and the record says so.
+- H2's probe shows what follows when the tool is gone, not that the narrow window between lookup and start was hit. A result on macOS alone is recorded as macOS only.
+- H4 refuted by H1's run refutes slowness as its route, not a single failed removal on a CI machine.
+- #1231 AC6: H1's copy, running `s839`. Its last refused runs are the `bad_*` ones.
+
+**D2. The regression test of #1231 AC2 is H1's condition as a case of its own** (scenario and ID are QA's). It builds `runner829_fixture`, replaces that fixture copy's `bin/rm` with one that sleeps at least 5 s before it removes a run directory, gives the nested runs a `TMPDIR` of the case's own, and makes one refused run for each of the five sites above. For each it asserts the refusal and that, when the runner has returned, that `TMPDIR` holds no `sdg-test.*`. It is red at the base because the watcher is still waiting, and red again without D3. It removes no run directory itself. `runner829.sh`, S839 and S841's assertions stay. H2 gets an arm with D1's self-removing `rm` only if H2 is kept.
+
+**D3. H1: one place for the runner's own end.** A function, `end_run <status>`, defined right after the watcher starts, does what `:605-610` does today: without keep it closes descriptor 8, waits for the watcher and names a directory that is still there; then it exits with the status. After the watcher has started, the runner ends by its own choice only through it: at the five sites above and at the last line. `:292` becomes `verify_shard_union || end_run 1`.
+
+- **Signals.** The runner still traps nothing. A signal at any point ends it as today, also during this wait, as during the normal end's wait. The watcher ignores it and removes the directory.
+- **The wait is bounded** as at the normal end: at a refusal only the runner holds descriptor 8 (by reading; H3 tests it), and nothing large exists yet.
+- **One remover.** The watcher still does the removal and still calls `rm` through `PATH`.
+- **S841's anchor (QA).** S841 puts its mutation before the exact line `verify_shard_union || exit 1`. QA widens that pattern to match either ending, before the Developer's change. No assertion changes, and a pattern that matches nothing already turns S841 red.
+- S1109's blind arm polls for up to 30 s for the refused run's directory. The poll stays; only its comment that a refused run does not wait goes out of date.
+- **If H1 is refuted,** D3 does not apply.
+
+**H2, only if kept:** in the watcher's retry loop, `hash -r` before `remove_tree`, so that a retry looks `rm` up on `PATH` again (bash otherwise keeps the remembered path; recalled). With D3, a caller that waits for the runner can no longer remove the tool under the watcher; this line covers a signalled run.
+
+**H3, only if kept:** the process that holds the pipe is started with `8>&-`, as cases are (`:448`). No time limit on the wait. H3 is judged before D3 is built, because with a holder D3 would turn a leftover into a hang.
+
+**H4, only if kept:** no fix is designed, because no mechanism is known. It returns to the Architect with the output. The watcher's messages go to `/dev/null`, so a failed removal gives no reason today.
+
+**Rejected.** An `EXIT` trap that waits: bash also runs it on a fatal signal, and trapping the signals would hold them until the foreground command ends. A wait in the fixture or the cases: each caller of a refused run would need it. A removal by the runner itself before `exit`: a second removal route. Starting the watcher after the refusals: files made before it would stay after a signal. A delay, retry or exemption in the report: forbidden by #1231 AC4.
+
+**D4. S839 is fixed by the same change. It does not split.** Its early ends are at `:241`, one of D3's sites; its invalid-selector runs end before any file is made. If S839 is green under H1's condition at the base, its case gets no change either way.
+
+**D5. `late-writer-not-seen`, only if confirmed: name it, do not catch it.** What a process that a case leaves running writes, or makes through `mktemp`, after the report's one look is not seen. A second look at the run's end would catch only what happens to land before the run ends, so its verdict would depend on how long the other cases took. Catching all of it means waiting for, or finding, the process: a delay in the report (#1231 AC4), and against S1069 and A100. What lands before the run ends is removed with the run directory, so what is lost is the witness, not disk.
+
+- It is named in: this record, which is the amendment of A143 amendment 8's "none found" for C1; the "Not seen" list in the header of `test/run.sh` (Developer); S1109's "Not asserted" list and the case's header comment (QA). No code changes.
+
+**D6. `mktemp-sibling-not-seen`, only if confirmed: catch it.** In `judge_leftovers`, for a recorded path outside the case's `TMPDIR`, a leftover is every existing entry beside it whose name begins with the recorded name, the recorded path included.
+
+- The recorded path need not exist any more. Its own existence test stays, so a parent that cannot be listed loses nothing that is seen today. Each path is named once, and nothing outside the run directory is removed.
+- The system temporary directory can hold many entries: list each distinct parent once per case, not once per recorded path.
+- Names made by `mktemp` are random, so a match is the case's own. A template without `X` could match a stranger's file; that red names the path.
+- Still not seen, and added to the header's list and S1109's: a file beside a recorded path under a name that does not begin with it.
+- QA plants `"$f.err"` with `$f` removed, red on macOS, beside the existing controls, which all stay. A case that turns red through this is fixed in the case; a cause in a production script goes to the maintainer (A143 amendment 8).
+
+**D7. `stand-in-stderr-removed-cwd` needs a decision if AC3 shows bash's start-up line.** The finding's own evidence is that bash prints `shell-init: error retrieving current directory` as it starts. That is before the stand-in's first line, so no change to its body removes it (recalled). Other shells do the same (recalled: bash as `sh`, and dash, call `getcwd` at start), and another interpreter would bring its own messages into the witness (Perl warns about locales, recalled).
+
+- Recommended, and it needs Product's decision because #1225 AC4 has no "name it" route: keep the stand-in, and name in its comment block that in a removed working directory it adds the interpreter's line on stderr. It can only cause a false red, and no instance is known. This also narrows A143 amendment 8's "changes nothing a script can see".
+- If Product keeps AC4 as written, this returns to the Architect before any change to the stand-in.
+- If the difference lies in the body's own output or status, it is an ordinary `code` fix with no design decision.
+
+**AC consistency.** Differences for Product are recommendations, not amendments.
+
+- #1231 AC2: D2 applies AC1's condition but judges the directory at the runner's return, which is earlier and stricter than the case's end, not through a `FAIL:` line.
+- #1231 AC1 and AC3 to AC6: none. AC3 holds where the removal itself succeeds; a removal that fails is a real leftover and stays red.
+- #1225 AC2 and AC6, "the design (A143)": met by this record; A143's text is not edited.
+- #1225 AC4: cannot be met by the current stand-in if AC3 shows the start-up line (D7).
+- #1225 AC1, AC3, AC5 and AC7: none.
+
+**Violated when:** after the watcher has started, the runner ends by its own choice without `end_run`; a signal to the runner waits for the watcher; a refused run returns with its run directory there although the removal did not fail; `judge_leftovers` waits, retries or exempts anything; S841 or S1109 loses an assertion or a planted leak; or a change is made for a refuted finding.
+
+**Effort:** Developer small (D3 about 10 lines, D6 about 15, the header lines, the CHANGELOG bullet). QA medium (the probes, D2's case, S841's anchor, S1109's lists and one planted leak).
+>>>>>>> origin/main

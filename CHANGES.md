@@ -563,7 +563,11 @@ the shared parser warns if it has no `Applies if`.
 - **Meaning version:** 5 — #1169 adds a security checklist to the Reviewer
   contract: in every Review round the Reviewer answers its three questions and
   reports the answers as one line in the Review report. It adds no gate and
-  does not change when `security-review` runs. Projects that answered under an
+  does not change when `security-review` runs. #1022 adds duties for the rule
+  in `write-spec`, "Which criteria get a test": QA sorts each criterion by it
+  and records the group and the guard (and for group C adds the rule-check row
+  or the gate's test); the Reviewer reports a wrong group, or a guard that does
+  not cover the effect, as a `test` finding. Projects that answered under an
   older version re-confirm (#254). The v4 obligations remain in force:
   #645/PR #677 adds bounded temporary-decision and
   record/disclosure obligations to the role contract; #646 adds the sole route

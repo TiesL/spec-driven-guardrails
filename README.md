@@ -12,6 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
+| `v0.15.0` | 2026-12-31 | Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. |
 | `v0.14.0` | 2026-12-26 | More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. |
 | `v0.13.0` | 2026-12-11 | Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. |
 | `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. |
@@ -300,7 +301,7 @@ the release-branch tier (the `release-branch-workflow` question; its answer goes
 **Adopting the five-role pipeline.** `adopt.sh` symlinks the `role-contracts` skill into every
 adopted project like any other skill. Whether the project actually follows the pipeline is the
 opt-in `process-multi-agent-roles` question in `CHANGES.md` (default: `question`, no general
-preference). Adopters that answered under an older meaning version are asked to confirm again: v5 adds the Reviewer security checklist (#1169), v4 the temporary-decision duties and the conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
+preference). Adopters that answered under an older meaning version are asked to confirm again: v5 adds the Reviewer security checklist (#1169) and the QA and Reviewer duties of the rule for which criteria get a test (#1022), v4 the temporary-decision duties and the conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
 The skill is self-contained: it names the `role:<name>` labels and the `model-record` markers,
 and points at canonical installed skills. Built-in Claude Code review capabilities (`security-review`, `code-review`) remain runtime-dependent; unavailable required dispatch/capability is handled through the shared stop/override contract.
 

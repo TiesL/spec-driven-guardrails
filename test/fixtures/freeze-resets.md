@@ -447,3 +447,86 @@ SHA-256 of `git show bf05422a82c5b402f196a1e4062581be15ab570c:<path>`:
 | `skills/role-contracts/orchestrator-rules.tsv` | `f18817b978caa1e1cb443d2226ba56dfe257aeece15320e92d5d69fed5d7642e` | `a41764d85b4392adcf557389d5d69d84fb8445750cff7bcfe8a1ad4771cd3f99` |
 | `test/behavior/orchestrator-scenarios.md` | `0c18ab51ec69e3ac3eb90718ac5f5b073dcec7f1470bdfef1b879549698ecfbd` | `35c9f032e3344764c2a919d25beb68c8169f3076a46a54d49368c6c7237eb638` |
 | `test/fixtures/orchestrator-core-pins.tsv` | `95327f050e64412cb917cbf7fd5f946ad22f68b288f0683386c160bec46bfa7e` | `2e1a30b503bd1c294db97e50111fc2759777592b8fffb8597b1cda3a514228d7` |
+
+## Reset 2: v0.15.0 (#1232, A182; follows A141, A142 and addenda 3, 6 and 7)
+
+- New base (R): `929e340d3afb8ebb8f6bcc4b68b3b51d789f5402`, the commit that carries
+  tag `v0.15.0`, committed 2026-12-31 (UTC).
+- Retired identity: `bf05422a82c5b402f196a1e4062581be15ab570c`, the base of Reset 1 (the table
+  base and, through it, S593's preservation base). The identities Reset 1 retired stay retired.
+  S1326 refuses all of them in a freeze reader.
+- Kept identity: `16ad3aa0b7f5417c875c25a1ed583c25a4f781c8`, unchanged (see Reset 1).
+- Chain after the restart: none. `AMENDMENT_CHAIN` is empty and S593's `SUBSTITUTIONS` is
+  empty.
+- Pair-only invariant: kept. `hooks/git-guardrails` keeps the one pair as `pair_only` in the
+  record. A change to that file that leaves the pair intact takes no freeze registration
+  (A182 amendment).
+- Every link and pair dropped below was merged at or before R. The one commit after R on `main`
+  at this reset (#1223) changes no frozen path and adds no link.
+
+### Dropped links and groups (6 pairs)
+
+Every path in the two path columns exists at R
+(`git cat-file -e 929e340d3afb8ebb8f6bcc4b68b3b51d789f5402:<path>`).
+
+| Store | Decision record | Path its pairs edit | Pairs | Held at R in |
+|---|---|---|---|---|
+| Chain link #1022 | A134 D9, D10 | `skills/role-contracts/SKILL.md` | 2 | `test/fixtures/backlog-1022-substitutions.json` |
+| Chain link #1169 | A146 Decision 1, addendum 1 | `skills/role-contracts/SKILL.md` | 1 | `test/fixtures/backlog-1169-substitutions.json` |
+| S593 `GATE1190` | A151 amendment 1 (#1190) | `skills/pre-merge-review/model-record-gate.sh` | 1 | `test/fixtures/temporary-panel-645.py` |
+| S593 `GATE1219` | A174 (#1219) | `skills/pre-merge-review/model-record-gate.sh` | 2 | `test/fixtures/temporary-panel-645.py` |
+
+The base table's lists were already empty at R. No scenario is retired and no case is deleted.
+
+### Digests (S548's snapshots): none changed
+
+SHA-256 of `git show 929e340d3afb8ebb8f6bcc4b68b3b51d789f5402:<path>`. Each equals the value
+already stored in `test/fixtures/stage-selection-647.py`, so no digest is re-pinned.
+
+| Path | Digest |
+|---|---|
+| `skills/role-contracts/ORCHESTRATOR.md` | `852e58030cd1cdaaa30b1758ce56656e5dc8169a261503430ea179f6a601af7f` |
+| `skills/role-contracts/orchestrator-rules.tsv` | `f18817b978caa1e1cb443d2226ba56dfe257aeece15320e92d5d69fed5d7642e` |
+| `test/behavior/orchestrator-scenarios.md` | `0c18ab51ec69e3ac3eb90718ac5f5b073dcec7f1470bdfef1b879549698ecfbd` |
+| `test/fixtures/orchestrator-core-pins.tsv` | `95327f050e64412cb917cbf7fd5f946ad22f68b288f0683386c160bec46bfa7e` |
+
+### Derivation of everything this reset dropped (A142 addenda 6 and 7)
+
+**B** is `git merge-base origin/main H`, H the reviewed head, stated here once as a full SHA:
+`71457a03a52485e7de9e996ff292c1424425c19f`. Everywhere else in this section it is "B". The
+keys below were derived against the tree of this item's reset commit. A later commit that
+changes only this file, or `TEST-SCENARIOS.md` without removing a `### S<n>` heading, prints
+the same keys.
+
+Commands (replace B and H by the SHAs). The pathspec that excludes
+`test/fixtures/merge-risk-v2` keeps the read ban on that folder; this item changes nothing in
+it.
+
+1. `git merge-base origin/main H`
+2. K1, files: `git diff --name-status B...H -- test/ ':!test/fixtures/merge-risk-v2'`, statuses
+   `D`, `M` and the old side of `R`. Status `A` is no key.
+3. K2, retired scenarios: the S-number of each deleted `test/cases/s<n>_*.sh` in K1, and of
+   each `### S<n>` heading that `git diff -U0 B...H -- TEST-SCENARIOS.md` removes.
+4. K3, lost guards: `git grep -n -w -E 'S(<K2 numbers>)' B -- TEST-SCENARIOS.md test policy skills hooks ':!test/fixtures/merge-risk-v2'`,
+   minus hits in retired files and in the entries of retired scenarios.
+5. Presence: `git grep -n -o -F -e '<key 1>' -e '<key 2>' ... -- test/fixtures/freeze-resets.md`
+   with every printed key as a pattern. Only matches below the "Reset 2" heading count; each is
+   read for its place in the first column.
+
+Counts: K1 8 keys (2 `D`, 6 `M`, no `R`); K2 none, because no case is deleted and no heading
+removed; K3 therefore has no pattern and is empty. Coverage result: every K1 key is in the
+first column below, and every first-column cell is a printed key.
+
+The limits of addendum 7 E4 apply: the Compared column is a reading and not proved complete,
+and a file that reads a changed `M` fixture is not a key.
+
+| Key (K1 path) | Compared (the removed text at B and what it was compared against) | Decision record | Guards now |
+|---|---|---|---|
+| `test/cases/s1326_freeze_base_record_and_registration.sh` | One line, the identity probe's tuple of three retired 7-character prefixes, replaced by a tuple of four. Compared against the text of every freeze reader. No `fail` label, plant or control is removed, no copy of frozen or contract text, no other path read as an oracle. | A142 addendum 1 (the probes); A182 decision 4 | S1326 itself, with `bf05422` added. |
+| `test/fixtures/freeze-resets.md` | No removed line: this section is appended. Nothing compared it. | A141 and A142 (the header of this file); A182 decision 5 | Nothing: no case reads it and no digest pins it, so a change to an earlier line passes every case. Review reads the diff. |
+| `test/fixtures/backlog-1022-substitutions.json` | A pair file (a store): 2 pairs on `skills/role-contracts/SKILL.md`, applied to the old base `bf05422` to give the expected bytes. | A134 D9, D10 | `SKILL.md` whole-file at R: S725, S626, S659. The pairs themselves: nothing. |
+| `test/fixtures/backlog-1169-substitutions.json` | A pair file (a store): 1 pair on `skills/role-contracts/SKILL.md`, used the same way. | A146 Decision 1, addendum 1 | As the row above. |
+| `test/fixtures/stage-selection-647.py` | One comment line that named the old base as 40 hex digits, now in the 7-character form. No digest, code line, `fail` label or control changes, and the line compared nothing. | A141 D3, A142 D3 (its source comment); A182 decision 4 | S548, S534 and S544 with the unchanged digests. S1326 keeps the 40-hex form out. |
+| `test/fixtures/temporary-panel-645.py` | Removed: `GATE1190` (1 pair) and `GATE1219` (2 pairs) with their comments, and the `SUBSTITUTIONS` entry of the merge gate that held them. They were written-out copies of old and new text of `skills/pre-merge-review/model-record-gate.sh`, compared with that file's bytes at the old base and at the head. No `fail` label or control name is removed from the code; no other path was read as an oracle. | A151 amendment 1 (#1190); A174 (#1219) | S593 compares the gate whole-file with R, with its one-byte, extra-byte and early-`exit 0` controls. The per-pair controls (unapplied, wrong byte, old text twice or absent, further line) have no pair to run on: nothing until a later change registers one. |
+| `test/fixtures/wip-706-substitutions.json` | A pair file (a store), the base record: the old `base`, `tag`, `date` and `base_provenance` are replaced. Its eight empty lists and `pair_only` are unchanged. Every freeze reader compares with the base it names. | A141 D1; A182 decision 1 | S1326 (the fields and the retired identities), S725 (the pair-only entry). That `tag` points at `base`: nothing; it is checked once at each restart. |
+| `test/fixtures/wip-706-substitutions.py` | Removed: the loader lines `AMENDMENTS_1022` and `AMENDMENTS_1169`, their comments and their two entries of `AMENDMENT_CHAIN`. It held no copy of frozen text (it loaded the two pair files, its only oracles here) and no `fail` label or control is removed. The consumers of `TABLE` that compare `SKILL.md` (S725, S626, S659) now compare it with its bytes at R and no link. | A134 D9, D10; A146 Decision 1; A182 decision 2 | S725, S626 and S659 for the bytes; S1327 runs `compose` on a synthetic chain, so the next link goes through tested code; S1326 keeps pair files and loader variables out of the readers. |

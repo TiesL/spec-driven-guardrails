@@ -5,16 +5,18 @@
 # The scenarios of #1065 run once each as their own cases; this case does not run them again. It plants leaks in a copy
 # of the real harness and asks the copied runner to judge them, so that the report under test is the report that judges
 # the suite: a bare mktemp -d, a bare mktemp, Python's tempfile, a sandbox of test/lib.sh left behind, a leak in a case
-# that also fails, a template outside the run directory, a relative template, and a mktemp reached through a link with a
-# cleared environment. A clean case stays green. A bare mktemp -d and a failing call answer as the real mktemp does. A
+# that also fails, a template outside the run directory, a relative template, a mktemp reached through a link with a
+# cleared environment, and a "$f.err" file beside a bare mktemp path $f that the case removes. A clean case stays green. A bare mktemp -d and a failing call answer as the real mktemp does. A
 # kept run and a run with TEST_LEAK_REPORT=off pass and say that the report is not judging. Two cases that run side by
 # side are judged each on its own. A run whose cases would not reach the stand-in, because BASH_ENV defines a shell
 # function mktemp, starts no case, exits non-zero and names mktemp. On macOS a bare mktemp writes outside TMPDIR, so
 # every planted leak records its path, and this case removes the ones outside its sandbox.
 #
 # Not asserted: a leak through /usr/bin/mktemp by path, a PATH that no longer reaches the stand-in, another tool that
-# writes outside TMPDIR, a record that cannot be written, and any wording beyond the FAIL line, "not judging" and
-# "mktemp" in the refusal.
+# writes outside TMPDIR, a record that cannot be written, a late write (what a process that a case leaves running
+# writes, or makes through mktemp, after the report's one look is not seen), a file beside a recorded path under a name
+# that does not begin with that path's name, and any wording beyond the FAIL line, "not judging" and "mktemp" in the
+# refusal.
 #
 # Arms, any number, all when none is given: count leaks kept off side blind
 set -uo pipefail
@@ -192,9 +194,17 @@ r="$("$SYS_MKTEMP" -Z 2>&1 >/dev/null)"; real_rc=$?
 r="${r%%$'\n'*}"
 printf '%s|%s\n%s|%s\n' "$rc" "${e##*mktemp: }" "$real_rc" "${r##*mktemp: }" > "$REC/failing-call"
 SH
+  # A file beside a recorded path, under a name that begins with it, after the recorded path itself is gone. On macOS a
+  # bare mktemp lies outside TMPDIR, so only the record leads to it (#1225 AC5, AC6; A185 D6).
+  planted s1160_leak_sibling <<'SH'
+f="$(mktemp)" || exit 9
+echo err > "$f.err" || exit 9
+note "$f.err"
+rm "$f" || exit 9
+SH
   nested leaks s11
   [ "$(cat "$SANDBOX/leaks.rc")" != 0 ] || fail "S1109 — the run over planted leaks exited 0"
-  grep -qxF "Cases run: 10" "$SANDBOX/leaks.out" || fail "S1109 — the run filtered s11 did not run the ten planted cases: $(grep -F 'Cases run' "$SANDBOX/leaks.out")"
+  grep -qxF "Cases run: 11" "$SANDBOX/leaks.out" || fail "S1109 — the run filtered s11 did not run the eleven planted cases: $(grep -F 'Cases run' "$SANDBOX/leaks.out")"
   judged s1150_leak_bare_mktemp_d 1
   judged s1151_leak_bare_mktemp 1
   judged s1152_leak_tempfile 1
@@ -203,6 +213,15 @@ SH
   judged s1155_leak_template_outside 1
   judged s1156_leak_relative_path 1 "out/$(basename "$(tail -n 1 "$REC/s1156.path" 2>/dev/null)")"
   judged s1157_leak_linked_cleared_env 1
+  # The plant: the file beside the recorded path is there, and that path itself is not. A file in the run directory went
+  # with the run.
+  sibling="$(tail -n 1 "$REC/s1160.path" 2>/dev/null)"
+  case "$sibling" in
+    "$BASE"/*) ;;
+    *) [ -e "$sibling" ] && [ ! -e "${sibling%.err}" ] \
+      || fail "S1109/s1160_leak_sibling — fixture: '$sibling' is not a file beside a removed path" ;;
+  esac
+  judged s1160_leak_sibling 1
   for d in "$BASE"/sdg-test.*; do
     [ ! -e "$d" ] || fail "S1109 — the run directory $d is still there after the run"
   done
@@ -308,7 +327,8 @@ if want blind; then
   [ ! -s "$REC/switch-seen" ] || fail "S1109 — a run whose cases cannot reach the stand-in started a case"
   grep -qF mktemp "$SANDBOX/blind.err" \
     || fail "S1109 — a run whose cases cannot reach the stand-in does not name mktemp on stderr: '$(tr '\n' ' ' < "$SANDBOX/blind.err")'"
-  # A refused run does not wait for its watcher, so wait here, at most 30 seconds, until the run directory is gone.
+  # This arm does not assert when a refused run's directory goes (S1441 does), so wait here, at most 30 seconds, until
+  # it is gone.
   i=0
   while run_dirs_left && [ "$i" -lt 300 ]; do
     i=$((i + 1))
