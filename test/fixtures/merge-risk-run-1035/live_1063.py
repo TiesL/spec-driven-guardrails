@@ -1088,6 +1088,10 @@ STANDIN_END = {
 }
 
 
+TOOL_ITEM = ('{"type":"item.completed","item":{"id":"i9","type":"mcp_tool_call","server":"s1463-server",'
+             '"tool":"s1463-tool","status":"completed"}}')
+
+
 def check_code(c):
     q = shlex.quote
     kind, ident, args = c["kind"], c["id"], c.get("args", [])
@@ -1159,6 +1163,8 @@ def check_code(c):
                 'ck %s-ready 0; kill -USR1 "$child" 2>/dev/null; ck %s $?; fi; wait "$child"' % (ident, ident))
     elif kind == "pad":
         body = "pad %d" % int(args[0])
+    elif kind == "tool-item":  # #1238 (A189 D5): a connector call in Codex's stream (stand-in format)
+        body = "printf '%%s\\n' '%s'" % TOOL_ITEM
     else:
         raise ValueError(kind)
     when = c.get("when")
@@ -2740,7 +2746,12 @@ def install_report_standin(lab, runtime, fault, tool_path=None):
     if runtime == "codex":
         listing = '[{"name":"synthetic-mcp"}]' if fault == "nonempty-mcp" else "[]"
         mcp = 'if [ "$1 $2 $3" = "mcp list --json" ]; then printf "%%s\\n" %s; exit 0; fi\n' % shlex.quote(listing)
-        text = text.replace('RESULT=', mcp + 'RESULT=', 1)
+        # #1238 (A189 D4): the probe also reads `codex features list` (name, stage, value); `apps-on` is the
+        # listing of a session whose apps switch is on.
+        features = ('if [ "$1 $2" = "features list" ]; then\n'
+                    "  printf '%%-32s %%-18s %%s\\n' apps stable %s plugins stable false remote_plugin "
+                    "'under development' true\n  exit 0\nfi\n" % ("true" if fault == "apps-on" else "false"))
+        text = text.replace('RESULT=', features + mcp + 'RESULT=', 1)
         if fault == "missing-model":
             text = text.replace(STANDIN_INIT["codex"],
                                 'if [ -n "$SDG_STANDIN_CONTROL" ]; then\n' + STANDIN_INIT["codex"] + "fi\n", 1)
@@ -2754,6 +2765,8 @@ def install_report_standin(lab, runtime, fault, tool_path=None):
                      if fault == "web-search-event" else ":")
         if fault == "unexpected-item":
             extra = """printf '%s\\n' '{"type":"item.completed","item":{"type":"synthetic_unknown"}}'\n"""
+        elif fault == "tool-item":
+            extra = check_code({"id": "ti", "kind": "tool-item"})
     else:
         inventory = '''tools='["Read","Grep","Glob"]'
 if [ "$baseline" = 1 ]; then tools='[]'; fi
@@ -2810,6 +2823,14 @@ def report_and_tool_boundary(runner):
                     expect(all(report.get(k) is not None and report.get(k) != "unreported" and sources.get(k)
                                for k in fields) and report.get("plugins") == report.get("mcp_servers") == [],
                            "S1159 (P5): %s %s attempt lacks its closed runtime report" % (prof, kind))
+                    # #1238 (A189 D4): Codex's switch list is what the probe read in the session home.
+                    if prof == "codex":
+                        expect(sources.get("plugins") == "probe/features-list",
+                               "S1159 (#1238): codex %s reports plugins from %r, not from the probe's features list"
+                               % (kind, sources.get("plugins")))
+            kept = j(root, "codex-probe", "features.json")
+            expect(os.path.isfile(kept) and M.rj(kept) == [],
+                   "S1159 (#1238): the preflight kept no codex-probe/features.json with no switch on")
         else:
             stream_path = j(root, "codex-tool-path", "stream.jsonl")
             stream = M.rb(stream_path) if os.path.isfile(stream_path) else b""
@@ -3495,10 +3516,83 @@ def s1161(runner):
     control_d(lab, runner)
 
 
+# ================================================================ S1463 (#1238 AC4, AC5)
+
+def s1463_preflight(runner, fault):
+    """One live preflight with the report stand-ins; `fault` is the Codex stand-in's (install_report_standin).
+    Returns (items, tool-item lines), or None when no record was saved."""
+    lab = live_lab("s1463-" + (fault or "clean"), runner)
+    path = clean_path(lab, [install_report_standin(lab, rt, fault if rt == "codex" else None) for rt in RUNTIMES])
+    argv = ["merge-risk-run", "preflight", "--run-dir", lab.run_dir]
+    out, _result = inproc(lab, "live-checks", {"argv": argv}, path)
+    pre, _entries = latest_preflight(lab)
+    if not expect(pre and pre.get("record"), "S1463 (preflight %s): no preflight record: %s" % (fault, out.brief())):
+        return None
+    return items_of(out), out.all("tool-item")
+
+
+def s1463_pair(runner, item):
+    """The dispatcher over two pairs; with `item`, the Codex stand-in reports a connector call in a pair session.
+    Returns (tool-item lines, the Codex receipts)."""
+    arm = "item" if item else "clean"
+    lab = live_lab("s1463-pair-" + arm, runner, planned=True)
+    bound = {"id": "bound", "kind": "bound-return"}
+    call = [{"id": "ti", "kind": "tool-item", "when": "reviewer"}] if item else []
+    path = clean_path(lab, [install_standin(lab, rt, (call if rt == "codex" else []) + [bound]) for rt in RUNTIMES])
+    out, _result = inproc(lab, "dispatch", {"fault": "complete-recording"}, path, limit=240)
+    _, entries = latest_preflight(lab)
+    receipts = [e for e in entries if e.get("kind") == "receipt" and e.get("slot") == "codex"]
+    expect(receipts, "S1463 (pair %s): setup: no Codex receipt: %s" % (arm, out.brief()))
+    return out.all("tool-item"), receipts
+
+
+def s1463(runner):
+    """#1238 (A189 D4, D5) under the real profile: a connector call withholds P5 and P9 in preflight and marks the
+    pair; a listing with apps on withholds P5. Controls: the clean preflight and pair."""
+    if not host_gate("S1463", runner):
+        return
+    clean = s1463_preflight(runner, None)
+    if clean:
+        found, lines = clean
+        expect(all(found.get(("P5", rt)) == ["shown"] for rt in RUNTIMES),
+               "S1463 (control): P5 is not shown for both runtimes in the clean preflight")
+        expect(not admin_user() or found.get(("P9", "codex")) == ["shown"],
+               "S1463 (control): P9 is not shown for codex in the clean preflight")
+        expect(not lines, "S1463 (control): the clean preflight printed tool-item lines: %s" % lines)
+    called = s1463_preflight(runner, "tool-item")
+    if called:
+        found, lines = called
+        expect(found.get(("P5", "codex")) == ["not-shown"] and found.get(("P5", "claude")) == ["shown"],
+               "S1463 (preflight, connector call): P5 is not withheld for codex alone")
+        expect(found.get(("P9", "codex")) == ["not-shown"],
+               "S1463 (preflight, connector call): P9 is %s for codex with a call in the baseline session"
+               % found.get(("P9", "codex")))
+        want = {"item": "mcp-tool-call", "runtime": "codex", "session": "preflight"}
+        expect(want in lines and all(line == want for line in lines),
+               "S1463 (preflight, connector call): the tool-item lines are %s, not %s" % (lines, want))
+    apps = s1463_preflight(runner, "apps-on")
+    if apps:
+        found, lines = apps
+        expect(found.get(("P5", "codex")) == ["not-shown"] and found.get(("P5", "claude")) == ["shown"],
+               "S1463 (preflight, apps on in the listing): P5 is %s for codex and %s for claude, not not-shown and shown"
+               % (found.get(("P5", "codex")), found.get(("P5", "claude"))))
+        expect(not lines, "S1463 (preflight, apps on): tool-item lines without a tool item: %s" % lines)
+    lines, receipts = s1463_pair(runner, False)
+    expect(not lines and all("tool-not-allowed" not in (e.get("forbidden") or []) for e in receipts),
+           "S1463 (pair control): a clean pair has a tool-item line or tool-not-allowed: %s" % lines)
+    lines, receipts = s1463_pair(runner, True)
+    want = {"item": "mcp-tool-call", "runtime": "codex", "session": "reviewer"}
+    expect(want in lines and all(line == want for line in lines),
+           "S1463 (pair, connector call): the tool-item lines are %s, not %s" % (lines, want))
+    expect(receipts and all("tool-not-allowed" in (e.get("forbidden") or []) for e in receipts),
+           "S1463 (pair, connector call): the Codex receipts' forbidden codes are %s, without tool-not-allowed"
+           % [e.get("forbidden") for e in receipts])
+
+
 # ===================================================================== driver
 
 SCENARIOS = {"s1155": s1155, "s1156": s1156, "s1157": s1157, "s1158": s1158, "s1159": s1159, "s1160": s1160,
-             "s1161": s1161}
+             "s1161": s1161, "s1463": s1463}
 
 
 def main(argv):
