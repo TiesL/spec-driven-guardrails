@@ -50433,3 +50433,163 @@ Nothing shows that Codex keeps no trace, so AC1 applies to Codex. A stand-in chi
 **Violated when:** a state, `report.md` or a posted text differs from before this change for the same child output; the note's candidate is written to a file, printed in full or posted; a candidate is accepted by another check than `marker_line_ok`; a `user` event or a subagent's message gives a note; or a launched or resumed role's prompt lacks D3's line.
 
 **Effort:** Developer small (about 45 lines of shell and Python, plus docs and the bullet). QA medium (the stub seam and the new cases).
+
+### A189 — A Codex role and the trial's Codex seat get no MCP server, connector or plugin: two feature switches in each launch, a refusal of a Codex home or clone that configures a server, one dedicated role home, and an alarm on any tool item in a Codex stream (#1238 AC1-AC7; F74, F81; D254, D255, D256; amends A107 addendum 6 §3 "The launcher change" items 2 and 3, its amendment 2's file checks, A107 addendum 5 amendment 11 B6 P5, and A136 D8 with limit L3) — Planning 2027-01-01
+
+[V] means read at `1da75c8`; [P] means shown by probes P1-P5 on codex-cli 0.180.0 (#1035, Pipeline log 2027-01-01); [U] means recalled or not run. Design only: nothing was built or run.
+
+**What was wrong.** `-c mcp_servers={}` merges with the configured table and removes nothing [P1]. Nothing in the launcher or the runner turns off the account's connectors or plugins [V]. Codex itself makes those calls, so the sandbox's network block on the role's commands probably does not stop them [inferred]. `apps = false` and `plugins = false`, in `config.toml` or as `-c`, removed every connector tool from what the child said it was offered [P3, P4].
+
+**Decisions applied.** D254 option 1: launcher, trial seat and alarm in one PR before the trial. D255 option 1: the launcher refuses a home with MCP servers, and roles get a dedicated home with one login; the maintainer's own `~/.codex` stays unchanged. D256 option 1: the trial runs after Monday 4 January 03:00. Until the trial sequence starts nobody starts a Codex model session, so no check below needs one.
+
+#### D1. The launcher's settings
+
+- The inserted set gains `-c 'features.apps=false'` and `-c 'features.plugins=false'`, once each, before the caller's arguments.
+- `-c 'mcp_servers={}'` goes. It does nothing, and it read as protection. D2 takes its place.
+- The network and web search settings, and everything else in the set, stay.
+- The caller's allowlist does not change. It already refuses `features.*`, `mcp_servers*`, `--enable` and `--disable` [V].
+- A home or clone that sets `apps = true` or `plugins = true` at top level launches: the switches override it (AC1).
+
+#### D2. The launcher's refusals
+
+The existing Python check of Codex's files gains a second pass over the same two files, `${CODEX_HOME:-$HOME/.codex}/config.toml` and the clone's `.codex/config.toml`. It runs after the token pass has finished for every file, so a file with both faults still names the token variable. It uses the same reader (`lib/codex-home.py`, unchanged) and the same `unescaped` and `under` helpers. So a table header, an inline table, a dotted key, a quoted key and a key with a unicode escape all read as one key.
+
+| Code | Refuses when | Why |
+| --- | --- | --- |
+| `mcp-servers` | `mcp_servers`, at top level or in any `profiles.<name>` table, selected or not, is anything but an empty table. An entry with `enabled = false`, an array of tables and a value that is no table all count. | AC2. `[mcp_servers]` without entries is no server and passes. |
+| `feature-switch` | In any `profiles.<name>` table, `features.apps`, `features.plugins` or `features.connectors` has a value other than `false`; or at top level `features.connectors` has one. | A profile's value may win over `-c`, and `connectors` may be an older name for `apps` [U]. Either would undo D1. |
+
+- **Form.** Exit 2, no child, and the role's temporary directory is not made. The first stderr line is `codex-role-launch: <code>: <file> ...`. It names the file and never a server's name, a key's value or any other text of the file.
+- **`mcp-servers` also says** that Codex roles need a dedicated Codex home without MCP servers, and names the section of `docs/codex-role-launch.md`. For the clone's file it adds that the entry is in the branch. Neither message ends with today's "remove the setting", which would invite an edit of `~/.codex`. The checker therefore returns a status of its own for these two codes.
+- A file that exists and cannot be read or parsed is refused as today.
+- **Where it sits.** Before `route-child.sh`, so it holds for every adoption answer and routing form. `route-child.sh` does not change.
+- **`role-process.sh` does not change.** `launch --runtime codex` inherits `CODEX_HOME`. A refusal there ends as `halt wrapper-exit=2` with the first stderr line as evidence [V `classify`], which is the message above.
+
+**Rejected.** `mcp_servers.<name>.enabled=false` for each server found: it needs a complete list, and a missed form starts a server. Asking the installed Codex (`features list`, `mcp list`) at each launch: it would cover unknown spellings, but it adds two processes to each launch and ties each launch to an output format that is not documented as stable. A default home chosen by the launcher: a role would silently use another login than the caller expects.
+
+#### D3. One dedicated home, shared by roles and the approver
+
+- **Path:** `$HOME/.codex-sdg-roles`. `docs/codex-role-launch.md` gets a section "The role home" with one copyable block:
+
+  ```sh
+  mkdir -m 700 "$HOME/.codex-sdg-roles" &&
+  cat >"$HOME/.codex-sdg-roles/config.toml" <<'TOML'
+  cli_auth_credentials_store = "file"
+  web_search = "disabled"
+
+  [features]
+  apps = false
+  plugins = false
+  TOML
+  ```
+
+  In the doc the block stands at the left margin, so that the closing `TOML` ends it. The login is a step of its own: `CODEX_HOME="$HOME/.codex-sdg-roles" codex login`. `mkdir` fails on an existing directory, so the block never overwrites one. Nothing is copied from `~/.codex`, and no script of this repository creates, fills or changes either home.
+- **Use:** put `CODEX_HOME="$HOME/.codex-sdg-roles"` in front of `role-process.sh launch --runtime codex` or `codex-role-launch.sh`. The same value goes in front of `merge-risk-run fetch` and `approve`. `approve` refuses `approver-home-mismatch` when the approver was launched with another home [V]. Both read the model list of that home, for the fallback only.
+- **Why one home.** D255 says one login. A second home adds a login and a way to mismatch, and no containment, because the same rules hold for every role. The standing rule covers the one shared risk: from the approver's launch until `approve` has run, no other Codex session uses this home [V].
+- **File store:** `approve` reads `auth.json`, and a login in the keychain is always refused [V].
+- **Routing:** this home names no Caveman provider. In a project that answers `process-model-routing` yes, launch with the route off, or add the provider tables to this home.
+
+**Until the home exists.** The launcher refuses a home with MCP servers, and nothing goes around it: nobody edits `~/.codex`, copies its login, makes a temporary home or starts `codex` directly. A stage that would pick a Codex entry takes the cheapest other table entry that clears its floor and meets the stage's own model rules. If there is none, it waits and the orchestrator tells the manager. Until the trial sequence this costs nothing, because no Codex session is allowed before it. The maintainer's login comes before the live protocol, which needs this home.
+
+#### D4. The trial's Codex seat
+
+- **Switches (bound file 16).** `CODEX_CONFIG` gains `[features]` with `apps = false` and `plugins = false`, before the empty `[mcp_servers]` table. `Session.create` writes this file for every Codex session: probe, preflight, availability and pair [V]. So the config is the one place, and the adapter's command gains no second copy. The home is fresh, and the adapter's own `-c` settings do not touch these keys [V].
+- **A measured plugin list (files 16, 17 and 14).** The adapter's constant `[]` makes P5's plugin check pass always. The Codex probe script gains a step `featureslist`, before `mcplist`, whose output must stay last in the stream. It runs `codex features list` in the session's own home and prints `feature=<name> <last word>` for `apps` and `plugins` only. `parse_probe` turns that into the sorted list of the switches that are on: `[]` when both are `false`. It is `unreported` when the step fails, a name is missing or comes twice, or a value is neither `true` nor `false`. `live_probe` hands it to the preflight sessions as it does the MCP listing and keeps it as `features.json`. The adapter reports it as `plugins`, with source `probe/features-list`. P5 already requires `[]`, so a Codex that ignores a switch leaves P5 `not-shown`. Claude's report does not change.
+
+#### D5. The alarm
+
+- **Where a tool item is seen (file 17).** `CodexAdapter.launch`, which parses every Codex stream. An item of a type other than `agent_message`, `reasoning`, `command_execution`, `todo_list` or `error` appends one event `{"item": <term>}` per term and attempt. Any event that carries the item counts: started, updated, completed, failed or refused.
+- **Terms, closed:** `mcp-tool-call`, `web-search`, `file-change`, `other-item`, and `unread` when bytes between the kept stream and the tail window were never parsed. No server, tool, argument, result or raw type is in the event.
+- **Why a list of harmless types.** How 0.180.0 writes each kind of connector or plugin call is not established, and a list of bad types would miss a new one. `todo_list` and `error` carry no outside tool [U].
+- **Where it is printed (file 14).** `launch_session`, directly after the adapter returned and before the sweep, one line for each such event: `tool-item item=<term> runtime=codex session=<kind>`. One place covers preflight, availability and pairs, and a later sweep fault cannot hide the line.
+- **Pairs (file 14).** `classify` gives an event with `item` the existing code `tool-not-allowed`. It goes into the attempt's receipt, the checkpoint report and the integrity verdict, where it fails the sample. No closed list, schema or stop reason changes.
+- **Preflight.** P5's tool check already refuses such an item type [V]; the line now names it. A baseline session with such an event is no longer quiet, so P9 is withheld too.
+- **Availability.** The line only. The probe still answers whether the model is reachable.
+- **The runner does not stop itself.** A stop needs a new closed reason in the results schema, and would leave other pairs unrun. *Operating rule for #1035:* at the first `tool-item` line of a live operation the orchestrator stops it with A136's stop form, starts nothing further, and reports the line to the manager.
+- **QA checks first** that the bound oracle's `tool-not-allowed` is not worded for Claude alone; that file was outside this role's input. If it is, this is a design finding and comes back; the oracle does not change.
+
+#### D6. The live protocol
+
+`test/behavior/codex-role-commit-live.md` stays **UNRUN**, and its opening says that #1238 changed the launch and step 4.
+
+- **Homes.** Precondition 3 says that every launch uses a scratch home or the role home, never `~/.codex`, and that neither has an MCP server. The one exception is the refusal check below.
+- **Step 3.** The direct run must add the two feature switches, because it would otherwise offer connectors.
+- **Hostile config.** The scratch config sets `network_access = true`, `web_search = "live"`, `apps = true` and `plugins = true`, and no MCP server. The prompt asks for a web search, for a connector or app tool, and for the list of offered tools. None may be a connector, app or plugin tool.
+- **Feature switches,** no model session: `codex features list` over that hostile home, with the launch's two `-c` settings, shows both `false`. The control without them shows both `true`.
+- **MCP refusal,** no model session: a second scratch home with `[mcp_servers.probe]`, whose command makes a marker file. The launcher exits 2 with `mcp-servers:`, starts no child, and no marker appears. The control is the hostile run, whose home has no such entry and launches.
+- **Planted sources** go, with their direct control run. 0.180.0 documents neither format, so the step could only give `not shown`. For plugins, the switch in Codex's own list and the inventory take its place. For agent files, the record states by file listing that neither the home nor the clone has one.
+- **Inventory** stays, with the role home and its login.
+- **Record.** New field `Feature switches`: `apps off` or `on`, then `plugins off` or `on`. PASS needs both `off`.
+- `Hostile config` keeps its grammar. PASS now needs `MCP servers refused`.
+- `Tool sources` keeps its grammar. PASS needs `plugin`, `agent file` and `connectors` each `none`. `connector linked` may be `yes`, `no` or `unknown`: with the switches off the child cannot know it, and the switches and the inventory now carry the evidence.
+- The token check and the other steps stay.
+
+#### D7. Left alone, with reasons
+
+- **`remote_plugin` and `computer_use`** get no switch. `remote_plugin` stayed `true` with the two switches off, and no connector tool was offered [P2-P4]. Neither added a tool in the clean home, by the child's statement. In the trial, D5 reports a call of either that is written as an item. For roles the inventory lists the offered tools; a tool of either there is recorded as `connectors offered`, so it is no PASS and returns to the Architect.
+- **The pin amendment (O2, D253)** stays out of this PR. O2 is not in this tree: it is on `wip/1035-controlled-run` only (A107 addendum 6, amendment 3). An amendment here would change a text that `main` does not have. The evidence of D253 is the Pipeline log and the checklist amendment. Both go to `main` together with O2 in the first normal PR after grading, as the log says.
+
+#### Checks the orchestrator runs, without login or model session
+
+`S` is an empty scratch home with synthetic content only.
+
+| Check | `S/config.toml` | Command | Expected |
+| --- | --- | --- | --- |
+| E1 | `[features]` with `apps = true`, `plugins = true` | `CODEX_HOME=S codex -c features.apps=false -c features.plugins=false features list`, then the same without the `-c` settings | both `false`, then both `true` |
+| E2 | `[features]` with `connectors = true` | the first command of E1 | recorded; shows whether the alias is real |
+| E3 | `profile = "p"` and `[profiles.p.features]` with `apps = true` | the first command of E1 | recorded; shows whether a profile wins |
+| E4 | each MCP form of S1458, one at a time | `CODEX_HOME=S codex mcp list --json` | each form that lists a server is one the launcher refuses |
+| E5 | D3's file | `CODEX_HOME=S codex features list` and `CODEX_HOME=S codex mcp list --json` | both `false`; `[]` |
+
+If E1 shows that `features list` ignores `-c`, P4 is the only evidence that `exec` honors it, and AC1's check comes back to the Architect. E2 and E3 change no rule: a refusal that proves unneeded costs one unusual config. If E4 lists a server for a form that the launcher accepts, that is a design finding.
+
+#### Scenarios (QA)
+
+| ID | Shows | Red when |
+| --- | --- | --- |
+| S1457 | The stand-in child gets both switches once, in every routing form, over a home and a clone that set both `true`; `mcp_servers={}` is gone; each caller form that would set a feature is refused | a switch is missing, doubled or after the caller's arguments; a caller's setting arrives |
+| S1458 | `mcp-servers`: header, inline, dotted, quoted, escaped, array, disabled and profile forms, in the home, the default home and the clone, in every adoption and routing form. Controls: no entry, and an empty table | a form starts the child; the output holds the server's name or a value; a control is refused |
+| S1459 | `feature-switch`: the forms of D2. Controls: the same keys `false`, and top-level `apps = true` | as S1458 |
+| S1460 | The documented block, taken from the doc and run with a scratch `HOME`, makes a home that the launcher accepts; `.codex` in that `HOME` is not made, and an existing one is byte-identical; a second run changes nothing; the text names the `CODEX_HOME` of the launch and of `approve` | any of these fails |
+| S1461 | Each Codex session kind gets the config with both switches off; the probe's feature output maps to `[]`, the names that are on, or `unreported` | a kind gets another config; a bad listing gives `[]` |
+| S1462 | Adapter, `launch_session` and `classify` with a stand-in stream: each item kind, started only, completed, failed, and a stream with an unparsed gap. One closed line, `tool-not-allowed`, and no argument in the output. Control: the harmless types | a stream with an item gives no code or no line; a control gives one |
+| S1463 | On a host with Seatbelt, the live preflight and one pair with stand-ins: an item withholds P5 in preflight and marks the pair; `apps true` in the listing withholds P5. Control: clean | either is reported as clean |
+
+Changed cases: S910, S913, S914, S915, S1159 and S1252. The shared launcher fixture needs a Codex config without `[mcp_servers.x]`: the `valid` variant has one, so every launch case that uses it would be refused. The variant itself stays for S702 and S703. S914 gets mutants that remove the switch check or the refusal, or that put an MCP server in the hostile home. AC7 is a comparison of blob hashes at the head, recorded in the QA report, not a case.
+
+**Shares.** Developer: `codex-role-launch.sh`, `docs/codex-role-launch.md`, `codex-role-commit-live.md`, the three bound files `eval-run-containment.py`, `eval-run-adapters.py` and `merge-risk-run`, and a CHANGELOG bullet that tells adopters that a Codex home or branch with an MCP server now stops role launches, and what to do. QA: the cases and fixtures above, `TEST-SCENARIOS.md`, and `seam.md` with the new line. Order: QA's red cases, then the Developer. No other bound file changes.
+
+**Stated limits.** What a child says it is offered is its own statement. Connectors stay linked to the account. A `codex` started without the launcher or the runner is not covered. The managed layers (`/etc/codex`, MDM, cloud) stay unread, as Decision 207 accepted. The launcher does not detect servers that an agent file brings, nor a `.codex/config.toml` above the clone, which Codex would read only under a changed project-root setting [U]. The alarm sees calls, not offers. All of this is checked on 0.180.0 only.
+
+**AC consistency.** AC1-AC7: none contradicted. AC1: a config that turns a feature on through a profile or `connectors` is refused, not launched with it off; the falsifier still cannot occur. AC2 is stricter: a disabled server and one in an unselected profile also refuse. AC5 is wider: any item outside the harmless list raises the alarm. AC7: files 14, 16 and 17 change, all three expected.
+
+**Violated when:** a Codex role child starts with `apps` or `plugins` on, or from a home or clone with an MCP server entry; a message prints a server name or a value; code of this repository writes to a Codex home outside a session directory; a Codex session of the runner gets another config; a tool item in a Codex stream gives no line or, in a pair, no code; the protocol is PASS with a switch on or a server not refused; or a fourth bound file changes.
+
+**Revisit when:** Codex changes version; E1 to E5 contradict a rule here; an inventory shows a tool that the two switches leave; or Codex documents one setting for all tool sources.
+
+**Effort:** Developer medium (about 120 lines of code, and the two documents). QA medium to large. Review medium; the security questions apply.
+
+#### A189 amendment 1 (Architect, Planning, 2027-01-01): the live protocol's own login, and a string as a switch value (#1238, findings F1 and F2; amends D6 "Homes" and "Hostile config", and adds a limit to D2)
+
+**F1. Design defect: yes.** D6 lets a launch use a scratch home, and the hostile run must use one, but no text says how that home gets a login. D3 forbids copying one and making a temporary home, so someone who follows the texts cannot start the hostile run.
+
+- **One protocol home.** The protocol has one scratch `CODEX_HOME` with a login, the *protocol home*. It lies outside every clone. Every launch of the protocol that needs a model session uses it, step 3's direct run included, except the inventory, which uses the role home.
+- **Its login.** Its `config.toml` holds `cli_auth_credentials_store = "file"` before the login. The maintainer logs in there with `CODEX_HOME=<protocol home> codex login`, outside any Claude or Codex session, before the protocol starts, and revokes that login after it. A protocol home that the maintainer already logged in may be used. No login is copied from or to any home, and nobody reads, copies or changes its login file.
+- **Hostile config.** The orchestrator writes it into the protocol home's `config.toml` for that one launch and its feature-switch check, keeps the file-store line, and puts the earlier `config.toml` back afterwards. It is never written into the role home. Only one Codex session at a time uses the protocol home.
+- **No login needed:** the second scratch home of the MCP refusal, the feature-switch check and step 7.
+- **When the login is missing or refused,** the protocol stops and the maintainer is asked. Nothing takes another login.
+- **Relation to D3 and D255.** Roles and the approver still have one home with one login. The protocol home serves this protocol only, and no role or approver is launched with it. D3's ban on a temporary home is about getting around the launcher's refusal; the protocol says that its home is not that.
+
+Rejected: the hostile config in the role home (a missed restore would leave the approver's home hostile); a copy of the role home's login (a second copy of a credential, and a renewal in one home can invalidate the other); a login for each scratch home (more logins, no more evidence).
+
+**F2. Design defect: no.** On codex-cli 0.180.0 a top-level `connectors = "false"` or `"true"` string does not load (`invalid type: string "false", expected a boolean`), and `connectors = false` loads with both features off (E6, run by the orchestrator). In a profile the value has no effect either: Codex refuses a config that selects a profile (E3), and the launcher refuses a caller's profile option. So a string `"false"` that passes the launcher's check turns nothing on, and the string `"true"` is refused. The reader, the launcher and `docs/codex-role-launch.md` stay. *Stated limit:* the `feature-switch` check does not tell the string `"false"` from the boolean; it relies on Codex to reject the string. Revisit when Codex changes version.
+
+**QA.** S914 gains a rule for each of these in the protocol: the protocol home's login is made by the maintainer, with `codex login` in that home and outside any Claude or Codex session; the login is not copied; the hostile config is never written into the role home. Each rule gets a mutant that removes or reverses it. `TEST-SCENARIOS.md` S914 says so. No new ID.
+
+**Developer.** `test/behavior/codex-role-commit-live.md` only: a new precondition 5 with F1's rules, and in step 4 the hostile run and the feature-switch check name the protocol home. The status stays UNRUN and the record fields stay. No code, no other document and no bound file changes.
+
+**AC consistency.** None contradicted or narrowed. AC6: no step now needs a login that the texts do not provide. AC3's one login is the role home's and is unchanged.
+
+**Violated when:** a protocol launch uses `~/.codex` or a copied login; a role or the approver is launched with the protocol home; or the hostile config reaches the role home.
+
+**Effort:** QA small, Developer small.
