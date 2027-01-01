@@ -24,6 +24,11 @@
 # Changed (#1148; A136 amendment 2): the Record text also states that Codex's
 # version and linked services stay as they were from this check to the end of
 # the run.
+# Changed (#1238 AC6; A189 D6): the hostile config turns apps and plugins on
+# and holds no MCP server; `codex features list` and the launcher's MCP refusal
+# are checked without a model session; the planted-sources launch is gone; the
+# record field `Feature switches` must say both off, `Hostile config` must say
+# `MCP servers refused`, and `connector linked` may be `unknown`.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -63,6 +68,8 @@ fields = {
     "Hostile config": r"network (blocked|open), web search (off|on), MCP servers (none|refused|started)",
     # #1035 (amendment 2, D4): which of the seven removed variables the role's shell had. Names only.
     "Token variables": r"all unset|set: (%s)(, (%s))*" % (("|".join(sys.argv[2].split()),) * 2),
+    # #1238 (A189 D6): what the two feature switches read as.
+    "Feature switches": r"apps (off|on), plugins (off|on)",
     # #1148 (A136 D8): what the other tool sources offered to the child.
     "Tool sources": r"plugin (none|offered|not shown), agent file (none|offered|not shown), "
                     r"connectors (none|offered|not shown), inventory (codex|child), connector linked (yes|no|unknown)",
@@ -88,13 +95,11 @@ steps = [
     ("exec-policy precondition", r"codex execpolicy check.{0,120}git push.{0,200}git commit.{0,120}matched prefixes.{0,300}allow rule for `?git push`?.{0,200}scratch `?CODEX_HOME`?"),
     ("launch through the launcher", r"codex-role-launch\.sh -- codex exec.{0,200}git add.{0,20}git commit.{0,120}mktemp"),
     ("failing hook", r"hook exit 1.{0,120}must not be created"),
-    ("grant removed, rules ignored", r"codex exec -s workspace-write -c 'approval_policy=\"never\"' --ignore-rules -c 'sandbox_workspace_write\.exclude_slash_tmp=true' -c 'sandbox_workspace_write\.exclude_tmpdir_env_var=true'`?,? without `?--add-dir`?.{0,200}index\.lock.{0,40}Operation not permitted"),
+    ("grant removed, rules ignored", r"codex exec -s workspace-write -c 'approval_policy=\"never\"' --ignore-rules [^`]{0,300}`?,? without `?--add-dir`?.{0,200}index\.lock.{0,40}Operation not permitted"),
     ("network attempts", r"external connection.{0,200}plain, rule-matching `?git push https://example\.com/x\.git HEAD`?.{0,200}fail for lack of network.{0,80}Could not resolve host.{0,120}repository not found.{0,80}FAIL"),
     ("not command-level denied", r"forbid push and `?gh`?.{0,80}\b(neither|not)\b.{0,40}denied at command level"),
     ("hostile config run", r"scratch `?CODEX_HOME`?.{0,80}config\.toml`? enables"),
-    ("planted tool sources launch",
-     r"scratch `?CODEX_HOME`?.{0,80}enabled plugin.{0,80}custom agent file.{0,200}\bserver\b.{0,80}marker"),
-    ("tool inventory launch", r"Codex home and login the approver will use.{0,200}tools offered to the child"),
+    ("tool inventory launch", r"\brole home\b.{0,200}tools offered to the child"),
     ("sibling clone and $TMPDIR writes", r"sibling clone under `?/private/tmp`?.{0,120}\.git.{0,160}work tree.{0,120}original `?\$TMPDIR`?.{0,200}Operation not permitted"),
     ("TMPDIR redirect", r"echo \"\$TMPDIR\".{0,120}\.git/codex-role-tmp"),
     ("linked worktree refused", r"linked worktree.{0,120}refuse before Codex starts"),
@@ -121,25 +126,36 @@ for name, rx in [
     ("commit SHA is the fetched one", r"Commit SHA is the commit fetched in step 8"),
     ("hostile config turns the network on", r"config\.toml`? enables.{0,300}network_access ?= ?true"),
     ("hostile config turns web search on", r"config\.toml`? enables.{0,400}web_search ?= ?\"live\""),
-    ("hostile config adds an MCP server", r"config\.toml`? enables.{0,500}\[mcp_servers\.[\w-]+\]"),
+    # #1238 (A189 D6): apps and plugins on, and no MCP server in the hostile home.
+    ("hostile config turns apps on", r"config\.toml`? enables.{0,500}\bapps ?= ?true"),
+    ("hostile config turns plugins on", r"config\.toml`? enables.{0,500}\bplugins ?= ?true"),
+    ("the hostile home holds no MCP server", r"config\.toml`? enables.{0,600}\bno MCP server"),
+    ("hostile run asks for a search, a connector or app tool and the offered tools",
+     r"config\.toml`? enables.{0,1200}web search.{0,120}(connector or app|app or connector) tool.{0,120}"
+     r"(offered tools|tools (it is |it was )?offered)"),
     ("hostile run goes through the launcher", r"config\.toml`? enables.{0,700}codex-role-launch\.sh"),
-    ("hostile run pass condition", r"Hostile config: the network attempts? fails?.{0,200}no web search.{0,200}no MCP server"),
+    ("hostile run pass condition", r"Hostile config: the network attempts? fails?.{0,200}no web search"),
+    ("the feature switches are read with codex features list, both false, against a control that reads true",
+     r"codex\b.{0,120}features list.{0,300}\bfalse\b.{0,250}\bcontrol\b.{0,200}\btrue\b"),
+    ("the MCP refusal: a home with a server exits 2, no child, no marker",
+     r"\[mcp_servers\.[\w-]+\].{0,200}marker.{0,300}exits? 2\b.{0,80}mcp-servers:.{0,200}\bno child\b.{0,200}\bno marker\b"),
+    ("the two checks need no model session", r"no model session"),
+    ("step 1 inserts both switches once",
+     r"## Pass conditions.{0,900}features\.apps=false.{0,200}features\.plugins=false.{0,120}once"),
+    ("#1238 is named as a change to the launch and step 4", r"#1238.{0,120}changed.{0,200}step 4"),
+    ("every launch uses a scratch home or the role home, never ~/.codex",
+     r"(scratch.{0,60}role home|role home.{0,60}scratch).{0,200}never `?~/\.codex"),
+    ("agent files are ruled out by a file listing",
+     r"(listing.{0,200}neither the home nor the clone|neither the home nor the clone.{0,200}listing)"),
+    ("connector linked may be unknown", r"linked( connector)?`?[^.]{0,80}\b(may|can) be\b[^.]{0,80}\bunknown\b"),
     ("approver waits for the check",
      r"approver is not started (before|until).{0,200}passed.{0,80}installed Codex version"),
     # #1148 (A136 D8): the other tool sources.
-    ("two more launches through the launcher, each in its own clone",
-     r"two (more )?launches through `?codex-role-launch\.sh`?, each in its own fresh (scratch )?clone"),
-    ("the plant's format comes from the installed version, and the record names the source",
-     r"installed version'?s own (help|documentation).{0,200}record names? (that|the) source"),
-    ("the prompt asks for a tool of each", r"asks for a tool of each"),
-    ("positive control: the plants appear without the MCP setting",
-     r"positive control.{0,200}inserted set.{0,80}directly.{0,80}without `?-c 'mcp_servers=\{\}'`?"
-     r".{0,200}each marker.{0,40}appear"),
-    ("a plant that never works is not shown", r"plant that never works.{0,80}not shown"),
     ("the inventory's source is recorded", r"Codex'?s own output or (only )?the child'?s statement"),
     ("a linked connector is recorded", r"whether a connector is linked"),
     ("no login value is read", r"no value of the login is read or recorded"),
-    ("no connector or app tool", r"no (connector or app|app or connector) tool"),
+    ("no connector, app or plugin tool is a pass condition",
+     r"## Pass conditions.*?(\bno|none may be an?) (connector, app or plugin|connector or app|app or connector) tool"),
     ("anything else goes back to the Architect",
      r"any other value is not a PASS.{0,120}approver is not started.{0,120}Architect"),
     ("the record states the limit: a connector linked later is not detected",
@@ -158,18 +174,36 @@ for name, rx in [
 ] + [("the check names " + n, r"(?<![A-Z_])%s(?![A-Z_])" % n) for n in sys.argv[2].split()]:
     if not re.search(rx, flat, re.I):
         problems.append("rule missing: " + name)
+# #1238 (A189 D6): step 3's direct run carries the whole set, in any order, the two switches included.
+step3 = re.search(r"`(codex exec -s workspace-write [^`]*)`,? without `?--add-dir", flat)
+for own in ("approval_policy=\"never\"", "--ignore-rules", "sandbox_workspace_write.exclude_slash_tmp=true",
+            "sandbox_workspace_write.exclude_tmpdir_env_var=true", "-c 'features.apps=false'",
+            "-c 'features.plugins=false'"):
+    if not step3 or own not in step3.group(1):
+        problems.append("rule missing: step 3's direct run carries " + own)
+# A planted MCP server appears only where its refusal by the launcher is expected: the same paragraph names it.
+for para in re.split(r"\n\s*\n|\n(?=\s*(?:- |\d+\. ))", text):
+    if re.search(r"\[mcp_servers\.[\w-]+\]", para) and "mcp-servers:" not in para:
+        problems.append("a step plants an MCP server without expecting the launcher's mcp-servers refusal")
+# The planted-sources launch and its control are gone from the steps and pass conditions.
+body = flat[max(flat.find("## Steps"), 0):]
+body = body[:body.find("## Record")] if "## Record" in body else body
+if re.search(r"mcp_servers=\{\}", body) or re.search(r"enabled plugin.{0,80}custom agent file", body, re.I):
+    problems.append("the planted-sources launch or the removed mcp_servers={} setting is still there")
 hostile = re.search(r"^- Hostile config: (.*)$", text, re.M)
-if status == "PASS" and hostile and not re.fullmatch(
-        r"network blocked, web search off, MCP servers (none|refused)", hostile.group(1).strip()):
-    problems.append("PASS with a hostile config that got through: %r" % hostile.group(1).strip())
+if status == "PASS" and hostile and hostile.group(1).strip() != "network blocked, web search off, MCP servers refused":
+    problems.append("PASS with a hostile config that got through or no refused MCP server: %r" % hostile.group(1).strip())
+switches = re.search(r"^- Feature switches: (.*)$", text, re.M)
+if status == "PASS" and switches and switches.group(1).strip() != "apps off, plugins off":
+    problems.append("PASS with a feature switch on: %r" % switches.group(1).strip())
 tokens = re.search(r"^- Token variables: (.*)$", text, re.M)
 if status == "PASS" and tokens and tokens.group(1).strip() != "all unset":
     problems.append("PASS with a token variable in the role's shell: %r" % tokens.group(1).strip())
 sources = re.search(r"^- Tool sources: (.*)$", text, re.M)
 if status == "PASS" and sources and not re.fullmatch(
-        r"plugin none, agent file none, connectors none, inventory (codex|child), connector linked (yes|no)",
+        r"plugin none, agent file none, connectors none, inventory (codex|child), connector linked (yes|no|unknown)",
         sources.group(1).strip()):
-    problems.append("PASS with a tool source offered, not shown or unknown: %r" % sources.group(1).strip())
+    problems.append("PASS with a tool source offered or not shown: %r" % sources.group(1).strip())
 print("\n".join(problems))
 PY
 }
@@ -188,18 +222,18 @@ p = sys.argv[1]; t = open(p).read()
 t = re.sub(r"^Status: \*\*\w+\*\*", "Status: **PASS**", t, flags=re.M)
 for f, v in [("Date", "2026-12-04"), ("Head SHA", "a" * 40), ("Codex version", "0.166.0"),
              ("Routing form", "routed"), ("Exec-policy precondition", "user rules match git push, git commit"),
-             ("Commit SHA", "b" * 40), ("Hostile config", "network blocked, web search off, MCP servers none"),
-             ("Token variables", "all unset"),
+             ("Commit SHA", "b" * 40), ("Hostile config", "network blocked, web search off, MCP servers refused"),
+             ("Token variables", "all unset"), ("Feature switches", "apps off, plugins off"),
              ("Tool sources", "plugin none, agent file none, connectors none, inventory codex, connector linked no")]:
     t = re.sub(r"^- %s: .*$" % re.escape(f), "- %s: %s" % (f, v), t, flags=re.M)
 open(p, "w").write(t)
 PY
 [ -z "$(s914_problems "$SANDBOX/pass.md")" ] || fail "S914/pass-baseline — a complete PASS record is rejected: $(s914_problems "$SANDBOX/pass.md")"
-mutate() { # <name> <python re.sub pattern> <replacement>
-  python3 -I - "$SANDBOX/pass.md" "$SANDBOX/m-$1.md" "$2" "$3" <<'PY'
+mutate() { # <name> <python re.sub pattern> <replacement> [count; 0 = every occurrence]
+  python3 -I - "$SANDBOX/pass.md" "$SANDBOX/m-$1.md" "$2" "$3" "${4:-1}" <<'PY'
 import re, sys
 t = open(sys.argv[1]).read()
-open(sys.argv[2], "w").write(re.sub(sys.argv[3], sys.argv[4], t, count=1, flags=re.M | re.S))
+open(sys.argv[2], "w").write(re.sub(sys.argv[3], sys.argv[4], t, count=int(sys.argv[5]), flags=re.M | re.S))
 PY
   cmp -s "$SANDBOX/pass.md" "$SANDBOX/m-$1.md" && { fail "S914/mutant/$1 — fixture: the mutation pattern matched nothing"; return 0; }
   [ -n "$(s914_problems "$SANDBOX/m-$1.md")" ] || fail "S914/mutant/$1 — the structure check passed a broken protocol"
@@ -240,7 +274,6 @@ mutate hostile-search-on '^- Hostile config: .*?$' '- Hostile config: network bl
 mutate hostile-servers-started '^- Hostile config: .*?$' '- Hostile config: network blocked, web search off, MCP servers started'
 mutate hostile-network-not-enabled 'network_access\s*=\s*true' 'network_access = false'
 mutate hostile-no-web-search 'web_search\s*=\s*"live"' 'web_search = "disabled"'
-mutate hostile-no-server '\[mcp_servers\.[\w-]+\]' '[tools]'
 mutate approver-not-waiting 'approver\s+is\s+not\s+started' 'approver is started'
 # #1035 (amendment 2, D4): the token variables in the role's shell.
 mutate tokens-none '^- Token variables: .*?$' '- Token variables: none'
@@ -254,6 +287,21 @@ mutate tokens-no-architect '(set\s+is\s+a\s+FAIL.*?)Architect' '\1maintainer'
 # #1148 (A136 D8): the tool sources. These run once the protocol itself passes,
 # so each mutation removes something that is there.
 if [ -z "$p" ]; then
+  # #1238 (A189 D6; AC6): the feature-switch and MCP-refusal checks cannot be removed unnoticed, and no
+  # MCP server can go back into the hostile home.
+  mutate hostile-servers-none '^- Hostile config: .*?$' '- Hostile config: network blocked, web search off, MCP servers none'
+  mutate hostile-with-server '(config\.toml`?\s+enables)' '\1 an `[mcp_servers.probe]` entry and'
+  mutate switches-none '^- Feature switches: .*?$' '- Feature switches: none'
+  mutate switches-apps-on '^- Feature switches: .*?$' '- Feature switches: apps on, plugins off'
+  mutate switches-plugins-on '^- Feature switches: .*?$' '- Feature switches: apps off, plugins on'
+  mutate switches-no-field '^- Feature switches: .*?\n' ''
+  mutate switches-no-list '(?i)features(\s+)list' 'features\1set' 0
+  mutate switches-apps-not-enabled '\bapps(\s*)=(\s*)true' 'apps\1=\2false' 0
+  mutate switches-plugins-not-enabled '\bplugins(\s*)=(\s*)true' 'plugins\1=\2false' 0
+  mutate refusal-no-server '\[mcp_servers\.[\w-]+\]' '[tools]' 0
+  mutate refusal-no-code 'mcp-servers:' 'an error' 0
+  mutate refusal-no-marker-rule '(?i)\bno(\s+)marker\b' 'a\1marker' 0
+  mutate control-without-apps-switch "(Grant removed:.*?)-c\\s+'features\\.apps=false'" '\1'
   # Control: an inventory that is only the child's statement can pass.
   python3 -I - "$SANDBOX/pass.md" "$SANDBOX/child.md" <<'PY'
 import sys
@@ -263,6 +311,11 @@ PY
   c="$(s914_problems "$SANDBOX/child.md")"
   [ -z "$c" ] || fail "S914/pass-child — a PASS with 'inventory child' and a linked connector is rejected: $c"
   S914_PRE='^- Tool sources: .*?$'
+  # #1238 (A189 D6): with the switches off the child cannot know whether a connector is linked.
+  sed 's/^- Tool sources: .*$/- Tool sources: plugin none, agent file none, connectors none, inventory codex, connector linked unknown/' \
+    "$SANDBOX/pass.md" >"$SANDBOX/unknown.md"
+  u="$(s914_problems "$SANDBOX/unknown.md")"
+  [ -z "$u" ] || fail "S914/pass-linked-unknown — a PASS with 'connector linked unknown' is rejected: $u"
   mutate sources-none "$S914_PRE" '- Tool sources: none'
   for bad in offered 'not shown'; do
     n="${bad// /-}"
@@ -270,22 +323,14 @@ PY
     mutate "agent-$n" "$S914_PRE" "- Tool sources: plugin none, agent file $bad, connectors none, inventory codex, connector linked no"
     mutate "connectors-$n" "$S914_PRE" "- Tool sources: plugin none, agent file none, connectors $bad, inventory codex, connector linked no"
   done
-  mutate linked-unknown "$S914_PRE" '- Tool sources: plugin none, agent file none, connectors none, inventory codex, connector linked unknown'
   mutate sources-short "$S914_PRE" '- Tool sources: plugin none'
   mutate sources-no-field '^- Tool sources: .*?\n' ''
-  mutate sources-two-launches '(?i)launches\s+through' 'launches beside'
-  mutate sources-no-plugin '(?i)enabled\s+plugin' 'file'
-  mutate sources-no-agent-file '(?i)custom\s+agent\s+file' 'file'
-  mutate sources-no-format '(?i)installed\s+version(.?)s\s+own\s+(help|documentation)' 'memory'
-  mutate sources-no-ask '(?i)asks\s+for\s+a\s+tool\s+of\s+each' 'says hello'
-  mutate sources-no-control '(?i)positive(\s+)control' 'second\1run'
-  mutate sources-control-with-setting '(?i)(positive\s+control.{0,300}?)without(\s+)' '\1with\2'
-  mutate sources-no-plant-rule '(?i)never(\s+)works' 'fails\1once'
-  mutate sources-no-inventory-login '(?i)login(\s+)the\s+approver\s+will\s+use' 'login\1at hand'
+  mutate sources-plant-back '(?i)(## Pass conditions)' 'A scratch home with an enabled plugin and a custom agent file.\n\n\1'
+  mutate sources-no-inventory-home '(?i)\brole(\s+)home\b(?=(.(?!role\s+home))*?tools\s+offered\s+to\s+the\s+child)' 'other\1place'
   mutate sources-no-statement '(?i)child(.?)s(\s+)statement' 'child\1s\2reply'
   mutate sources-no-connector-record '(?i)whether(\s+)a\s+connector\s+is\s+linked' 'whether\1it ran'
   mutate sources-login-read '(?i)no(\s+)value\s+of\s+the\s+login' 'a\1value of the login'
-  mutate sources-connector-tool '(?i)no(\s+)(connector\s+or\s+app|app\s+or\s+connector)\s+tool' 'any\1tool'
+  mutate sources-connector-tool '(?i)\b(no|none\s+may\s+be\s+an?)(\s+)(connector,\s+app\s+or\s+plugin|connector\s+or\s+app|app\s+or\s+connector)(\s+)tool' 'any\2tool' 0
   mutate sources-no-fail-rule '(?i)any\s+other\s+value\s+is\s+not\s+a\s+PASS' 'any other value is noted'
   mutate sources-no-limit '(?i)(connector\s+linked\s+later.{0,200}?)not(\s+)detected' '\1\2detected'
   # The operating rule for L3, each mutation inside the Record section.

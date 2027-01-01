@@ -8,10 +8,13 @@
 # No real Codex, proxy or network. D860-2: every form also gets the full
 # inserted set (--ignore-rules, both sandbox_workspace_write.exclude_* keys)
 # once, and TMPDIR replaced by the clone's .git/codex-role-tmp. Changed
-# (#1035; A107 addendum 6 §3): the set also holds network_access=false,
-# web_search="disabled" and mcp_servers={} once each, and the seven token
-# variables are gone, so the only environment difference beyond routing's own
-# is TMPDIR and those removals.
+# (#1035; A107 addendum 6 §3): the set also holds network_access=false and
+# web_search="disabled" once each, and the seven token variables are gone, so
+# the only environment difference beyond routing's own is TMPDIR and those
+# removals. Changed (#1238; A189 D1): the set holds features.apps=false and
+# features.plugins=false once each and mcp_servers={} no longer
+# (codex-role-launch-helpers.sh, CRL_OWN), and the launch runs from a home
+# without an MCP server.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR

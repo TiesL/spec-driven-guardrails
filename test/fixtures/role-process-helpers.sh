@@ -35,6 +35,9 @@ rp_init() {
   # the process group of the case's launchers (A130); never an inherited value
   RP_GROUP=""
   rc_init
+  # Codex launches here run the real codex-role-launch.sh, which refuses a home with an MCP server
+  # (#1238; A189 D2).
+  rc_codex_config no-mcp
   RP="$RC"
   RP_SDG="$(sandbox_copy_repo rp-sdg)"
   mkdir -p "$RP/log" "$RP/state" "$RP/prompts" "$RP/stub"
