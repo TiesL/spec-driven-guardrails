@@ -331,7 +331,10 @@ usage error.
   `allow` row that ends in `/model-record-emit.sh *)` (with `{SDG}` resolved),
   so the form the role runs always matches its permission profile. The role
   adds `--model <id>` (a Reviewer also `--floor-basis`). Both runtimes get the
-  same command. `launch` refuses, starting nothing, when the role has not
+  same command. The block ends with one more line (#1236): "End with your
+  report: it is your last message. Start no background job or watch, and write
+  nothing after the report." It lowers the chance of a later message and does
+  not rule it out. `launch` refuses, starting nothing, when the role has not
   exactly one such row ("no marker-command row"), or when the resolved path
   holds a character outside `A-Za-z0-9._/+-` ("the guardrails path needs
   quoting"), because a quoted path would never match the row. The block is not
@@ -349,6 +352,12 @@ usage error.
   read from files only, so a `wait` after a restart gives the same answer, and
   `wait` never changes the run. A Reviewer run whose working tree or HEAD
   changed is `failed reason=tree-changed`, and nothing of it can be posted.
+  With `failed reason=marker` or `failed reason=no-report`, `wait` also prints
+  one `note:` line when an earlier message in the run's `stream.jsonl` passes
+  the line-1 marker check (#1236, A187): the stream's path and that message's
+  size and SHA-256. That message is not `report.md`, is not checked as complete
+  and is not postable. The state stays failed. No note does not show that no
+  earlier message exists.
 - **`resume <run> <prompt-file>`** continues a Claude run's own session as a
   new routed run (`continued=yes`). It refuses every Codex run first (below),
   a Reviewer run (OR12), a run of
