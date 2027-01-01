@@ -13,7 +13,7 @@ BASE_RECORD = json.loads(Path(__file__).with_suffix('.json').read_text())
 BASE = BASE_RECORD['base']
 BASE_TABLE = BASE_RECORD['changes']
 
-# A link merged after the base adds a pair file, one loader line like the one below and one entry of AMENDMENT_CHAIN,
+# A link merged after the base adds a pair file, one loader line that reads it and one entry of AMENDMENT_CHAIN,
 # and nothing else (A141 D5; S1326 and S1327 guard it). A link registers after every earlier link whose paths it
 # shares; links with disjoint paths are unordered.
 AMENDMENT_CHAIN = ()
