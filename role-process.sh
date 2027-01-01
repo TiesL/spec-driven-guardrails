@@ -244,6 +244,8 @@ marker_block() {
   printf '%s\n' "$add"
   printf 'permission profile. If the brief shows another form, use this one.\n\n'
   printf '    %s\n\nPaste its output unchanged as your report'"'"'s first line.\n' "$2"
+  # #1236 (A187 D3): lowers the chance of a message after the report
+  printf '\nEnd with your report: it is your last message. Start no background job or watch, and write nothing after the report.\n'
 }
 
 # stream_stats <runtime> <stream>: "agent<TAB>tokens<TAB>tools"; tokens is the
@@ -301,6 +303,62 @@ marker_line_ok() {
   cls="$(printf '%s' "$rows" | cut -f2)"
   st="$(printf '%s' "$rows" | cut -f3)"
   [ "$cls" = ok ] && [ "$st" = "$2" ]
+}
+
+# earlier_note <run> <stage> <runtime>: the one note line (#1236, A187 D1) for
+# the last message in the run's stream whose line 1 passes marker_line_ok, or
+# nothing. Reads only; it names the stream, never quotes the message. Claude:
+# `result` strings, and the text of top-level assistant messages joined per
+# message.id (no user events, no subagents, nothing without an id). Codex:
+# `agent_message` items.
+earlier_note() {
+  local run="$1" stage="$2" size sha first found=""
+  while read -r size sha && IFS= read -r first; do
+    if marker_line_ok <(printf '%s\n' "$first") "$stage"; then found="size=$size sha256=$sha"; fi
+  done < <(
+    python3 -I - "$3" "$run/stream.jsonl" 2>/dev/null <<'PY'
+import hashlib, json, sys
+runtime, path = sys.argv[1], sys.argv[2]
+found, order = {}, 0  # key -> text, kept in the order each text last grew
+for line in open(path, encoding="utf-8", errors="replace").read().split("\n"):
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        continue
+    if not isinstance(ev, dict):
+        continue
+    order += 1
+    kind = ev.get("type")
+    if runtime == "codex":
+        item = ev.get("item")
+        if kind == "item.completed" and isinstance(item, dict) \
+                and item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+            found[order] = item["text"]
+    elif kind == "result" and isinstance(ev.get("result"), str):
+        found[order] = ev["result"]
+    elif kind == "assistant" and ev.get("parent_tool_use_id") is None:
+        msg = ev.get("message")
+        if not isinstance(msg, dict) or not isinstance(msg.get("id"), str):
+            continue
+        for block in msg.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                found[msg["id"]] = found.pop(msg["id"], "") + block["text"]
+for text in found.values():
+    data = text.encode("utf-8", "surrogatepass")
+    first = data.split(b"\n", 1)[0]
+    if b"model-record:" in first:  # a cheap skip; marker_line_ok decides
+        sys.stdout.buffer.write(b"%d %s\n%s\n" % (len(data), hashlib.sha256(data).hexdigest().encode(), first))
+PY
+  )
+  [ -z "$found" ] || printf 'note: an earlier message passes the line-1 marker check: stream=%s %s; it is not report.md, is not checked as complete and is not postable\n' \
+    "$run/stream.jsonl" "$found"
+}
+
+# add_evidence <line>: appends a non-empty line to EVIDENCE.
+add_evidence() {
+  [ -n "$1" ] || return 0
+  if [ -n "$EVIDENCE" ]; then EVIDENCE="$EVIDENCE
+$1"; else EVIDENCE="$1"; fi
 }
 
 supervisor_alive() { # <pid>
@@ -365,10 +423,12 @@ classify_rest() {
   fi
   if [ ! -s "$run/report.md" ]; then
     STATE="failed reason=no-report"
+    add_evidence "$(earlier_note "$run" "$stage" "$runtime")"
     return
   fi
   if ! marker_line_ok "$run/report.md" "$stage"; then
     STATE="failed reason=marker"
+    add_evidence "$(earlier_note "$run" "$stage" "$runtime")"
     return
   fi
   if [ "$(meta_get "$run" role)" = Reviewer ] && ! cmp -s "$run/tree-before" "$run/tree-after"; then

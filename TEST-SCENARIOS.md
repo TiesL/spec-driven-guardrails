@@ -21624,3 +21624,81 @@ In S1431 to S1433 a copy of the helper plants the failure at its `collect` or `m
 - Counterexamples: a refusal that ends with a plain `exit`; a wait at some refusals only; a removal by the case or its fixture; a retry that keeps the remembered path of `rm` (arm `lost`).
 - Red-before-green: red at QA's commit with six lines, on macOS. For `standin`, `name`, `timing`, `union` and `empty`: ``S1441/<run> — sdg-test.<name> was in TMPDIR when the runner returned; it went afterwards``. For `lost`: the same, ending `it is still there 10 seconds later`. Green at that commit: every refusal's status and diagnostic, the control and every plant proof.
 - Seam: the copied runner (`test/run.sh`) as a process, and the `rm` it finds on `PATH`; `test/fixtures/runner829.sh`; case `test/cases/s1441_refused_run_returns_with_its_files_gone.sh` (arms `slow lost`).
+
+## #1236 — `wait` names an earlier marker-first message, and role children are told to end with their report (A187; F75)
+
+What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stand-in that prints a given stream, so a scenario shows what the launcher does with that stream, never what a CLI emits. Read from `role-process.sh`, not observed on a CLI run: Claude's `report.md` is the last `result` string. Observed in `codex exec --help` (codex-cli 0.166.0, A69): Codex's `report.md` is the `-o` file, `--output-last-message`. Inferred, not observed: that a Claude stream keeps an earlier report as a `result` event or as assistant text with a `message.id`, that `-o` holds only the last message, and that a Codex stream keeps each message as an `item.completed` `agent_message` event. Not known: which shape the #1231 run had. If a real CLI uses another shape, the note is absent and the run fails as before. Not seen: an earlier report in a run that ends with another state, and an earlier run of a resumed session.
+
+"The note" below is A187 D1's one line after the fields line: it names `stream=<run>/stream.jsonl`, the size and SHA-256 of the candidate's UTF-8 bytes, says it is not `report.md`, not checked as complete and not postable, and quotes nothing of the text.
+
+### S1449 — `wait` names an earlier marker-first `result` of a Claude run, and the last one when several pass (#1236 AC1)
+**Covers:** F75
+- Given: a stub `claude` whose stream holds, before its closing `result` (a note): a `result` with a marker-first report (non-ASCII text); a `result` with report A then an assistant message with report B; an assistant message with A then a `result` with B.
+- When: `wait` runs on each.
+- Then: line 1 is `failed reason=marker`; exactly one line speaks of an earlier text, the note for A, B and B; no part of the earlier text is printed; `report.md` is the final note.
+- Falsifier: the earlier report is found only by reading the stream by hand; the first candidate is named; characters are counted for the size; the text is quoted; `report.md` changes.
+- Seam: `wait` on runs of `launch` with `STUB_EVENTS`; case `test/cases/s1449_role_process_earlier_result_note.sh`.
+- Red-before-green: red at QA's commit, no note line.
+
+### S1450 — `wait` names a marker-first report that only an assistant message holds, its text blocks joined per message id (#1236 AC1)
+**Covers:** F75
+- Given: a stream whose only `result` is the note, after an assistant message that holds the report: in one text block; in two events of one `message.id`; in two blocks of one event.
+- When: `wait` runs on each.
+- Then: `failed reason=marker` and the note for the whole joined report, once.
+- Falsifier: only `result` events read; only the first block hashed; the blocks joined with a separator.
+- Seam: as S1449; case `test/cases/s1450_role_process_earlier_message_note.sh`.
+- Red-before-green: red at QA's commit, no note line.
+
+### S1451 — `wait` names an earlier marker-first `agent_message` of a Codex run (#1236 AC1)
+**Covers:** F75
+- Given: a stub `codex` whose `-o` file is a note and whose stream holds `item.completed` `agent_message` events: one report, then the note; two reports, then the note.
+- When: `wait` runs on each.
+- Then: `failed reason=marker` and the note for the report (for the later of two); `report.md` is the `-o` file. The event shape is inferred, not observed.
+- Falsifier: Codex streams not read; the first candidate named.
+- Seam: `wait` on `launch --runtime codex` runs; case `test/cases/s1451_role_process_codex_earlier_note.sh`.
+- Red-before-green: red at QA's commit, no note line.
+
+### S1452 — a note, nothing, another stage's or a quoted marker, a subagent or an id-less message, and a done or exit run give no note (#1236 AC2, AC3)
+**Covers:** F75
+- Given: runs whose child wrote only a note; nothing; a marker of another stage, then a note; a marker without its model field; a marker in a tool result, in the brief (`user` events), in the middle of a message, after an empty first line, in a subagent message (`parent_tool_use_id` set) and in an assistant event with no `message.id`; for Codex: the note only, nothing, another stage, a command's output, a reasoning item, an `item.started` and `item.updated` `agent_message`, and mid-message. Controls: a broken marker as the final message is `failed reason=marker`; a done run and an exit-1 run that hold an earlier report.
+- When: `wait` runs, then `post` on every run that is not done.
+- Then: the state is `failed reason=marker`, `failed reason=no-report` (nothing), `done` or `failed reason=exit` as given, never `done` for a run without a final marker; no line speaks of an earlier text; `post` refuses and calls no `gh`. Each planted text is checked to be in the stream.
+- Falsifier: any of these reaches `done`, is posted or is named as holding an earlier text; `user` events, subagent messages or id-less events read.
+- Seam: `wait` and `post` on `launch` runs; the `gh` log; case `test/cases/s1452_role_process_no_false_note.sh`.
+- Red-before-green: preservation; green at QA's commit.
+
+### S1453 — with the note, `post` still refuses without a `gh` call, and `report.md` and the run directory stay as before (#1236 AC3)
+**Covers:** F75
+- Given: a Claude and a Codex run with an earlier marker-first text and a final note.
+- When: `post`, then `wait`, then `post` again.
+- Then: both posts exit 1 naming `failed reason=marker`, call no `gh`, make no comment and no `posted/` entry; `report.md` is the final message before and after; `wait` prints the note and changes no file of the run directory; only `stream.jsonl` holds the earlier text.
+- Falsifier: a verb posts the earlier text, writes it to `report.md` or another file, or `wait` writes into the run.
+- Seam: `post` and `wait` as processes; the `gh` log, a hash of the run directory; case `test/cases/s1453_role_process_note_posts_nothing.sh`.
+- Red-before-green: red at QA's commit only for the missing note; the refusals, `report.md` and the directory are green.
+
+### S1454 — text in front of the marker stays refused and gives no note, also when the preamble is its own text block (#1236 AC4)
+**Covers:** F75
+- Given: a final message with a line before the marker, as one block, as two blocks of one event and of two events of one `message.id` (Claude), and as one `agent_message` (Codex); and an earlier assistant message with such a preamble before a final note.
+- When: `wait`, then `post`.
+- Then: `failed reason=marker`, no note, `post` refuses with no `gh` call, `report.md` is the final message.
+- Falsifier: the run reaches `done`; the marker-onward part is offered as a report.
+- Seam: as S1452; case `test/cases/s1454_role_process_preamble_stays_refused.sh`.
+- Red-before-green: preservation; green at QA's commit.
+
+### S1455 — an empty or absent final message keeps `failed reason=no-report` and still names the earlier report (#1236 AC1, AC2)
+**Covers:** F75
+- Given: a marker-first text in the stream and an empty `result`; no `result` at all; a `result` with the report, then an empty one; a Codex run with an empty `-o` file.
+- When: `wait`, then `post`.
+- Then: `failed reason=no-report`, the note once, `post` refuses with no `gh` call. S1452 holds the same state with no earlier report and no note.
+- Falsifier: the state changes to `marker` or `done`; the earlier report is lost silently.
+- Seam: as S1452; case `test/cases/s1455_role_process_empty_final_note.sh`.
+- Red-before-green: red at QA's commit, no note line; state and refusal green.
+
+### S1456 — every launched or resumed role is told that its report is its last message, that it starts no background job or watch, and that it writes nothing after it (#1236 AC6)
+**Covers:** F75
+- Given: launches of the five roles on both runtimes, and a resumed Claude run; each brief holds none of the three instructions.
+- When: the stub child records the prompt it received.
+- Then: the recorded prompt holds all three instructions, matched in the scenario's own words (S753 holds the block byte for byte).
+- Falsifier: a role, runtime or continued run whose prompt lacks one of the three. The instruction only lowers the chance of a later message; S1449-S1455 stay needed.
+- Seam: `launch` and `resume` with recording stubs; case `test/cases/s1456_role_process_end_with_report_prompt.sh`.
+- Red-before-green: red at QA's commit, no prevention line in the prompt.
