@@ -272,9 +272,6 @@ class Fixture(object):
                      "  /bin/sleep 0.1\n  k=$((k + 1))\ndone\n" % o)
         elif mode == "move_merge":
             body += "git --git-dir=%s update-ref refs/pull/%d/merge \"$(cat %s/m2)\"\n" % (q(self.bare), PR, o)
-        elif mode == "fifo":
-            # #1200: a named pipe that the checks after the suite wait on.
-            body += "mkfifo .gitattributes && : > %s/fifo.made\n" % o
         elif mode.startswith("locked"):
             # #1200: mode-000 directories in the clone, with links to a directory outside the work directory.
             t = q(os.path.join(self.dir, "target"))
@@ -1251,15 +1248,6 @@ def stall_of(name, point, **kw):
     return cfg
 
 
-def unblock(tmp):
-    """Give every reader that still waits on a fixture pipe its end of file."""
-    for name in os.listdir(tmp):
-        try:
-            os.close(os.open(os.path.join(tmp, name, "clone", ".gitattributes"), os.O_WRONLY | os.O_NONBLOCK))
-        except OSError:
-            pass
-
-
 def collect(p, tmp, timeout, label):
     """(ended by itself, exit code, stdout, stderr); a run that outlives `timeout` is killed with its group."""
     hung = False
@@ -1268,7 +1256,6 @@ def collect(p, tmp, timeout, label):
     except subprocess.TimeoutExpired:
         hung = True
         os.killpg(p.pid, signal.SIGKILL)
-        unblock(tmp)
         try:
             out, err = p.communicate(timeout=15)
         except subprocess.TimeoutExpired:
@@ -1356,39 +1343,41 @@ def s1479():
         ended_clean(fx, tmp, label)
 
 
-def hold_git_ls_remote(fx, seconds):
-    """A `git` first on the caller PATH that holds the merge-ref lookup once."""
+def hold_git(fx, words, seconds):
+    """A `git` first on the caller PATH that holds, once, the first call after the suite started whose
+    arguments contain `words`."""
     marker = os.path.join(fx.out, "stall.marker")
     write(os.path.join(fx.fakebin, "git"),
-          "#!/bin/sh\ncase \" $* \" in\n  *' ls-remote '*)\n    if [ ! -e %s ]; then echo $$ > %s; /bin/sleep %d; fi ;;\n"
-          "esac\nexec %s \"$@\"\n" % (q(marker), q(marker), seconds, q(shutil.which("git"))), 0o755)
+          "#!/bin/sh\ncase \" $* \" in\n  *' %s '*)\n"
+          "    if [ -e %s ] && [ ! -e %s ]; then echo $$ > %s; /bin/sleep %d; fi ;;\n"
+          "esac\nexec %s \"$@\"\n" % (words, q(os.path.join(fx.out, "suite.started")), q(marker), q(marker),
+                                     seconds, q(shutil.which("git"))), 0o755)
 
 
 def s1480():
     """#1200 AC5: the wall deadline covers the tree checks, the live lookups and publication."""
-    arms = [("fifo", "the tree checks on a named pipe .gitattributes"), ("pr", "the live PR lookup"),
+    arms = [("tree", "the tree checks"), ("pr", "the live PR lookup"),
             ("merge", "the merge-ref lookup"), ("publish", "publication before the record is sent")]
+    held_git = {"tree": "status --porcelain --untracked-files=no", "merge": "ls-remote"}
     for arm, label in arms:
         # a deadline that passes before the held step proves nothing: such a run is repeated with a longer one
         for deadline in (10, 45):
             name = "s1480-%s-%d" % (arm, deadline)
             kw = {}
-            if arm == "fifo":
-                kw["suite"] = "fifo"
-            elif arm == "pr":
+            if arm == "pr":
                 kw["gh"] = {"stall": stall_of(name, "pr", max=deadline + 15,
                                               after=os.path.join(SANDBOX, name, "out", "suite.started"))}
             elif arm == "publish":
                 kw["gh"] = {"stall": stall_of(name, "chunk_get", max=deadline + 15)}
             fx = Fixture(name, **kw)
-            if arm == "merge":
-                hold_git_ls_remote(fx, deadline + 15)
+            if arm in held_git:
+                hold_git(fx, held_git[arm], deadline + 15)
             tmp = run_tmp(fx)
             t0 = time.time()
             p = start_run(fx, {"TMPDIR": tmp, "LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS": str(deadline)})
             by_itself, rc, out, err = collect(p, tmp, deadline + 20, label)
             elapsed = time.time() - t0
-            reached = os.path.exists(os.path.join(fx.out, "fifo.made" if arm == "fifo" else "stall.marker"))
+            reached = os.path.exists(os.path.join(fx.out, "stall.marker"))
             if reached or rc != 124:
                 break
         check(reached, "%s: the run never reached the held step (exit %s); stderr: %s" % (label, rc, tail(err)))

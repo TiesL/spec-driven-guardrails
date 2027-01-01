@@ -21812,12 +21812,12 @@ The Red-before-green lines of S1473-S1484 are expectations read from the script 
 
 ### S1480 — the wall deadline covers the steps after the suite (#1200 AC5; A193 D5)
 **Covers:** F80
-- Given: a passing suite and, separately, a step after it that waits past the test deadline: the tree checks on a named pipe `.gitattributes` that the suite left; the live PR lookup; the merge-ref `ls-remote` (a `git` first on the caller PATH holds it); and the first log chunk's read-back, before the record is sent.
+- Given: a passing suite and, separately, a step after it that waits past the test deadline: the tree checks' `git status --porcelain --untracked-files=no` and the merge-ref `ls-remote` (for each, a `git` first on the caller PATH holds the first such call after the suite started); the live PR lookup; and the first log chunk's read-back, before the record is sent.
 - When: `run 7` runs with a 10-second test deadline (45 seconds if the held step was not reached in time).
 - Then: the run ends by itself shortly after the deadline with exit 124 and a message that names the expired deadline, posts no record, removes its lock and leaves no process.
 - Falsifier: one of the four steps is outside the deadline; the deadline ends the parent and not the held program.
 - Seam: `run <pr>`, `LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS`, the caller's `git` and the fake `gh`; case `test/cases/s1480_lme_deadline_after_suite.sh`.
-- Red-before-green: red at QA's commit: the named pipe waits without limit, and the three held requests end when the stand-in lets go, after which the record is posted.
+- Red-before-green: against the script without A193 D5 each held step ends when its stand-in lets go, after which the record is posted. For the live PR lookup, the merge-ref lookup and publication this was red at QA's commit; the held tree check was added after Implementation, and its red is an expectation until run against that script.
 
 ### S1481 — once the record is sent, an interrupted or failed run says that it may be on the PR (#1200 AC6; A193 D6)
 **Covers:** F80
