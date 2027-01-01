@@ -47,6 +47,10 @@ features.apps = true" ;;
     profile-inline) crl_toml "$CRL_FILE" top "profiles = { $prof = { features = { apps = true } } }" ;;
     profile-other-value) crl_toml "$CRL_FILE" end "[profiles.$prof.features]
 plugins = \"$val\"" ;;
+    profile-selected)
+      crl_toml "$CRL_FILE" top "profile = \"$prof\""
+      crl_toml "$CRL_FILE" end "[profiles.$prof.features]
+apps = true" ;;
   esac
 }
 
@@ -92,7 +96,8 @@ for form in $CRL_FORMS; do
   for where in home default-home clone; do
     bad=""
     for shape in top-table top-dotted top-inline top-quoted top-escaped top-other-value \
-      profile-apps profile-plugins profile-connectors profile-dotted profile-inline profile-other-value; do
+      profile-apps profile-plugins profile-connectors profile-dotted profile-inline profile-other-value \
+      profile-selected; do
       crl_files "$form"
       crl_where "$where"
       s1459_add "$shape"

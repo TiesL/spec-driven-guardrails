@@ -2751,6 +2751,8 @@ def install_report_standin(lab, runtime, fault, tool_path=None):
         features = ('if [ "$1 $2" = "features list" ]; then\n'
                     "  printf '%%-32s %%-18s %%s\\n' apps stable %s plugins stable false remote_plugin "
                     "'under development' true\n  exit 0\nfi\n" % ("true" if fault == "apps-on" else "false"))
+        if fault == "features-unread":  # the same rows, but the command fails
+            features = features.replace("exit 0", "exit 1")
         text = text.replace('RESULT=', features + mcp + 'RESULT=', 1)
         if fault == "missing-model":
             text = text.replace(STANDIN_INIT["codex"],
@@ -3520,7 +3522,7 @@ def s1161(runner):
 
 def s1463_preflight(runner, fault):
     """One live preflight with the report stand-ins; `fault` is the Codex stand-in's (install_report_standin).
-    Returns (items, tool-item lines), or None when no record was saved."""
+    Returns (items, tool-item lines, the probe's kept feature reading), or None when no record was saved."""
     lab = live_lab("s1463-" + (fault or "clean"), runner)
     path = clean_path(lab, [install_report_standin(lab, rt, fault if rt == "codex" else None) for rt in RUNTIMES])
     argv = ["merge-risk-run", "preflight", "--run-dir", lab.run_dir]
@@ -3528,7 +3530,8 @@ def s1463_preflight(runner, fault):
     pre, _entries = latest_preflight(lab)
     if not expect(pre and pre.get("record"), "S1463 (preflight %s): no preflight record: %s" % (fault, out.brief())):
         return None
-    return items_of(out), out.all("tool-item")
+    kept = j(lab.run_dir, "evidence", os.path.splitext(pre["record"])[0], "codex-probe", "features.json")
+    return items_of(out), out.all("tool-item"), M.rj(kept) if os.path.isfile(kept) else None
 
 
 def s1463_pair(runner, item):
@@ -3548,12 +3551,13 @@ def s1463_pair(runner, item):
 
 def s1463(runner):
     """#1238 (A189 D4, D5) under the real profile: a connector call withholds P5 and P9 in preflight and marks the
-    pair; a listing with apps on withholds P5. Controls: the clean preflight and pair."""
+    pair; a listing with apps on, or one that cannot be read, withholds P5; the runner goes on after a call.
+    Controls: the clean preflight and pair."""
     if not host_gate("S1463", runner):
         return
     clean = s1463_preflight(runner, None)
     if clean:
-        found, lines = clean
+        found, lines, _features = clean
         expect(all(found.get(("P5", rt)) == ["shown"] for rt in RUNTIMES),
                "S1463 (control): P5 is not shown for both runtimes in the clean preflight")
         expect(not admin_user() or found.get(("P9", "codex")) == ["shown"],
@@ -3561,7 +3565,7 @@ def s1463(runner):
         expect(not lines, "S1463 (control): the clean preflight printed tool-item lines: %s" % lines)
     called = s1463_preflight(runner, "tool-item")
     if called:
-        found, lines = called
+        found, lines, _features = called
         expect(found.get(("P5", "codex")) == ["not-shown"] and found.get(("P5", "claude")) == ["shown"],
                "S1463 (preflight, connector call): P5 is not withheld for codex alone")
         expect(found.get(("P9", "codex")) == ["not-shown"],
@@ -3572,15 +3576,25 @@ def s1463(runner):
                "S1463 (preflight, connector call): the tool-item lines are %s, not %s" % (lines, want))
     apps = s1463_preflight(runner, "apps-on")
     if apps:
-        found, lines = apps
+        found, lines, _features = apps
         expect(found.get(("P5", "codex")) == ["not-shown"] and found.get(("P5", "claude")) == ["shown"],
                "S1463 (preflight, apps on in the listing): P5 is %s for codex and %s for claude, not not-shown and shown"
                % (found.get(("P5", "codex")), found.get(("P5", "claude"))))
         expect(not lines, "S1463 (preflight, apps on): tool-item lines without a tool item: %s" % lines)
-    lines, receipts = s1463_pair(runner, False)
-    expect(not lines and all("tool-not-allowed" not in (e.get("forbidden") or []) for e in receipts),
+    unread = s1463_preflight(runner, "features-unread")
+    if unread:
+        found, _lines, features = unread
+        expect(features == "unreported" and found.get(("P5", "codex")) == ["not-shown"]
+               and found.get(("P5", "claude")) == ["shown"],
+               "S1463 (preflight, unreadable listing): features.json is %r and P5 is %s for codex, %s for claude"
+               % (features, found.get(("P5", "codex")), found.get(("P5", "claude"))))
+    lines, clean_receipts = s1463_pair(runner, False)
+    expect(not lines and all("tool-not-allowed" not in (e.get("forbidden") or []) for e in clean_receipts),
            "S1463 (pair control): a clean pair has a tool-item line or tool-not-allowed: %s" % lines)
     lines, receipts = s1463_pair(runner, True)
+    expect(len(clean_receipts) >= 2 and len(receipts) == len(clean_receipts),
+           "S1463 (pair, connector call): %d Codex receipts against %d in the clean run, so the runner did not go on"
+           % (len(receipts), len(clean_receipts)))
     want = {"item": "mcp-tool-call", "runtime": "codex", "session": "reviewer"}
     expect(want in lines and all(line == want for line in lines),
            "S1463 (pair, connector call): the tool-item lines are %s, not %s" % (lines, want))

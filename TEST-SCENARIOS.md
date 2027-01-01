@@ -21716,7 +21716,7 @@ What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stan
 
 ### S1459 — a profile or `connectors` setting that could undo the switches starts no child (#1238 AC1, AC2)
 **Covers:** F81
-- As S1458 with `feature-switch`. The same keys false and top-level `apps`, `plugins` true launch.
+- As S1458 with `feature-switch`, a selected profile included. The same keys false and top-level `apps`, `plugins` true launch.
 - Red: starts. `test/cases/s1459_codex_role_launch_refuses_feature_switch.sh`.
 
 ### S1460 — the documented role home is accepted and changes no other home (#1238 AC3)
@@ -21731,10 +21731,10 @@ What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stan
 
 ### S1462 — a tool item in a Codex stream prints one closed line and is `tool-not-allowed` (#1238 AC5)
 **Covers:** F74
-- Every item kind, started only, failed or unparsed: one `tool-item` line per term before the sweep, no item text. Harmless types: none.
+- Every item kind, started only, failed or unparsed (preflight and pair): one `tool-item` line per term before the sweep, no item text. Harmless types: none.
 - Red: no line, event or code. `test/cases/s1462_mrr_codex_tool_item_alarm.sh`.
 
 ### S1463 — under the real profile a connector call marks preflight and pair; apps on withholds P5 (#1238 AC4, AC5)
 **Covers:** F74
-- Stand-ins, macOS: a call withholds P5 and P9, prints the line and marks the receipts; `apps true` withholds P5; clean controls. Without `sandbox-exec` the case fails.
+- Stand-ins, macOS: a call withholds P5 and P9, prints the line and marks the receipts, and the runner goes on to the other pair; `apps true` or an unreadable listing withholds P5; clean controls. Without `sandbox-exec` the case fails.
 - Red: no line, P9 and P5 shown, clean receipts. `test/cases/s1463_mrr_codex_tool_item_live.sh`.

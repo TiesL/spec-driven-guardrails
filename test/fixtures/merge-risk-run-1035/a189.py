@@ -256,7 +256,8 @@ def alarm(runner_module, scratch):
     # The kept head and the tail window: bytes counted between them were never parsed.
     head = stream_of(harmless()) + b'{"type":"item.completed","item":{"type":"mcp_to'
     window = b'cut"}}\n' + stream_of(harmless())
-    one_arm(runner_module, scratch, "unparsed-gap", "reviewer", FakeRunner(head, window, unparsed=4096), ["unread"])
+    for kind in ("preflight", "reviewer"):
+        one_arm(runner_module, scratch, "unparsed-gap", kind, FakeRunner(head, window, unparsed=4096), ["unread"])
     head, window = stream_of(harmless()), stream_of(harmless())
     one_arm(runner_module, scratch, "control-contiguous-window", "reviewer", FakeRunner(head, window), [])
     window = stream_of([item("completed", "mcp_tool_call")])
