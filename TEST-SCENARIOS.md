@@ -21743,6 +21743,8 @@ What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stan
 
 S1473-S1478 drive `verify 7` through the #858 stand-in `gh` (`test/fixtures/lme-858.py`, `lme-858-gh.py`) with the valid record of a real `run 7`. Its jobs carry GitHub's `run_attempt`, `created_at`, `started_at` and `completed_at`; a job that "rerun one job" copied keeps the original's `completed_at`, which is earlier than the copy's `created_at` and `started_at`, and has no annotation. This shape was observed on run 52256194036 only; GitHub documents no such field. The older attempts of a run are served only on `filter=all`, at most 100 jobs on a page. S1479-S1483 drive `run 7` through the #857 stand-ins, whose fake `gh` can hold one request before or after it stores a comment. S1484 reads `--help`. No scenario calls GitHub or runs a real macOS suite, so none shows what a real rerun returns or that the group kill ends every program a real run starts.
 
+The Red-before-green lines of S1473-S1484 are expectations read from the script at b47d200: QA had not run these cases when it wrote them, because the shared heavy lock was held.
+
 **AC8's other texts have no test** (write-spec, "Which criteria get a test"): the `## Unreleased` entry of `CHANGELOG.md`, the unchanged v0.15.0 entry and the amended A84 and A88 text are information (group A).
 
 ### S1473 — a carried-over capacity cancel stays coverable, also as a copy of a copy (#1200 AC1; A193 D2)
