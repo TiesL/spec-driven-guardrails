@@ -1049,37 +1049,7 @@ def authority_oracle(e):
 # pinned bytes since the old recorded merge base (the list is test/fixtures/freeze-resets.md). Every pinned path is now
 # compared with its bytes at the freeze's base, the one record; a link merged after the base registers a group here,
 # as a path to its tuple of (old, new) pairs, each old text occurring exactly once in the text it is applied to.
-#
-# A151 amendment 1 (#1190; RESERVED-PROTECTION EDIT, A54 D6): a context scan of the merge gate makes no temporary
-# file, so the two lines that make the file and set its trap move inside a scan-mode condition. One exact pair, taken
-# from the bytes at 03990b8; the gate stays byte-pinned and is not released, so any other change still fails. The
-# maintainer's approval of this pair is asked on the merge card of PR #1195.
-GATE1190 = (
-    (b"issue_error_file=\"$(mktemp)\" || { unchecked 'could not capture closing-issue status'; exit 0; }\n"
-     b"trap 'rm -f \"$issue_error_file\"' EXIT\n",
-     b"# A context scan reads no closing issue and can be killed with SIGKILL, which\n"
-     b"# runs no trap: it makes no file (A151).\n"
-     b"if [ \"$epic_mode\" -ne 1 ]; then\n"
-     b"  issue_error_file=\"$(mktemp)\" || { unchecked 'could not capture closing-issue status'; exit 0; }\n"
-     b"  trap 'rm -f \"$issue_error_file\"' EXIT\n"
-     b"fi\n"),
-)
-# A174 (#1219; RESERVED-PROTECTION EDIT, A54 D6): the worker records which step failed, and still exits 1. Two exact
-# pairs; the gate stays byte-pinned and is not released. The maintainer's approval of this pin is asked on the merge
-# card.
-GATE1219 = (
-    (b"  python3 -I \"$helper\" collect \"$own_dir/model-record-gate.sh\" \"$number\" \"$epic_tmp\" \"$remaining\""
-     b" || exit 1\n"
-     b"  python3 -I \"$helper\" manifest \"$epic_tmp\" > \"$epic_tmp/rows\" || exit 1\n",
-     b"  # Name the failed step and its status for the supervisor; the worker still exits 1 (A174).\n"
-     b"  step_failed() { printf '%s %s\\n' \"$1\" \"$2\" > \"$epic_tmp/failed-step\"; exit 1; }\n"
-     b"  python3 -I \"$helper\" collect \"$own_dir/model-record-gate.sh\" \"$number\" \"$epic_tmp\" \"$remaining\""
-     b" || step_failed collect \"$?\"\n"
-     b"  python3 -I \"$helper\" manifest \"$epic_tmp\" > \"$epic_tmp/rows\" || step_failed manifest \"$?\"\n"),
-    (b"      *) exit 1;;\n",
-     b"      *) step_failed rows 1;;\n"),
-)
-SUBSTITUTIONS = {'skills/pre-merge-review/model-record-gate.sh': GATE1190 + GATE1219}
+SUBSTITUTIONS = {}
 
 # A71 addendum 1 (#767, D1; maintainer Q5 yes, 2026-11-29; RESERVED-PROTECTION
 # EDIT, A54 D6) releases two paths. A79 addendum 1 (#813, D813-3) releases
