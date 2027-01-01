@@ -31,6 +31,8 @@ RESPONSE = 8 * 1024 * 1024
 TOTAL_BYTES = 64 * 1024 * 1024
 READ_SECONDS = 10
 STAGES = ('Discovery', 'Planning', 'Test', 'Implementation')
+ERROR_FILES = 10        # private files kept in SDG_EPIC_ERROR_DIR (A174)
+ERROR_FILE = re.compile(r'epic-worker-[0-9]{8}T[0-9]{6}Z-[0-9]+\.log')
 
 
 class Incomplete(Exception):
@@ -865,15 +867,86 @@ def manifest(root):
         print('out\t' + line)
 
 
+def signal_name(number):
+    try:
+        return signal.Signals(number).name
+    except ValueError:
+        return None
+
+
+def worker_failure(root, rc):
+    """The public summary of a failed worker: the recorded step, else how the worker ended (A174)."""
+    try:
+        record = (root / 'failed-step').read_bytes()
+    except OSError:
+        record = b''
+    found = re.fullmatch(rb'(collect|manifest|rows) ([0-9]{1,3})\n', record)
+    if found:
+        status = int(found[2])
+        note = ''
+        if status - 128 in signal.valid_signals():
+            name = signal_name(status - 128) or f'signal {status - 128}'
+            note = f' (128+{status - 128}, as for {name})'
+        return f'worker failed: step {found[1].decode()}, exit status {status}{note}'
+    if rc < 0:
+        name = signal_name(-rc)
+        name = f' ({name})' if name else ''
+        return f'worker failed: ended by signal {-rc}{name}, no failed step known'
+    return f'worker failed: exit status {rc}, no failed step known'
+
+
+def keep_dropped(number, summary, text):
+    """Keep the worker's dropped text in one private file (A174). Off unless SDG_EPIC_ERROR_DIR is an
+    absolute folder outside any repository; a failure is silent and changes nothing."""
+    try:
+        value = os.environ.get('SDG_EPIC_ERROR_DIR', '')
+        if not os.path.isabs(value):
+            return
+        folder = Path(os.path.realpath(value))
+        chain = [folder, *folder.parents]
+        if any(os.path.lexists(path / '.git') for path in chain):
+            return
+        for path in reversed([path for path in chain if not path.exists()]):
+            try:
+                path.mkdir(mode=0o700)
+            except FileExistsError:
+                continue
+            path.chmod(0o700)  # whatever the umask
+        stamp = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+        target = folder / f'epic-worker-{stamp}-{os.getpid()}.log'
+        handle = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(handle, 'wb') as out:
+            os.fchmod(handle, 0o600)
+            out.write(f'{stamp} PR {number}: {summary}\n'.encode())
+            out.write(text.encode('utf-8', errors='surrogateescape'))
+        # The new file stays, with the newest others; the time in the name gives the age.
+        with os.scandir(folder) as entries:
+            older = sorted(entry.name for entry in entries if entry.name != target.name
+                           and ERROR_FILE.fullmatch(entry.name) and entry.is_file(follow_symlinks=False))
+        for name in older[:-(ERROR_FILES - 1)]:
+            os.unlink(folder / name)
+    except Exception:
+        pass
+
+
 def supervise(gate, number, root, remaining):
     # The outer deadline covers shell parsing too. Keep every output private
     # until the worker has completed successfully. Kill all descendants on
     # timeout, including subprocesses started in their own REST groups.
+    # A171: a process can end with a temporary file still named. Keep them all
+    # in the buffer directory, which the gate removes after the traversal.
+    os.environ['TMPDIR'] = str(root)
     r = Runner(gate, remaining)
     rc, raw, err = r.process(['bash', gate, '--epic-worker', str(root), number, str(remaining)], limit=remaining)
     if rc:
-        sys.stderr.write(err)  # the worker's own cause comes first
-        raise Incomplete('worker failed')
+        # A174: only the worker's cause lines are public; the gate drops the rest.
+        cause, dropped = [], []
+        for line in re.findall(r'[^\n]*\n|[^\n]+', err):
+            (cause if line.startswith('epic traversal incomplete: ') else dropped).append(line)
+        sys.stderr.write(''.join(line.rstrip('\n') + '\n' for line in cause))  # the worker's own cause comes first
+        summary = worker_failure(root, rc)
+        keep_dropped(number, summary, ''.join(dropped))
+        raise Incomplete(summary)
     sys.stdout.buffer.write(raw)
     sys.stderr.write(err)
 

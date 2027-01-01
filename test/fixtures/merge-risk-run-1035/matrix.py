@@ -2193,6 +2193,38 @@ def s1094(runner):
 
 # ======================================================================= S1095
 
+def stop_lines(out, ledger_path):
+    """What a failed stop of S1095's arm (a) adds to the problem lines (#1223; A181): the error type on run's
+    `internal-error` line and the ledger's `stop` entries. Only closed values are printed, never an exception's
+    text, a path or another field. It only reads, records no problem and does not use the runner's modules."""
+    prefix = "stop diagnostic: "
+
+    def closed(value, characters):
+        return value if isinstance(value, str) and re.match(characters + r"{1,40}\Z", value) else "unprintable"
+
+    kind = out.value("internal-error", "type")
+    lines = [prefix + "runner error type: " + ("missing (run printed no internal-error type= line)" if kind is None
+                                               else closed(kind, "[A-Za-z0-9]"))]
+    unread = prefix + "stop entry: missing (the ledger could not be read)"
+    try:
+        if not os.path.isfile(ledger_path):
+            return lines + [unread]
+        # Complete lines only, as the runner's Ledger.lines splits them.
+        entries = [json.loads(line) for line in rb(ledger_path).split(b"\n")[:-1]]
+        stops = [x for x in entries if x.get("kind") == "stop"]
+    except Exception:
+        return lines + [unread]
+    for x in stops:
+        reason, operation = (closed(x[k], "[a-z0-9-]") if k in x else "missing" for k in ("reason", "operation"))
+        line = "%sstop entry: reason=%s operation=%s" % (prefix, reason, operation)
+        if "type" in x:
+            line += " type=" + closed(x["type"], "[A-Za-z0-9]")
+        elif reason == "internal-error":
+            line += " type=missing"
+        lines.append(line)
+    return lines if stops else lines + [prefix + "stop entry: missing (the ledger holds no stop entry)"]
+
+
 def s1095(runner):
     """Stop by process group, profile drift and capacity: unrun pairs, nothing deleted, no substitution."""
     lab = Lab("s1095a", runner)
@@ -2258,7 +2290,15 @@ def s1095(runner):
     err = proc.stderr.read()
     parsed = lab.closed("run", "\n".join(lines).encode(), err)
     out = Out(proc.returncode, parsed)
-    expect(proc.returncode != 0 and out.has("stopped"), "the stopped run did not exit non-zero with the code stopped")
+    said = []
+
+    def explain():
+        if not said:
+            said.append(True)
+            for line in stop_lines(out, j(lab.run_dir, "evidence", "ledger.jsonl")):
+                problem(line)
+    if not expect(proc.returncode != 0 and out.has("stopped"), "the stopped run did not exit non-zero with the code stopped"):
+        explain()
     expect(out.value("process-group", "id") == str(proc.pid), "run did not print its own process group first")
     expect(out.value("process-group", "id") != str(mine), "AC7: run printed the caller's process group as its own")
     lab.run_id = out.value("run-id", "id")
@@ -2289,7 +2329,7 @@ def s1095(runner):
                 pass
             problem("the third pair's reviewer was still running after the stop")
     require(lab.run_id, "the stopped run printed no run-id")
-    resume_after_pair_drift(lab, b3)
+    resume_after_pair_drift(lab, b3, explain)
     lab.seal_push()
     graded = lab.grade()
     lab.seal_push()
@@ -2368,7 +2408,7 @@ def s1095(runner):
     repeated_term_stop(runner)
 
 
-def resume_after_pair_drift(lab, pair):
+def resume_after_pair_drift(lab, pair, explain):
     """(b2) #1079 AC1 (Review round 7 on PR #1067 `resume-gate-reads-run-stop-only-after-pair-drift`, class code; A107
     D4: after profile drift "a new manifest needs a new approval"; addendum 5 amendment 8 X1). Under X1 a pair that
     drifted publishes `profile-drift` in its own `pair-unrun` entry even when an operator TERM was the run's first
@@ -2378,18 +2418,26 @@ def resume_after_pair_drift(lab, pair):
     `Ledger` class (test/behavior/eval-run-core.py) with only the in-flight pair's `pair-unrun` reason changed to
     `profile-drift`, so the hash chain stays valid. The resume gate is a function of the ledger only.
     After a `preflight` that shows every item, `run` with the same approval is refused `profile-drift` and starts no
-    session; the copied ledger's `stop` entries and that pair's reason stay as they were. (a)'s own run directory is not touched."""
+    session; the copied ledger's `stop` entries and that pair's reason stay as they were. (a)'s own run directory is not touched.
+    explain() is called when the setup on (a)'s ledger fails (#1223; A181)."""
     spec = importlib.util.spec_from_file_location("eval_run_core_qa", j(ROOT, "test", "behavior", "eval-run-core.py"))
     core = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(core)
     copy = j(lab.base, "run-pair-drift")
-    shutil.copytree(lab.run_dir, copy, symlinks=True)
-    path = j(copy, "evidence", "ledger.jsonl")
-    old = core.Ledger(path, core.ScanSet()).entries()
+    try:
+        shutil.copytree(lab.run_dir, copy, symlinks=True)
+        path = j(copy, "evidence", "ledger.jsonl")
+        old = core.Ledger(path, core.ScanSet()).entries()
+    except Exception:
+        explain()
+        raise
     mine = [i for i, x in enumerate(old) if x.get("kind") == "pair-unrun" and x.get("pair") == pair]
     stops = [x.get("reason") for x in old if x.get("kind") == "stop"]
-    require(len(mine) == 1 and old[mine[0]].get("reason") == "stopped" and stops and set(stops) == {"stopped"}
-            and not any(x.get("disposition") == "profile-drift" for x in old if x.get("kind") == "receipt"),
+    as_expected = (len(mine) == 1 and old[mine[0]].get("reason") == "stopped" and stops and set(stops) == {"stopped"}
+                   and not any(x.get("disposition") == "profile-drift" for x in old if x.get("kind") == "receipt"))
+    if not as_expected:
+        explain()
+    require(as_expected,
             "(b2) setup: (a)'s ledger does not hold exactly one pair-unrun entry with reason stopped for the third pair, "
             "stop entries that all say stopped and no drifted receipt (stops: %s)" % (", ".join(map(str, stops)) or "none"))
     os.chmod(path, 0o600)
@@ -3430,6 +3478,15 @@ def e16_named_seed_check():
            % (picked, position[0] if position else "none"))
 
 
+def s1096_check(lab):
+    """`./check --no-tests` in the lab clone, with the lab's environment plus CHECK_SKIP_SHELLCHECK when the suite has
+    set it (#1165 AC8, A143 amendment 8): shellcheck only warns in `check`, so no result depends on it. The runner under
+    test keeps `lab.env()` as it is."""
+    skip = {k: os.environ[k] for k in ("CHECK_SKIP_SHELLCHECK",) if k in os.environ}
+    return subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(skip), stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, timeout=1800)
+
+
 def s1096(runner):
     """The #731 boundary: hook mode, secret-scan.yml, push preconditions, strip, closed output, schemas, verify."""
     hook_mode()
@@ -3546,8 +3603,7 @@ def s1096(runner):
     wb(md_path, md_text + b"\nedited\n")
     r = lab.op("check-public", "--repo", lab.repo, want=False)
     expect(r.has("public-invalid", file="results.md"), "E3: results.md edited away from its rendering was not rejected")
-    check = subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(), stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=1800)
+    check = s1096_check(lab)
     expect(check.returncode != 0 and b"results.md" in check.stdout, "E3: ./check --no-tests did not fail on the edited results.md")
     # A107 addendum 5 K8 (AC18): step 3f is gated on the public files, not on the runner.
     runner_file = j(lab.repo, "test", "behavior", "merge-risk-run")
@@ -3555,15 +3611,13 @@ def s1096(runner):
     for label, change in (("absent", lambda: os.remove(runner_file)), ("mode 0644", lambda: os.chmod(runner_file, 0o644))):
         change()
         try:
-            check = subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(), stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, timeout=1800)
+            check = s1096_check(lab)
             expect(check.returncode != 0, "AC18: ./check --no-tests passed an edited results.md while the runner file is %s"
                    % label)
         finally:
             wb(runner_file, keep_runner, keep_mode)
     wb(md_path, md_text)
-    check = subprocess.run([j(lab.repo, "check"), "--no-tests"], cwd=lab.repo, env=lab.env(), stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=1800)
+    check = s1096_check(lab)
     expect(check.returncode == 0, "AC18 control: ./check --no-tests failed in the lab with valid public files and the "
            "runner in place, so its failures above say nothing about step 3f")
     man_text = rb(man_path)

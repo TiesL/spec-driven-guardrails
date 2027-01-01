@@ -1,0 +1,9 @@
+--- stdout
+region ?; Tests: 5 passed. (no 'check: test suite' marker: macOS-style log, suite measured from first ok line)
+cases: 5; sum of per-test time: 115 s; busy workers: 1.92 of 3; negative durations: 0
+the 14 check-calling cases (s124 s112 s39 s2 s121 s40 s41 s32 s5 s92 s274 s35 s1 s93): 15 s = 13% of the sum
+  s2_a                                          0 s
+  s39_c                                        15 s
+other 3 cases: mean 33.3 s, median 25.0 s
+--- stderr
+--- status 0

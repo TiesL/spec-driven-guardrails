@@ -35,6 +35,9 @@ rp_init() {
   # the process group of the case's launchers (A130); never an inherited value
   RP_GROUP=""
   rc_init
+  # Codex launches here run the real codex-role-launch.sh, which refuses a home with an MCP server
+  # (#1238; A189 D2).
+  rc_codex_config no-mcp
   RP="$RC"
   RP_SDG="$(sandbox_copy_repo rp-sdg)"
   mkdir -p "$RP/log" "$RP/state" "$RP/prompts" "$RP/stub"
@@ -153,6 +156,13 @@ for k, spec in enumerate(usage.split(";")):
           "message": {"role": "assistant", "content": content,
                       "usage": {"input_tokens": i, "cache_read_input_tokens": cr,
                                 "cache_creation_input_tokens": cc, "output_tokens": out}}})
+# STUB_EVENTS (#1236): a file of JSONL lines printed as they are, before the closing result event.
+ev = os.environ.get("STUB_EVENTS", "")
+if ev:
+    sys.stdout.flush()
+    with open(ev, "rb") as f:
+        sys.stdout.buffer.write(f.read())
+    sys.stdout.buffer.flush()
 rf = os.environ.get("STUB_RESULT", "")
 if rf:
     with open(rf, encoding="utf-8") as f:
@@ -214,6 +224,8 @@ if [ -z "${STUB_NOSTREAM:-}" ]; then
     printf '%s\n' '{"type":"item.completed","item":{"type":"command_execution","command":"ls"}}'
     i=$((i + 1))
   done
+  # STUB_EVENTS (#1236): a file of JSONL lines printed as they are, before the closing turn.completed
+  [ -z "${STUB_EVENTS:-}" ] || cat "$STUB_EVENTS"
   printf '%s\n' '{"type":"turn.completed"}'
 fi
 exit "${STUB_EXIT:-0}"
@@ -712,7 +724,69 @@ rp_marker_block() {
   printf '%s\n' "$add"
   printf 'permission profile. If the brief shows another form, use this one.\n\n'
   printf '    %s\n\nPaste its output unchanged as your report'"'"'s first line.\n' "$c"
+  # #1236 (A187 D3): one empty line and the prevention line, copied from the record
+  printf '\nEnd with your report: it is your last message. Start no background job or watch, and write nothing after the report.\n'
 }
+
+# --- #1236 (A187): stream events for the stubs and the note `wait` prints -------------
+# rp_ev <events-file> <kind> <args...>: appends one JSONL event. A <text-file>'s
+# content is the event's text, byte for byte. Kinds:
+#   result <text-file>                  Claude closing result event
+#   assistant <id|-> <text-file>...     Claude assistant message, one text block per
+#                                       file; "-" leaves message.id out
+#   subagent <id> <text-file>           the same, with parent_tool_use_id set
+#   user <text-file>                    Claude user event with a text block (a brief)
+#   tool-result <text-file>             Claude user event with a tool_result block
+#   codex <event> <item-type> <text-file>   Codex item event
+rp_ev() {
+  python3 -I - "$@" <<'PY'
+import json, sys
+out, kind, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+def text(path):
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+def message(mid, files):
+    m = {"role": "assistant", "content": [{"type": "text", "text": text(f)} for f in files]}
+    if mid != "-":
+        m["id"] = mid
+    return m
+if kind == "result":
+    o = {"type": "result", "subtype": "success", "is_error": False, "result": text(args[0])}
+elif kind == "assistant":
+    o = {"type": "assistant", "parent_tool_use_id": None, "message": message(args[0], args[1:])}
+elif kind == "subagent":
+    o = {"type": "assistant", "parent_tool_use_id": "toolu_sub", "message": message(args[0], args[1:])}
+elif kind == "user":
+    o = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text(args[0])}]}}
+elif kind == "tool-result":
+    o = {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "toolu_1", "content": text(args[0])}]}}
+elif kind == "codex":
+    item = {"id": "item_1", "type": args[1], "text": text(args[2])}
+    if args[1] == "command_execution":
+        item["aggregated_output"] = item["text"]
+    o = {"type": args[0], "item": item}
+else:
+    sys.exit("rp_ev: unknown kind " + kind)
+with open(out, "a", encoding="utf-8", newline="") as f:
+    f.write(json.dumps(o) + "\n")
+PY
+}
+
+# rp_note_line <run> <text-file>: the one line A187 D1 gives for that candidate.
+rp_note_line() {
+  printf 'note: an earlier message passes the line-1 marker check: stream=%s size=%s sha256=%s; it is not report.md, is not checked as complete and is not postable' \
+    "$(rp_real "$1/stream.jsonl")" "$(wc -c <"$2" | tr -d ' ')" "$(rp_sha256 "$2")"
+}
+
+# rp_notes: how many lines of the last `wait` output speak of an earlier text.
+rp_notes() { printf '%s\n' "$rp_out" | grep -Eic '^note:|earlier (message|text|report)|marker-first|stream='; }
+
+# rp_snap <dir>: one hash of the directory's files and listing.
+rp_snap() { (cd "$1" && find . -type f -print0 | sort -z | xargs -0 shasum 2>/dev/null; ls -la . | sed 1d) | shasum | cut -d' ' -f1; }
+
+# rp_marker_line <role> <model>: the real model-record-emit.sh line.
+rp_marker_line() { "$TEST_REPO_ROOT/skills/pre-merge-review/model-record-emit.sh" --role "$1" --model "$2"; }
 
 # rp_expect_stdin <brief-file> <role> <out-file>: brief, then the block.
 rp_expect_stdin() {

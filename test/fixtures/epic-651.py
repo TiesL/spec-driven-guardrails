@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from urllib.parse import parse_qs
@@ -494,8 +495,11 @@ class Check:
         for suffix in ('', '.counts', '.detail', '.slow', '.viol', '.conc', '.counts.lock', '.conc.lock'):
             Path(self.env['EPIC_LOG'] + suffix).unlink(missing_ok=True)
         cmd = ['bash', str(gate or self.root / 'skills/pre-merge-review/model-record-gate.sh'), str(getattr(self, 'pr_number', 648))]
+        # A174: a failure planted on purpose must not fill the error folder that this case inherited.
+        inherited = kind == 'unchecked' and self.env.get('SDG_EPIC_ERROR_DIR') == os.environ.get('SDG_EPIC_ERROR_DIR')
+        env = {k: v for k, v in self.env.items() if not (inherited and k == 'SDG_EPIC_ERROR_DIR')}
         try:
-            p = subprocess.run(cmd, cwd=self.sandbox / 'project', env=self.env, text=True,
+            p = subprocess.run(cmd, cwd=self.sandbox / 'project', env=env, text=True,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
             ok = p.returncode == 0 and accepts(p.stdout, p.stderr, kind, names, absent, attributed, exact, line, causes, banned)
             if not ok:
@@ -1207,14 +1211,18 @@ exec "$EPIC_REAL_AWK" "$@"
         builds = ([['-dynamiclib', '-arch', 'arm64', '-arch', 'arm64e'], ['-dynamiclib']] if darwin and os.uname().machine == 'arm64'
                   else [['-dynamiclib']] if darwin else [['-shared', '-fPIC']])
         built = False
-        for flags in builds:
-            try:
-                built = subprocess.run(['cc'] + flags + ['-o', str(lib), str(source)] + ([] if darwin else ['-ldl']),
-                                       capture_output=True, text=True).returncode == 0
-            except OSError:
-                built = False
-            if built:
-                break
+        # The compiler can leave empty directories in its TMPDIR (#1165), so
+        # the build alone gets one of its own, removed when the build ends.
+        with tempfile.TemporaryDirectory(prefix='s571-cc-') as build_tmp:
+            for flags in builds:
+                try:
+                    built = subprocess.run(['cc'] + flags + ['-o', str(lib), str(source)] + ([] if darwin else ['-ldl']),
+                                           capture_output=True, text=True,
+                                           env=dict(os.environ, TMPDIR=build_tmp)).returncode == 0
+                except OSError:
+                    built = False
+                if built:
+                    break
         if not built:
             t.failures.append('S571 job-control EPERM: could not build the setpgid preload library with cc')
             return

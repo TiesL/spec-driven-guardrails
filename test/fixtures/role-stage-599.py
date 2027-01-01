@@ -1079,6 +1079,13 @@ def compatibility():
         '    child_single="$waive_all"',
         "  echo 'model-record: a pipeline-override (scope=single-session) waived the role-play findings'",
         '  if [ -n "$in_one_text$missing$waived" ]; then echo \'model-record: a pipeline-override (scope=single-session) waived the role-play findings\'; fi',
+        # #1190 (A151 amendment 1): exact merge-base bytes of the two lines a scan-mode condition now wraps.
+        'issue_error_file="$(mktemp)" || { unchecked \'could not capture closing-issue status\'; exit 0; }',
+        'trap \'rm -f "$issue_error_file"\' EXIT',
+        # #1219 (A174): exact merge-base bytes of the three worker exits that now name their step.
+        '  python3 -I "$helper" collect "$own_dir/model-record-gate.sh" "$number" "$epic_tmp" "$remaining" || exit 1',
+        '  python3 -I "$helper" manifest "$epic_tmp" > "$epic_tmp/rows" || exit 1',
+        '      *) exit 1;;',
     ])
     # #735 (A97 addendum 1 item 5, addendum 4 finding 9): exact merge-base bytes (388e8f7) of the
     # 15 compliance-evidence.sh code lines #735 removes: the model-alone gate 2 (same-model and

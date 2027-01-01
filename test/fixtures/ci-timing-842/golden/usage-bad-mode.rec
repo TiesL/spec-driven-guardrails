@@ -1,0 +1,10 @@
+--- stdout
+--- stderr
+Usage:
+  docs/measure-ci-timing.sh runs [WORKFLOW] [LIMIT]       # default: CI, 20
+      per-job/per-step min/median/max/spread over the last LIMIT successful runs
+  docs/measure-ci-timing.sh log RUN_ID [ATTEMPT] [WORKERS]
+      phase split and per-test sums for one run attempt (WORKERS: 4 Linux, 3 macOS)
+  docs/measure-ci-timing.sh counts [SHA...]               # test/cases files per commit
+
+--- status 2

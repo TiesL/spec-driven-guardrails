@@ -1,0 +1,15 @@
+secret-scan / gitleaks	Set up job	2026-12-22T12:00:05.0000000Z Current runner version: '2.330.0'
+secret-scan / gitleaks	Run gitleaks	2026-12-22T12:00:10.0000000Z Scanning the history of the checkout
+secret-scan / gitleaks	Run gitleaks	2026-12-22T12:00:35.0000000Z no leaks found
+secret-scan / gitleaks	Complete job	2026-12-22T12:00:40.0000000Z Cleaning up orphan processes
+check	Set up job	2026-12-22T12:00:00.0000000Z Current runner version: '2.330.0'
+check	Run ./check	2026-12-22T12:00:00.0000000Z Region: eu-west-1
+check	Run ./check	2026-12-22T12:00:00.0000000Z check: bash -n
+check	Run ./check	2026-12-22T12:00:10.0000000Z check: shellcheck
+check	Run ./check	2026-12-22T12:00:40.0000000Z check: test suite
+check	Run ./check	2026-12-22T12:00:55.0000000Z   ok    s100_a
+check	Run ./check	2026-12-22T12:01:05.0000000Z   ok    s102_c
+check	Run ./check	2026-12-22T12:01:10.0000000Z   ok    s101_b
+check	Run ./check	2026-12-22T12:01:40.0000000Z   ok    s103_d
+check	Run ./check	2026-12-22T12:01:45.0000000Z Tests: 4 passed.
+check	Complete job	2026-12-22T12:01:50.0000000Z Cleaning up orphan processes

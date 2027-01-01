@@ -245,8 +245,10 @@ RUBY
 if [ "$pr_number" = --epic-worker ]; then
   epic_tmp="$2"; number="$3"; remaining="$4"
   helper="$own_dir/../../lib/model-record-epic.py"
-  python3 -I "$helper" collect "$own_dir/model-record-gate.sh" "$number" "$epic_tmp" "$remaining" || exit 1
-  python3 -I "$helper" manifest "$epic_tmp" > "$epic_tmp/rows" || exit 1
+  # Name the failed step and its status for the supervisor; the worker still exits 1 (A174).
+  step_failed() { printf '%s %s\n' "$1" "$2" > "$epic_tmp/failed-step"; exit 1; }
+  python3 -I "$helper" collect "$own_dir/model-record-gate.sh" "$number" "$epic_tmp" "$remaining" || step_failed collect "$?"
+  python3 -I "$helper" manifest "$epic_tmp" > "$epic_tmp/rows" || step_failed manifest "$?"
   first="$(head -n 1 "$epic_tmp/rows")"
   case "$first" in
     'fetch-error|'*)
@@ -264,7 +266,7 @@ if [ "$pr_number" = --epic-worker ]; then
     case "$row" in
       $'out\t'*) printf '%s\n' "${row#out$'\t'}";;
       $'unchecked\t'*) unchecked "${row#unchecked$'\t'}";;
-      *) exit 1;;
+      *) step_failed rows 1;;
     esac
   done < "$epic_tmp/rows"
   exit 0
@@ -446,8 +448,12 @@ add_bodies() { # rank, source label, time<TAB>encoded-body rows
   done <<<"$3"
 }
 notes=''
-issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
-trap 'rm -f "$issue_error_file"' EXIT
+# A context scan reads no closing issue and can be killed with SIGKILL, which
+# runs no trap: it makes no file (A151).
+if [ "$epic_mode" -ne 1 ]; then
+  issue_error_file="$(mktemp)" || { unchecked 'could not capture closing-issue status'; exit 0; }
+  trap 'rm -f "$issue_error_file"' EXIT
+fi
 if [ "$epic_mode" -eq 1 ]; then
   issue_rows="$(cat "$context/issues")"
   add_bodies 0 'issue comment' "$issue_rows" || exit 1

@@ -109,6 +109,12 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || refuse 'cannot fi
 # TOKEN_VARS name or exists and cannot be read or parsed. Codex treats an empty
 # CODEX_HOME as unset, as ${CODEX_HOME:-...} does. A message names the file and
 # the variable, never a value.
+#
+# The same two config.toml files get a second pass (#1238, A189 D2), after the
+# token pass has finished for every file: no child starts from a home or clone
+# that configures an MCP server (mcp-servers), or whose profile, or top-level
+# connectors key, could undo the two feature switches below (feature-switch).
+# Both messages name the file and never a server's name or a value of it.
 codex_home=${CODEX_HOME:-${HOME:+$HOME/.codex}}
 [[ -n $codex_home ]] || refuse 'neither CODEX_HOME nor HOME is set, so the Codex files cannot be checked'
 checked=0
@@ -150,6 +156,7 @@ if os.path.lexists(dotenv):
         if name in names:
             stop("%s sets %s, which Codex would load after the launcher removed it" % (dotenv, name))
 
+loaded = []
 for path in configs:
     if not os.path.lexists(path):
         continue
@@ -165,6 +172,7 @@ for path in configs:
     for profiles in under(data, "profiles"):
         if isinstance(profiles, dict):
             tables += profiles.values()
+    loaded.append((path, tables))
     for table in tables:
         for policy in under(table, "shell_environment_policy"):
             for variables in under(policy, "set"):
@@ -173,11 +181,32 @@ for path in configs:
                         if unescaped(key) in names:
                             stop("%s sets %s in shell_environment_policy.set, which would put it back into the shell of the role"
                                  % (path, unescaped(key)))
+
+def stop_own(code, path, problem, what, needs):
+    branch = ", and %s is in the branch" % what if path == configs[-1] else ""
+    print("%s: %s %s%s; %s (docs/codex-role-launch.md, section \"The role home\")" % (code, path, problem, branch, needs))
+    sys.exit(4)
+
+for path, tables in loaded:
+    # tables[0] is the top level, the rest are the profiles, selected or not.
+    for number, table in enumerate(tables):
+        for servers in under(table, "mcp_servers"):
+            if not isinstance(servers, dict) or servers:
+                stop_own("mcp-servers", path, "configures an MCP server (an mcp_servers entry)", "the entry",
+                         "Codex roles need a dedicated Codex home without MCP servers")
+        for features in under(table, "features"):
+            # At top level the launch's own -c settings override apps and plugins.
+            for name in ("apps", "plugins", "connectors") if number else ("connectors",):
+                if any(value != "false" for value in under(features, name)):
+                    stop_own("feature-switch", path,
+                             "has a profile or connectors setting that could turn apps or plugins back on",
+                             "the setting", "Codex roles need a dedicated Codex home without such a setting")
 PY
 ) || checked=$?
 case $checked in
   0) ;;
   1) refuse "$problem; remove the setting, or make the file readable and valid";;
+  4) refuse "$problem";; # no "remove the setting": that would invite an edit of ~/.codex
   *) refuse "the Codex files could not be checked (checker exit status $checked)";;
 esac
 
@@ -250,9 +279,11 @@ snapshot=$(git_snapshot) || refuse 'cannot snapshot the clone Git metadata'
 # differs between bash versions, so that value is set here, not inherited.
 # The child, and only the child, loses the TOKEN_VARS variables;
 # OPENAI_API_KEY, CODEX_API_KEY and SSH_AUTH_SOCK stay, because they may be
-# Codex's own login or commit signing. The three last -c settings turn off the
-# network, web search and MCP servers over the user's config.toml, and the
-# allowlist above keeps the caller from setting any of them back (#1035).
+# Codex's own login or commit signing. The four last -c settings turn off the
+# network, web search, apps (account connectors) and plugins over the user's
+# config.toml, and the allowlist above keeps the caller from setting any of them
+# back (#1035, #1238). MCP servers get no such setting: -c merges with the
+# configured table and removes nothing, so the check above refuses them.
 # shellcheck disable=SC2086 # TOKEN_VARS is split into names on purpose
 ( unset $TOKEN_VARS
   exec perl -e '$SIG{INT} = "DEFAULT"; $ENV{SHLVL} = shift; exec { $ARGV[0] } @ARGV or die "codex-role-launch: cannot run $ARGV[0]: $!\n"' \
@@ -262,7 +293,8 @@ snapshot=$(git_snapshot) || refuse 'cannot snapshot the clone Git metadata'
   -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
   -c 'sandbox_workspace_write.network_access=false' \
   -c 'web_search="disabled"' \
-  -c 'mcp_servers={}' \
+  -c 'features.apps=false' \
+  -c 'features.plugins=false' \
   --add-dir "$clone_git" "${args[@]}" ) <&0 &
 child=$!
 forwarded=0

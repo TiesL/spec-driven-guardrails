@@ -81,13 +81,15 @@ HEAD
 }
 
 # r1160_run <label> [VAR=value...]: the copied runner, one worker, TMPDIR the base, the recording mktemp first on
-# PATH and none of the outer run's switches. Output in $R1160_REC/<label>.out and .err, status in .rc.
+# PATH and none of the outer run's switches. The leak report is off, because probe cases leave files on purpose
+# (#1165 AC5; this is its only user). Output in $R1160_REC/<label>.out and .err, status in .rc.
 r1160_run() {
   local label="$1"
   shift
   env -u TEST_KEEP_SANDBOX -u MRR_KEEP -u TEST_SHARD -u TEST_TMP_BASE \
     TMPDIR="$R1160_BASE" PATH="$R1160_BIN:$PATH" R1160_H="$R1160_H" R1160_REC="$R1160_REC" R1160_GIVEN="$R1160_BASE" \
-    TEST_JOBS=1 "$@" /bin/bash "$R1160_H/test/run.sh" > "$R1160_REC/$label.out" 2> "$R1160_REC/$label.err"
+    TEST_JOBS=1 TEST_LEAK_REPORT=off "$@" /bin/bash "$R1160_H/test/run.sh" \
+    > "$R1160_REC/$label.out" 2> "$R1160_REC/$label.err"
   echo "$?" > "$R1160_REC/$label.rc"
 }
 

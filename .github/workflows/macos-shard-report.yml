@@ -1,0 +1,49 @@
+# The shard balance of a finished CI macOS run (#885, A150). A workflow of its
+# own, started by workflow_run, so it runs on the default branch's commit and is
+# never a check on a pull request. Nothing here fails a run: the job and every
+# step are continue-on-error. The downloaded timing files may come from a fork's
+# run, so they are data only, and lie outside the checkout.
+name: CI macOS shard report
+run-name: Shard report for CI macOS ${{ github.event.workflow_run.event }} ${{ github.event.workflow_run.head_branch }} run ${{ github.event.workflow_run.id }}
+on:
+  workflow_run:
+    workflows: ["CI macOS"]
+    types: [completed]
+jobs:
+  shard-report:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        timeout-minutes: 5
+      - name: Download case timings
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          pattern: macos-timings-shard-*
+          path: ${{ runner.temp }}/timings
+      - name: Report
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TIMINGS_DIR: ${{ runner.temp }}/timings
+          REPORT_DIR: ${{ runner.temp }}/report
+        run: |
+          bash test/shard-report.sh report "$TIMINGS_DIR" "$REPORT_DIR" || echo '::warning::shard report did not run'
+          if [ -f "$REPORT_DIR/summary.md" ]; then cat "$REPORT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload the candidate weights file
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-case-times-candidate
+          path: ${{ runner.temp }}/report/macos-case-times.tsv
+          if-no-files-found: ignore
+          retention-days: 30

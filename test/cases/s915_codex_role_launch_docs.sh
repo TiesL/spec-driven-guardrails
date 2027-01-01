@@ -8,8 +8,11 @@
 # states --ignore-rules, both sandbox_workspace_write.exclude_* keys, the
 # TMPDIR redirect and why, and that adopters copy them; route-child.sh gains
 # none of them. Changed (#1035; A107 addendum 6 §3): the doc also states the
-# three network, web search and MCP settings, the --search refusal, the seven
-# removed token variables and the two login variables that stay. A107 addendum
+# network and web search settings, the --search refusal, the seven removed token
+# variables and the two login variables that stay. Changed (#1238; A189 D1,
+# D2): the two feature switches replace mcp_servers={} in the inserted set, and
+# the doc states that an MCP server, or a profile or connectors setting, starts
+# no child. A107 addendum
 # 6, amendment 2: the .env and config.toml refusals, the selection arguments the
 # launcher refuses itself, and what stays open. Changed (#1148; A136 L3): the doc
 # states how far the live check of the other tool sources goes.
@@ -53,9 +56,11 @@ need = [
     # #1035 (A107 addendum 6 §3).
     ("network setting", r"sandbox_workspace_write\.network_access=false"),
     ("web search setting", r'web_search="disabled"'),
-    ("MCP setting", r"mcp_servers=\{\}"),
-    ("adopters copy the network settings",
-     r"adopter.{0,900}(network_access=false.{0,300}web_search|three (network )?settings)"),
+    # #1238 (A189 D1): the two feature switches take the place of mcp_servers={}.
+    ("apps switch", r"features\.apps=false"),
+    ("plugins switch", r"features\.plugins=false"),
+    ("adopters copy the network settings and the switches",
+     r"adopter.{0,1100}(features\.apps=false.{0,100}features\.plugins=false|feature switches|four settings)"),
 ]
 need += [
     # #1035 (A107 addendum 6, amendment 2): D1-D3 and the adopter's checks.
@@ -73,6 +78,17 @@ def in_one_sentence(*rxs, text=None):
         if all(re.search(r, s, re.I) for r in rxs):
             return True
     return False
+# #1238 (A189 D1, D2): the inserted set no longer holds mcp_servers, and the two refusals are stated.
+blocks = [b for b in re.findall(r"^```[a-z]*\n(.*?)^```", t, re.M | re.S) if re.search(r"--add-dir\s+<", b)]
+if not blocks:
+    print("missing: the fenced inserted set (with --add-dir <...>)")
+elif any("mcp_servers" in b for b in blocks):
+    print("the inserted set still holds an mcp_servers setting, which removes nothing")
+starts_none = r"\b(refuses|refused|starts no (child|role))\b"
+if not in_one_sentence(r"\bMCP servers?\b", starts_none):
+    print("missing: a Codex home or clone with an MCP server starts no child")
+if not in_one_sentence(r"\bprofiles?\b", r"\bconnectors\b", starts_none):
+    print("missing: a profile or connectors setting that could undo the switches starts no child")
 if not in_one_sentence(r"\bconfig\b|\bhooks?\b", r"unsandboxed|outside the sandbox|without the sandbox", r"\blater\b|\bafter\b|deferred"):
     print("missing: deferred-execution residual of the .git grant (config or hooks run later by unsandboxed git)")
 if not in_one_sentence(r"\buntrusted\b", r"\bclone\b", r"\bgit\b"):
@@ -170,6 +186,8 @@ for name, rx in [
     ("network_access=false", r"network_access=false"),
     ('web_search="disabled"', r'web_search="disabled"'),
     ("mcp_servers={}", r"mcp_servers=\{\}"),
+    ("features.apps=false", r"features\.apps=false"),
+    ("features.plugins=false", r"features\.plugins=false"),
 ]:
     if re.search(rx, t, re.M):
         print(name)
@@ -197,7 +215,7 @@ else
     'codex-role-launch.sh -- codex exec --add-dir <canonical clone .git>' '--ignore-rules' \
     'sandbox_workspace_write.exclude_slash_tmp=true' 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
     '.git/codex-role-tmp' 'sandbox_workspace_write.network_access=false' 'web_search="disabled"' \
-    'mcp_servers={}'; do
+    'mcp_servers={}' 'features.apps=false' 'features.plugins=false'; do
     i=$((i + 1))
     { cat "$R/docs/model-routing.md"; printf '\n%s\n' "$part"; } >"$SANDBOX/r$i.md"
     [ -n "$(s915_repeat_parts "$SANDBOX/r$i.md")" ] || fail "S915/repeat-$i — a doc repeating [$part] is still accepted"
@@ -245,12 +263,16 @@ muts = {
     "agent-files": re.sub(r"(?i)\bagent(\s+)file", r"profile\1file", t),
     "one-account": re.sub(r"(?i)\bone(\s+)account", r"any\1account", t),
     "later-connector": re.sub(r"(?i)\bnot(\s+)(be\s+)?detected", r"\1detected", t),
+    "apps-switch": t.replace("features.apps=false", "features.apps=true"),
+    "mcp-setting-back": t.replace("--add-dir <", "-c 'mcp_servers={}' \\\n  --add-dir <"),
+    "mcp-refusal": re.sub(r"\bMCP(\s+)server", r"other\1server", t),
+    "connectors-refusal": re.sub(r"\bconnectors\b", "links", t),
 }
 for k, v in muts.items():
     open("%s/m-%s.md" % (d, k), "w", encoding="utf-8").write(v)
 PY
   for m in untrusted section drift-rule yolo allowlist dotenv policy-set local-provider startup pass-through \
-    agent-files one-account later-connector; do
+    agent-files one-account later-connector apps-switch mcp-setting-back mcp-refusal connectors-refusal; do
     [ -z "$p" ] || break
     cmp -s "$docs" "$SANDBOX/m-$m.md" && { fail "S915/mutant-$m — fixture: the mutation changed nothing"; continue; }
     [ -n "$(s915_doc_problems "$SANDBOX/m-$m.md")" ] || fail "S915/mutant-$m — the mutated doc is still accepted"

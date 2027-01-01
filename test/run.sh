@@ -10,16 +10,28 @@
 # sentinel directory. That's now one sentinel per test (AC2, issue #216).
 #
 # Usage: ./test/run.sh [name fragment]
-# Every file a run makes lies in one directory, sdg-test.*, below TMPDIR. A case's part of it goes when the case ends,
+# Every file a run makes lies in one directory, sdg-test.*, below TMPDIR, except the timing file that
+# TEST_TIMINGS_OUT names (below). A case's part of it goes when the case ends,
 # and a watcher removes the rest when the run ends, however it ends (#1160, A143). TEST_KEEP_SANDBOX=1 or MRR_KEEP
 # keeps everything, and the run names the directory. When TMPDIR lies in a git repository, the run works below the
 # user's temporary directory or /tmp instead, and names it.
+# A case that leaves something in its TMPDIR, or a path it made through mktemp that still exists when it ends, or a file
+# beside such a path whose name begins with that path's name, turns red, and so does the run (#1165, A143 amendment 8;
+# A185). Each case finds a mktemp of its own first on PATH, which runs the real one unchanged and records what it made.
+# Not seen: /usr/bin/mktemp by path, a case that resets PATH, a record that cannot be written, other tools that write
+# outside TMPDIR, a late write (what a process that a case leaves running writes, or makes through mktemp, after the
+# report's one look) and a file beside a recorded path under a name that does not begin with that path's name. A kept
+# run is not judged, nor is one with TEST_LEAK_REPORT=off (for probe cases that leave files on purpose), and the run
+# says so.
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
 # TEST_SHARD=0, 1 or 2 selects one of three cost-balanced parts of the complete
 # case list. Measured cases (test/macos-case-times.tsv, CPU ms) are assigned heaviest
 # first to the least-loaded shard; all other cases are dealt out round robin.
 # The weights file is only a cost hint: a case without a row still runs.
+# TEST_TIMINGS_OUT names a file that receives each case's shard, wall time, CPU time and exit code (A150;
+# test/shard-report.sh reads it). It holds a header alone while the cases run and ends in complete=yes or no after
+# them. It is the caller's file: the run never removes it, and a write that fails is reported and changes nothing else.
 # If the worker pipeline (xargs) ends before every selected case ran, for
 # example because another process signalled it, the run waits for every worker
 # it forked (it looks up no process by name or pid and signals none), prints one
@@ -40,6 +52,12 @@ fi
 filter="${1:-}"
 suite_start="$(date +%s 2>/dev/null || echo absent)"
 shard="${TEST_SHARD:-}"
+# Taken and unset before anything starts, and never exported, so no case and no suite inside a case sees it (A150).
+timings_out="${TEST_TIMINGS_OUT:-}"
+unset TEST_TIMINGS_OUT
+# The same for the leak report's switch (A143 amendment 8): a nested run judges its own cases.
+leak_report="${TEST_LEAK_REPORT:-}"
+unset TEST_LEAK_REPORT
 if [ "${TEST_SHARD+x}" ]; then
   case "$shard" in
     0|1|2) ;;
@@ -96,7 +114,7 @@ done
 run_root="$(mktemp -d "$base/sdg-test.XXXXXX")" \
   || { echo "test/run.sh: no run directory could be made in $base" >&2; exit 1; }
 if [ -n "$run_keep" ]; then
-  echo "test/run.sh: keep is set, so this run's files stay in $run_root" >&2
+  echo "test/run.sh: keep is set, so this run's files stay in $run_root and the leak report is not judging" >&2
 else
   # The watcher removes the run directory when the run has ended, however it ended (E3). It has its own process group,
   # so a signal to the run's group does not reach it. Its `cat` ends when the last holder of descriptor 8 is gone: the
@@ -115,14 +133,90 @@ else
     for _ in 1 2 3; do
       [ -e "$run_root" ] || break
       sleep 1
+      # Looks rm up on PATH again: bash remembers where it found it, and that may be gone (#1231).
+      hash -r
       remove_tree "$run_root"
     done
   } <"$run_root/alive" 8>&- >/dev/null 2>&1 &
   watcher=$!
   set +m
 fi
+
+# end_run <status>: how the runner ends by its own choice once the watcher has started, at a refusal as at the last line
+# (A185 D3). Without keep it closes its descriptor and waits for the watcher (#1160, A143 E3), so the run directory is
+# gone when the runner returns; one that stays is named, and the status is unchanged. Nothing is trapped: a signal to
+# the runner alone still ends it at once, without waiting, also during this wait.
+end_run() {
+  if [ -z "$run_keep" ]; then
+    exec 8>&-
+    wait "$watcher"
+    [ ! -e "$run_root" ] || echo "test/run.sh: $run_root could not be removed; remove it by hand" >&2
+  fi
+  exit "$1"
+}
+
 results_dir="$run_root/results"
 mkdir "$results_dir"
+
+# make_stand_in <directory>: the mktemp of one case, <directory>/shim/mktemp (A143 amendment 8). It runs the real one
+# with the same arguments, passes on its output and status, and adds each path it printed to <directory>/made. It
+# changes nothing a script can see, with one exception (#1225): in a removed working directory its interpreter adds the
+# line "shell-init: error retrieving current directory: ..." on stderr as it starts, so a case that asserts on stderr
+# can be red only under the runner. Both paths are written into it and beyond the real mktemp it uses shell builtins
+# only, because cases link tools elsewhere, clear their environment and restrict PATH. -p keeps a case's BASH_ENV,
+# exported functions and shell options out of it.
+make_stand_in() {
+  mkdir "$1/shim" &&
+    { printf '#!/bin/bash -p\nreal=%q\nrecord=%q\n' "$real_mktemp" "$1/made" && cat "$run_root/stand-in"; } \
+      > "$1/shim/mktemp" &&
+    chmod +x "$1/shim/mktemp"
+}
+
+# Whether a case would reach the stand-in: one is made as for a case, and mktemp is looked up as a case finds it, by
+# bash's own lookup, functions included, not by a search of PATH. A directory made through it must be recorded.
+stand_in_reached() {
+  local dir
+  dir="$(cd "$run_root" && pwd -P)/check"
+  mkdir "$dir" "$dir/home" "$dir/tmp" && make_stand_in "$dir" || return 1
+  TEST_REAL_HOME="$real_home" HOME="$dir/home" TMPDIR="$dir/tmp" PATH="$dir/shim:$PATH" bash -c '
+    [ "$(command -v mktemp)" = "$1" ] || exit 1
+    made="$(mktemp -d "$TMPDIR/check.XXXXXX")" || exit 1
+    while IFS= read -r line; do
+      if [ "$line" = "$made" ]; then rmdir "$made"; exit; fi
+    done < "$2"
+    exit 1
+  ' _ "$dir/shim/mktemp" "$dir/made" </dev/null >/dev/null 2>&1 8>&-
+}
+
+# The leak report judges every run but a kept one, which leaves every sandbox in place, and one with the switch off.
+# A run whose cases would not reach the stand-in would be green without a witness, so it starts no case.
+leak_judge="" real_mktemp=""
+if [ -z "$run_keep" ] && [ "$leak_report" = off ]; then
+  echo "test/run.sh: TEST_LEAK_REPORT=off, so the leak report is not judging" >&2
+elif [ -z "$run_keep" ]; then
+  leak_judge=1
+  real_mktemp="$(type -P mktemp)"
+  case "$real_mktemp" in ''|/*) ;; *) real_mktemp="$PWD/$real_mktemp" ;; esac
+  # The stand-in below its two paths. The record is written first, so that a caller who stops reading hides nothing.
+  cat > "$run_root/stand-in" <<'SH'
+out="$(exec -a mktemp "$real" "$@")"
+status=$?
+if [ -n "$out" ]; then
+  set -f
+  IFS=$'\n'
+  for line in $out; do
+    case "$line" in /*) ;; *) line="$PWD/$line" ;; esac
+    { printf '%s\n' "$line" >> "$record"; } 2>/dev/null
+  done
+  printf '%s\n' "$out"
+fi
+exit "$status"
+SH
+  if [ -z "$real_mktemp" ] || ! stand_in_reached; then
+    echo "test/run.sh: a case would not reach the recording mktemp stand-in, so the leak report cannot judge; no case is started" >&2
+    end_run 1
+  fi
+fi
 
 # Collected up front, in the same glob order test/run.sh always used, so
 # the final summary prints in a stable, predictable order regardless of
@@ -137,7 +231,7 @@ for case_file in "$here"/cases/*.sh; do
   # xargs consumes one name per line and interprets whitespace; refuse names
   # that cannot safely cross that existing interface.
   case "$name" in
-    *[!a-zA-Z0-9._-]*) echo "Unsafe test case name: $name" >&2; exit 1 ;;
+    *[!a-zA-Z0-9._-]*) echo "Unsafe test case name: $name" >&2; end_run 1 ;;
   esac
   all_names+=("$name")
 done
@@ -165,7 +259,7 @@ if [ -e "$times_file" ]; then
     }
     END { exit bad }
   ' "$times_file"; then
-    exit 1
+    end_run 1
   fi
   known="$results_dir/known.tsv"
   awk -F '\t' '
@@ -216,7 +310,7 @@ verify_shard_union() {
     return 1
   fi
 }
-verify_shard_union || exit 1
+verify_shard_union || end_run 1
 
 selected=()
 case "$shard" in
@@ -227,7 +321,7 @@ case "$shard" in
 esac
 if [ -n "$shard" ] && [ -z "$filter" ] && [ "${#selected[@]}" -eq 0 ]; then
   echo "TEST_SHARD $shard selects no cases" >&2
-  exit 1
+  end_run 1
 fi
 names=()
 for name in "${selected[@]+"${selected[@]}"}"; do
@@ -245,6 +339,137 @@ unset TEST_SHARD
 # (#1130, A123).
 export CHECK_SKIP_SHELLCHECK=1
 
+# write_timings <header|final>: the timing file (A150 decision 2). Each write is staged in the run directory and
+# moved onto the target, so a kill in between leaves nothing beside the target. The runner sets no trap for it: a
+# run that is stopped leaves the header alone, which reads as incomplete.
+write_timings() {
+  local staged="$results_dir/timings.staged" rows="$results_dir/timings.rows"
+  local name line wall cpu code complete=no count=0
+  : > "$rows"
+  if [ "$1" = final ]; then
+    for name in "${names[@]+"${names[@]}"}"; do
+      if [ ! -e "$results_dir/$name.timing" ] || [ ! -e "$results_dir/$name.status" ]; then continue; fi
+      wall=absent cpu=absent code=""
+      while IFS= read -r line; do
+        case "$line" in
+          wall_s=*) wall="${line#wall_s=}" ;;
+          cpu_s=*) cpu="${line#cpu_s=}" ;;
+        esac
+      done < "$results_dir/$name.timing"
+      IFS= read -r code < "$results_dir/$name.status" || :
+      [ -n "$code" ] || continue
+      printf '%s\t%s\t%s\t%s\n' "$name" "${wall:-absent}" "${cpu:-absent}" "$code" >> "$rows"
+      count=$((count + 1))
+    done
+    if [ "$count" -eq "${#names[@]}" ]; then complete=yes; fi
+  fi
+  # A directory as the target is a failure: mv would put the file inside it.
+  if ! {
+    {
+      printf 'sdg.test-timings/1\nshard=%s\nfilter=%s\nselected=%s\n' \
+        "${shard:-all}" "$(printf '%s' "$filter" | LC_ALL=C tr -c 'a-zA-Z0-9._-' '?')" "${#names[@]}" &&
+      printf 'run=%s\nattempt=%s\ncommit=%s\nstarted_utc=%s\n' \
+        "$timings_run" "$timings_attempt" "$timings_commit" "$timings_started" &&
+      if [ "$1" = final ]; then
+        awk -F '\t' -v OFS='\t' '
+          FILENAME == ARGV[1] { assigned[$1] = $2; next }
+          FILENAME == ARGV[2] { weighted[$2] = 1; next }
+          { print "case", $1, assigned[$1], $2, $3, $4, (($1 in weighted) ? "yes" : "no") }
+        ' "$assignment" "$known" "$rows" &&
+        printf 'complete=%s\n' "$complete"
+      fi
+    } > "$staged" && [ ! -d "$timings_out" ] && mv -f -- "$staged" "$timings_out" 2>/dev/null
+  }; then
+    echo "test/run.sh: the timing file $timings_out could not be written" >&2
+  fi
+}
+
+# The header is written once the selection is known, before any case starts, so an older complete file at that path
+# cannot pass for this run. The run's identity comes from the environment, in its expected form only.
+if [ -n "$timings_out" ]; then
+  timings_run="${GITHUB_RUN_ID:-}"
+  timings_attempt="${GITHUB_RUN_ATTEMPT:-}"
+  timings_commit="${GITHUB_SHA:-}"
+  case "$timings_run" in ''|*[!0123456789]*) timings_run=absent ;; esac
+  case "$timings_attempt" in ''|*[!0123456789]*) timings_attempt=absent ;; esac
+  case "$timings_commit" in *[!0123456789abcdef]*) timings_commit=absent ;; esac
+  [ "${#timings_commit}" -eq 40 ] || timings_commit=absent
+  timings_started="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)"
+  case "$timings_started" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+    *) timings_started=absent ;;
+  esac
+  write_timings header
+fi
+
+# judge_leftovers <name> <case directory> <its TMPDIR, resolved>: what the case left behind (A143 amendment 8): every
+# entry of its TMPDIR, and, for a path it made through mktemp elsewhere, every entry beside that path whose name begins
+# with its name, the path itself included (A185 D6). One look, before anything is removed; nothing outside the run
+# directory is removed at all. Returns 1, with one FAIL line in the case's log, when something is left.
+judge_leftovers() {
+  local name="$1" tmp="$2/tmp" made="$2/made" tmp_real="$3" log="$results_dir/$1.log"
+  local listing entry path dir last=$'\n' parent="" base shown="" i IFS=$'\n'
+  # For the i-th parent: its resolved path, its spelling in the record, the recorded names in it, each with a newline,
+  # and those of them that exist.
+  local left=() parents=() spellings=() names=() there=()
+  # A TMPDIR that the case removed is clean; one that cannot be listed is not.
+  if [ -e "$tmp" ] || [ -L "$tmp" ]; then
+    listing="$(ls -A "$tmp" 2>/dev/null)" || left+=("(it could not be listed)")
+    set -f
+    for entry in $listing; do left+=("$entry"); done
+    set +f
+  fi
+  if [ -e "$made" ]; then
+    # A recorded path need not exist any more: a file beside it may (#1225).
+    while IFS= read -r path; do
+      dir="${path%/*}"
+      if [ "$dir" != "$last" ]; then
+        last="$dir"
+        parent="$(cd -P -- "$dir/" 2>/dev/null && pwd -P)"
+      fi
+      # What lies in the TMPDIR is in the listing above.
+      case "$parent/" in "$tmp_real"/*) continue ;; esac
+      base="${path##*/}"
+      # Without a parent or a name there is nothing to look beside; the path itself still counts.
+      if [ -z "$parent" ] || [ -z "$base" ]; then
+        [ ! -e "$path" ] && [ ! -L "$path" ] || left+=("$path")
+        continue
+      fi
+      for ((i = 0; i < ${#parents[@]}; i++)); do
+        [ "${parents[i]}" != "$parent" ] || break
+      done
+      parents[i]="$parent"
+      spellings[i]="${spellings[i]-$dir}"
+      names[i]="${names[i]-}$base"$'\n'
+      # Noted on its own, so that it counts also when its parent cannot be listed.
+      if [ -e "$path" ] || [ -L "$path" ]; then there[i]="${there[i]-}$base"$'\n'; fi
+    done < "$made"
+    # Each parent is listed once. The names come first, up to the line "/", which no entry can be; then each entry that
+    # begins with one of them is printed, once.
+    set -f
+    for ((i = 0; i < ${#parents[@]}; i++)); do
+      for entry in $({ printf '%s/\n' "${names[i]}"; ls -A "${parents[i]}" 2>/dev/null; printf '%s' "${there[i]-}"; } |
+        LC_ALL=C awk '
+          $0 == "/" { listed = 1; next }
+          !listed { recorded[$0] = 1; next }
+          !seen[$0]++ { for (n = length($0); n > 0; n--) if (substr($0, 1, n) in recorded) { print; next } }
+        '); do
+        left+=("${spellings[i]}/$entry")
+      done
+    done
+    set +f
+  fi
+  [ "${#left[@]}" -gt 0 ] || return 0
+  for ((i = 0; i < ${#left[@]} && i < 5; i++)); do
+    shown="$shown${shown:+, }${left[i]//[[:cntrl:]]/?}"
+  done
+  [ "${#left[@]}" -le 5 ] || shown="$shown and $((${#left[@]} - 5)) others"
+  # On a line of its own, also when the case's output did not end in a newline.
+  [ -z "$(tail -c 1 "$log" 2>/dev/null)" ] || echo >> "$log"
+  echo "    FAIL: $name left in its TMPDIR: $shown" >> "$log"
+  return 1
+}
+
 # Runs one test case into $results_dir/<name>.log (its full stdout/stderr,
 # AC3) and $results_dir/<name>.status (its exit code). Each case gets its own
 # part of the run directory, with its HOME-leak sentinel (AC2) and its TMPDIR
@@ -252,7 +477,7 @@ export CHECK_SKIP_SHELLCHECK=1
 # when the case ends, before this worker's process ends and xargs starts the
 # next case, and by the EXIT trap on any other end of the worker.
 run_one() {
-  local name="$1" case_file="$here/cases/$1.sh" status start end wall user system cpu
+  local name="$1" case_file="$here/cases/$1.sh" status start end wall user system cpu tmp_real case_path
   # Start marker. The runner reads it after the pipeline to tell a never-started
   # case from a started one. It does not wait on it: the pipeline below returns
   # only after every forked worker has exited, so a missing marker there means
@@ -262,12 +487,19 @@ run_one() {
   case_dir="$(mktemp -d "$run_root/c.XXXXXX")" || return 1
   trap '[ -n "$run_keep" ] || remove_tree "$case_dir"' EXIT
   mkdir "$case_dir/home" "$case_dir/tmp" || return 1
+  # The stand-in goes first on the case's PATH alone, not on the runner's, xargs's or the watcher's.
+  case_path="$PATH"
+  if [ -n "$leak_judge" ]; then
+    tmp_real="$(cd "$case_dir/tmp" && pwd -P)" || return 1
+    make_stand_in "${tmp_real%/tmp}" || return 1
+    case_path="${tmp_real%/tmp}/shim:$PATH"
+  fi
   start="$(date +%s 2>/dev/null || echo absent)"
   # The keyword's stderr goes to a private file; the case's streams retain
   # their old log destination. Bash 3.2 supplies fractional R/U/S values. The
   # case runs with fd 9 (see the pipeline below) and fd 8 (the watcher) closed,
   # so a process it leaves running is not waited for.
-  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$case_dir/home" TMPDIR="$case_dir/tmp" bash "$case_file" >"$results_dir/$name.log" 2>&1 8>&- 9>&-; } 2>"$results_dir/$name.time-raw"; then
+  if { TIMEFORMAT=$'%3R\n%3U\n%3S'; time TEST_REAL_HOME="$real_home" HOME="$case_dir/home" TMPDIR="$case_dir/tmp" PATH="$case_path" bash "$case_file" >"$results_dir/$name.log" 2>&1 8>&- 9>&-; } 2>"$results_dir/$name.time-raw"; then
     status=0
   else
     status=$?
@@ -279,6 +511,10 @@ run_one() {
   if [[ "$wall" != absent && ! "$wall" =~ ^[0-9]+\.[0-9]+$ ]]; then wall=absent; fi
   if [[ "$user" =~ ^[0-9]+\.[0-9]+$ && "$system" =~ ^[0-9]+\.[0-9]+$ ]]; then
     cpu="$(awk -v u="$user" -v s="$system" 'BEGIN { printf "%.3f", u+s }')"
+  fi
+  # The verdict on what the case left, before timing and status are written. A failing status stays as it is.
+  if [ -n "$leak_judge" ] && ! judge_leftovers "$name" "$case_dir" "$tmp_real"; then
+    [ "$status" != 0 ] || status=1
   fi
   printf 'start_s=%s\nend_s=%s\nexit_code=%s\nwall_s=%s\ncpu_s=%s\n' \
     "$start" "$end" "$status" "$wall" "$cpu" > "$results_dir/$name.timing"
@@ -299,8 +535,8 @@ run_one() {
   # A removal that fails leaves the worker's status as it was; the runner names what is left at its end.
   [ -n "$run_keep" ] || remove_tree "$case_dir" || :
 }
-export -f run_one remove_tree
-export here results_dir real_home run_root run_keep
+export -f run_one remove_tree make_stand_in judge_leftovers
+export here results_dir real_home run_root run_keep leak_judge real_mktemp
 
 # The runner knows its workers by a descriptor they inherit, not by a marker or
 # a name (A100). xargs gets the write end of the pipe to the last stage as fd 9;
@@ -413,14 +649,8 @@ fi
 echo "Cases run: $((passed + failed))"
 echo "Sum of case wall time: ${case_wall_sum}s"
 echo "Suite wall time: ${suite_wall}s"
+# Before the watcher is released: the rows come from the run directory (A150 amendment 1).
+if [ -n "$timings_out" ]; then write_timings final; fi
 status=0
 if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ] || [ "$never_started" -gt 0 ]; then status=1; fi
-# At its normal end the runner closes its descriptor and waits for the watcher (#1160, A143 E3). On any other end it
-# does not wait, so a signal to the runner alone still ends it at once. A directory that stays is named, and the
-# verdict is unchanged.
-if [ -z "$run_keep" ]; then
-  exec 8>&-
-  wait "$watcher"
-  [ ! -e "$run_root" ] || echo "test/run.sh: $run_root could not be removed; remove it by hand" >&2
-fi
-exit "$status"
+end_run "$status"

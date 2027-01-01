@@ -12,6 +12,7 @@ A tag is a human reference point: an adopted project follows `main` or pins a ta
 
 | Tag | Date | Theme |
 |---|---|---|
+| `v0.15.0` | 2026-12-31 | Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. |
 | `v0.14.0` | 2026-12-26 | More independent roles, stricter checks: roles update own branches, reviews by other AI provider if possible, QA's work checked for changes by other roles by hashing QA's scenarios and listing its commits, merge guard gap closed, release branches keep `main`'s history. |
 | `v0.13.0` | 2026-12-11 | Smoother first adoption PR: the traceability check reports what it used to pass, an adoption PR's issue can be marked not a work item, and role contracts stop on a refused read. |
 | `v0.12.0` | 2026-12-08 | Score-driven model + effort choice: Orchestrator picks model @ effort for a stage from a table of combo scores and passes its choice on dispatch. Review must use a different model (any effort) w/ table score > Implementation. |
@@ -300,7 +301,7 @@ the release-branch tier (the `release-branch-workflow` question; its answer goes
 **Adopting the five-role pipeline.** `adopt.sh` symlinks the `role-contracts` skill into every
 adopted project like any other skill. Whether the project actually follows the pipeline is the
 opt-in `process-multi-agent-roles` question in `CHANGES.md` (default: `question`, no general
-preference). Existing adopters answer the meaning v4 readoption question for the temporary-decision duties and conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
+preference). Adopters that answered under an older meaning version are asked to confirm again: v5 adds the Reviewer security checklist (#1169) and the QA and Reviewer duties of the rule for which criteria get a test (#1022), v4 the temporary-decision duties and the conditional merge-risk route; answering yes grants no merge authority. `pending-changes.sh` raises it, and the `adoption-registry` skill handles the answer.
 The skill is self-contained: it names the `role:<name>` labels and the `model-record` markers,
 and points at canonical installed skills. Built-in Claude Code review capabilities (`security-review`, `code-review`) remain runtime-dependent; unavailable required dispatch/capability is handled through the shared stop/override contract.
 
@@ -515,7 +516,7 @@ state, retry blindly, or expose credentials or raw server stderr.
 | `pipeline-override.sh` | Posts human waiver records (OR34). From the project checkout run `$SPEC_DRIVEN_GUARDRAILS_DIR/pipeline-override.sh`; first read Running the pipeline in the installed `role-contracts` skill, including Stage-selection panel and Standing human class decisions. |
 | `merge-risk-evidence.sh`, `policy/merge-autonomy.json` | Read-only merge-risk evidence and disabled proposal configuration. |
 | `policy/MODEL-SCORES-2026-11-11.md` | The dated score snapshot that the #646 merge-risk proposal (F71) cites; frozen, not the live table. |
-| `local-macos-evidence.sh`, `local-macos-fallback` | `run <pr>`: the full suite of a PR's GitHub merge ref on the maintainer's Mac (about 45 minutes, 90-minute timeout), published as a linked log comment chain plus one canonical v1 record comment (A83, A84). `verify <pr>`: the PR's typed CI verdict, which this repo's merge guard, `merge-preflight.sh` and `wait-for-ci.sh` use (A88). `run` accepts only the maintainer's own pull requests. `local-macos-fallback` is the on/off switch, read from `main`; see `--help`. |
+| `local-macos-evidence.sh`, `local-macos-fallback` | `run <pr>`: the full suite of a PR's GitHub merge ref on the maintainer's Mac (76 to 80 minutes, 120-minute timeout), published as a linked log comment chain plus one canonical v1 record comment (A83, A84). `verify <pr>`: the PR's typed CI verdict, which this repo's merge guard, `merge-preflight.sh` and `wait-for-ci.sh` use (A88). `run` accepts only the maintainer's own pull requests. `local-macos-fallback` is the on/off switch, read from `main`; see `--help`. |
 | `compliance-evidence.sh`, `role-label-staleness.sh`, `classify-review-depth.sh` | The multi-agent evidence scripts described in [Opt-in practices](#opt-in-practices). |
 | `ARCHITECTURE.md`, `PRD.md`, `TEST-SCENARIOS.md`, `CONTEXT.md`, `WORKFLOW-ADOPTION.md`, `CHANGELOG.md` | This repo's own filled-in copies — it adopts the workflow it defines. |
 | `test/` | This repo's own test suite (`run.sh`, `lib.sh`, `cases/`, `fixtures/`). |

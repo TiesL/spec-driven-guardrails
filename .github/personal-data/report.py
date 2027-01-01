@@ -5,9 +5,9 @@
 
 Reads the lines added between the merge base of the two commits and the head.
 A finding names file, line and kind, never the matched text. A file name that
-may hold such text is replaced whole by the id of the file's new content; "git
-ls-tree -r <head>" gives the file. Exit 0 after a complete run, with or without
-findings. Otherwise exit 2 and "did not run",
+may hold such text, or that holds "##[", is replaced whole by the id of the
+file's new content; "git ls-tree -r <head>" gives the file. Exit 0 after a
+complete run, with or without findings. Otherwise exit 2 and "did not run",
 with no count. Runs local git only; allow.tsv beside this file is the one list
 of allowed forms.
 """
@@ -27,10 +27,12 @@ EMAIL = re.compile(
 )
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 # Wider than the patterns above on purpose (A144 addendum 1): whatever they can
-# match, this matches too. Keep it so when one of them changes.
+# match, this matches too. Keep it so when one of them changes. The last form is
+# no personal data: the runner may read it as a command (A144 addendum 2).
 SUSPECT_PATH = re.compile(
     r"/(?:Users|home)/\w|-(?:Users|home)-\w"
     r"|[A-Za-z0-9._%+-]@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+    r"|##\["
 )
 INDEX = re.compile(rb"index [0-9a-f]+\.\.([0-9a-f]{40}(?:[0-9a-f]{24})?)(?: [0-7]+)?")
 HUNK = re.compile(rb"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")

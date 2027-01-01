@@ -182,6 +182,9 @@ model = "gpt-x"
 model_provider = "caveman"'
   case "$v" in
     valid) top="$valid_top" ;;
+    # #1238: `valid` without its MCP server, for cases that run codex-role-launch.sh, which refuses a home
+    # with one (A189 D2). S702 and S703 keep `valid` as it is.
+    no-mcp) top="$valid_top"; mcp_table="" ;;
     header-other) top="$valid_top"; tables='[model_providers.other]
 name = "Other"
 http_headers = { "x-a" = "b" }' ;;

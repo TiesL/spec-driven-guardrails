@@ -192,6 +192,12 @@ merge-risk-run check-public --repo CLONE
   - `copy-back-failed runtime=codex` (run; A107 addendum 5 K8 AC10; any
     operation that launches a Codex session, a launch that raised included,
     amendment 9 Y2);
+  - `tool-item item=<term> runtime=codex session=<kind>` (#1238; A189 D5;
+    S1462, S1463): a Codex stream holds a tool item. Terms `mcp-tool-call`,
+    `web-search`, `file-change`, `other-item`, `unread`; kinds `preflight`,
+    `availability`, `reviewer`. Once per term and attempt, directly after the
+    adapter returns and before the sweep; no server, tool, argument, result or
+    raw item type;
   - `credential-file-left runtime=<r> path=<path>` **[QA]** (any operation
     that launches; A107 addendum 5 amendment 9 Y2, Y4): a session copy of a
     credential (Codex `auth.json`, Claude `.credentials.json`) that the sweep
@@ -1093,7 +1099,8 @@ new session under the matrix's limit. No sleep places the race.
   emits `session.configured` for its model, `item.completed` with the item
   types `agent_message`, `command_execution` (its `command` and `exit_code`)
   and the negative controls, and answers `codex mcp list --json` with an
-  array. This is the stand-in format.
+  array and `codex features list` with lines of name, stage and value
+  (#1238; A189 D4). This is the stand-in format.
   Production schemas and the rollout fallback remain unverified. The
   tool-path stand-in reacts only to absolute paths under the synthetic
   lab and never emits a read's bytes. The web-search negative control
