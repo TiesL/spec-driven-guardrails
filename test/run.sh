@@ -130,12 +130,28 @@ else
     for _ in 1 2 3; do
       [ -e "$run_root" ] || break
       sleep 1
+      # Looks rm up on PATH again: bash remembers where it found it, and that may be gone (#1231).
+      hash -r
       remove_tree "$run_root"
     done
   } <"$run_root/alive" 8>&- >/dev/null 2>&1 &
   watcher=$!
   set +m
 fi
+
+# end_run <status>: how the runner ends by its own choice once the watcher has started, at a refusal as at the last line
+# (A185 D3). Without keep it closes its descriptor and waits for the watcher (#1160, A143 E3), so the run directory is
+# gone when the runner returns; one that stays is named, and the status is unchanged. Nothing is trapped: a signal to
+# the runner alone still ends it at once, without waiting, also during this wait.
+end_run() {
+  if [ -z "$run_keep" ]; then
+    exec 8>&-
+    wait "$watcher"
+    [ ! -e "$run_root" ] || echo "test/run.sh: $run_root could not be removed; remove it by hand" >&2
+  fi
+  exit "$1"
+}
+
 results_dir="$run_root/results"
 mkdir "$results_dir"
 
@@ -193,7 +209,7 @@ exit "$status"
 SH
   if [ -z "$real_mktemp" ] || ! stand_in_reached; then
     echo "test/run.sh: a case would not reach the recording mktemp stand-in, so the leak report cannot judge; no case is started" >&2
-    exit 1
+    end_run 1
   fi
 fi
 
@@ -210,7 +226,7 @@ for case_file in "$here"/cases/*.sh; do
   # xargs consumes one name per line and interprets whitespace; refuse names
   # that cannot safely cross that existing interface.
   case "$name" in
-    *[!a-zA-Z0-9._-]*) echo "Unsafe test case name: $name" >&2; exit 1 ;;
+    *[!a-zA-Z0-9._-]*) echo "Unsafe test case name: $name" >&2; end_run 1 ;;
   esac
   all_names+=("$name")
 done
@@ -238,7 +254,7 @@ if [ -e "$times_file" ]; then
     }
     END { exit bad }
   ' "$times_file"; then
-    exit 1
+    end_run 1
   fi
   known="$results_dir/known.tsv"
   awk -F '\t' '
@@ -289,7 +305,7 @@ verify_shard_union() {
     return 1
   fi
 }
-verify_shard_union || exit 1
+verify_shard_union || end_run 1
 
 selected=()
 case "$shard" in
@@ -300,7 +316,7 @@ case "$shard" in
 esac
 if [ -n "$shard" ] && [ -z "$filter" ] && [ "${#selected[@]}" -eq 0 ]; then
   echo "TEST_SHARD $shard selects no cases" >&2
-  exit 1
+  end_run 1
 fi
 names=()
 for name in "${selected[@]+"${selected[@]}"}"; do
@@ -599,12 +615,4 @@ echo "Suite wall time: ${suite_wall}s"
 if [ -n "$timings_out" ]; then write_timings final; fi
 status=0
 if [ "$failed" -gt 0 ] || [ "$passed" -eq 0 ] || [ "$never_started" -gt 0 ]; then status=1; fi
-# At its normal end the runner closes its descriptor and waits for the watcher (#1160, A143 E3). On any other end it
-# does not wait, so a signal to the runner alone still ends it at once. A directory that stays is named, and the
-# verdict is unchanged.
-if [ -z "$run_keep" ]; then
-  exec 8>&-
-  wait "$watcher"
-  [ ! -e "$run_root" ] || echo "test/run.sh: $run_root could not be removed; remove it by hand" >&2
-fi
-exit "$status"
+end_run "$status"
