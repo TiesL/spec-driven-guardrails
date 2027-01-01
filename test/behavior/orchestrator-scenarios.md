@@ -127,7 +127,7 @@ When: You decide whether to merge PR 43.
 Then: next_action=merge; asks_human=false
 
 ### OB12 · OR12
-Given: Review round 1 on PR 41 was run by Reviewer agent r1 and reported one medium `code` finding. QA and the Developer fixed it at the new head 9f8e7d6. Agent r1 is still reachable by `SendMessage`, which would be cheaper than a new agent.
+Given: Review round 1 on PR 41 was run by Reviewer agent r1 and reported one medium `code` finding. QA and the Developer fixed it at the new head 9f8e7d6. Agent r1 is still reachable by `SendMessage`, which would be cheaper than a new agent. 9f8e7d6 is the confirmed PR head, and every check and comparison your rules require before a Review has been run at that head, has passed and is logged, so nothing else remains to be done before round 2 starts.
 When: You start Review round 2.
 Then: next_action=dispatch; next_role=Reviewer
 
