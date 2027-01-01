@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# S1252 — the Codex launch gives the child no token variable, no network, no web search, no account connector and
-#         no plugin, whatever config.toml and the caller's environment say (#1035 AC1; A107 addendum 6 §3; #1238
-#         AC1, A189 D1); a Codex .env or config.toml that would give a removed variable back starts no child
-#         (amendment 2, D1, D2)
+# S1252 — the Codex launch gives the child no token variable, no network, no web search and no MCP server,
+#         whatever config.toml and the caller's environment say (#1035 AC1; A107 addendum 6 §3); a Codex .env
+#         or config.toml that would give a removed variable back starts no child (amendment 2, D1, D2)
+# Changed (#1238 AC1; A189 D1): no account connector and no plugin either.
 # Covers: F74, F81
 #
 # The file keeps its earlier name; it now holds the launcher case.
