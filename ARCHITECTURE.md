@@ -50287,6 +50287,13 @@ be a dispatched one (option 4).
 **Effort:** Product small, QA small to medium (two behavior scenarios, one table row,
 amendment lines, the chain pairs), Developer small, plus the one behavior run.
 
+**Note (2027-01-01, behavior run):** The "Tests needed later" guidance "dispatch of Product"
+over-specified OB113, because the text under test names no first panel member
+([classification](https://github.com/TiesL/spec-driven-guardrails/issues/1188#issuecomment-8284367033)).
+OB113 therefore grades only the dispatch and that the maintainer is not asked. OB35 no longer
+grades `next_role`, which the Schema does not define for `ask_human`. The cost is that a
+dispatch naming a wrong role passes OB113.
+
 ### A179 — The third panel seat always counts: a fresh QA votes when Product and Architect disagree, the orchestrator is third only when they agree (#1188; F67, F68; D251; amends A178 decision 3 and its places 3 and 4; amends A54 D3's membership) — Planning 2026-12-31
 
 **Status: accepted by the maintainer on 2026-12-31 as D251**
