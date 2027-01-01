@@ -13,17 +13,14 @@ point.
 
 ## Unreleased
 
-<<<<<<< HEAD
 - #1188: The temporary-decision panel now runs by default where a project gave
   standing permission, and every question is sorted first. The third member is
   the orchestrator when Product and Architect agree, and a fresh QA when they
   disagree. Every choice made without the maintainer is reported.
-=======
 - #1236: When a launched role's run fails on its marker or has no report, and an
   earlier message of the run passes the marker check, `role-process.sh wait` now
   says so and names the stream file. Nothing more is accepted or posted. Every
   launched or resumed role is now also told to end with its report.
->>>>>>> origin/main
 - #1223: When S1095's check of a stopped run, or its setup on that run's ledger,
   fails, the case now also prints the runner's error type and the ledger's `stop`
   entries. Test-only; nothing changes for adopters.
