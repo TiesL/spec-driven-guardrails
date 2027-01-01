@@ -13,6 +13,16 @@ point.
 
 ## Unreleased
 
+- #1238: **Adopters who use `codex-role-launch.sh`:** a Codex home or branch
+  with an MCP server now stops role launches (`mcp-servers`), as does a profile
+  or `connectors` setting that could turn apps or plugins back on
+  (`feature-switch`). What to do: make the dedicated home in
+  `docs/codex-role-launch.md`, "The role home", log in there once and launch
+  with that `CODEX_HOME`; for an entry in the branch, take it out of the
+  branch's `.codex/config.toml`. Roles also start with apps (account
+  connectors) and plugins off, and `-c 'mcp_servers={}'`, which removed nothing,
+  is gone. The #1035 runner's Codex sessions get the same two switches, and a
+  tool item in a Codex stream prints a `tool-item` line.
 - #1223: When S1095's check of a stopped run, or its setup on that run's ledger,
   fails, the case now also prints the runner's error type and the ledger's `stop`
   entries. Test-only; nothing changes for adopters.
