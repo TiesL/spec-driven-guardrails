@@ -50384,7 +50384,56 @@ Read at `71457a03a52485e7de9e996ff292c1424425c19f`; line numbers are that commit
 
 **Effort:** Developer small (D3 about 10 lines, D6 about 15, the header lines, the CHANGELOG bullet). QA medium (the probes, D2's case, S841's anchor, S1109's lists and one planted leak).
 
-<<<<<<< HEAD
+### A187 — `wait` says when an earlier message in a failed run's stream passes the marker check, and every role child is told to end with its report; the state, `report.md` and `post` do not change (#1236 AC1-AC6; F75; amends A69 and A69 addendum 2) — Planning 2027-01-01
+
+**Context.** A role child can write a marker-first report and then one more message. `report.md` then holds the later message and the run is `failed reason=marker`. The report is only in `stream.jsonl`, and nothing says so.
+
+**D1. Detection is one note from `wait`.** A private function of `role-process.sh`, after `marker_line_ok`, reads the run's own `stream.jsonl`. `classify_rest` calls it in the two branches that end in `failed reason=marker` and `failed reason=no-report`, and appends its line to `EVIDENCE` after what is there. It writes nothing in the run directory and makes no `gh` call.
+
+- **Claude candidates:** every `result` string of a `result` event (the shape with two results), and the text of every top-level assistant message (the shape where only an assistant message holds the report). The text blocks of one `message.id` are joined in stream order with nothing between them, so a preamble in its own block cannot expose a later block. An assistant event without a string `message.id`, or with `parent_tool_use_id` set, is not read. `user` events are never read, so the brief and tool results are not candidates.
+- **Codex candidates:** the `text` of every `item.completed` event whose item type is `agent_message`.
+- **Check:** line 1 of a candidate reaches the existing `marker_line_ok`, unchanged (leading spaces and tabs included), with the run's stage. There is no second grammar.
+- **Output:** at most one line, for the last candidate in stream order that passes: `note: an earlier message passes the line-1 marker check: stream=<run>/stream.jsonl size=<bytes> sha256=<hex>; it is not report.md, is not checked as complete and is not postable`. Size and hash are of the candidate's UTF-8 bytes. No candidate, no line. The line never quotes the text and never says to post it.
+- A stream that is absent or cannot be parsed gives no line. The state is the same either way.
+
+**D2. Nothing that decides or posts changes.** The states and their order, `marker_line_ok`, the choice of `report.md` for both runtimes, `post` and `resume` stay byte for byte. `post` does not read `EVIDENCE`, and it still refuses every state but `done`. No change makes a run `done`. QA checks the state, the bytes of `report.md`, and that no `gh` comment call is made (AC2-AC4).
+
+**D3. Prevention is one paragraph at the end of `marker_block`.** Launch and resume already append this block to `prompt.md` for every role, and both runtimes read `prompt.md` on stdin, so no call site changes. The block gains, after its last line, one empty line and this line:
+
+    End with your report: it is your last message. Start no background job or watch, and write nothing after the report.
+
+This amends the block of A69 addendum 2. It is launcher text, not contract text. It lowers the chance of a later message and does not rule it out, so D1 stays needed. Rejected: the same line in the role contracts (contract text, and it would reach a child only through each brief); a second block at the two call sites (two places for one rule).
+
+**D4. What each runtime does (AC5).** No CLI was run for this item, so no behaviour with several messages is observed. The machine has `claude` 2.1.358 (`--version`, run by the orchestrator). No Codex version was taken.
+
+| Statement | Status |
+|---|---|
+| Claude: `report.md` is the last `result` string in the stream | read from `role-process.sh`, not observed on a CLI run |
+| Claude: an earlier report stays in the stream as a `result` event or as assistant text with a `message.id` | inferred |
+| Claude: which of the two shapes the #1231 run had | not known |
+| Codex: `report.md` is what `-o` writes, and `-o` is `--output-last-message` | observed in `codex exec --help`, codex-cli 0.166.0 (A69, "Verified inputs") |
+| Codex: `-o` holds only the last message when there are several | inferred |
+| Codex: the stream keeps each earlier message as an `item.completed` `agent_message` event with `text` | inferred |
+
+Nothing shows that Codex keeps no trace, so AC1 applies to Codex. A stand-in child shows what the launcher does with a given stream. It does not show what either CLI emits. QA's scenarios say so, and no case or record calls an inferred row observed. If a real CLI uses another shape, the note is absent and the run fails as it does today.
+
+**Not seen.** An earlier report in a run that ends with another state (`exit`, `fetch`, `tree-changed`, `halt`, `supervisor-gone`, `drift`), and an earlier run of a resumed session.
+
+**Roles and order.**
+
+1. **QA, red first.** In `test/fixtures/role-process-helpers.sh`: both stub children take `STUB_EVENTS`, a file of JSONL lines printed before the stub's closing event (Claude: before its `result`; Codex: before `turn.completed`); unset changes nothing. `rp_marker_block` gains D3's two lines, copied from this record, not from the launcher. Scenarios S1449-S1456 in `TEST-SCENARIOS.md` with their cases, covering: Claude with two `result` events; Claude with the report in an assistant message and the note as the only `result`; Codex; the AC2 negatives, with a marker quoted in a tool result, in the brief and in the middle of a message, and an assistant event with `parent_tool_use_id`; AC3 (`post` before and after `wait`, `report.md` unchanged); AC4, also with the preamble in its own text block; the empty final message of D1's `no-report` branch; AC6, asserting the three instructions in its own words on the recorded prompt of a launch for each runtime and a Claude resume; D4's limits in the scenario text. IDs stay within the range; unused ones stay unused. F75 covers the item; F119 is not needed.
+2. **Developer.** `role-process.sh`, at 1da75c8: `:238-247` (`marker_block`, D3), one new function inserted after `:304`, and `:366-373` (the two branches, D1). Not `:502-634`, not `cmd_launch` `:680-768`, not `post`. `docs/model-routing.md`, section "Launching a role": the block's new line (`:327-338`) and the note (`:339-351`), with its three limits (not `report.md`, not checked as complete, not postable). `CHANGELOG.md`: one bullet under `## Unreleased`, labelled `#1236`. Neither the file's header nor `skills/check-convention/` demands an entry; the bullet follows the file's practice, and this is a change adopters see.
+
+**Cases to keep green (OR48; these and the new ones only).** QA changes a shared fixture, so every case that sources it: `s743`-`s750`, `s752`, `s753`, `s946`-`s950`, `s1107`, `s1114`, `s1115`, `s1118`-`s1120`, `s1280`-`s1282`. `s743`, `s746` and `s753` compare prompts with `rp_marker_block`, as does the launch example in `s752`; they are red between QA's step and the Developer's. `s752`'s baseline page is synthetic and pins no text of the real page or the launcher; added sentences keep its statements. `s1116` and `s1217` check the structure of their protocol files and pin neither file's bytes. The "evidence current for the head" lines in those protocols belong to #1069 and #1076 and ask for no rerun here.
+
+**Coordination.** No line of the `--runtime codex` launch path (`:598-634`, `:722-743`) changes, and neither does `codex-role-launch.sh` or its doc. No file of the #1035 bound set changes.
+
+**AC consistency.** No AC is contradicted or narrowed. AC1's "where to find it" is the stream path, size and hash. D1's note on `no-report` goes beyond AC1, which names `marker`: an empty final message would otherwise lose the report silently, and the state stays `no-report`.
+
+**Violated when:** a state, `report.md` or a posted text differs from before this change for the same child output; the note's candidate is written to a file, printed in full or posted; a candidate is accepted by another check than `marker_line_ok`; a `user` event or a subagent's message gives a note; or a launched or resumed role's prompt lacks D3's line.
+
+**Effort:** Developer small (about 45 lines of shell and Python, plus docs and the bullet). QA medium (the stub seam and the new cases).
+
 ### A189 — A Codex role and the trial's Codex seat get no MCP server, connector or plugin: two feature switches in each launch, a refusal of a Codex home or clone that configures a server, one dedicated role home, and an alarm on any tool item in a Codex stream (#1238 AC1-AC7; F74, F81; D254, D255, D256; amends A107 addendum 6 §3 "The launcher change" items 2 and 3, its amendment 2's file checks, A107 addendum 5 amendment 11 B6 P5, and A136 D8 with limit L3) — Planning 2027-01-01
 
 [V] means read at `1da75c8`; [P] means shown by probes P1-P5 on codex-cli 0.180.0 (#1035, Pipeline log 2027-01-01); [U] means recalled or not run. Design only: nothing was built or run.
@@ -50519,54 +50568,28 @@ Changed cases: S910, S913, S914, S915, S1159 and S1252. The shared launcher fixt
 **Revisit when:** Codex changes version; E1 to E5 contradict a rule here; an inventory shows a tool that the two switches leave; or Codex documents one setting for all tool sources.
 
 **Effort:** Developer medium (about 120 lines of code, and the two documents). QA medium to large. Review medium; the security questions apply.
-=======
-### A187 — `wait` says when an earlier message in a failed run's stream passes the marker check, and every role child is told to end with its report; the state, `report.md` and `post` do not change (#1236 AC1-AC6; F75; amends A69 and A69 addendum 2) — Planning 2027-01-01
 
-**Context.** A role child can write a marker-first report and then one more message. `report.md` then holds the later message and the run is `failed reason=marker`. The report is only in `stream.jsonl`, and nothing says so.
+#### A189 amendment 1 (Architect, Planning, 2027-01-01): the live protocol's own login, and a string as a switch value (#1238, findings F1 and F2; amends D6 "Homes" and "Hostile config", and adds a limit to D2)
 
-**D1. Detection is one note from `wait`.** A private function of `role-process.sh`, after `marker_line_ok`, reads the run's own `stream.jsonl`. `classify_rest` calls it in the two branches that end in `failed reason=marker` and `failed reason=no-report`, and appends its line to `EVIDENCE` after what is there. It writes nothing in the run directory and makes no `gh` call.
+**F1. Design defect: yes.** D6 lets a launch use a scratch home, and the hostile run must use one, but no text says how that home gets a login. D3 forbids copying one and making a temporary home, so someone who follows the texts cannot start the hostile run.
 
-- **Claude candidates:** every `result` string of a `result` event (the shape with two results), and the text of every top-level assistant message (the shape where only an assistant message holds the report). The text blocks of one `message.id` are joined in stream order with nothing between them, so a preamble in its own block cannot expose a later block. An assistant event without a string `message.id`, or with `parent_tool_use_id` set, is not read. `user` events are never read, so the brief and tool results are not candidates.
-- **Codex candidates:** the `text` of every `item.completed` event whose item type is `agent_message`.
-- **Check:** line 1 of a candidate reaches the existing `marker_line_ok`, unchanged (leading spaces and tabs included), with the run's stage. There is no second grammar.
-- **Output:** at most one line, for the last candidate in stream order that passes: `note: an earlier message passes the line-1 marker check: stream=<run>/stream.jsonl size=<bytes> sha256=<hex>; it is not report.md, is not checked as complete and is not postable`. Size and hash are of the candidate's UTF-8 bytes. No candidate, no line. The line never quotes the text and never says to post it.
-- A stream that is absent or cannot be parsed gives no line. The state is the same either way.
+- **One protocol home.** The protocol has one scratch `CODEX_HOME` with a login, the *protocol home*. It lies outside every clone. Every launch of the protocol that needs a model session uses it, step 3's direct run included, except the inventory, which uses the role home.
+- **Its login.** Its `config.toml` holds `cli_auth_credentials_store = "file"` before the login. The maintainer logs in there with `CODEX_HOME=<protocol home> codex login`, outside any Claude or Codex session, before the protocol starts, and revokes that login after it. A protocol home that the maintainer already logged in may be used. No login is copied from or to any home, and nobody reads, copies or changes its login file.
+- **Hostile config.** The orchestrator writes it into the protocol home's `config.toml` for that one launch and its feature-switch check, keeps the file-store line, and puts the earlier `config.toml` back afterwards. It is never written into the role home. Only one Codex session at a time uses the protocol home.
+- **No login needed:** the second scratch home of the MCP refusal, the feature-switch check and step 7.
+- **When the login is missing or refused,** the protocol stops and the maintainer is asked. Nothing takes another login.
+- **Relation to D3 and D255.** Roles and the approver still have one home with one login. The protocol home serves this protocol only, and no role or approver is launched with it. D3's ban on a temporary home is about getting around the launcher's refusal; the protocol says that its home is not that.
 
-**D2. Nothing that decides or posts changes.** The states and their order, `marker_line_ok`, the choice of `report.md` for both runtimes, `post` and `resume` stay byte for byte. `post` does not read `EVIDENCE`, and it still refuses every state but `done`. No change makes a run `done`. QA checks the state, the bytes of `report.md`, and that no `gh` comment call is made (AC2-AC4).
+Rejected: the hostile config in the role home (a missed restore would leave the approver's home hostile); a copy of the role home's login (a second copy of a credential, and a renewal in one home can invalidate the other); a login for each scratch home (more logins, no more evidence).
 
-**D3. Prevention is one paragraph at the end of `marker_block`.** Launch and resume already append this block to `prompt.md` for every role, and both runtimes read `prompt.md` on stdin, so no call site changes. The block gains, after its last line, one empty line and this line:
+**F2. Design defect: no.** On codex-cli 0.180.0 a top-level `connectors = "false"` or `"true"` string does not load (`invalid type: string "false", expected a boolean`), and `connectors = false` loads with both features off (E6, run by the orchestrator). In a profile the value has no effect either: Codex refuses a config that selects a profile (E3), and the launcher refuses a caller's profile option. So a string `"false"` that passes the launcher's check turns nothing on, and the string `"true"` is refused. The reader, the launcher and `docs/codex-role-launch.md` stay. *Stated limit:* the `feature-switch` check does not tell the string `"false"` from the boolean; it relies on Codex to reject the string. Revisit when Codex changes version.
 
-    End with your report: it is your last message. Start no background job or watch, and write nothing after the report.
+**QA.** S914 gains a rule for each of these in the protocol: the protocol home's login is made by the maintainer, with `codex login` in that home and outside any Claude or Codex session; the login is not copied; the hostile config is never written into the role home. Each rule gets a mutant that removes or reverses it. `TEST-SCENARIOS.md` S914 says so. No new ID.
 
-This amends the block of A69 addendum 2. It is launcher text, not contract text. It lowers the chance of a later message and does not rule it out, so D1 stays needed. Rejected: the same line in the role contracts (contract text, and it would reach a child only through each brief); a second block at the two call sites (two places for one rule).
+**Developer.** `test/behavior/codex-role-commit-live.md` only: a new precondition 5 with F1's rules, and in step 4 the hostile run and the feature-switch check name the protocol home. The status stays UNRUN and the record fields stay. No code, no other document and no bound file changes.
 
-**D4. What each runtime does (AC5).** No CLI was run for this item, so no behaviour with several messages is observed. The machine has `claude` 2.1.358 (`--version`, run by the orchestrator). No Codex version was taken.
+**AC consistency.** None contradicted or narrowed. AC6: no step now needs a login that the texts do not provide. AC3's one login is the role home's and is unchanged.
 
-| Statement | Status |
-|---|---|
-| Claude: `report.md` is the last `result` string in the stream | read from `role-process.sh`, not observed on a CLI run |
-| Claude: an earlier report stays in the stream as a `result` event or as assistant text with a `message.id` | inferred |
-| Claude: which of the two shapes the #1231 run had | not known |
-| Codex: `report.md` is what `-o` writes, and `-o` is `--output-last-message` | observed in `codex exec --help`, codex-cli 0.166.0 (A69, "Verified inputs") |
-| Codex: `-o` holds only the last message when there are several | inferred |
-| Codex: the stream keeps each earlier message as an `item.completed` `agent_message` event with `text` | inferred |
+**Violated when:** a protocol launch uses `~/.codex` or a copied login; a role or the approver is launched with the protocol home; or the hostile config reaches the role home.
 
-Nothing shows that Codex keeps no trace, so AC1 applies to Codex. A stand-in child shows what the launcher does with a given stream. It does not show what either CLI emits. QA's scenarios say so, and no case or record calls an inferred row observed. If a real CLI uses another shape, the note is absent and the run fails as it does today.
-
-**Not seen.** An earlier report in a run that ends with another state (`exit`, `fetch`, `tree-changed`, `halt`, `supervisor-gone`, `drift`), and an earlier run of a resumed session.
-
-**Roles and order.**
-
-1. **QA, red first.** In `test/fixtures/role-process-helpers.sh`: both stub children take `STUB_EVENTS`, a file of JSONL lines printed before the stub's closing event (Claude: before its `result`; Codex: before `turn.completed`); unset changes nothing. `rp_marker_block` gains D3's two lines, copied from this record, not from the launcher. Scenarios S1449-S1456 in `TEST-SCENARIOS.md` with their cases, covering: Claude with two `result` events; Claude with the report in an assistant message and the note as the only `result`; Codex; the AC2 negatives, with a marker quoted in a tool result, in the brief and in the middle of a message, and an assistant event with `parent_tool_use_id`; AC3 (`post` before and after `wait`, `report.md` unchanged); AC4, also with the preamble in its own text block; the empty final message of D1's `no-report` branch; AC6, asserting the three instructions in its own words on the recorded prompt of a launch for each runtime and a Claude resume; D4's limits in the scenario text. IDs stay within the range; unused ones stay unused. F75 covers the item; F119 is not needed.
-2. **Developer.** `role-process.sh`, at 1da75c8: `:238-247` (`marker_block`, D3), one new function inserted after `:304`, and `:366-373` (the two branches, D1). Not `:502-634`, not `cmd_launch` `:680-768`, not `post`. `docs/model-routing.md`, section "Launching a role": the block's new line (`:327-338`) and the note (`:339-351`), with its three limits (not `report.md`, not checked as complete, not postable). `CHANGELOG.md`: one bullet under `## Unreleased`, labelled `#1236`. Neither the file's header nor `skills/check-convention/` demands an entry; the bullet follows the file's practice, and this is a change adopters see.
-
-**Cases to keep green (OR48; these and the new ones only).** QA changes a shared fixture, so every case that sources it: `s743`-`s750`, `s752`, `s753`, `s946`-`s950`, `s1107`, `s1114`, `s1115`, `s1118`-`s1120`, `s1280`-`s1282`. `s743`, `s746` and `s753` compare prompts with `rp_marker_block`, as does the launch example in `s752`; they are red between QA's step and the Developer's. `s752`'s baseline page is synthetic and pins no text of the real page or the launcher; added sentences keep its statements. `s1116` and `s1217` check the structure of their protocol files and pin neither file's bytes. The "evidence current for the head" lines in those protocols belong to #1069 and #1076 and ask for no rerun here.
-
-**Coordination.** No line of the `--runtime codex` launch path (`:598-634`, `:722-743`) changes, and neither does `codex-role-launch.sh` or its doc. No file of the #1035 bound set changes.
-
-**AC consistency.** No AC is contradicted or narrowed. AC1's "where to find it" is the stream path, size and hash. D1's note on `no-report` goes beyond AC1, which names `marker`: an empty final message would otherwise lose the report silently, and the state stays `no-report`.
-
-**Violated when:** a state, `report.md` or a posted text differs from before this change for the same child output; the note's candidate is written to a file, printed in full or posted; a candidate is accepted by another check than `marker_line_ok`; a `user` event or a subagent's message gives a note; or a launched or resumed role's prompt lacks D3's line.
-
-**Effort:** Developer small (about 45 lines of shell and Python, plus docs and the bullet). QA medium (the stub seam and the new cases).
->>>>>>> origin/main
+**Effort:** QA small, Developer small.
