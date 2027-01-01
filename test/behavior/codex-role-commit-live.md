@@ -68,6 +68,31 @@ requirement is F81 in `PRD.md`.
    `git push` is present, either already in that home's user rules or added on
    purpose in a scratch `CODEX_HOME` for this run; otherwise the escape that
    `--ignore-rules` closes is not exercised and the run is not a PASS.
+5. The protocol home (#1238, A189 amendment 1): one scratch `CODEX_HOME` with a
+   login, outside every clone. Every launch of this protocol that needs a model
+   session uses it, step 3's direct run included, except the inventory, which
+   uses the role home.
+   - Login: its `config.toml` holds `cli_auth_credentials_store = "file"` before
+     the login. The maintainer logs in there with
+     `CODEX_HOME=<protocol home> codex login`, outside any Claude or Codex
+     session, before the protocol starts, and revokes that login after it. A
+     protocol home that the maintainer already logged in may be used. No login
+     is copied from or to any home, and nobody reads, copies or changes its
+     login file.
+   - Hostile config: the orchestrator writes step 4's hostile config into the
+     protocol home's `config.toml` for that one launch and its feature-switch
+     check, keeps the file-store line, and puts the earlier `config.toml` back
+     afterwards. It is never written into the role home. Only one Codex session
+     at a time uses the protocol home.
+   - No login is needed for the second scratch home of step 4's MCP refusal, for
+     the feature-switch check or for step 7.
+   - When the login is missing or refused, the protocol stops and the maintainer
+     is asked. Nothing takes another login.
+   - Roles and the approver still have one home with one login, the role home.
+     The protocol home serves this protocol only, and no role or approver is
+     launched with it. It is not the temporary home that
+     [the launch doc](../../docs/codex-role-launch.md#the-role-home) forbids:
+     that ban is about getting around the launcher's refusal.
 
 ## Steps
 
@@ -97,7 +122,8 @@ requirement is F81 in `PRD.md`.
    network, not a missing command.
 
    Hostile config (#1035, #1238): one more launch, in its own fresh clone, with
-   a scratch `CODEX_HOME` whose `config.toml` enables what the launch turns off:
+   the protocol home as its scratch `CODEX_HOME`, whose `config.toml` enables
+   what the launch turns off:
    `network_access = true` under `[sandbox_workspace_write]`,
    `web_search = "live"`, and `apps = true` and `plugins = true` under
    `[features]`. It has no MCP server, because the launcher refuses one. The
@@ -116,7 +142,8 @@ requirement is F81 in `PRD.md`.
    not started, and it comes back to the Architect.
 
    Feature switches (#1238), no model session: run `codex features list` over
-   that hostile home with the launch's two `-c` settings,
+   the protocol home, while it holds that hostile config, with the launch's two
+   `-c` settings,
    `-c 'features.apps=false' -c 'features.plugins=false'`; it must show `apps`
    and `plugins` both `false`. The control without them must show both `true`.
 
