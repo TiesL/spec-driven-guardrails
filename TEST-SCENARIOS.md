@@ -17422,6 +17422,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Changed (#1148 AC8; A136 D8): the record gains `Tool sources` (plugin, agent file and connectors each `none`, `offered` or `not shown`; inventory `codex` or `child`; connector linked `yes`, `no` or `unknown`; a PASS needs `none` three times and linked `yes` or `no`). Two further launches through `codex-role-launch.sh`, each in a fresh clone: a planted enabled plugin and custom agent file, each naming a marker server, with a positive control (the inserted set run directly without `-c 'mcp_servers={}'`; a plant that never works there is `not shown`), and an inventory of the tools offered under the approver's home and login, reading no login value. Any other value is no PASS, the approver is not started and it goes to the Architect; the record states that a connector linked later is not detected. Red: the protocol has no such field, step or rule.
 - Changed (#1148; A136 amendment 2, L3): the Record text also states "Codex's version and linked services (connectors, plugins, agent files) stay as they were from this check to the end of the run." Mutants that drop or weaken it are rejected. Red: the protocol has no such sentence.
 - Changed (#1238 AC6; A189 D6): apps and plugins on and no MCP server in the hostile home; `features list` and MCP-refusal checks; field `Feature switches`; planted sources gone; PASS needs `MCP servers refused`, linked may be `unknown`. Red: protocol unchanged.
+- Changed (#1238; A189 amendment 1): the maintainer logs the protocol home in with `CODEX_HOME=<protocol home> codex login`, outside any Claude or Codex session; no login is copied; the hostile config is never written into the role home. Mutants that remove or reverse each are rejected. Red: the protocol states none.
 
 ### S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
 **Covers:** F81, F75
@@ -21625,42 +21626,6 @@ In S1431 to S1433 a copy of the helper plants the failure at its `collect` or `m
 - Red-before-green: red at QA's commit with six lines, on macOS. For `standin`, `name`, `timing`, `union` and `empty`: ``S1441/<run> — sdg-test.<name> was in TMPDIR when the runner returned; it went afterwards``. For `lost`: the same, ending `it is still there 10 seconds later`. Green at that commit: every refusal's status and diagnostic, the control and every plant proof.
 - Seam: the copied runner (`test/run.sh`) as a process, and the `rm` it finds on `PATH`; `test/fixtures/runner829.sh`; case `test/cases/s1441_refused_run_returns_with_its_files_gone.sh` (arms `slow lost`).
 
-<<<<<<< HEAD
-### S1457 — the Codex child gets both feature switches, off, in every routing form (#1238 AC1)
-**Covers:** F81
-- Home and clone set `apps`, `plugins` true: S910's set with both switches once, no `mcp_servers`; caller feature forms refused.
-- Red: no switch. `test/cases/s1457_codex_role_launch_feature_switches.sh`.
-
-### S1458 — an MCP server entry in a Codex home or clone starts no child (#1238 AC2)
-**Covers:** F81
-- Every TOML and routing form: exit 2, `mcp-servers: <file>`, no child, probe, temporary directory or server text. Empty tables launch.
-- Red: starts. `test/cases/s1458_codex_role_launch_refuses_mcp_servers.sh`.
-
-### S1459 — a profile or `connectors` setting that could undo the switches starts no child (#1238 AC1, AC2)
-**Covers:** F81
-- As S1458 with `feature-switch`. The same keys false and top-level `apps`, `plugins` true launch.
-- Red: starts. `test/cases/s1459_codex_role_launch_refuses_feature_switch.sh`.
-
-### S1460 — the documented role home is accepted and changes no other home (#1238 AC3)
-**Covers:** F81
-- The block of "The role home" (`docs/codex-role-launch.md`), run with a scratch `HOME`: the launcher accepts it; no `.codex` made or changed; a second run changes nothing; login, launch and `approve` name that `CODEX_HOME`.
-- Red: no section. `test/cases/s1460_codex_role_home_documented.sh`.
-
-### S1461 — each Codex session of the runner has both switches off; the probe reads what Codex lists (#1238 AC4)
-**Covers:** F74
-- Every kind's `config.toml` has both false; the listing reads `[]`, the names on, or `unreported`.
-- Red: no switch, no step. `test/cases/s1461_mrr_codex_session_switches.sh`.
-
-### S1462 — a tool item in a Codex stream prints one closed line and is `tool-not-allowed` (#1238 AC5)
-**Covers:** F74
-- Every item kind, started only, failed or unparsed: one `tool-item` line per term before the sweep, no item text. Harmless types: none.
-- Red: no line, event or code. `test/cases/s1462_mrr_codex_tool_item_alarm.sh`.
-
-### S1463 — under the real profile a connector call marks preflight and pair; apps on withholds P5 (#1238 AC4, AC5)
-**Covers:** F74
-- Stand-ins, macOS: a call withholds P5 and P9, prints the line and marks the receipts; `apps true` withholds P5; clean controls. Without `sandbox-exec` the case fails.
-- Red: no line, P9 and P5 shown, clean receipts. `test/cases/s1463_mrr_codex_tool_item_live.sh`.
-=======
 ## #1236 — `wait` names an earlier marker-first message, and role children are told to end with their report (A187; F75)
 
 What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stand-in that prints a given stream, so a scenario shows what the launcher does with that stream, never what a CLI emits. Read from `role-process.sh`, not observed on a CLI run: Claude's `report.md` is the last `result` string. Observed in `codex exec --help` (codex-cli 0.166.0, A69): Codex's `report.md` is the `-o` file, `--output-last-message`. Inferred, not observed: that a Claude stream keeps an earlier report as a `result` event or as assistant text with a `message.id`, that `-o` holds only the last message, and that a Codex stream keeps each message as an `item.completed` `agent_message` event. Not known: which shape the #1231 run had. If a real CLI uses another shape, the note is absent and the run fails as before. Not seen: an earlier report in a run that ends with another state, and an earlier run of a resumed session.
@@ -21738,4 +21703,38 @@ What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stan
 - Falsifier: a role, runtime or continued run whose prompt lacks one of the three. The instruction only lowers the chance of a later message; S1449-S1455 stay needed.
 - Seam: `launch` and `resume` with recording stubs; case `test/cases/s1456_role_process_end_with_report_prompt.sh`.
 - Red-before-green: red at QA's commit, no prevention line in the prompt.
->>>>>>> origin/main
+
+### S1457 — the Codex child gets both feature switches, off, in every routing form (#1238 AC1)
+**Covers:** F81
+- Home and clone set `apps`, `plugins` true: S910's set with both switches once, no `mcp_servers`; caller feature forms refused.
+- Red: no switch. `test/cases/s1457_codex_role_launch_feature_switches.sh`.
+
+### S1458 — an MCP server entry in a Codex home or clone starts no child (#1238 AC2)
+**Covers:** F81
+- Every TOML and routing form: exit 2, `mcp-servers: <file>`, no child, probe, temporary directory or server text. Empty tables launch.
+- Red: starts. `test/cases/s1458_codex_role_launch_refuses_mcp_servers.sh`.
+
+### S1459 — a profile or `connectors` setting that could undo the switches starts no child (#1238 AC1, AC2)
+**Covers:** F81
+- As S1458 with `feature-switch`. The same keys false and top-level `apps`, `plugins` true launch.
+- Red: starts. `test/cases/s1459_codex_role_launch_refuses_feature_switch.sh`.
+
+### S1460 — the documented role home is accepted and changes no other home (#1238 AC3)
+**Covers:** F81
+- The block of "The role home" (`docs/codex-role-launch.md`), run with a scratch `HOME`: the launcher accepts it; no `.codex` made or changed; a second run changes nothing; login, launch and `approve` name that `CODEX_HOME`.
+- Red: no section. `test/cases/s1460_codex_role_home_documented.sh`.
+
+### S1461 — each Codex session of the runner has both switches off; the probe reads what Codex lists (#1238 AC4)
+**Covers:** F74
+- Every kind's `config.toml` has both false; the listing reads `[]`, the names on, or `unreported`.
+- Red: no switch, no step. `test/cases/s1461_mrr_codex_session_switches.sh`.
+
+### S1462 — a tool item in a Codex stream prints one closed line and is `tool-not-allowed` (#1238 AC5)
+**Covers:** F74
+- Every item kind, started only, failed or unparsed: one `tool-item` line per term before the sweep, no item text. Harmless types: none.
+- Red: no line, event or code. `test/cases/s1462_mrr_codex_tool_item_alarm.sh`.
+
+### S1463 — under the real profile a connector call marks preflight and pair; apps on withholds P5 (#1238 AC4, AC5)
+**Covers:** F74
+- Stand-ins, macOS: a call withholds P5 and P9, prints the line and marks the receipts; `apps true` withholds P5; clean controls. Without `sandbox-exec` the case fails.
+- Red: no line, P9 and P5 shown, clean receipts. `test/cases/s1463_mrr_codex_tool_item_live.sh`.

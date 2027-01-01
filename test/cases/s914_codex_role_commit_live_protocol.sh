@@ -29,6 +29,10 @@
 # are checked without a model session; the planted-sources launch is gone; the
 # record field `Feature switches` must say both off, `Hostile config` must say
 # `MCP servers refused`, and `connector linked` may be `unknown`.
+# Changed (#1238; A189 amendment 1, F1): the maintainer makes the protocol
+# home's login with `codex login` in that home, outside any Claude or Codex
+# session; no login is copied; the hostile config is never written into the
+# role home.
 
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR
@@ -150,6 +154,13 @@ for name, rx in [
     ("connector linked may be unknown", r"linked( connector)?`?[^.]{0,80}\b(may|can) be\b[^.]{0,80}\bunknown\b"),
     ("approver waits for the check",
      r"approver is not started (before|until).{0,200}passed.{0,80}installed Codex version"),
+    # #1238 (A189 amendment 1, F1): the protocol home's login, and where the hostile config never goes.
+    ("the maintainer logs the protocol home in with codex login, outside any Claude or Codex session",
+     r"\bmaintainer\b[^.]{0,160}\bCODEX_HOME=<protocol[- ]home> codex login`?[^.]{0,80}"
+     r"\boutside (any|every) (Claude or Codex|Codex or Claude) session"),
+    ("the login is not copied", r"\b(no login is|the login is (not|never)) copied\b"),
+    ("the hostile config is never written into the role home",
+     r"\bhostile config\b.{0,400}\bnever written (in)?to the role home\b"),
     # #1148 (A136 D8): the other tool sources.
     ("the inventory's source is recorded", r"Codex'?s own output or (only )?the child'?s statement"),
     ("a linked connector is recorded", r"whether a connector is linked"),
@@ -302,6 +313,12 @@ if [ -z "$p" ]; then
   mutate refusal-no-code 'mcp-servers:' 'an error' 0
   mutate refusal-no-marker-rule '(?i)\bno(\s+)marker\b' 'a\1marker' 0
   mutate control-without-apps-switch "(Grant removed:.*?)-c\\s+'features\\.apps=false'" '\1'
+  # #1238 (A189 amendment 1, F1): the protocol home's login and the role home.
+  mutate login-by-a-role '(?i)\bmaintainer\b(?=[^.]{0,160}CODEX_HOME=<protocol[-\s]+home>)' 'role' 0
+  mutate login-not-in-that-home 'CODEX_HOME=<protocol[-\s]+home>\s+(codex\s+login)' '\1' 0
+  mutate login-inside-a-session '(?i)\boutside(?=\s+(any|every)\s+(Claude|Codex)\s+or\s+(Claude|Codex)\s+session)' 'inside' 0
+  mutate login-copied '(?i)\b(no\s+login\s+is|the\s+login\s+is\s+(not|never))\s+copied\b' 'the login is copied' 0
+  mutate hostile-into-role-home '(?i)\bnever(?=\s+written\s+(in)?to\s+the\s+role\s+home)' 'also' 0
   # Control: an inventory that is only the child's statement can pass.
   python3 -I - "$SANDBOX/pass.md" "$SANDBOX/child.md" <<'PY'
 import sys
