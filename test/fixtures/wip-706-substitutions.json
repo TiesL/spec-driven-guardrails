@@ -1,8 +1,8 @@
 {
-  "base": "bf05422a82c5b402f196a1e4062581be15ab570c",
-  "tag": "v0.14.0",
-  "date": "2026-12-25",
-  "base_provenance": "The commit that carries the v0.14.0 tag on main. A141, A142 and #1028 restart the freeze here: the three earlier base identities 255040e, 5117885 and b22b476 are retired, and each frozen path is compared with its bytes at this commit plus the links merged after it. What the restart dropped is listed in test/fixtures/freeze-resets.md.",
+  "base": "929e340d3afb8ebb8f6bcc4b68b3b51d789f5402",
+  "tag": "v0.15.0",
+  "date": "2026-12-31",
+  "base_provenance": "The commit that carries the v0.15.0 tag on main. A182 and #1232 restart the freeze here: the earlier base identities 255040e, 5117885, b22b476 and bf05422 are retired, and each frozen path is compared with its bytes at this commit plus the links merged after it. What the restarts dropped is listed in test/fixtures/freeze-resets.md.",
   "changes": {
     "hooks/rules.sh": [],
     "hooks/git-guardrails": [],

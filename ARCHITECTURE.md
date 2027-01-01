@@ -50184,6 +50184,7 @@ v0.14.0 section changes; #1219 is mentioned outside step 4's two places.
 
 **Effort:** QA small (one field, one hash). Developer medium (release text).
 
+<<<<<<< HEAD
 ### A185 — The runner waits for its watcher at every end it chooses itself, not only the normal one, so a refused run returns with its files gone and a signal still ends it at once; a file beside a recorded path is counted, and a write after the report's one look is named as not seen (#1231 AC1-AC6; #1225 AC1-AC7; F1, F117; S841, S839, S1109; amends A143 amendment 2 E3 and amendment 8) — Planning 2027-01-01
 
 Read at `71457a03a52485e7de9e996ff292c1424425c19f`; line numbers are that commit's. Design only: nothing was built or run. (recalled) marks platform knowledge that was not run here. No change below is built before its probe has confirmed the case for it.
@@ -50255,3 +50256,132 @@ Read at `71457a03a52485e7de9e996ff292c1424425c19f`; line numbers are that commit
 **Violated when:** after the watcher has started, the runner ends by its own choice without `end_run`; a signal to the runner waits for the watcher; a refused run returns with its run directory there although the removal did not fail; `judge_leftovers` waits, retries or exempts anything; S841 or S1109 loses an assertion or a planted leak; or a change is made for a refuted finding.
 
 **Effort:** Developer small (D3 about 10 lines, D6 about 15, the header lines, the CHANGELOG bullet). QA medium (the probes, D2's case, S841's anchor, S1109's lists and one planted leak).
+=======
+### A182 — The second freeze restart, at `v0.15.0`: A141's design and the skill step apply unchanged, QA does the whole change, the chain is empty on a released tree for the first time, and no digest moves (#1232; F115; follows A141, A142 and addenda 3, 6 and 7) — Planning 2026-12-31
+
+A new record and not a dated line under A141 or A142: those records are tied to #1028's own
+commits (rehearsal, six retirements, a new skill step), and a line there would read as amending
+them. This one changes no rule; it says what the procedure means for this restart. The
+procedure is `skills/release-branch-workflow/SKILL.md`, "Restarting the contract-text freeze at
+a release". [V] below means read at 71457a0; nothing was run.
+
+**Facts [V].** R = `929e340d3afb8ebb8f6bcc4b68b3b51d789f5402`; old base `bf05422`. Of the frozen
+paths, only `skills/role-contracts/SKILL.md` and
+`skills/pre-merge-review/model-record-gate.sh` differ between the two (`git diff --stat` over
+`hooks`, `skills`, `pipeline-override.sh`, the scenario file, the stamp and the pins file; the
+other two changed skills are not frozen). So the four `SNAPSHOTS` digests of A141 D4 keep their
+values. Dropped: chain links #1022 (2 pairs) and #1169 (1), and S593's `GATE1190` (1) and
+`GATE1219` (2). No file below is in the #1035 bound set. No contract text, protected script or
+bound-set file changes.
+
+**Decision.** [A]
+
+1. **One base record** (A141 D1): `base` = R, `tag` `v0.15.0`, `date` the tag commit's UTC date,
+   a one-line `base_provenance` that names retired identities in 7-character form only;
+   `changes` keeps its eight keys with empty lists and `pair_only` is unchanged.
+2. **Empty chain and empty S593.** `AMENDMENT_CHAIN = ()` with no `AMENDMENTS_` line and no
+   comment of a dropped link; the two pair files are deleted. `SUBSTITUTIONS = {}` in
+   `temporary-panel-645.py`, with `GATE1190`, `GATE1219` and their comments removed (a
+   reserved-protection edit, A54 D6, covered by the merge approval). `compose` and the other
+   loader functions are not edited. `set(BASE_TABLE).union()` still yields the eight keys.
+3. **No consumer loop is edited.** At Reset 1 two links stayed, so this is the first released
+   tree with `AMENDMENT_CHAIN` empty. By reading, S725, S709, S764, S593 and S626 need no edit
+   (A141 D6). A case that turns red on the empty chain alone is a `design` finding against this
+   record: stop, do not edit its loop.
+4. **Retired identity.** `bf05422` joins S1326's `RETIRED`. Two readers hold it as 40 hex
+   digits: the record and a comment in `stage-selection-647.py`. The comment is shortened to the
+   7-character form; no digest or code line there changes. S1326 is red on both before the reset
+   (the red-before-green of this item).
+5. **Ledger.** A section "Reset 2: v0.15.0" is appended with AC7's content. A142 addenda 6 and
+   7 bind every reset section, so it also carries B, the K1 and K3 commands, the derivation
+   table and the coverage result. K2 is expected empty (no case is deleted and no heading
+   removed), so K3 has no pattern and is recorded as empty. The presence check counts only
+   matches below the new heading: Reset 1's rows already hold some of the same paths.
+6. **Registration proof per path** (AC4). A table path other than `git-guardrails` registers as
+   a chain link; an S593-only path as a `SUBSTITUTIONS` group; the pair-only
+   `hooks/git-guardrails` as an added pair in `pair_only`, because S725 refuses a chain pair for
+   it (A141 D4).
+
+**Order and owners.**
+
+1. QA, before any fixture edit (AC1): in a fresh full clone at R with `origin/main`, the tags
+   and any other ref the old freeze reads, run the freeze family derived by grep on R's own tree
+   (the readers of the loader, the cases that load those fixtures, the stamp cases). Map every
+   hunk of `git diff bf05422 R -- <path>` for the whole-compared paths to a dropped row. Check
+   `git rev-parse v0.15.0^{commit}` and that R is an ancestor of `origin/main`. A red case or an
+   unmapped hunk stops the item.
+2. QA commit 1: S1326's case and scenario text gain `bf05422`. S1326 is red on two readers.
+3. QA commit 2: decisions 1, 2 and 4, the S593 scenario bullet, the ledger section. Green.
+4. QA on the head, in scratch copies: AC3, AC4, the digests (AC2: `git show R:<path>` and
+   `shasum -a 256`, four commands), AC6 (blob SHA of every bound-set path against the list).
+5. Developer: no authored change. D6 on the exact head, the whole suite once, AC5's empty
+   frozen-path diff and stamp check against the PR base, promotion, and the PR whose
+   description holds the dropped list and the evidence of AC1, AC3 and AC4 (AC9).
+
+**Scenario text (AC8).** S1326: the retired list in the Then-clause gains `bf05422`, and the
+counts of retired identities in its controls and counterexamples follow. S593: one appended
+dated bullet for #1232 saying that the #1190 and #1219 pairs end with this replacement, stay
+recorded in the ledger, and that `SUBSTITUTIONS` is empty; its #1028 bullet covers only the
+bullets above it. Older bullets stay. No new scenario ID.
+
+**Cases kept green.** Commit 2: S1326, S1327, S725, S548, S534, S544, S593 and the other cases
+that load `temporary-panel-645.py`, S626, S627, S659, S709, S764, the stamp cases, S147, S124.
+
+**Evidence and where it is recorded.** AC1 (commands, R, results, hunk mapping), AC3 (the path
+sets with strengths on PR base and head, and the loss reported for the
+`orchestrator-core-pins.tsv` key removed in a scratch copy) and AC4 (flips, added bytes, the
+registered change and its mutants; any sample named with its reason): QA's stage report, then
+the PR description. The ledger holds what was dropped, the digests and the derivation, not the
+run results.
+
+**AC consistency.** [A] AC1-AC3 and AC5-AC9: none contradicted or narrowed; the ledger's
+derivation table is a superset of AC7. AC4 narrows in one place, recommended to Product: "(pair
+file, loader line, chain entry)" holds for chain paths only; the other two forms are decision 6.
+
+**Violated when:** a digest or a frozen byte changes; a consumer loop or a loader function is
+edited; a freeze reader holds `bf05422` as 40 hex digits; an earlier ledger line changes; the
+reset merges without AC1's green record on R.
+
+**Effort:** QA small-to-medium (seven or so files; the cost is the evidence runs). Developer
+small (no edit; checks and PR).
+
+**A182 amendment (2026-12-31) — a change to `hooks/git-guardrails` takes no freeze registration;
+decision 6's `pair_only` form is withdrawn.** [A] Design finding from Product's report
+(comment 8267069446 on #1232); it holds. [V] below means read at 1bf219e; nothing was run.
+
+*Why [V].* In `s725_exact_freeze_allowances.sh`, lines 47-49 build `expected` from the base bytes
+with `controls(path, before)`. `controls` applies the loader's `TABLE` pairs only
+(`wip-706-substitutions.py:68-69`), and that list is empty for this path: the `pair_only` pairs
+that line 37 puts in the case's local `table` never reach it. Line 52 then requires every
+`pair_only` pair to accept `expected`, that is the base commit's own bytes: new text exactly
+once, old text absent once the new text is removed (lines 43-45). So an added pair that R's
+bytes do not already satisfy, which is any pair carrying a change made after R, is refused. S593
+offers no other route: the path is in `RELEASED`, and a `SUBSTITUTIONS` entry for it is refused
+(`593/substitution/paths-pinned`). A141 D4's last sentence, "A later pair-only link extends that
+object", does not hold for such a pair.
+
+*Decision.* Not a defect of the case: pair-only protection is an invariant, not a chain
+(#784 D2). After the restart:
+
+- A change that leaves the pair intact (new text exactly once, old text absent) registers
+  **nowhere**: no pair file, loader line, chain entry, `pair_only` entry or `SUBSTITUTIONS`
+  group. The freeze accepts it as it is. What guards the path's behavior (S718, S758-S764) and
+  the reserved protection (A54 D6) are unchanged.
+- A change that reverts, rewrites or duplicates the pair's new text, or restores the old text,
+  is refused by S725, and no registration admits it. It needs its own item that decides the
+  invariant and S725's control. None is in scope here.
+
+*What AC4 tests for this path.* In scratch copies of the reset head, with S725 and S593: (a) one
+byte flipped inside the pair's new text is red (unchanged); (b) a synthetic change outside the
+pair, for example one added comment line, with no registration, is accepted by both; (c) the
+pair reverted to its old text, and the new text duplicated, are red in S725. The "pair omitted"
+and "extra byte" mutants of the chain forms do not apply: nothing is registered, and an added
+byte outside the pair is accepted by design. An added `pair_only` pair whose new text is not at
+R need not be tried; if it is, the refusal is the expected result and no finding. No case,
+fixture or record changes for this arm, and decisions 1-5, the order and the owners stand.
+
+*AC consistency.* [A] AC4's `hooks/git-guardrails` bullet and A182's "AC4 narrows in one place"
+note are contradicted: there is no registration form to try and no refusal to report as a
+finding. Recommended to Product. AC1-AC3 and AC5-AC9: none contradicted or narrowed; AC7's
+pair-only invariant stays "kept".
+>>>>>>> origin/main

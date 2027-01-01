@@ -119,7 +119,7 @@ else:
 MARK = 'wip-706-substitutions'
 LEDGER = 'test/fixtures/freeze-resets.md'
 PIN_CASE = 'test/cases/s764_link2_not_yes_unchanged.sh'
-RETIRED = ('255040e', '5117885', 'b22b476')
+RETIRED = ('255040e', '5117885', 'b22b476', 'bf05422')
 PINNED = '16ad3aa'
 ARCHIVE_REFS = ('origin/' + 'archive/', 'archive/' + '646-pin')
 HEX33 = ('0123456789abcdef' * 3)[:33]

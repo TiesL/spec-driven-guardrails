@@ -44,7 +44,7 @@ SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e383
  # #759 (A90 addenda 1 D1 and 2): re-pinned to the final bytes at c6fe0f8 (= b599b87).
  'pipeline-override.sh': '644be1b06ee5ec51040d3e80803017f63c5697633b65c78f57c31ad803f66132',
  # Previous ORCHESTRATOR.md snapshot: 7f9e938a251c1c8f67dc57d4bb65d6dfff14873c7fa5b7e17fdab0231cadd56e
- # #1028 (A141 D3, A142 D3): re-pinned to SHA-256 of `git show bf05422a82c5b402f196a1e4062581be15ab570c:<path>` (the v0.14.0 commit).
+ # #1028 (A141 D3, A142 D3): re-pinned to SHA-256 of `git show bf05422:<path>` (the v0.14.0 commit).
  'skills/role-contracts/ORCHESTRATOR.md': '852e58030cd1cdaaa30b1758ce56656e5dc8169a261503430ea179f6a601af7f',
  # Previous orchestrator-rules.tsv snapshot: a41764d85b4392adcf557389d5d69d84fb8445750cff7bcfe8a1ad4771cd3f99
  'skills/role-contracts/orchestrator-rules.tsv': 'f18817b978caa1e1cb443d2226ba56dfe257aeece15320e92d5d69fed5d7642e',
