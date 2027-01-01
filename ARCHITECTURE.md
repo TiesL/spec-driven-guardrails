@@ -49984,7 +49984,6 @@ version: about 55), evidence script about 6, gate 5 added and 3 removed, one CHA
 bullet. About half of the helper's lines are the private file. Developer small. QA
 medium: two drivers, four cases, two pins, three lines in `Check.run`.
 
-<<<<<<< HEAD
 ### A178 — The temporary-decision panel by default: sort every question first, then convene the panel; the orchestrator's seat never settles a vote below the model floor; every choice is reported (#1188; F67, F68, F69; D231; follows A54; amends A54 D3's floor for one seat) — Planning 2026-12-31
 
 **Status: accepted by the maintainer on 2026-12-31 as D251, as amended by A179**
@@ -50518,7 +50517,7 @@ If the maintainer reverses outcomes on which Product and Architect agreed, take 
 option 4. Then also weigh a preference for another model in the third seat.
 
 **Effort:** on top of A178: Product none extra, QA small, Developer none extra.
-=======
+
 ### A181 — A failed stop in S1095's arm (a) adds the runner's error type and the ledger's `stop` entries to the matrix's problem lines; test side only, closed values only, no verdict changes (#1223; F74; S1095; follows A107's lab and A112's "the lab's failures name themselves") — Planning 2026-12-31
 
 **Fact (read from code, not run).** When a worker or slot thread of `run` raises,
@@ -50918,4 +50917,3 @@ Read at `71457a03a52485e7de9e996ff292c1424425c19f`; line numbers are that commit
 **Violated when:** after the watcher has started, the runner ends by its own choice without `end_run`; a signal to the runner waits for the watcher; a refused run returns with its run directory there although the removal did not fail; `judge_leftovers` waits, retries or exempts anything; S841 or S1109 loses an assertion or a planted leak; or a change is made for a refuted finding.
 
 **Effort:** Developer small (D3 about 10 lines, D6 about 15, the header lines, the CHANGELOG bullet). QA medium (the probes, D2's case, S841's anchor, S1109's lists and one planted leak).
->>>>>>> origin/main
