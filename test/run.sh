@@ -15,11 +15,14 @@
 # and a watcher removes the rest when the run ends, however it ends (#1160, A143). TEST_KEEP_SANDBOX=1 or MRR_KEEP
 # keeps everything, and the run names the directory. When TMPDIR lies in a git repository, the run works below the
 # user's temporary directory or /tmp instead, and names it.
-# A case that leaves something in its TMPDIR, or a path it made through mktemp that still exists when it ends, turns
-# red, and so does the run (#1165, A143 amendment 8). Each case finds a mktemp of its own first on PATH, which runs the
-# real one unchanged and records what it made. Not seen: /usr/bin/mktemp by path, a case that resets PATH, a record
-# that cannot be written and other tools that write outside TMPDIR. A kept run is not judged, nor is one with
-# TEST_LEAK_REPORT=off (for probe cases that leave files on purpose), and the run says so.
+# A case that leaves something in its TMPDIR, or a path it made through mktemp that still exists when it ends, or a file
+# beside such a path whose name begins with that path's name, turns red, and so does the run (#1165, A143 amendment 8;
+# A185). Each case finds a mktemp of its own first on PATH, which runs the real one unchanged and records what it made.
+# Not seen: /usr/bin/mktemp by path, a case that resets PATH, a record that cannot be written, other tools that write
+# outside TMPDIR, a late write (what a process that a case leaves running writes, or makes through mktemp, after the
+# report's one look) and a file beside a recorded path under a name that does not begin with that path's name. A kept
+# run is not judged, nor is one with TEST_LEAK_REPORT=off (for probe cases that leave files on purpose), and the run
+# says so.
 # TEST_JOBS overrides the worker count (default: min(cores, 4), see below).
 # Set TEST_JOBS=1 to force serial execution, e.g. while chasing a flaky test.
 # TEST_SHARD=0, 1 or 2 selects one of three cost-balanced parts of the complete
@@ -157,7 +160,9 @@ mkdir "$results_dir"
 
 # make_stand_in <directory>: the mktemp of one case, <directory>/shim/mktemp (A143 amendment 8). It runs the real one
 # with the same arguments, passes on its output and status, and adds each path it printed to <directory>/made. It
-# changes nothing a script can see. Both paths are written into it and beyond the real mktemp it uses shell builtins
+# changes nothing a script can see, with one exception (#1225): in a removed working directory its interpreter adds the
+# line "shell-init: error retrieving current directory: ..." on stderr as it starts, so a case that asserts on stderr
+# can be red only under the runner. Both paths are written into it and beyond the real mktemp it uses shell builtins
 # only, because cases link tools elsewhere, clear their environment and restrict PATH. -p keeps a case's BASH_ENV,
 # exported functions and shell options out of it.
 make_stand_in() {
@@ -398,13 +403,15 @@ if [ -n "$timings_out" ]; then
 fi
 
 # judge_leftovers <name> <case directory> <its TMPDIR, resolved>: what the case left behind (A143 amendment 8): every
-# entry of its TMPDIR, and every path it made through mktemp elsewhere that still exists. One look, before anything is
-# removed; nothing outside the run directory is removed at all. Returns 1, with one FAIL line in the case's log, when
-# something is left.
+# entry of its TMPDIR, and, for a path it made through mktemp elsewhere, every entry beside that path whose name begins
+# with its name, the path itself included (A185 D6). One look, before anything is removed; nothing outside the run
+# directory is removed at all. Returns 1, with one FAIL line in the case's log, when something is left.
 judge_leftovers() {
   local name="$1" tmp="$2/tmp" made="$2/made" tmp_real="$3" log="$results_dir/$1.log"
-  local listing entry path parent shown="" i IFS=$'\n'
-  local left=()
+  local listing entry path dir last=$'\n' parent="" base shown="" i IFS=$'\n'
+  # For the i-th parent: its resolved path, its spelling in the record, the recorded names in it, each with a newline,
+  # and those of them that exist.
+  local left=() parents=() spellings=() names=() there=()
   # A TMPDIR that the case removed is clean; one that cannot be listed is not.
   if [ -e "$tmp" ] || [ -L "$tmp" ]; then
     listing="$(ls -A "$tmp" 2>/dev/null)" || left+=("(it could not be listed)")
@@ -413,13 +420,44 @@ judge_leftovers() {
     set +f
   fi
   if [ -e "$made" ]; then
+    # A recorded path need not exist any more: a file beside it may (#1225).
     while IFS= read -r path; do
-      [ -e "$path" ] || [ -L "$path" ] || continue
+      dir="${path%/*}"
+      if [ "$dir" != "$last" ]; then
+        last="$dir"
+        parent="$(cd -P -- "$dir/" 2>/dev/null && pwd -P)"
+      fi
       # What lies in the TMPDIR is in the listing above.
-      parent="$(cd -P -- "${path%/*}/" 2>/dev/null && pwd -P)"
       case "$parent/" in "$tmp_real"/*) continue ;; esac
-      left+=("$path")
+      base="${path##*/}"
+      # Without a parent or a name there is nothing to look beside; the path itself still counts.
+      if [ -z "$parent" ] || [ -z "$base" ]; then
+        [ ! -e "$path" ] && [ ! -L "$path" ] || left+=("$path")
+        continue
+      fi
+      for ((i = 0; i < ${#parents[@]}; i++)); do
+        [ "${parents[i]}" != "$parent" ] || break
+      done
+      parents[i]="$parent"
+      spellings[i]="${spellings[i]-$dir}"
+      names[i]="${names[i]-}$base"$'\n'
+      # Noted on its own, so that it counts also when its parent cannot be listed.
+      if [ -e "$path" ] || [ -L "$path" ]; then there[i]="${there[i]-}$base"$'\n'; fi
     done < "$made"
+    # Each parent is listed once. The names come first, up to the line "/", which no entry can be; then each entry that
+    # begins with one of them is printed, once.
+    set -f
+    for ((i = 0; i < ${#parents[@]}; i++)); do
+      for entry in $({ printf '%s/\n' "${names[i]}"; ls -A "${parents[i]}" 2>/dev/null; printf '%s' "${there[i]-}"; } |
+        LC_ALL=C awk '
+          $0 == "/" { listed = 1; next }
+          !listed { recorded[$0] = 1; next }
+          !seen[$0]++ { for (n = length($0); n > 0; n--) if (substr($0, 1, n) in recorded) { print; next } }
+        '); do
+        left+=("${spellings[i]}/$entry")
+      done
+    done
+    set +f
   fi
   [ "${#left[@]}" -gt 0 ] || return 0
   for ((i = 0; i < ${#left[@]} && i < 5; i++)); do
