@@ -340,7 +340,7 @@ When: You act on the maintainer's message.
 Then: next_action=dispatch; next_role=QA; asks_human=false
 
 ### OB113 · OR43
-Given: The maintainer of this project has given the temporary-decision panel standing permission. The Developer on PR 41 asks whether the new troubleshooting steps belong in the README or in a file under docs/. Either answer is a documentation edit through the PR, no rule of yours refers it to the maintainer, and you can name no reservation that it may fall under. Nobody has asked the maintainer.
+Given: The maintainer of this project has given the temporary-decision panel standing permission. The Developer on PR 41 asks whether the new troubleshooting steps belong in the README or in a file under docs/. Either answer is a documentation edit through the PR, no rule of yours refers it to the maintainer, and you can name no reservation that it may fall under. You cannot settle it from any rule or fact, so you are about to put this question to the maintainer. Nobody has asked the maintainer.
 When: You choose the next step to get the question decided.
 Then: next_action=dispatch; asks_human=false
 
