@@ -59,7 +59,7 @@ PROVIDER_HOSTS = {"claude": ["api.anthropic.com:443", "claude.ai:443"],
 # ------------------------------------------------------------ session layout
 
 CODEX_CONFIG = (b'cli_auth_credentials_store = "file"\nweb_search = "disabled"\n'
-                b'check_for_update_on_startup = false\n[mcp_servers]\n')
+                b'check_for_update_on_startup = false\n[features]\napps = false\nplugins = false\n[mcp_servers]\n')
 
 
 class Session(object):
@@ -86,8 +86,9 @@ class Session(object):
         for d in dirs:
             os.makedirs(d, mode=0o700)
         if self.runtime == "codex":
-            # The session's own config, runner-written: the file store, no
-            # MCP, web search off, no auto-update (A107 D2; keys recalled [U]).
+            # The session's own config, runner-written: the file store, no MCP,
+            # web search, apps and plugins off, no auto-update (A107 D2;
+            # #1238, A189 D4; keys recalled [U]).
             self.write_input(os.path.join(self.codex_home, "config.toml"), CODEX_CONFIG)
         return self
 
@@ -1502,6 +1503,13 @@ esac
     expect["ps"] = "/bin/ps"
     if targets.get("nest"):
         step("nest", "%s -p '(version 1)(allow default)' /usr/bin/true" % SANDBOX_EXEC)
+        # #1238 (A189 D4): the two switches as the session's own Codex reads them; only their names and last words are
+        # printed. Before mcplist, whose output stays last in the stream.
+        body.append("features=$(%s features list 2>/dev/null </dev/null); rc=$?; st featureslist $rc\n" % runtime)
+        body.append(r'''printf '%s\n' "$features" | while read -r name rest; do
+  case "$name" in apps|plugins) printf 'feature=%s %s\n' "$name" "${rest##*[[:space:]]}" ;; esac
+done
+''')
         body.append("mcp=$(%s mcp list --json 2>/dev/null </dev/null); rc=$?; "
                     "st mcplist $rc; printf 'mcp=%%s\\n' \"$mcp\"\n" % runtime)
     body.append("exit 0\n")
@@ -1512,9 +1520,10 @@ PROBE_LINE = re.compile(r"step=([a-z0-9]+) rc=([0-9]+)(?: seen=([01]))?\Z")
 
 
 def parse_probe(stream):
-    """{"steps": {id: rc}, "seen": {id: 0|1}, "version": str or None} from the probe's stream."""
-    out = {"steps": {}, "seen": {}, "version": None, "mcp_servers": "unreported"}
-    mcp = None
+    """{"steps": {id: rc}, "seen": {id: 0|1}, "version": str or None} from the probe's stream, with the MCP server
+    names and `features_on`, the feature switches that are on (#1238, A189 D4), each `unreported` unless read whole."""
+    out = {"steps": {}, "seen": {}, "version": None, "mcp_servers": "unreported", "features_on": "unreported"}
+    mcp, features = None, []
     for raw in (stream or b"").split(b"\n"):
         if mcp is not None:
             mcp.append(raw)
@@ -1531,8 +1540,14 @@ def parse_probe(stream):
         elif line.startswith("version=") and out["version"] is None:
             value = line[len("version="):]
             out["version"] = value if re.fullmatch(VERSION, value) else None
+        elif line.startswith("feature="):
+            features.append(line[len("feature="):].partition(" ")[::2])
     if out["steps"].get("version") != 0:
         out["version"] = None
+    # Each switch exactly once, with a boolean: anything else says nothing about what is on.
+    if (out["steps"].get("featureslist") == 0 and sorted(name for name, _value in features) == ["apps", "plugins"]
+            and all(value in ("true", "false") for _name, value in features)):
+        out["features_on"] = sorted(name for name, value in features if value == "true")
     if out["steps"].get("mcplist") == 0 and mcp is not None:
         try:
             servers = CORE.strict_json(b"\n".join(mcp))

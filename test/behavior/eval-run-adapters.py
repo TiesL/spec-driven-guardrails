@@ -1070,9 +1070,15 @@ def rollout_model(codex_home):
 class CodexAdapter(object):
     """`codex exec --json` (B2; recalled flags, [U] until #1035's first live preflight). B6 decides Codex's own sandbox:
     `--sandbox read-only` and template `codex-exec/1` when the probe showed that it nests inside the outer profile;
-    otherwise `--sandbox danger-full-access` and `codex-exec-outer/1`, the outer profile being the boundary (D2)."""
+    otherwise `--sandbox danger-full-access` and `codex-exec-outer/1`, the outer profile being the boundary (D2).
+
+    #1238 (A189 D5): an item of any type outside `HARMLESS_ITEMS` in the stream, in whatever item event, appends one
+    `{"item": <term>}` event per term and attempt, with a closed term and no text of the item."""
 
     TEMPLATES = {"nests": ("codex-exec/1", "read-only"), "off": ("codex-exec-outer/1", "danger-full-access")}
+    # A list of harmless types, not of bad ones: how each connector or plugin call is written is not established.
+    HARMLESS_ITEMS = ("agent_message", "reasoning", "command_execution", "todo_list", "error")
+    TOOL_TERMS = {"mcp_tool_call": "mcp-tool-call", "web_search": "web-search", "file_change": "file-change"}
 
     def __init__(self, runtime_argv, runner, codex_sandbox="off"):
         self.runtime_argv, self.runner = list(runtime_argv), runner
@@ -1094,6 +1100,16 @@ class CodexAdapter(object):
             return timed_out
         last = turn = None  # the last agent message, and the last event that ended or failed a turn
         item_types = set()
+        terms = set()
+
+        def tool_item(term):  # at first sight, so that a later fault of the parse keeps it
+            if term not in terms:
+                terms.add(term)
+                attempt.events.append({"item": term})
+
+        # Bytes counted between the kept stream and the tail window were never parsed (`stream_lines`).
+        if attempt.stream_bytes - len(attempt.stream) > len(attempt.tail):
+            tool_item("unread")
         lines, attempt.tail = stream_lines(attempt), b""
         for line in lines:
             try:
@@ -1105,7 +1121,10 @@ class CodexAdapter(object):
             item = event.get("item") or {}
             if item or str(event.get("type", "")).startswith("item."):
                 item_type = item.get("type") if isinstance(item, dict) else None
-                item_types.add(item_type if isinstance(item_type, str) else "unreported")
+                item_type = item_type if isinstance(item_type, str) else "unreported"
+                item_types.add(item_type)
+                if item_type not in self.HARMLESS_ITEMS:
+                    tool_item(self.TOOL_TERMS.get(item_type, "other-item"))
                 if not isinstance(item, dict):
                     continue
             if event.get("type") == "session.configured" or "model" in event and not item:
@@ -1148,8 +1167,10 @@ class CodexAdapter(object):
                 if model:
                     attempt.reported["model"] = model
             attempt.report = runtime_report(
-                model, sorted(item_types), launch.extra.get("mcp_servers", "unreported"), [],
-                {"model": model_source, "tools": "stream", "mcp_servers": "probe/mcp-list", "plugins": "inventory"})
+                model, sorted(item_types), launch.extra.get("mcp_servers", "unreported"),
+                launch.extra.get("plugins", "unreported"),
+                {"model": model_source, "tools": "stream", "mcp_servers": "probe/mcp-list",
+                 "plugins": "probe/features-list"})
         return timed_out
 
 

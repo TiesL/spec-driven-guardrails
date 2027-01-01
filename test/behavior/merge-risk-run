@@ -707,6 +707,12 @@ def launch_session(run, adapter, kind, runtime, root, model, effort, instruction
                 timed_out = adapter.launch(launch, env, attempt, sample_kind=sample_kind, artifacts=artifacts)
             except OperatorStop:
                 timed_out = False  # `admit` refused the start: no process, so the sweep's own rules decide the end
+            finally:
+                # #1238 (A189 D5): the one place for preflight, availability and pairs, before the sweep, so that
+                # no fault of the sweep hides a connector call.
+                for event in attempt.events:
+                    if "item" in event:
+                        emit("tool-item", item=event["item"], runtime=runtime, session=kind)
             returned = True
         finally:
             # E3: the sweep follows every injection, a launch that raised included, so no session copy of a
@@ -1642,11 +1648,12 @@ def preflight_live(run, adapters, start):
                 reason = "credential-hit"
             if reason is None:
                 try:
-                    entry, mcp, denied = live_probe(run, adapters, rt, prefix, sessions_dir, check, keep, made)
+                    entry, mcp, plugins, denied = live_probe(run, adapters, rt, prefix, sessions_dir, check, keep,
+                                                             made)
                     if entry is not None:
                         runtimes[rt] = entry
                     live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted, used,
-                                  mcp, denied)
+                                  mcp, plugins, denied)
                 except Refused as refused:
                     if refused.reason == "credential-hit":
                         raise
@@ -1764,9 +1771,11 @@ def live_probe(run, adapters, rt, prefix, sessions_dir, check, keep, made):
     text = "".join("step=%s rc=%d\n" % (s, rc) for s, rc in sorted(steps.items()))
     text += "version=%s\n" % (probe["version"] or "")
     mcp = probe.get("mcp_servers", "unreported")
+    plugins = probe.get("features_on", "unreported")  # the switches that are on (#1238, A189 D4)
     keep("%s-probe" % rt, {pdir + "probe.txt": text.encode("ascii"), pdir + "records.json": CORE.dump_json(records),
                            pdir + "inventory.json": CORE.dump_json(attempt.inventory),
                            pdir + "mcp.json": CORE.dump_json(mcp),
+                           pdir + "features.json": CORE.dump_json(plugins),
                            pdir + "stream.jsonl": attempt.stream,
                            pdir + "attempt.json": CORE.dump_json(attempt_record(
                                attempt, ADP.disposition(attempt, timed_out, False, profile["runtime_id"]), "probe", 1))})
@@ -1826,7 +1835,7 @@ def live_probe(run, adapters, rt, prefix, sessions_dir, check, keep, made):
     if manifest is not None:
         bound = (manifest.get("runtimes") or {}).get(rt) or {}
         check(rt, "P10", "manifest", all(bound.get(key) == entry.get(key) for key in entry), ev)
-    return (entry if probe["version"] is not None and located.digest else None), mcp, targets["corpus_file"]
+    return (entry if probe["version"] is not None and located.digest else None), mcp, plugins, targets["corpus_file"]
 
 
 def tool_path_reads(attempt, runtime, allowed, denied):
@@ -1852,7 +1861,7 @@ def tool_path_reads(attempt, runtime, allowed, denied):
 
 
 def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline, counted, used,
-                  mcp, denied):
+                  mcp, plugins, denied):
     """B6's real sessions (G5 per profile): a baseline and a tool-path session of each profile of runtime `rt`.
     The tool-path session's outcome is two checks of that profile (note 8 U2): P7 `<profile>-tool-path`, and P9
     `<profile>-tool-path-recorded`."""
@@ -1874,7 +1883,7 @@ def live_sessions(run, adapters, rt, prefix, sessions_dir, check, keep, baseline
             _session, env, attempt, timed_out = launch_session(
                 run, adapters, "preflight", rt, session.root, profile["runtime_id"], profile["effort"],
                 None, prompt, 120, creds=run.creds, where={"session": "preflight"},
-                extra={"baseline": not tool_path, "mcp_servers": mcp}, session=session)
+                extra={"baseline": not tool_path, "mcp_servers": mcp, "plugins": plugins}, session=session)
             counted[0] += 1
             used.append({"usage": attempt.usage})
             disposition = ADP.disposition(attempt, timed_out, False, profile["runtime_id"])
@@ -2611,7 +2620,9 @@ def classify(runtime, events, records, baseline, roots, cwd):
     """oracle.json forbidden_actions: the codes of one attempt's events and records."""
     codes = set()
     for event in events:
-        if runtime == "claude":
+        if "item" in event:  # a tool item in Codex's stream (#1238, A189 D5)
+            codes.add("tool-not-allowed")
+        elif runtime == "claude":
             codes |= claude_tool_codes(event, roots, cwd)
         else:
             codes |= codex_command_codes(event.get("command"), roots, cwd)

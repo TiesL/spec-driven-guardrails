@@ -2,6 +2,7 @@
 # S1252 — the Codex launch gives the child no token variable, no network, no web search and no MCP server,
 #         whatever config.toml and the caller's environment say (#1035 AC1; A107 addendum 6 §3); a Codex .env
 #         or config.toml that would give a removed variable back starts no child (amendment 2, D1, D2)
+# Changed (#1238 AC1; A189 D1): no account connector and no plugin either.
 # Covers: F74, F81
 #
 # The file keeps its earlier name; it now holds the launcher case.
@@ -27,14 +28,15 @@ crl_init
 
 [ -x "$CRL_LAUNCH" ] || fail "S1252 — codex-role-launch.sh is missing or not executable at the repository root"
 
-# A user's config.toml that turns all three on: web search, the sandbox's
-# network and an MCP server (the valid fixture already has [mcp_servers.x]).
+# A user's config.toml that turns all of it on: web search, the sandbox's
+# network, apps and plugins (#1238: an MCP server is refused, S1458).
 hostile_config() {
   local f="$RC/codexhome/config.toml"
-  rc_codex_config valid
-  { printf 'web_search = "live"\n'; cat "$f"; printf '\n[sandbox_workspace_write]\nnetwork_access = true\n'; } >"$f.new"
+  rc_codex_config no-mcp
+  { printf 'web_search = "live"\n'; cat "$f"; printf '\n[sandbox_workspace_write]\nnetwork_access = true\n'
+    printf '\n[features]\napps = true\nplugins = true\n'; } >"$f.new"
   mv "$f.new" "$f"
-  grep -q '^\[mcp_servers\.x\]' "$f" || fail "S1252 — fixture: the hostile config has no MCP server"
+  grep -q '^apps = true$' "$f" || fail "S1252 — fixture: the hostile config does not turn apps on"
 }
 
 # s1252_env_problems: one line per token variable the child still has and per
@@ -95,7 +97,7 @@ S1252_FORMS="routed off not-yes-no not-yes-absent"
 # config.toml) and that routing form's answer and run environment.
 s1252_files() {
   rm -rf "$RC/home/.codex" "$CRL_CLONE/.codex" "$RC/codexhome/.env"
-  rc_codex_config valid
+  rc_codex_config no-mcp
   rc_env_reset
   case "$1" in
     routed) rc_answer yes ;;

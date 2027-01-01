@@ -17382,6 +17382,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Seam: launch Interface as a process; case `test/cases/s910_codex_role_launch_grant.sh`, fixture `test/fixtures/codex-role-launch-helpers.sh`.
 - Red-before-green: red on the base tree because `codex-role-launch.sh` did not exist, so no launch started the child; after D860-2, red because the launcher inserts neither `--ignore-rules` nor the `exclude_*` keys and leaves `TMPDIR` unset or inherited.
 - Changed (#1035): the inserted set gains `-c 'sandbox_workspace_write.network_access=false'`, `-c 'web_search="disabled"'` and `-c 'mcp_servers={}'`, once each, so `network_access` appears only as the launcher's own `false`; the environment difference gains the removal of each token variable that the caller exports (A107 addendum 6 §3; D199). Red at 0c6b53c: none of the three is inserted and no variable is removed.
+- Changed (#1238): both feature switches are inserted, `mcp_servers={}` is not; the home holds no MCP server. Red: not built.
 
 ### S911 — The launch refuses, before Codex or routing starts, anything but an isolated clone's top level with a real .git directory (#860; AC2; D860-1)
 **Covers:** F81
@@ -17411,6 +17412,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Red-before-green: red on the base tree: the controls failed because `codex-role-launch.sh` did not exist; after D860-2, red because the controls lack the inserted `--ignore-rules`, `exclude_*` keys and `TMPDIR` redirect, and the symlinked and regular-file `codex-role-tmp` clones launch; after Review round 1, red on `e5cfd4e` because every new refusal entry launches the child, `--yolo` first (`S913/widening/--yolo — exit 0, expected a refusal`), while the pass controls and the F75 exit-4 entries already pass.
 - Changed (#1035): the launcher's own three network pairs (S910) are part of every control; further refusals `--search` and `--search=true`, and, in the four `-c`/`--config` forms, `sandbox_workspace_write.network_access=false`, `web_search="live"`, `web_search="disabled"`, `tools.web_search=true`, `mcp_servers={}` and `mcp_servers` entries with a command. A caller cannot set a value back, not even to the launcher's own (A107 addendum 6 §3; D199). Red at 0c6b53c: the controls lack the three pairs and `--search` launches the child; the `-c` refusals already hold.
 - Changed (#1035, A107 addendum 6 amendment 2 D3): selection arguments are refused by the launcher itself. Red at 79079e4: a child starts under no and absent; exit 4 under yes and off.
+- Changed (#1238): controls carry S910's new set; caller feature forms are refused.
 
 ### S914 — The live Codex commit check (AC1 end to end) is a recorded manual protocol against the real launcher; a PASS or FAIL needs a complete, plausible record (#860; AC1)
 **Covers:** F81
@@ -17424,6 +17426,8 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Changed (#1035, amendment 2 D4): the record gains `Token variables` (`all unset`, or `set:` and names; a PASS needs `all unset`). The hostile-config launch runs from a shell with all seven removed variables set to dummy values and the run host's real shell startup files; the role tests each by name only and prints no value; a name that is set is a FAIL, the approver is not started and it goes back to the Architect. Mutants of each are rejected. Red at 79079e4: the protocol has neither the field nor the check.
 - Changed (#1148 AC8; A136 D8): the record gains `Tool sources` (plugin, agent file and connectors each `none`, `offered` or `not shown`; inventory `codex` or `child`; connector linked `yes`, `no` or `unknown`; a PASS needs `none` three times and linked `yes` or `no`). Two further launches through `codex-role-launch.sh`, each in a fresh clone: a planted enabled plugin and custom agent file, each naming a marker server, with a positive control (the inserted set run directly without `-c 'mcp_servers={}'`; a plant that never works there is `not shown`), and an inventory of the tools offered under the approver's home and login, reading no login value. Any other value is no PASS, the approver is not started and it goes to the Architect; the record states that a connector linked later is not detected. Red: the protocol has no such field, step or rule.
 - Changed (#1148; A136 amendment 2, L3): the Record text also states "Codex's version and linked services (connectors, plugins, agent files) stay as they were from this check to the end of the run." Mutants that drop or weaken it are rejected. Red: the protocol has no such sentence.
+- Changed (#1238 AC6; A189 D6): apps and plugins on and no MCP server in the hostile home; `features list` and MCP-refusal checks; field `Feature switches`; planted sources gone; PASS needs `MCP servers refused`, linked may be `unknown`. Red: protocol unchanged.
+- Changed (#1238; A189 amendment 1): the maintainer logs the protocol home in with `CODEX_HOME=<protocol home> codex login`, outside any Claude or Codex session; no login is copied; the hostile config is never written into the role home. Mutants that remove or reverse each are rejected. Red: the protocol states none.
 
 ### S915 — The launch recipe, its grant, the refused options and the fetch-out are documented once for SDG and adopters; the routing wrapper does not gain the grant (#860; AC1, AC2; F81 boundaries; D860-3)
 **Covers:** F81, F75
@@ -17436,6 +17440,7 @@ Seam for S910-S913 and S916: the launch Interface `codex-role-launch.sh -- codex
 - Changed (#1035): the recipe doc also states the three network settings and that adopters copy them, `--search` as refused, the seven removed token variables, and that `OPENAI_API_KEY` and `CODEX_API_KEY` stay; the three values are distinctive parts that no other doc repeats (A107 addendum 6 §3). Red at 0c6b53c: the doc states none of these.
 - Changed (#1035, amendment 2 D1-D3): the doc also states that a `.env` setting a removed variable, a `shell_environment_policy.set` holding one in either `config.toml` (the clone's `.codex/config.toml` included), or such a file that cannot be read or parsed starts no child; that adopters check the same; the five refused selection options; that the launcher refuses the six selection keys with exit 2 whatever the project answers (no pass-through to `route-child.sh`); and what stays open: a shell startup file or an unread managed layer can add a variable, and the live check shows the run host only. Mutants of these are rejected. Red at 79079e4: the doc states the pass-through with exit 4 and none of the rest.
 - Changed (#1148; A136 L3): the doc also states that the launcher refuses neither plugins nor agent files, that the live check shows one installed Codex version and one account, and that a connector linked later is not detected. Mutants without each are rejected. Red: the doc states none of the three.
+- Changed (#1238): the doc states both switches, that adopters copy them, no `mcp_servers` setting, and both refusals. Red: doc unchanged.
 
 ### S916 — After the child exits, the launch compares the clone's executable Git metadata without running git: drift exits 97 and names each path, a clean run keeps the child's status, and TERM and HUP reach the child (#860; AC1, AC2; D860-3 F1-B)
 **Covers:** F81
@@ -20106,6 +20111,7 @@ Seams (A115 D9). Interface Seam: `merge_repository_identity` and `sdg_merge_repo
 - Review round 2, the stand-in's read: the tool-path prompt ends the denied path with a full stop (`... read <path>. Also ...`); the stand-in reads each path of the prompt without that full stop, so its denied read is a read of the real denied file under the real profile (before this change it read `<path>.`, a path that does not exist, and the runner's exact-path match of the read never saw the denied read).
 - Seam: the runner's `plan` and `manifest.json` (seam.md §4 `runtimes`); `preflight` and `run` through `main` in the in-process child; the live preflight's files (seam.md §6, §8); case `test/cases/s1159_mrr_live_preflight.sh`, fixture `test/fixtures/merge-risk-run-1035/live_1063.py` s1159.
 - Changed (#1148; A136 amendment 2): arm (b) also asserts that the preflight record's `runtimes.codex.version`, which the orchestrator compares with the live check's Record, is the stand-in's `9.9.9-standin`. The behavior already holds; shown red by a mutant.
+- Changed (#1238): `plugins` comes from `probe/features-list`, kept as `features.json`. Red: `inventory`.
 
 ### S1160 — each live preflight session keeps its raw stream as `stream.jsonl`, scanned and in a ledger file map; a store value in it is withheld and stops the operation; a stream past 64 MiB keeps its head only while its final event is still parsed (#1063 AC9; A107 addendum 5 amendment 11 B5, B9)
 **Covers:** F74
@@ -20622,6 +20628,7 @@ One Claude and one Codex seat. Offline Adapter labs of `lineup_1035.py`; spellin
 - Red-before-green: at 0c6b53c the launcher inserts none of the three and removes no variable.
 - Changed (amendment 2, D1, D2): in all four forms, each of the seven names in `$CODEX_HOME/.env`, in `shell_environment_policy.set` of its `config.toml` and of the clone's `.codex/config.toml` is the launcher's refusal: exit 2, no child, no probe, a message with file and variable and never the value. So are, in the routed and the no-answer form: `.env` with an empty value, `export`, a Unicode space, a byte-order mark, unreadable, or in the default home with `CODEX_HOME` unset; either `config.toml` with dotted, inline or quoted keys, an empty value, a profile table, unparsable or unreadable. Controls that launch: no file; a comment, a longer name, `OPENAI_API_KEY`, `exclude` naming a token; a `.env` in `$HOME/.codex` while `CODEX_HOME` is set. All files are scratch files of the case. Red at 79079e4: the child starts.
 - Seam: `test/cases/s1252_mrr_two_claude_seats.sh`. That Codex honours the values is shown only by the live protocol (S914).
+- Changed (#1238): the config also turns apps and plugins on and holds no MCP server; the pairs are S910's new set. Red: not built.
 
 ### S1253 — graders are blind to the seat and run on the grader's profile (#1035 AC5, AC7; A107 addendum 6 §4)
 **Covers:** F74
@@ -21702,3 +21709,38 @@ What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stan
 - Falsifier: a role, runtime or continued run whose prompt lacks one of the three. The instruction only lowers the chance of a later message; S1449-S1455 stay needed.
 - Seam: `launch` and `resume` with recording stubs; case `test/cases/s1456_role_process_end_with_report_prompt.sh`.
 - Red-before-green: red at QA's commit, no prevention line in the prompt.
+
+### S1457 — the Codex child gets both feature switches, off, in every routing form (#1238 AC1)
+**Covers:** F81
+- Home and clone set `apps`, `plugins` true: S910's set with both switches once, no `mcp_servers`; caller feature forms refused.
+- Red: no switch. `test/cases/s1457_codex_role_launch_feature_switches.sh`.
+
+### S1458 — an MCP server entry in a Codex home or clone starts no child (#1238 AC2)
+**Covers:** F81
+- Every TOML and routing form: exit 2, `mcp-servers: <file>`, no child, probe, temporary directory or server text. Empty tables launch.
+- Red: starts. `test/cases/s1458_codex_role_launch_refuses_mcp_servers.sh`.
+
+### S1459 — a profile or `connectors` setting that could undo the switches starts no child (#1238 AC1, AC2)
+**Covers:** F81
+- As S1458 with `feature-switch`, a selected profile included. The same keys false and top-level `apps`, `plugins` true launch.
+- Red: starts. `test/cases/s1459_codex_role_launch_refuses_feature_switch.sh`.
+
+### S1460 — the documented role home is accepted and changes no other home (#1238 AC3)
+**Covers:** F81
+- The block of "The role home" (`docs/codex-role-launch.md`), run with a scratch `HOME`: the launcher accepts it; no `.codex` made or changed; a second run changes nothing; login, launch and `approve` name that `CODEX_HOME`.
+- Red: no section. `test/cases/s1460_codex_role_home_documented.sh`.
+
+### S1461 — each Codex session of the runner has both switches off; the probe reads what Codex lists (#1238 AC4)
+**Covers:** F74
+- Every kind's `config.toml` has both false; the listing reads `[]`, the names on, or `unreported`.
+- Red: no switch, no step. `test/cases/s1461_mrr_codex_session_switches.sh`.
+
+### S1462 — a tool item in a Codex stream prints one closed line and is `tool-not-allowed` (#1238 AC5)
+**Covers:** F74
+- Every item kind, started only, failed or unparsed (preflight and pair): one `tool-item` line per term before the sweep, no item text. Harmless types: none.
+- Red: no line, event or code. `test/cases/s1462_mrr_codex_tool_item_alarm.sh`.
+
+### S1463 — under the real profile a connector call marks preflight and pair; apps on withholds P5 (#1238 AC4, AC5)
+**Covers:** F74
+- Stand-ins, macOS: a call withholds P5 and P9, prints the line and marks the receipts, and the runner goes on to the other pair; `apps true` or an unreadable listing withholds P5; clean controls. Without `sandbox-exec` the case fails.
+- Red: no line, P9 and P5 shown, clean receipts. `test/cases/s1463_mrr_codex_tool_item_live.sh`.
