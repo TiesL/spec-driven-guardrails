@@ -83,8 +83,14 @@ def check(cond, msg):
 
 
 def sh(args, cwd=None, env=None):
-    return subprocess.run(args, cwd=cwd, env=env, check=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE).stdout.decode().strip()
+    try:
+        return subprocess.run(args, cwd=cwd, env=env, check=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE).stdout.decode().strip()
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write("sh: command failed: %s\n%s\n" % (
+            " ".join(str(a) for a in args),
+            (error.stderr or b"").decode("utf-8", errors="replace").rstrip("\n")))
+        raise
 
 
 def write(path, text, mode=0o644):
