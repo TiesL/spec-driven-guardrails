@@ -16,6 +16,11 @@ point.
 - #1223: When S1095's check of a stopped run, or its setup on that run's ledger,
   fails, the case now also prints the runner's error type and the ledger's `stop`
   entries. Test-only; nothing changes for adopters.
+- #1231, #1225: `test/run.sh` now waits for its background cleanup also when it
+  refuses a run itself, so its run directory is gone when it returns. Its leak
+  report also counts a file beside a `mktemp` path whose name begins with that
+  path's name, and the script's comments name what the report still does not see.
+  Test-only; nothing changes for adopters.
 
 ## v0.15.0 — Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. (2026-12-31)
 
