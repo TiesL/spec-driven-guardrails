@@ -50311,3 +50311,75 @@ fixture or record changes for this arm, and decisions 1-5, the order and the own
 note are contradicted: there is no registration form to try and no refusal to report as a
 finding. Recommended to Product. AC1-AC3 and AC5-AC9: none contradicted or narrowed; AC7's
 pair-only invariant stays "kept".
+
+### A185 — The runner waits for its watcher at every end it chooses itself, not only the normal one, so a refused run returns with its files gone and a signal still ends it at once; a file beside a recorded path is counted, and a write after the report's one look is named as not seen (#1231 AC1-AC6; #1225 AC1-AC7; F1, F117; S841, S839, S1109; amends A143 amendment 2 E3 and amendment 8) — Planning 2027-01-01
+
+Read at `71457a03a52485e7de9e996ff292c1424425c19f`; line numbers are that commit's. Design only: nothing was built or run. (recalled) marks platform knowledge that was not run here. No change below is built before its probe has confirmed the case for it.
+
+**The gap the design answers.** A143 E3 lets the runner wait for its watcher at the normal end only (`test/run.sh:605-609`), so that a signal to the runner alone ends it at once. The runner's own refusals after the watcher has started end with a plain `exit 1` and so count as "any other end": the unreachable stand-in (`:196`), an unsafe case name (`:213`), a bad timing file (`:227-241`), a failed shard union (`:292`) and an empty shard (`:303`). Each can return while its run directory is still there. S841 and S839 end right after such a run, and the leak report looks once. Whether this made the CI leftover is not known.
+
+**D1. Probes (QA).** Every planted fault lies in a scratch copy or a planted case. None is committed, except D2's case. No probe touches `judge_leftovers`. A scratch copy needs only `test/*.sh`, `lib/*.sh`, `test/fixtures/runner829.sh` and the case files that are run.
+
+| Hypothesis | Seam and probe | Kept if | Refuted if |
+|---|---|---|---|
+| H1, the cleaner is late | The stand-in `rm` that the scratch copy's `runner829.sh` writes sleeps 10 s for an argument whose last part is `sdg-test.*`, and for no other (a worker also removes `sdg-test.*/c.*`). It logs each such call and its end to a file at an absolute path outside the case's `TMPDIR` and sandbox. Then `bash test/run.sh s841` | red in every run, S841's own assertions pass, the `FAIL:` line names the entries of the drop and double runs | green |
+| H2, the cleaner's `rm` is gone before it runs | By hand, a drop-variant copy of the runner with its own `TMPDIR` and, first on `PATH`, an `rm` that for such an argument removes itself and exits 1, and otherwise runs `/bin/rm` | the run directory is still there 10 s after the runner returned | it is gone |
+| H3, a process left behind holds the watcher's pipe | By hand, the same drop variant with no planted fault | the directory is still there after 10 s; `lsof` on `<run directory>/alive` names the holder | it is gone |
+| H4, the leftover is the control run's | No run of its own: H1's failure line and `control.out` | the control run's entry is listed, or `could not be removed` appears | neither |
+
+- The same commands without the sleep are H1's control and must be green.
+- H1 red in every run proves the **mechanism**: a late cleaner can make this failure. It does not prove that it did so in CI run 52975374327. The log cannot separate H1 to H4, and the record says so.
+- H2's probe shows what follows when the tool is gone, not that the narrow window between lookup and start was hit. A result on macOS alone is recorded as macOS only.
+- H4 refuted by H1's run refutes slowness as its route, not a single failed removal on a CI machine.
+- #1231 AC6: H1's copy, running `s839`. Its last refused runs are the `bad_*` ones.
+
+**D2. The regression test of #1231 AC2 is H1's condition as a case of its own** (scenario and ID are QA's). It builds `runner829_fixture`, replaces that fixture copy's `bin/rm` with one that sleeps at least 5 s before it removes a run directory, gives the nested runs a `TMPDIR` of the case's own, and makes one refused run for each of the five sites above. For each it asserts the refusal and that, when the runner has returned, that `TMPDIR` holds no `sdg-test.*`. It is red at the base because the watcher is still waiting, and red again without D3. It removes no run directory itself. `runner829.sh`, S839 and S841's assertions stay. H2 gets an arm with D1's self-removing `rm` only if H2 is kept.
+
+**D3. H1: one place for the runner's own end.** A function, `end_run <status>`, defined right after the watcher starts, does what `:605-610` does today: without keep it closes descriptor 8, waits for the watcher and names a directory that is still there; then it exits with the status. After the watcher has started, the runner ends by its own choice only through it: at the five sites above and at the last line. `:292` becomes `verify_shard_union || end_run 1`.
+
+- **Signals.** The runner still traps nothing. A signal at any point ends it as today, also during this wait, as during the normal end's wait. The watcher ignores it and removes the directory.
+- **The wait is bounded** as at the normal end: at a refusal only the runner holds descriptor 8 (by reading; H3 tests it), and nothing large exists yet.
+- **One remover.** The watcher still does the removal and still calls `rm` through `PATH`.
+- **S841's anchor (QA).** S841 puts its mutation before the exact line `verify_shard_union || exit 1`. QA widens that pattern to match either ending, before the Developer's change. No assertion changes, and a pattern that matches nothing already turns S841 red.
+- S1109's blind arm polls for up to 30 s for the refused run's directory. The poll stays; only its comment that a refused run does not wait goes out of date.
+- **If H1 is refuted,** D3 does not apply.
+
+**H2, only if kept:** in the watcher's retry loop, `hash -r` before `remove_tree`, so that a retry looks `rm` up on `PATH` again (bash otherwise keeps the remembered path; recalled). With D3, a caller that waits for the runner can no longer remove the tool under the watcher; this line covers a signalled run.
+
+**H3, only if kept:** the process that holds the pipe is started with `8>&-`, as cases are (`:448`). No time limit on the wait. H3 is judged before D3 is built, because with a holder D3 would turn a leftover into a hang.
+
+**H4, only if kept:** no fix is designed, because no mechanism is known. It returns to the Architect with the output. The watcher's messages go to `/dev/null`, so a failed removal gives no reason today.
+
+**Rejected.** An `EXIT` trap that waits: bash also runs it on a fatal signal, and trapping the signals would hold them until the foreground command ends. A wait in the fixture or the cases: each caller of a refused run would need it. A removal by the runner itself before `exit`: a second removal route. Starting the watcher after the refusals: files made before it would stay after a signal. A delay, retry or exemption in the report: forbidden by #1231 AC4.
+
+**D4. S839 is fixed by the same change. It does not split.** Its early ends are at `:241`, one of D3's sites; its invalid-selector runs end before any file is made. If S839 is green under H1's condition at the base, its case gets no change either way.
+
+**D5. `late-writer-not-seen`, only if confirmed: name it, do not catch it.** What a process that a case leaves running writes, or makes through `mktemp`, after the report's one look is not seen. A second look at the run's end would catch only what happens to land before the run ends, so its verdict would depend on how long the other cases took. Catching all of it means waiting for, or finding, the process: a delay in the report (#1231 AC4), and against S1069 and A100. What lands before the run ends is removed with the run directory, so what is lost is the witness, not disk.
+
+- It is named in: this record, which is the amendment of A143 amendment 8's "none found" for C1; the "Not seen" list in the header of `test/run.sh` (Developer); S1109's "Not asserted" list and the case's header comment (QA). No code changes.
+
+**D6. `mktemp-sibling-not-seen`, only if confirmed: catch it.** In `judge_leftovers`, for a recorded path outside the case's `TMPDIR`, a leftover is every existing entry beside it whose name begins with the recorded name, the recorded path included.
+
+- The recorded path need not exist any more. Its own existence test stays, so a parent that cannot be listed loses nothing that is seen today. Each path is named once, and nothing outside the run directory is removed.
+- The system temporary directory can hold many entries: list each distinct parent once per case, not once per recorded path.
+- Names made by `mktemp` are random, so a match is the case's own. A template without `X` could match a stranger's file; that red names the path.
+- Still not seen, and added to the header's list and S1109's: a file beside a recorded path under a name that does not begin with it.
+- QA plants `"$f.err"` with `$f` removed, red on macOS, beside the existing controls, which all stay. A case that turns red through this is fixed in the case; a cause in a production script goes to the maintainer (A143 amendment 8).
+
+**D7. `stand-in-stderr-removed-cwd` needs a decision if AC3 shows bash's start-up line.** The finding's own evidence is that bash prints `shell-init: error retrieving current directory` as it starts. That is before the stand-in's first line, so no change to its body removes it (recalled). Other shells do the same (recalled: bash as `sh`, and dash, call `getcwd` at start), and another interpreter would bring its own messages into the witness (Perl warns about locales, recalled).
+
+- Recommended, and it needs Product's decision because #1225 AC4 has no "name it" route: keep the stand-in, and name in its comment block that in a removed working directory it adds the interpreter's line on stderr. It can only cause a false red, and no instance is known. This also narrows A143 amendment 8's "changes nothing a script can see".
+- If Product keeps AC4 as written, this returns to the Architect before any change to the stand-in.
+- If the difference lies in the body's own output or status, it is an ordinary `code` fix with no design decision.
+
+**AC consistency.** Differences for Product are recommendations, not amendments.
+
+- #1231 AC2: D2 applies AC1's condition but judges the directory at the runner's return, which is earlier and stricter than the case's end, not through a `FAIL:` line.
+- #1231 AC1 and AC3 to AC6: none. AC3 holds where the removal itself succeeds; a removal that fails is a real leftover and stays red.
+- #1225 AC2 and AC6, "the design (A143)": met by this record; A143's text is not edited.
+- #1225 AC4: cannot be met by the current stand-in if AC3 shows the start-up line (D7).
+- #1225 AC1, AC3, AC5 and AC7: none.
+
+**Violated when:** after the watcher has started, the runner ends by its own choice without `end_run`; a signal to the runner waits for the watcher; a refused run returns with its run directory there although the removal did not fail; `judge_leftovers` waits, retries or exempts anything; S841 or S1109 loses an assertion or a planted leak; or a change is made for a refuted finding.
+
+**Effort:** Developer small (D3 about 10 lines, D6 about 15, the header lines, the CHANGELOG bullet). QA medium (the probes, D2's case, S841's anchor, S1109's lists and one planted leak).

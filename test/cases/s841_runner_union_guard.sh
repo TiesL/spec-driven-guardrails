@@ -23,7 +23,7 @@ for variant in drop double; do
     mutation='shard_0+=("${shard_0[0]}")'
   fi
   awk -v mutation="$mutation" '
-    /^verify_shard_union \|\| exit 1$/ { print "  " mutation }
+    /^verify_shard_union \|\| (exit|end_run) 1$/ { print "  " mutation }
     { print }
   ' "$original" > "$RUNNER829_DIR/test/run.sh"
   runner829_run "$variant" unset
