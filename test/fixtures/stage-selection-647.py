@@ -72,7 +72,9 @@ SNAPSHOTS = {'lib/markdown.sh': '4fa016febf33b7e972ccc64a154249863424972ff04e383
  # Previous stamp snapshot: 3e233b37abf1131a44276d751e67a51649e465d520ec9999fb2a3635799c81e6
  # Previous stamp snapshot: ce6315f386d98f4ba0171b700a9e3b887fc45fafb8dd1074b8121e0bb6bbd4ec
  # Previous stamp snapshot: 41261a8af09637c3cc1fe45b152b3c90edfc79fce3bd924e299a82f12a83d0c8
- 'test/behavior/orchestrator-diff.stamp': '35d6f332252f62283e496252b72046a7983e0997464dc6bab7b033951794bdf3',
+ # Previous stamp snapshot: 35d6f332252f62283e496252b72046a7983e0997464dc6bab7b033951794bdf3
+ # #1188 runner-generated stamp: behavior sha256=f1d87b580665b74ed9de8ef8f50e624fd80f4f4d46188a020a4a396e585d1c71.
+ 'test/behavior/orchestrator-diff.stamp': '1542d0bbd0e52ba6d54f74bc37b61d0c10fc7dec5ba1fccfacbf8d8c9594b50c',
  # Previous orchestrator-scenarios.md snapshot: 35c9f032e3344764c2a919d25beb68c8169f3076a46a54d49368c6c7237eb638
  'test/behavior/orchestrator-scenarios.md': '0c18ab51ec69e3ac3eb90718ac5f5b073dcec7f1470bdfef1b879549698ecfbd',
  # Previous orchestrator-core-pins.tsv snapshot: 2e1a30b503bd1c294db97e50111fc2759777592b8fffb8597b1cda3a514228d7
