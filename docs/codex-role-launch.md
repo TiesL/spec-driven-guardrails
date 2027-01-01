@@ -132,12 +132,17 @@ Those settings and the refusals are not the only way a tool can reach the
 child. The launcher itself refuses neither plugins nor agent files: it switches
 the plugins feature off, and the format and effect of an agent file are not
 established offline, so a guessed refusal would look like protection without
-being it. Whether a plugin, an agent file or a connector linked to the account
-still offers a tool is what the live protocol checks. That check shows one
-installed Codex version, one account and the sources it names. A connector
-linked later, or a source added by a later version, is not detected. Codex's
-version and linked services (connectors, plugins, agent files) stay as they
-were from this check to the end of the run.
+being it. No step of the live protocol shows what a plugin or an agent file
+would add. For plugins the evidence is the plugins switch in
+`codex features list` and the inventory of offered tools. For agent files it is
+only that the role home, which the inventory uses, and the inventory's clone
+have none. For connectors it is the switches and the inventory;
+`connector linked` may be `unknown`, and a PASS then does not show that the
+account had a connector linked. The live check shows one installed Codex
+version, one account and the sources it names. A connector linked later, or a
+source added by a later version, is not detected. Codex's version and linked
+services (connectors, plugins, agent files) stay as they were from this check
+to the end of the run.
 
 For the manifest approver of #1035 two more rules hold, which no code checks.
 Before the approver is launched, the login in the approver's Codex home is
