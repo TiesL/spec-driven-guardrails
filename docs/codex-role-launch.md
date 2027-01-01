@@ -15,7 +15,8 @@ Run the launch from the top level of the role's isolated clone:
   -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
   -c 'sandbox_workspace_write.network_access=false' \
   -c 'web_search="disabled"' \
-  -c 'mcp_servers={}' \
+  -c 'features.apps=false' \
+  -c 'features.plugins=false' \
   --add-dir <canonical clone .git>
 ```
 
@@ -85,6 +86,23 @@ no child. A missing file is fine. The refusal exits 2 and names the file and
 the variable, never a value. So a token name in your own Codex `.env` or
 `config.toml` stops every Codex role launch until you remove it.
 
+A Codex role also starts without MCP servers, and `-c` cannot take one away:
+it merges with the configured table and removes nothing. So the launcher
+refuses to start a child when `${CODEX_HOME:-$HOME/.codex}/config.toml` or the
+clone's `.codex/config.toml` configures an MCP server. Any `mcp_servers` entry
+other than an empty table counts, at top level or in any `profiles.<name>`
+table, in any TOML form, a disabled server included. The refusal exits 2,
+starts with `codex-role-launch: mcp-servers: <file>` and says that a dedicated
+Codex home without MCP servers is needed ([The role home](#the-role-home)).
+
+It also refuses to start a child, with `codex-role-launch: feature-switch: <file>`,
+when a profile could turn apps or plugins back on, or a `connectors` setting
+could: in those two files, `features.apps`, `features.plugins` or
+`features.connectors` in any `profiles.<name>` table, or `features.connectors`
+at top level, has a value other than `false`. A top-level `apps = true` or
+`plugins = true` under `[features]` starts: the launch's switches override it.
+Neither message prints a server name or a value from the file.
+
 `--ignore-rules` stops Codex from loading exec-policy `.rules` files. An
 exec-policy allow rule runs a matching command outside the sandbox, so a user
 rule for `git commit` or `git push` would bypass the grant and the network
@@ -99,25 +117,27 @@ launch never deletes `codex-role-tmp`; it is removed with the clone when the
 orchestrator removes the clone.
 
 The network stays blocked: the launch adds no network permission and turns the
-network, web search and MCP servers off itself. The settings
-`sandbox_workspace_write.network_access=false`, `web_search="disabled"` and
-`mcp_servers={}` override the user's `config.toml`, and the caller cannot set
-them back, because none of those keys is on the `-c` allowlist and `--search`
-is refused. That Codex honours the three values, and that `mcp_servers={}`
-empties the table instead of merging with it, is what the live protocol checks
-(`test/behavior/codex-role-commit-live.md`). The role rules forbid push and
-`gh`; neither is denied at command level. With F75 enabled, `route-child.sh`
-handles the existing loopback proxy route separately from this Git grant.
+network, web search, apps (the account's connectors) and plugins off itself.
+The settings `sandbox_workspace_write.network_access=false`,
+`web_search="disabled"`, `features.apps=false` and `features.plugins=false`
+override the user's `config.toml`, and the caller cannot set them back, because
+none of those keys is on the `-c` allowlist and `--search`, `--enable` and
+`--disable` are refused. That Codex honours the four values is what the live
+protocol checks (`test/behavior/codex-role-commit-live.md`). The role rules
+forbid push and `gh`; neither is denied at command level. With F75 enabled,
+`route-child.sh` handles the existing loopback proxy route separately from this
+Git grant.
 
-The network, web search and MCP servers are not the only way a tool can reach
-the child. The launcher itself refuses neither plugins nor agent files: their
-format and effect are not established offline, and a guessed refusal would look
-like protection without being it. Whether a plugin, an agent file or a
-connector linked to the account still offers a tool is what the live protocol
-checks. That check shows one installed Codex version, one account and the
-sources it names. A connector linked later, or a source added by a later
-version, is not detected. Codex's version and linked services (connectors,
-plugins, agent files) stay as they were from this check to the end of the run.
+Those settings and the refusals are not the only way a tool can reach the
+child. The launcher itself refuses neither plugins nor agent files: it switches
+the plugins feature off, and the format and effect of an agent file are not
+established offline, so a guessed refusal would look like protection without
+being it. Whether a plugin, an agent file or a connector linked to the account
+still offers a tool is what the live protocol checks. That check shows one
+installed Codex version, one account and the sources it names. A connector
+linked later, or a source added by a later version, is not detected. Codex's
+version and linked services (connectors, plugins, agent files) stay as they
+were from this check to the end of the run.
 
 For the manifest approver of #1035 two more rules hold, which no code checks.
 Before the approver is launched, the login in the approver's Codex home is
@@ -149,13 +169,65 @@ path with `--add-dir`, alongside `workspace-write` and approval `never`.
 Adopters who copy the grant also copy `--ignore-rules` and both
 `sandbox_workspace_write.exclude_slash_tmp=true` and
 `sandbox_workspace_write.exclude_tmpdir_env_var=true`, and set `TMPDIR` to a
-private directory inside the granted `.git`. They also copy the three network
-settings above, remove the same credential variables from the child, treat the
-role clone as untrusted after the run and use the fetch-out below. An adopter
-also checks the same files before launch and starts no child when a `.env` sets
-one of the seven names, when a `shell_environment_policy.set` in either
-`config.toml` holds one, or when such a file cannot be read or parsed, and
-refuses the same selection options and keys.
+private directory inside the granted `.git`. They also copy the two network
+settings above and the two feature switches, remove the same credential
+variables from the child, treat the role clone as untrusted after the run and
+use the fetch-out below. An adopter also checks the same files before launch and
+starts no child when a `.env` sets one of the seven names, when a
+`shell_environment_policy.set` in either `config.toml` holds one, when such a
+file cannot be read or parsed, or when either `config.toml` has what the
+`mcp-servers` or `feature-switch` refusal names, and refuses the same selection
+options and keys.
+
+## The role home
+
+Codex roles use a dedicated Codex home without MCP servers,
+`$HOME/.codex-sdg-roles`. Your own `~/.codex` stays as it is: nothing is copied
+from it, and no script of this repository creates, fills or changes either
+home. Make the role home once:
+
+```sh
+mkdir -m 700 "$HOME/.codex-sdg-roles" &&
+cat >"$HOME/.codex-sdg-roles/config.toml" <<'TOML'
+cli_auth_credentials_store = "file"
+web_search = "disabled"
+
+[features]
+apps = false
+plugins = false
+TOML
+```
+
+`mkdir` fails on an existing directory, so the block never overwrites one. Then
+log in, once:
+
+```sh
+CODEX_HOME="$HOME/.codex-sdg-roles" codex login
+```
+
+Put the same value in front of `role-process.sh launch --runtime codex` or
+`codex-role-launch.sh`:
+
+```sh
+CODEX_HOME="$HOME/.codex-sdg-roles" \
+  "$SPEC_DRIVEN_GUARDRAILS_DIR/codex-role-launch.sh" -- codex exec --ephemeral "<role prompt>"
+```
+
+The manifest approver of #1035 is launched with the same home, and
+`merge-risk-run` `fetch` and `approve` run with it too:
+`CODEX_HOME="$HOME/.codex-sdg-roles"` goes in front of each. `approve` refuses
+`approver-home-mismatch` when the approver was launched with another home. The
+rule above holds for this shared home: from the approver's launch until
+`approve` has run, no other Codex session uses it.
+
+- The file store is needed: `approve` reads `auth.json`, and it always refuses
+  a login in the keychain.
+- This home names no Caveman provider. In a project that answers
+  `process-model-routing` yes, launch with the route off
+  (`SDG_MODEL_ROUTE=off`), or add the provider tables to this home.
+- Until the home exists, a launch from a home with MCP servers is refused.
+  Nothing goes around that: do not edit `~/.codex`, copy its login, make a
+  temporary home or start `codex` directly.
 
 ## Integrity check after the run
 
