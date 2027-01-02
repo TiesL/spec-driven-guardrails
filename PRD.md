@@ -2056,6 +2056,18 @@ explicitly excludes merges into `main`, version and meaning-version bumps,
 spec content, outward-facing actions, security trade-offs, departures from a
 role's recommendation, and contract waivers.
 
+The table also has an "own choice" row (OR50; #1241; D259), for a choice that no
+fact, rule, role or human settles, that no role refers to the human and that the
+orchestrator would not ask the human about. The orchestrator makes it alone only
+when all of these hold: it is neither excluded above nor reserved by the
+temporary-decision panel; undoing it costs at most one short round of rework; no
+other work builds on it before the human sees it; no test or protection gets
+weaker; and nobody outside the repository is affected. On any doubt it is a
+question to the human, sorted as any other question. A fact that can be looked
+up, and a choice another rule settles or leaves to the orchestrator (for example
+model and effort), is not an own choice and follows that rule and its log. An
+own choice is logged as a decision by rule, row "own choice", with its reason.
+
 Each decision taken by a table row is logged in normal prose on the work-item
 issue with the row, decision and date; an orchestrator record carries no
 `model-record` marker. If the maintainer rejects a role's recommendation,
@@ -2747,6 +2759,11 @@ manager's choices, which the orchestrator logs with those of OR44 under the
 manager's name (#1188; A178; D231). Each appears in the next progress report
 and again in the list at the merge question. The maintainer can reverse any of
 them; silence is not acceptance.
+
+Every project with the five-role workflow, also one without the standing
+permission, lists each own choice (F44) in the next progress report and again at
+the merge question (OR50; #1241; D259). Model and effort choices stay on the
+dispatch line and are not listed.
 
 [A] A temporary outcome, unanimity, silence, a release-branch merge or merge
 permission alone does not establish maintainer acceptance of flagged
