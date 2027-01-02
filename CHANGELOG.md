@@ -13,6 +13,10 @@ point.
 
 ## Unreleased
 
+- #1188: The temporary-decision panel now runs by default where a project gave
+  standing permission, and every question is sorted first. The third member is
+  the orchestrator when Product and Architect agree, and a fresh QA when they
+  disagree. Every choice made without the maintainer is reported.
 - #1238: **Adopters who use `codex-role-launch.sh`:** a Codex home or branch
   with an MCP server now stops role launches (`mcp-servers`), as does a profile
   or `connectors` setting that could turn apps or plugins back on

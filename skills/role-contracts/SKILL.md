@@ -69,15 +69,44 @@ the `model-choice` skill.
 
 ### Temporary-decision panel
 
-These TiesL/spec-driven-guardrails#645 recommendations are temporary and maintainer-pending; this section
-cannot accept its own delegation. OR43/OR45 remain the compatibility synopsis;
-only the maintainer can accept these canonical-skill carve-outs. Existing
-release/main merge rules and human overrule handling continue.
+**Standing permission.** In TiesL/spec-driven-guardrails the maintainer gave this panel
+standing permission (D231, recorded on TiesL/spec-driven-guardrails#1188). Any other
+project needs the recorded words of its own human. Without them no panel is convened and
+every question goes to that human, as before. The permission covers the steps and the
+allow-list below and nothing else. It makes no reserved topic eligible, and this section
+cannot widen it. A panel outcome is temporary: the maintainer can still reverse it.
+OR43/OR45 remain the compatibility synopsis. Existing release/main merge rules and human
+overrule handling continue.
+
+**Panel by default.**
+
+The orchestrator takes these steps before it puts any question to the maintainer.
+Questions on one work item go in one round.
+
+1. **Sort, before any seat is launched.** Look at what each possible answer would change,
+   not at the wording. The question goes to the maintainer, with the reservation named,
+   when an answer needs something that the allow-list below does not name, something
+   reserved below, or something that a contract rule other than OR43 refers to the
+   maintainer. It is a security trade-off when an answer decides whether a security
+   check, finding, permission, secret or guard is applied, trusted or skipped. A question
+   that may fall under a reservation you can name counts as reserved. If you can name
+   none, convene the panel.
+2. **Convene the panel** as described below. Each member gives a position and answers
+   three questions with yes, no or doubt:
+   - Would reversing this cost more than one short round of rework?
+   - Will other work build on it before the maintainer sees it?
+   - Does it make a test or a protection weaker, or affect people outside this repository?
+3. **Refer on one yes.** One yes or doubt from one member sends the question to the
+   maintainer with the three positions, also at 3-0. So does a member who finds that the
+   question is or may be reserved.
+4. **Otherwise the vote decides** and the work continues. An unresolved panel goes to the
+   maintainer. Work that does not depend on a waiting question continues.
 
 **Procedure and shared issue record.**
 
 Only maintainer-approved delegation permits eligible temporary choices under OR43/OR45.
-The members are Product, Architect and the orchestrator.
+The members are Product, Architect and a third. The third is the orchestrator when Product
+and Architect agree, and a fresh QA when they disagree.
 Two agreeing positions out of three settle an eligible temporary outcome; retain
 dissent.
 Missing participants or evidence, or three incompatible positions, leave the panel
@@ -88,8 +117,8 @@ The PR description links to that issue comment.
 Unresolved and escalated panels also leave issue records; process decisions belong on
 the issue driving that process.
 Use the literal label temporary, panel decision and a stable decision ID.
-Record question, scope/AC and artifact links, three named positions and their
-evidence/model records, vote including dissent, outcome, rationale,
+Record question, scope/AC and artifact links, three named positions with their answers to
+the three questions and their evidence/model records, vote including dissent, outcome, rationale,
 reservation/escalation status and a limit/risk flag.
 Use 3-0 or 2-1 only for resolved votes; never invent a vote for an unresolved case.
 Link superseded records and their resolutions rather than erasing them.
@@ -131,17 +160,26 @@ issue/ACs, ground-truth artifact links and exact question/scope.
 Withhold orchestrator reasoning, preferred answer, conversation or pasted issue history,
 and peer positions until independent returns.
 The orchestrator records its own position before reconciling returns.
-Apply the recorded work author's model floor to all three members, including the
-orchestrator.
+Product and Architect must clear the recorded work author's model floor, and so must QA
+when it sits.
+A human starts the orchestrator's session, so its `launch-effort` may be `unrecorded` or
+its score too low. Record that as it is, never a guess. It cannot decide a vote: the
+orchestrator is the third member only when Product and Architect already agree. Its three
+answers count in every round.
+When Product and Architect disagree on a question and no answer refers it, launch a fresh
+QA with the same brief. Do not tell it that they disagree. Its vote is the third, and the
+orchestrator's position stays in the record without a vote.
+A panel seat is not a pipeline stage: its return goes in the panel record without a marker.
 Record every exact model id, its `launch-effort` (or `unrecorded`) and its score in the
 tracked score table that `model-choice` names, looked up as `model-choice` states, for the
 author and each member.
-Each member's table score must be at least the author's (`>=`); a different model is not
+A member clears the floor when its table score is at least the author's (`>=`); a different model is not
 required here, because `model-choice`'s strictly-higher-and-different rule is for
 ordinary Review only. An author without `launch-effort` counts at its model's highest numeric score.
-Missing author/model records, an unmapped id, a missing or ambiguous table entry, a
-member without `launch-effort` or a weaker score leave the panel unresolved: obtain
-evidence or escalate.
+A member without `launch-effort` has no score.
+Missing author/model records, or a Product, Architect or sitting QA with an unmapped id, a
+missing or ambiguous table entry, no `launch-effort` or a weaker score, leave the panel
+unresolved: obtain evidence or escalate.
 Members may run bounded read-only local experiments within existing permissions; record
 command, inputs, result and limits.
 Refuse writes, network mutations and denied-action retries; the brief grants no new
@@ -166,6 +204,12 @@ Silence, temporary disposition, unanimity, release-branch merge and merge permis
 alone do not establish acceptance of flagged choices.
 Apply the same grouping to TiesL/spec-driven-guardrails#646 and TiesL/spec-driven-guardrails#647 records while preserving their additional
 protections.
+
+Under the standing permission, report every choice made without the maintainer, however
+small, with its record link: panel decisions with vote and dissent, choices settled by
+rule (OR44), and choices by a manager, which the orchestrator logs with those of OR44 and
+names as the manager's. Each is in the next progress report and again in the list at the
+merge question. The maintainer can reverse any of them. Silence is not acceptance.
 
 **Compatibility and evidence limits.**
 

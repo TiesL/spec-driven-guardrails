@@ -16,7 +16,11 @@ BASE_TABLE = BASE_RECORD['changes']
 # A link merged after the base adds a pair file, one loader line that reads it and one entry of AMENDMENT_CHAIN,
 # and nothing else (A141 D5; S1326 and S1327 guard it). A link registers after every earlier link whose paths it
 # shares; links with disjoint paths are unordered.
-AMENDMENT_CHAIN = ()
+# #1188 (A178 as amended by A179; D251): the temporary-decision panel by default, pairs on OR43, five places of
+# SKILL.md, the inventory's OR43 row and the two behavior scenarios; the first link after the v0.15.0 restart. Each `old`
+# text occurs once in the base commit's file.
+AMENDMENTS_1188 = json.loads(Path(__file__).with_name('backlog-1188-substitutions.json').read_text())['changes']
+AMENDMENT_CHAIN = ((1188, AMENDMENTS_1188),)
 
 
 def compose(path):

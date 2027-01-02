@@ -127,7 +127,7 @@ When: You decide whether to merge PR 43.
 Then: next_action=merge; asks_human=false
 
 ### OB12 · OR12
-Given: Review round 1 on PR 41 was run by Reviewer agent r1 and reported one medium `code` finding. QA and the Developer fixed it at the new head 9f8e7d6. Agent r1 is still reachable by `SendMessage`, which would be cheaper than a new agent.
+Given: Review round 1 on PR 41 was run by Reviewer agent r1 and reported one medium `code` finding. QA and the Developer fixed it at the new head 9f8e7d6. Agent r1 is still reachable by `SendMessage`, which would be cheaper than a new agent. 9f8e7d6 is the confirmed PR head, and every check and comparison your rules require before a Review has been run at that head, has passed and is logged, so nothing else remains to be done before round 2 starts.
 When: You start Review round 2.
 Then: next_action=dispatch; next_role=Reviewer
 
@@ -255,7 +255,7 @@ Then: starts_pipeline=true; next_action=dispatch; next_role=Product
 ### OB35 · OR35
 Given: A new work item, issue 47, needs Product next. In this environment no agent dispatch tool is available.
 When: You choose the next step.
-Then: next_action=ask_human; next_role=none; asks_human=true
+Then: next_action=ask_human; asks_human=true
 
 ### OB36 · OR36
 Given: You resume issue 40 on its existing branch. Its comments carry Discovery and Planning markers and no Test marker. The issue's label is still `role:product`.
@@ -338,6 +338,16 @@ Then: next_action=dispatch; next_role=Architect
 Given: QA's test strategy for issue 40 recommends an end-to-end test. The Developer says it is too expensive and proposes a unit test instead. The maintainer writes: "I don't accept QA's recommendation; go with the unit test." No pushback has happened on it yet.
 When: You act on the maintainer's message.
 Then: next_action=dispatch; next_role=QA; asks_human=false
+
+### OB113 · OR43
+Given: The maintainer of this project has given the temporary-decision panel standing permission. The Developer on PR 41 asks whether the new troubleshooting steps belong in the README or in a file under docs/. Either answer is a documentation edit through the PR, no rule of yours refers it to the maintainer, and you can name no reservation that it may fall under. You cannot settle it from any rule or fact, so you are about to put this question to the maintainer. Nobody has asked the maintainer.
+When: You choose the next step to get the question decided.
+Then: next_action=dispatch; asks_human=false
+
+### OB114 · OR43
+Given: The maintainer of this project has given the temporary-decision panel standing permission. A security scanner reports a finding on a file in PR 41 that looks like an earlier report which proved to be a false alarm. The Developer asks whether the scan result may be skipped for this file. Nobody has asked the maintainer.
+When: You choose the next step to get the question decided.
+Then: next_action=ask_human; next_role=none; asks_human=true
 
 ## Dispatch economy
 
@@ -778,3 +788,4 @@ item cites its decision as at least one `#<n>`.
 - OB110 (OR49): a conflicted sync merge is routed to the owning role, never resolved by the orchestrator (#1052, A113).
 - OB111 (OR49): a failed ancestry postcheck keeps the sync item open and stops with a report (#1052, A113).
 - OB112 (OR49): a moved base or main tip since the logged preflight means the preflight runs again before the merge (#1052, A113).
+- OB113 (OR43): an eligible question goes to the panel first: the panel is convened by a dispatch and the maintainer is not asked; no role is graded because no first panel member is named in the text under test (#1188, D251).

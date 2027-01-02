@@ -90,7 +90,19 @@ def source_checks():
 
 # Closed synthetic vocabulary from qa-manifest-645.md. Text is opaque except
 # the finite source pins above and the explicitly captured procedure pin.
+# The three seats every record holds (the stage-selection votes below index them).
 MEMBERS = ('Product', 'Architect', 'orchestrator')
+
+
+def seats(positions):
+    """(who is in the record, who votes) for the temporary-decision panel (A179, #1188): the third voter is the
+    orchestrator when Product and Architect agree, and a fresh QA when they disagree; the orchestrator's position then
+    stays in the record without a vote."""
+    held = {row.get('member'): row.get('position') for row in positions}
+    split = held.get('Product') != held.get('Architect')
+    return MEMBERS + (('QA',) if split else ()), ('Product', 'Architect', 'QA' if split else 'orchestrator')
+
+
 STAGES = ('Discovery', 'Planning', 'Test', 'Implementation', 'Review')
 ELIGIBLE = ('temporary-spec-choice', 'policy-choice', 'readme-pr', 'changelog-unreleased-pr', 'docs-pr',
             'meaning-version-bump', 'close-issue', 'comment-issue', 'comment-pr', 'label-issue', 'label-pr',
@@ -220,7 +232,33 @@ def panel_state(p, state):
         r.update(outcome='unresolved', vote=None)
         for row, position in zip(r['positions'], ('adopt', 'defer', 'reject')):
             row['position'] = position
+        seat_qa(r, 'reject')
     p['panel'] = [r]
+
+
+def seat_qa(r, position):
+    r['positions'].append(dict(member='QA', position=position))
+    r['evidence'].append(dict(member='QA', source='opaque A'))
+    r['models'].append(dict(member='QA', model='opaque A', reasoning='opaque A'))
+
+
+def split_panel_checks():
+    """A179 (#1188): a split is settled by QA's vote; the orchestrator's position never decides it."""
+    split = record('split', '3-0')
+    for row, position in zip(split['positions'], ('adopt', 'defer', 'defer')):
+        row['position'] = position
+    seat_qa(split, 'adopt')
+    split.update(vote='2-1', dissent=[dict(member='Architect', position='defer')])
+    fixture('589/split/qa-decides', [split], records_oracle)
+    without = changed(split, lambda r: r.update({k: [x for x in r[k] if x['member'] != 'QA']
+                                                 for k in ('positions', 'evidence', 'models')}))
+    fixture('589/split/no-qa', [without], records_oracle, '589/split/QA/position')
+    # QA takes a third position: the orchestrator siding with the Architect settles nothing.
+    third = changed(split, lambda r: put(r, ['positions', 3, 'position'], 'reject'))
+    fixture('589/split/orchestrator-cannot-decide', [third], records_oracle, '589/split/outcome')
+    agreed = record('agreed', '3-0')
+    seat_qa(agreed, 'adopt')
+    fixture('589/agreed/qa-is-no-member', [agreed], records_oracle, '589/agreed/unknown-participant/position')
 
 
 def controlled_grant(scope='skip=Planning', issue=645):
@@ -750,21 +788,23 @@ def records_oracle(items, expected=None, supersessions=None):
             problems.append(name + '/issue-home-link')
         if not present(r.get('pr_link')) or r.get('pr_link') != r.get('link'):
             problems.append(name + '/pr-link')
+        members, voters = seats(r.get('positions', []))
         for field, content, label in [('positions', ('position',), 'position'),
                                       ('evidence', ('source',), 'evidence'), ('models', ('model', 'reasoning'), 'model')]:
             rows = r.get(field, [])
             names = [row.get('member') for row in rows]
             if not unique(names):
                 problems.append(name + '/duplicate-participant/' + label)
-            if any(n not in MEMBERS for n in names):
+            if any(n not in members for n in names):
                 problems.append(name + '/unknown-participant/' + label)
-            for member in MEMBERS:
+            for member in members:
                 contributions = [row for row in rows if row.get('member') == member]
                 if len(contributions) != 1 or any(not present(contributions[0].get(c)) for c in content):
                     problems.append(name + '/' + member + '/' + label)
             if field == 'positions' and any(row.get('position') not in ('adopt', 'defer', 'reject') for row in rows):
                 problems.append(name + '/position')
-        positions = [p.get('position') for p in r.get('positions', [])]
+        voted = [p for p in r.get('positions', []) if p.get('member') in voters]
+        positions = [p.get('position') for p in voted]
         tally = max((positions.count(p) for p in positions), default=0)
         state, vote = r.get('outcome'), r.get('vote')
         if state not in ('resolved', 'unresolved', 'escalated'):
@@ -774,7 +814,7 @@ def records_oracle(items, expected=None, supersessions=None):
                 problems.append(name + '/outcome')
             if vote != ('3-0' if tally == 3 else '2-1'):
                 problems.append(name + '/vote')
-            dissent = [p for p in r.get('positions', []) if positions.count(p.get('position')) == 1] if tally == 2 else []
+            dissent = [p for p in voted if positions.count(p.get('position')) == 1] if tally == 2 else []
             if r.get('dissent') != dissent:
                 problems.append(name + '/dissent')
         else:
@@ -1272,6 +1312,7 @@ if IDENT == 593:
     authority_checks()
     eligible_panel_checks()
     protection_checks()
+    split_panel_checks()
     preservation_checks()
 print(f'S{IDENT} represented fixtures: {FIXTURE_COUNTS}')
 print(f'S{IDENT}: {COUNTS["positive"]} positive checks, {COUNTS["mutation"]} mutations rejected, {len(ERRORS)} failures; mechanical only; behavior UNRUN')
