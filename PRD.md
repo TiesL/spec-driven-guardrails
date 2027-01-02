@@ -2610,12 +2610,17 @@ Product/maintainer acceptance, not a silent AC amendment. The existing
 `policy/WORKFLOW.md` reference is extended and managed projections are
 regenerated during Implementation, rather than independently redefining policy.
 
-[A] The three members are Product, Architect and the orchestrator. Two
+[A] The members are Product, Architect and a third (#1188; A178 as amended by
+A179; D251): the orchestrator when Product and Architect agree, and a fresh
+QA when they disagree. The orchestrator's vote never decides a split. Two
 agreeing positions out of three settle only an eligible temporary outcome;
-record 3-0 or 2-1 and retain dissent. Missing participants or evidence, or
-three incompatible positions, leave the question unresolved. No vote
-manufactures human approval or overrides F68's reservations or F61/F62's
-unanimous eligible skip requirement.
+record 3-0 or 2-1 and retain dissent. Each member also answers the reversal
+test's three questions (cost of reversing, later work building on it, weaker
+protection or effect outside the repository): one yes or doubt from one member
+sends the question to the maintainer with the three positions, also at 3-0.
+Missing participants or evidence, or three incompatible positions, leave the
+question unresolved. No vote manufactures human approval or overrides F68's
+reservations or F61/F62's unanimous eligible skip requirement.
 
 [A] Each decision has one ordinary comment on the work-item issue where
 it was made, bearing the literal label `temporary, panel decision`; the
@@ -2623,20 +2628,22 @@ PR description links to that comment. A PR-only or session-only record
 is insufficient. Unresolved and escalated panels also leave a record there.
 Process decisions are recorded on the issue driving that process (#645
 for this mechanism). Each record contains a stable decision ID, question,
-scope/AC and artifact links, three named positions and their evidence/model
-records, explicit vote including dissent (or unresolved status without a
+scope/AC and artifact links, three named positions with their reversal-test
+answers and their evidence/model records, explicit vote including dissent (or unresolved status without a
 fabricated vote), outcome, rationale, reservation/escalation status, and a
 flag for widening a limit or accepting a risk. Link superseded records and
 their resolutions rather than erasing them. This format contains no override
-marker. Adopt it for F62 through an explicit follow-up preserving that
+marker. A panel seat is not a pipeline stage and posts no stage marker; its
+return goes in the panel record. Adopt it for F62 through an explicit follow-up preserving that
 entry's additional evidence, human authority and advance-ordering rules.
 
 ### F68 — Bound delegated authority and require independent, evidenced participants (issue #645)
 
 **Supersession note (#953, D953-2):** The public-index floor passage below
 is retained as history. F87/F88 and A54 D3 now govern the tracked-table panel
-floor: each participant must score at least the author (`>=`), using the
-tracked model-and-effort entry. The strictly-higher-and-different rule in F88
+floor: each participant that the floor binds (Product, Architect and a sitting
+QA, not the orchestrator; #1188, A179) must score at least the author (`>=`),
+using the tracked model-and-effort entry. The strictly-higher-and-different rule in F88
 applies to ordinary Review only. F71 retains its distinct frozen snapshot
 rule.
 
@@ -2652,7 +2659,19 @@ policy choices exclude contract text, defined below. Existing release-branch mer
 authority remains outside the panel's grant and retains its own conditions.
 Eligibility does not itself authorize execution outside existing role scopes
 or permissions. These are proposed canonical-skill carve-outs from OR43,
-whose literal core text remains unchanged pending separately scoped work.
+whose list of reserved decisions remains unchanged; #1188 adds to OR43 only
+the duty to sort a question first and to report choices (A178).
+
+[A] In this repository the panel has the maintainer's standing permission
+(D231); another project needs the recorded words of its own human, and without
+them no panel is convened. Before putting a question to the maintainer, and
+before any seat is launched, the orchestrator sorts it by what each possible
+answer would change. A reserved question, or one that may fall under a
+reservation the orchestrator can name, goes to the maintainer with that
+reservation named, as does one that a member finds to be or possibly be
+reserved. Otherwise the orchestrator convenes the panel instead of asking.
+Questions on one work item go in one round, and work that does not depend on a
+waiting question continues.
 
 [A] Reserved examples include merges into `main`, version bumps (tags and
 GitHub releases), publication outside this repository including posts on
@@ -2684,17 +2703,21 @@ participant's position before independent returns. Members read ground
 truth and may run bounded read-only local experiments within existing
 permissions, recording command, inputs, results and limits. This grants no
 network mutation or denied-action retry. The orchestrator records its own
-position before reconciling returns.
+position before reconciling returns. When Product and Architect disagree and
+no answer refers the question, a fresh QA gets the same brief, without being
+told of the disagreement; its vote is the third.
 
-[A] Record all three participants' models and the work author's recorded
-model, with capability-floor rationale. Every participant, including the
-orchestrator, must meet the author's floor using the public
+[A] Record every participant's model and the work author's recorded
+model, with capability-floor rationale. Product, Architect and a sitting QA
+must meet the author's floor; the orchestrator is not bound, because its vote
+never decides, and its unknown effort or score is recorded as unrecorded, not
+guessed. The floor is measured using the public
 [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index):
 cite the entry for each model and reasoning level and the date read, with
-each participant's score at least the author's. Variants are separate
+each bound participant's score at least the author's. Variants are separate
 entries; a model name alone does not establish the floor. Missing author
-or model records, a missing index entry or unverified comparison leave
-the panel unresolved: obtain evidence or escalate. Scores are to be read
+or model records, or for a bound participant a missing index entry or
+unverified comparison, leave the panel unresolved: obtain evidence or escalate. Scores are to be read
 when applying the procedure; none are asserted verified here.
 
 ### F69 — Re-list temporary decisions by vote when requesting merge approval (issue #645)
@@ -2716,6 +2739,14 @@ In either category flag every item **widening a limit / accepting a risk —
 explicit acceptance required**. Apply the same grouping to #646 and #647
 records while preserving their additional protections, including F61/F62's
 unanimous eligible skip rule and F63's review-depth requirement.
+
+[A] Under the standing permission (F68), every choice made without the
+maintainer is reported to them, however small, with its record link: panel
+decisions with vote and dissent, choices settled by rule (OR44), and a
+manager's choices, which the orchestrator logs with those of OR44 under the
+manager's name (#1188; A178; D231). Each appears in the next progress report
+and again in the list at the merge question. The maintainer can reverse any of
+them; silence is not acceptance.
 
 [A] A temporary outcome, unanimity, silence, a release-branch merge or merge
 permission alone does not establish maintainer acceptance of flagged
