@@ -51198,6 +51198,89 @@ Rejected: a trap in the foreground (bash defers it until the publisher ends, the
 
 **OR48 behavior run:** the cases above and S1473-S1484, nothing else.
 
+### A194 — The orchestrator's own choices get one "Decided without asking" row, OR50: alone only within stated conditions, otherwise a question to the human, and every one is logged and listed (#1241; F44, F69; D231, D259; follows A29 and A178) — Planning 2027-01-02
+
+**Status: accepted by the maintainer on 2027-01-02 as D259.** The question and answer,
+relayed verbatim by the manager and recorded in the
+[Pipeline log](https://github.com/TiesL/spec-driven-guardrails/issues/1241#issuecomment-8305059451):
+"Do you choose option 1 for decision 259: accept the exact text as shown, and have pipeline B
+build it? - Yes, but is this also an eval run?". Accepted with it, as the manager put it to the
+maintainer:
+
+- The rule applies to all projects with the five-role workflow, also without the panel's
+  standing permission.
+- Model and effort choices stay on the dispatch line and are not listed in progress reports.
+
+The text may change only in its placeholder number. Any other change goes back to the
+maintainer. Proposed in the
+[Planning report](https://github.com/TiesL/spec-driven-guardrails/issues/1241#issuecomment-8305149592).
+
+**Context.** #1188 (A178) settles how a question to the human is sorted and how choices made
+without the maintainer are reported. It does not say whether the orchestrator may settle, on
+its own, a choice that it would not ask about.
+
+**Decision.** One new rule row, OR50, after OR42 in
+`skills/role-contracts/ORCHESTRATOR.md`, with its inventory row in
+`skills/role-contracts/orchestrator-rules.tsv`. The accepted text:
+
+```
+- OR50 Own choice: no fact, rule, role or human settles it, no role refers it to human, and you would not ask human. Make it alone only when all hold: not on OR43 list and not reserved in `SKILL.md`, "Temporary-decision panel"; undo costs at most one short round of rework; no other work builds on it before human sees it; no test or protection gets weaker; nobody outside repository affected. Any doubt: question to human, sort per OR43. Not own choice: fact (look up); choice another rule settles or leaves to you (e.g. OR28, OR29, OR38-OR42): that rule and its log. Log: decision-by-rule record, row "own choice", with reason. List each in next progress report and at merge question, also without panel's standing permission.
+```
+
+`SKILL.md` does not change. As a row of "Decided without asking", OR50 falls under OR37 (a row
+never waives a contract rule), uses OR44's record form, and is thereby among the "choices
+settled by rule (OR44)" that A178's report paragraph already lists. There is no new Module,
+Seam, gate, script or hook. A178 decision 1 rejected a new rule for the panel's trigger,
+which fitted into OR43; this row is a different rule and does not reopen that choice.
+
+**Alternatives rejected.**
+
+| Alternative | Why not |
+| --- | --- |
+| Every open choice is sorted for the panel | At least two seats, estimated at 150-250k tokens each, even for a trivial choice. It also edits the sentence accepted as D251 |
+| The rule covers only questions that come from a role | Leaves the orchestrator's own choices unanswered, so AC1 is not met |
+| Text in `SKILL.md` only | Not in context when the orchestrator sees no reason to open the skill, which is what the three diagnostic calls showed |
+| Forbid own choices and always ask | Brings back the waiting that #1188 removed |
+
+**Strongest argument against.** It legitimizes what the diagnostic flagged. An orchestrator
+can treat a real question as one it would not ask, and so avoid both the maintainer and the
+panel. *What limits it:* all conditions must hold, and they follow the panel's three reversal
+questions; any doubt makes it a question; every own choice is logged with its reason and
+listed in the next progress report and at the merge question, and OR44 lets the maintainer
+object until the change reaches `main`. *What does not:* the orchestrator judges the
+conditions itself, and nothing mechanical detects a choice that it does not log.
+
+**Further limits, accepted.** "No other work builds on it" can be read strictly, since later
+stages build on almost everything. That sends more choices to the human or the panel: the
+safe direction, at a token or waiting cost. The text sets no threshold for pure working
+mechanics, such as the order of two harmless read-only commands, because the maintainer set
+none.
+
+**`CHANGES.md` (not decided; the maintainer's under OR43).** Recommendation: raise
+`process-multi-agent-roles` from Meaning version 5 to 6. The `adoption-registry` rule is that
+a change that adds, removes or changes an obligation bumps the version (#254). OR50 adds
+obligations, and a limited permission to decide alone, in every project that answered yes,
+also without the panel's standing permission. A178's reason for no bump (such a project keeps
+its behavior) therefore does not hold here. Against: a project has nothing to configure, the
+text arrives through the shared checkout, and every project with an answered row gets a
+re-confirmation notice. The bump also moves the version pins in the tests and the
+`CHANGES.md` baseline snapshot, which is QA's work in the same PR.
+
+**AC consistency.** None contradicted or narrowed. AC4 is met: D259 precedes Test and
+Implementation.
+
+**Violated when:** the orchestrator makes an own choice alone although a condition fails or is
+in doubt; an own choice has no decision-by-rule record, or is missing from the progress report
+or the merge question; or OR50's text differs from the accepted text without the maintainer's
+word.
+
+**Revisit when:** an own choice is found that was made and not logged, the maintainer reverses
+one, or own choices crowd the progress report.
+
+**Effort:** Developer small (the row, the inventory row, a CHANGELOG bullet). QA small to
+medium (three behavior scenarios and the existing pins). One behavior run, because any byte
+change in `ORCHESTRATOR.md` makes the stamp stale.
+
 **AC consistency.** No #1200 AC is contradicted or narrowed. D4 widens AC3 to older runs for the same head (a recommendation for Product to add, and to drop that "Not in scope" line). F80 is unchanged.
 
 **Violated when:** an annotation of any job other than the latest one or its original gives cover; a shard with an earlier started-and-failed job is covered; or `run` reports an invalid run while its record is on the PR.
