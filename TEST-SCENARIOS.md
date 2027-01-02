@@ -21744,3 +21744,119 @@ What S1449-S1456 show, and what they do not (AC5; A187 D4): each child is a stan
 **Covers:** F74
 - Stand-ins, macOS: a call withholds P5 and P9, prints the line and marks the receipts, and the runner goes on to the other pair; `apps true` or an unreadable listing withholds P5; clean controls. Without `sandbox-exec` the case fails.
 - Red: no line, P9 and P5 shown, clean receipts. `test/cases/s1463_mrr_codex_tool_item_live.sh`.
+
+## #1200 — `verify` reads earlier attempts and older runs, and `run`'s deadline and signals reach the steps after the suite (A193; F80)
+
+S1473-S1478 drive `verify 7` through the #858 stand-in `gh` (`test/fixtures/lme-858.py`, `lme-858-gh.py`) with the valid record of a real `run 7`. Its jobs carry GitHub's `run_attempt`, `created_at`, `started_at` and `completed_at`; a job that "rerun one job" copied keeps the original's `completed_at`, which is earlier than the copy's `created_at` and `started_at`, and has no annotation. This shape was observed on run 52256194036 only; GitHub documents no such field. The older attempts of a run are served only on `filter=all`, at most 100 jobs on a page. S1479-S1483 drive `run 7` through the #857 stand-ins, whose fake `gh` can hold one request before or after it stores a comment. S1484 reads `--help`. No scenario calls GitHub or runs a real macOS suite, so none shows what a real rerun returns or that the group kill ends every program a real run starts.
+
+The Red-before-green lines of S1473-S1484 are expectations read from the script at b47d200: QA had not run these cases when it wrote them, because the shared heavy lock was held.
+
+**AC8's other texts have no test** (write-spec, "Which criteria get a test"): the `## Unreleased` entry of `CHANGELOG.md`, the unchanged v0.15.0 entry and the amended A84 and A88 text are information (group A).
+
+### S1473 — a carried-over capacity cancel stays coverable, also as a copy of a copy (#1200 AC1; A193 D2)
+**Covers:** F80
+- Given: a valid record, and a run where in attempt 1 `macos (0)` ended without steps with the capacity annotation, `macos (1)` started and failed and only `macos (1)` was rerun and passed, so that attempt 2 holds copies of `macos (0)` and `macos (2)`: once with the timestamps of run 52256194036 and once with others; and a third attempt that reruns only `macos (2)`, so that `macos (0)` is a copy of a copy.
+- When: `verify 7` runs on each.
+- Then: `local-valid`, and the run's jobs were read with `filter=all`.
+- Falsifier: the copy is judged by its own missing annotation; a copy of a copy takes the attempt-2 copy as a second original.
+- Seam: `verify <pr>` and the stand-in `gh`; case `test/cases/s1473_lmv_carried_copy.sh`.
+- Red-before-green: red at QA's commit, `blocked` `jobs.uncoverable` for all three.
+
+### S1474 — an earlier attempt's reason counts only for the same execution (#1200 AC2; A193 D2)
+**Covers:** F80
+- Given: attempt 1 `macos (0)` with the capacity annotation and, separately: `macos (0)` itself rerun and ended without steps with another annotation, with none, and cancelled at once (`completed_at` equal to `created_at` and `started_at`); a latest job whose `completed_at` is earlier than only one of `created_at` and `started_at`; a copy whose original lacks the capacity annotation; and a copy of a rerun that lacks it, while attempt 1 had it.
+- When: `verify 7` runs on each.
+- Then: `blocked` `jobs.uncoverable`, and no switch or comment is read.
+- Falsifier: an annotation of any earlier job of the same name is accepted; a job is taken as a copy when only one of the two times is later than `completed_at`, or when they are equal.
+- Seam: as S1473; case `test/cases/s1474_lmv_own_execution.sh`.
+- Red-before-green: preservation; green at QA's commit.
+
+### S1475 — an original that ran, is missing or is not unique gives no cover (#1200 AC2; A193 D2, D3)
+**Covers:** F80
+- Given: a copy without steps and, separately: its original had executed steps; no job has its `completed_at` (one second off); the only candidate is in no earlier attempt, is another shard's job, ended in failure, has no integer `run_attempt`, or is itself a copy; two candidates qualify; and the original is only in an older run of the head. Every candidate carries the capacity annotation.
+- When: `verify 7` runs on each.
+- Then: never green: `blocked` `jobs.started-failed` for the original with steps, else `jobs.uncoverable` (`lookup.jobs` is also accepted for the missing `run_attempt`).
+- Falsifier: the original is found by name alone, by a close time, in any run, or as the first of two.
+- Seam: as S1473; case `test/cases/s1475_lmv_original_not_usable.sh`.
+- Red-before-green: red at QA's commit only for the original with steps (`jobs.uncoverable` there); the other arms are preservation and green.
+
+### S1476 — a failed or incomplete read of the history or the run list gives no cover (#1200 AC2; A193 D1)
+**Covers:** F80
+- Given: a covered shard with a valid record and a newest and an older run for the head, and separately: the `filter=all` read fails, returns no JSON or no job list, or fails for the older run only; `total_count` is one more or one less than the jobs returned; a history job lacks `id`, `name` or `status` or has `steps` that are no list; the history lacks the latest jobs' IDs; a run has more than 100 jobs; the run list's `total_count` is not the number of runs; a shard queued 25 minutes, and a carried-over copy, with a failing history read. Control: the same world without a fault.
+- When: `verify 7` runs on each.
+- Then: the control is `local-valid` after both runs' jobs were read with `filter=all`; every other arm is `blocked` with `lookup.jobs`, the run list arm with `lookup.runs`.
+- Falsifier: a failed or short read counts as an empty history; only the newest run's read is checked.
+- Seam: as S1473; case `test/cases/s1476_lmv_history_incomplete.sh`.
+- Red-before-green: red at QA's commit: today reads no history and no `total_count`.
+
+### S1477 — a shard that started and did not succeed in an earlier attempt is never covered (#1200 AC3; A193 D3)
+**Covers:** F80
+- Given: a valid record and `macos (0)` that failed in attempt 1 and whose rerun is cancelled for runner capacity, or queued for 20 minutes; the same with one passing attempt in between; one cancelled with executed steps in attempt 1; and a failed attempt beside a shard queued 19 minutes. Controls: the failed shard's latest job passed while another shard is covered; every latest shard is green.
+- When: `verify 7` runs on each.
+- Then: `blocked` `jobs.started-failed` with a reason that names `macos (0)` and a hosted rerun of that shard as the way out, also beside the pending shard, and no switch or comment is read. The first control is `local-valid`, the second `hosted-green` with no `filter=all` read.
+- Falsifier: the latest attempt alone decides; an earlier pass lifts the block; a pending shard hides it.
+- Seam: as S1473; case `test/cases/s1477_lmv_earlier_failure.sh`.
+- Red-before-green: red at QA's commit, `local-valid` for the four orders of events and `jobs.queued` beside the pending shard; the two controls are green.
+
+### S1478 — a shard that did not succeed or still runs in an older run of the head is not covered (#1200 AC3; A193 D4)
+**Covers:** F80
+- Given: a newest run with `macos (0)` cancelled for runner capacity, or queued 25 minutes, a valid record, and an older run for the same head where `macos (0)` failed; failed and then passed on its own rerun; is still running, with or without steps; or failed in the oldest of two older runs. Controls: the older failure is of a shard that is green now, of a run for another head, or of a push run; and every latest shard is green.
+- When: `verify 7` runs on each.
+- Then: `blocked` `jobs.started-failed` for a failure and `capacity-pending` `jobs.running` while it runs. The controls are `local-valid`, and `hosted-green` with no `filter=all` read.
+- Falsifier: only the newest run's history is read; only an older run's latest attempt; only one older run.
+- Seam: as S1473; case `test/cases/s1478_lmv_older_run.sh`.
+- Red-before-green: red at QA's commit, `local-valid` for every older-run arm; the controls are green.
+
+### S1479 — a signal before the record is sent posts no record (#1200 AC4; A193 D6)
+**Covers:** F80
+- Given: a passing run whose first log chunk is posted and whose read-back is held, so that no record was sent.
+- When: the run's own process, not its group, gets SIGINT, SIGTERM or SIGHUP.
+- Then: exit 130 with a message that the run is invalid, no record comment, no `record_comment_url=`, no lock, and no process of the run left. The held request is released after the signal, so that a publisher left running would post and show.
+- Falsifier: the signal waits until the publisher ends; the parent exits and leaves the publisher running.
+- Seam: `run <pr>` as a process and the fake `gh`'s held request; case `test/cases/s1479_lme_signal_before_record.sh`.
+- Red-before-green: red at QA's commit, the record is posted.
+
+### S1480 — the wall deadline covers the steps after the suite (#1200 AC5; A193 D5)
+**Covers:** F80
+- Given: a passing suite and, separately, a step after it that waits past the test deadline: the tree checks' `git status --porcelain --untracked-files=no` and the merge-ref `ls-remote` (for each, a `git` first on the caller PATH holds the first such call after the suite started); the live PR lookup; and the first log chunk's read-back, before the record is sent.
+- When: `run 7` runs with a 10-second test deadline (45 seconds if the held step was not reached in time).
+- Then: the run ends by itself shortly after the deadline with exit 124 and a message that names the expired deadline, posts no record, removes its lock and leaves no process.
+- Falsifier: one of the four steps is outside the deadline; the deadline ends the parent and not the held program.
+- Seam: `run <pr>`, `LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS`, the caller's `git` and the fake `gh`; case `test/cases/s1480_lme_deadline_after_suite.sh`.
+- Red-before-green: against the script without A193 D5 each held step ends when its stand-in lets go, after which the record is posted. For the live PR lookup, the merge-ref lookup and publication this was red at QA's commit; the held tree check was added after Implementation, and its red is an expectation until run against that script.
+
+### S1481 — once the record is sent, an interrupted or failed run says that it may be on the PR (#1200 AC6; A193 D6)
+**Covers:** F80
+- Given: a passing run and, separately: SIGTERM while the record POST is held after the comment was stored; SIGHUP while it is held before; the deadline while it is held after; the comment stored and the POST failing; the POST failing; and the record's read-back failing after the POST returned its URL.
+- When: `run 7` runs.
+- Then: exit 130 for the signals, 124 for the deadline and 1 else; stderr says `a record may be on PR 7` and never calls the run invalid; for the signals and the deadline it names `verify 7`; for the failed read-back it gives the record's URL.
+- Falsifier: "the run is invalid" or no word of a record while the record is on the PR; a lost POST response reported as no record.
+- Seam: as S1479, with the fake `gh` faults `fail_record_after_store`, `fail_record_post` and `lost_post`; case `test/cases/s1481_lme_record_sent.sh`.
+- Red-before-green: red at QA's commit.
+
+### S1482 — once the POST returned the record's URL, a signal or the deadline ends in exit 0 (#1200 AC6; A193 D6, D7)
+**Covers:** F80
+- Given: a passing run with SIGTERM or the test deadline while the record's read-back is held; and a published run that gets SIGTERM while its cleanup removes the work directory (an `rm` first on the caller PATH holds it).
+- When: `run 7` runs.
+- Then: exit 0, `record_comment_url=` and `log_url=` once each, no word of an invalid run, no kept suite output, no lock and no process left; for the read-back arms stderr says that the record was posted before the interruption or the deadline; the late signal leaves no work directory.
+- Falsifier: exit 130 or 124 with the record on the PR; the run waits for the held read-back; a late signal stops the cleanup.
+- Seam: as S1479 and the caller's `rm`; case `test/cases/s1482_lme_record_posted.sh`.
+- Red-before-green: red at QA's commit: exit 130 for the signals, and the deadline arm waits for the read-back.
+
+### S1483 — a mode-000 directory does not keep the work directory, and a link's target is untouched (#1200 AC7; A193 D7)
+**Covers:** F80
+- Given: a suite that leaves nested mode-000 directories in the clone and symlinks, inside and outside them, to a directory outside the work directory with modes 500 (directory) and 400 (file); once the suite exits 1, once the run gets SIGTERM while the suite runs.
+- When: `run 7` ends.
+- Then: nothing is left under the run's own `TMPDIR`, the lock is gone, and the target's modes and content are unchanged. Run as root, mode 000 does not stop a removal, and the case would not show the defect.
+- Falsifier: the work directory stays; `chmod` follows the link.
+- Seam: `run <pr>` and `TMPDIR`; case `test/cases/s1483_lme_unreadable_dir.sh`.
+- Red-before-green: red at QA's commit, the work directory stays; the target is preservation and green.
+
+### S1484 — `--help` states the deadline coverage and the attempts `verify` reads (#1200 AC8; A193 D8)
+**Covers:** F80
+- Given: `local-macos-evidence.sh --help`.
+- When: it runs.
+- Then: under `run`, the 120-minute limit covers publication, the old statement that the timeout covers clone through the suite and that every timed-out or interrupted run leaves no record are gone, and it says that a record may be on the PR; under `verify`, it states that all attempts are read, `jobs.started-failed` for an earlier failure, and that a carried-over copy is judged by its original. Checked by meaning, not by exact sentences.
+- Falsifier: `--help` still says what the script no longer does.
+- Seam: `--help`; case `test/cases/s1484_lme_help_texts.sh`.
+- Red-before-green: red at QA's commit.

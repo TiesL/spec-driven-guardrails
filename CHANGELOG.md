@@ -39,6 +39,11 @@ point.
   report also counts a file beside a `mktemp` path whose name begins with that
   path's name, and the script's comments name what the report still does not see.
   Test-only; nothing changes for adopters.
+- #1200: the 120-minute limit of `local-macos-evidence.sh run` now also covers
+  the checks and publication after the suite, and a signal before the record is
+  sent posts no record. `verify` also reads earlier attempts and older runs for a
+  shard it would cover: a carried-over capacity cancel stays coverable, and a
+  shard that started and failed there is not covered.
 
 ## v0.15.0 — Security on record: every Review round answers three security questions, one rule decides which criteria get a test, and this repository gains a written threat model, three security checks in its CI that only report, and test runs that clean up after themselves and run a little faster. (2026-12-31)
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Scenario driver for S875-S890 (#857; A83 "Run and record", A84) and S936-S940 (#884; A84 addendum).
+"""Scenario driver for S875-S890 (#857; A83 "Run and record", A84), S936-S940 (#884; A84 addendum) and
+S1479-S1484 (#1200; A193).
 
 Usage: python3 -I lme-857.py <repo root> <scenario number>
 Needs $SANDBOX (test/lib.sh sandbox_create). Prints `FAIL:` lines to stderr
@@ -35,6 +36,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -81,8 +83,14 @@ def check(cond, msg):
 
 
 def sh(args, cwd=None, env=None):
-    return subprocess.run(args, cwd=cwd, env=env, check=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE).stdout.decode().strip()
+    try:
+        return subprocess.run(args, cwd=cwd, env=env, check=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE).stdout.decode().strip()
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write("sh: command failed: %s\n%s\n" % (
+            " ".join(str(a) for a in args),
+            (error.stderr or b"").decode("utf-8", errors="replace").rstrip("\n")))
+        raise
 
 
 def write(path, text, mode=0o644):
@@ -107,6 +115,7 @@ SUITE_TAIL = {
     "dup": 'echo "Tests: 3 passed."\necho "Cases run: 3"\necho "Tests: 3 passed."\necho "Cases run: 3"\nexit 0\n',
     "missing": 'echo "Tests: 3 passed."\nexit 0\n',
 }
+SUITE_TAIL["locked_exit1"] = SUITE_TAIL["exit1"]
 
 
 class Fixture(object):
@@ -269,6 +278,14 @@ class Fixture(object):
                      "  /bin/sleep 0.1\n  k=$((k + 1))\ndone\n" % o)
         elif mode == "move_merge":
             body += "git --git-dir=%s update-ref refs/pull/%d/merge \"$(cat %s/m2)\"\n" % (q(self.bare), PR, o)
+        elif mode.startswith("locked"):
+            # #1200: mode-000 directories in the clone, with links to a directory outside the work directory.
+            t = q(os.path.join(self.dir, "target"))
+            body += ("mkdir -p locked/inner && echo kept > locked/inner/file && ln -s %s locked/inner/link &&\n"
+                     "  ln -s %s outlink && chmod 000 locked/inner && chmod 000 locked && : > %s/locked.made\n"
+                     % (t, t, o))
+            if mode == "locked_sleep":
+                body += "/bin/sleep 300 &\necho $! > %s/sleeper.pid\nwait\n" % o
         body += "echo '  ok    a'\necho '  ok    b'\necho '  ok    c'\necho\n"
         body += SUITE_TAIL.get(mode, SUITE_TAIL["ok"])
         return body
@@ -1202,6 +1219,338 @@ def s940():
     head = grow(fx, 149)
     rc, out, err = fx.run()
     expect_runs(fx, rc, out, err, "AC10 an own PR of 150 commits", fx.B, head, pages=2)
+
+
+# --- #1200: signals, the deadline after the suite, cleanup and texts (A193 D5-D8) -----
+
+MAYBE = "a record may be on pr %d" % PR
+
+
+def default_signals():
+    """The run gets the default dispositions, whatever the test runner's own shell ignores."""
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, signal.SIG_DFL)
+
+
+def run_tmp(fx):
+    """A TMPDIR of this run alone, so that its work directory and processes can be found."""
+    path = os.path.join(fx.dir, "tmp")
+    os.makedirs(path, exist_ok=True)
+    return os.path.realpath(path)
+
+
+def start_run(fx, extra):
+    return subprocess.Popen([MODULE, "run", str(PR)], cwd=fx.decoy, env=fx.env(extra), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+                            preexec_fn=default_signals)
+
+
+def stall_of(name, point, **kw):
+    """The fake gh's `stall` setting for Fixture(name) (see lme-857-gh.py)."""
+    out = os.path.join(SANDBOX, name, "out")
+    cfg = {"point": point, "marker": os.path.join(out, "stall.marker"),
+           "release": os.path.join(out, "stall.release"), "max": 25}
+    cfg.update(kw)
+    return cfg
+
+
+def collect(p, tmp, timeout, label):
+    """(ended by itself, exit code, stdout, stderr); a run that outlives `timeout` is killed with its group."""
+    hung = False
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        hung = True
+        os.killpg(p.pid, signal.SIGKILL)
+        try:
+            out, err = p.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            out, err = b"", b""
+        fail("%s: the run did not end by itself within %d s" % (label, timeout))
+    return not hung, p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+
+
+def signal_at(fx, p, marker, sig, label):
+    """Once `marker` exists, send `sig` to the run's own process (not its group). Then let a held request
+    go, so that a publisher which was left running would finish and show."""
+    if check(wait_for(marker, 60), "%s: the run never reached the point of the signal" % label):
+        os.kill(p.pid, sig)
+        end = time.time() + 8
+        while p.poll() is None and time.time() < end:
+            time.sleep(0.1)
+    write(os.path.join(fx.out, "stall.release"), "")
+
+
+def processes_of(tmp):
+    out = subprocess.run(["ps", "-Aww", "-o", "pid=,command="], stdout=subprocess.PIPE).stdout.decode(
+        "utf-8", "replace")
+    return [line.strip() for line in out.splitlines() if tmp in line]
+
+
+def ended_clean(fx, tmp, label):
+    """No lock, and no process of the run or of a held request is left."""
+    check(not os.path.exists(fx.lock), "%s: the run left its lock behind" % label)
+    pid = None
+    marker = os.path.join(fx.out, "stall.marker")
+    if os.path.exists(marker):
+        with open(marker) as f:
+            pid = int(f.read().strip() or 0) or None
+    end = time.time() + 5
+    while time.time() < end and (processes_of(tmp) or (pid and alive(pid))):
+        time.sleep(0.2)
+    left = processes_of(tmp)
+    check(not left, "%s: processes of the run still run: %s" % (label, left[:2]))
+    check(not (pid and alive(pid)), "%s: the held request (process %s) still runs" % (label, pid))
+
+
+def no_record(fx, out, label):
+    check(not fx.records(), "%s: a record comment was posted" % label)
+    check(not stdout_urls(out)[0], "%s: stdout printed record_comment_url=" % label)
+
+
+def maybe_record(err, label, verify_hint=True):
+    text = norm(err)
+    check(MAYBE in text, "%s: stderr does not say %r: %s" % (label, MAYBE, tail(err)))
+    check("invalid" not in text, "%s: stderr calls the run invalid although the record may be on the PR: %s"
+          % (label, tail(err)))
+    if verify_hint:
+        check("verify %d" % PR in text, "%s: stderr does not say to check with `verify %d`: %s"
+              % (label, PR, tail(err)))
+
+
+def posted_report(fx, rc, out, err, label):
+    """A193 D6 `posted`: exit 0, both lines once, and the record on the PR."""
+    check(rc == 0, "%s: exit %s, expected 0 (the record is on the PR); stderr: %s" % (label, rc, tail(err)))
+    recs, chunks = fx.records(), fx.chunks()
+    if not check(len(recs) == 1 and chunks, "%s: %d records and %d log comments on the PR"
+                 % (label, len(recs), len(chunks))):
+        return
+    rurls, lurls = stdout_urls(out)
+    check(rurls == [recs[0][0]["html_url"]], "%s: record_comment_url= lines %r" % (label, rurls))
+    check(lurls == [chunks[-1]["html_url"]], "%s: log_url= lines %r" % (label, lurls))
+    check("invalid" not in norm(err), "%s: stderr calls the run invalid with its record on the PR: %s"
+          % (label, tail(err)))
+    check("suite output kept" not in err, "%s: the suite output was kept as for an unpublished run" % label)
+
+
+def s1479():
+    """#1200 AC4: a signal to the run before the record is sent posts no record."""
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        name, label = "s1479-%d" % sig, "signal %d during publication, before the record is sent" % sig
+        fx = Fixture(name, gh={"stall": stall_of(name, "chunk_get", max=40)})
+        tmp = run_tmp(fx)
+        p = start_run(fx, {"TMPDIR": tmp})
+        signal_at(fx, p, os.path.join(fx.out, "stall.marker"), sig, label)
+        _, rc, out, err = collect(p, tmp, 60, label)
+        check(rc == 130, "%s: exit %s, expected 130; stderr: %s" % (label, rc, tail(err)))
+        check(fx.chunks(), "%s: setup: no log chunk had been posted" % label)
+        no_record(fx, out, label)
+        check("invalid" in norm(err), "%s: stderr does not say that the run is invalid: %s" % (label, tail(err)))
+        ended_clean(fx, tmp, label)
+
+
+def hold_git(fx, words, seconds):
+    """A `git` first on the caller PATH that holds, once, the first call after the suite started whose
+    arguments contain `words`."""
+    marker = os.path.join(fx.out, "stall.marker")
+    write(os.path.join(fx.fakebin, "git"),
+          "#!/bin/sh\ncase \" $* \" in\n  *' %s '*)\n"
+          "    if [ -e %s ] && [ ! -e %s ]; then echo $$ > %s; /bin/sleep %d; fi ;;\n"
+          "esac\nexec %s \"$@\"\n" % (words, q(os.path.join(fx.out, "suite.started")), q(marker), q(marker),
+                                     seconds, q(shutil.which("git"))), 0o755)
+
+
+def s1480():
+    """#1200 AC5: the wall deadline covers the tree checks, the live lookups and publication."""
+    arms = [("tree", "the tree checks"), ("pr", "the live PR lookup"),
+            ("merge", "the merge-ref lookup"), ("publish", "publication before the record is sent")]
+    held_git = {"tree": "status --porcelain --untracked-files=no", "merge": "ls-remote"}
+    for arm, label in arms:
+        # a deadline that passes before the held step proves nothing: such a run is repeated with a longer one
+        for deadline in (10, 45):
+            name = "s1480-%s-%d" % (arm, deadline)
+            kw = {}
+            if arm == "pr":
+                kw["gh"] = {"stall": stall_of(name, "pr", max=deadline + 15,
+                                              after=os.path.join(SANDBOX, name, "out", "suite.started"))}
+            elif arm == "publish":
+                kw["gh"] = {"stall": stall_of(name, "chunk_get", max=deadline + 15)}
+            fx = Fixture(name, **kw)
+            if arm in held_git:
+                hold_git(fx, held_git[arm], deadline + 15)
+            tmp = run_tmp(fx)
+            t0 = time.time()
+            p = start_run(fx, {"TMPDIR": tmp, "LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS": str(deadline)})
+            by_itself, rc, out, err = collect(p, tmp, deadline + 20, label)
+            elapsed = time.time() - t0
+            reached = os.path.exists(os.path.join(fx.out, "stall.marker"))
+            if reached or rc != 124:
+                break
+        check(reached, "%s: the run never reached the held step (exit %s); stderr: %s" % (label, rc, tail(err)))
+        check(rc == 124, "%s: exit %s, expected 124; stderr: %s" % (label, rc, tail(err)))
+        check(by_itself and elapsed < deadline + 13,
+              "%s: the run ended %.0f s after its start, deadline %d s" % (label, elapsed, deadline))
+        no_record(fx, out, label)
+        check("deadline expired" in norm(err), "%s: stderr does not name the expired deadline: %s"
+              % (label, tail(err)))
+        if by_itself:
+            ended_clean(fx, tmp, label)
+
+
+def s1481():
+    """#1200 AC6: once the record is sent and no URL came back, the report never says invalid."""
+    for name, point, sig, stored, label in (
+            ("s1481-term", "record_post_after", signal.SIGTERM, 1, "SIGTERM after the record was stored"),
+            ("s1481-hup", "record_post_before", signal.SIGHUP, 0, "SIGHUP before the sent record was stored")):
+        fx = Fixture(name, gh={"stall": stall_of(name, point, max=40)})
+        tmp = run_tmp(fx)
+        p = start_run(fx, {"TMPDIR": tmp})
+        signal_at(fx, p, os.path.join(fx.out, "stall.marker"), sig, label)
+        _, rc, out, err = collect(p, tmp, 60, label)
+        check(rc == 130, "%s: exit %s, expected 130; stderr: %s" % (label, rc, tail(err)))
+        check(len(fx.records()) == stored, "%s: %d record comments on the PR, expected %d"
+              % (label, len(fx.records()), stored))
+        maybe_record(err, label)
+        ended_clean(fx, tmp, label)
+    label = "the deadline after the record was stored"
+    for deadline in (10, 45):
+        name = "s1481-deadline-%d" % deadline
+        fx = Fixture(name, gh={"stall": stall_of(name, "record_post_after", max=deadline + 15)})
+        tmp = run_tmp(fx)
+        p = start_run(fx, {"TMPDIR": tmp, "LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS": str(deadline)})
+        _, rc, out, err = collect(p, tmp, deadline + 25, label)
+        reached = os.path.exists(os.path.join(fx.out, "stall.marker"))
+        if reached or rc != 124:
+            break
+    check(reached, "%s: setup: the record was never sent (exit %s); stderr: %s" % (label, rc, tail(err)))
+    check(rc == 124, "%s: exit %s, expected 124; stderr: %s" % (label, rc, tail(err)))
+    check(len(fx.records()) == 1, "%s: setup: the record is not on the PR" % label)
+    maybe_record(err, label)
+    ended_clean(fx, tmp, label)
+    # without a signal: a POST or read-back that fails once the record was sent
+    for i, (label, gh, stored) in enumerate((
+            ("the record is stored and the POST fails", {"fail_record_after_store": True}, 1),
+            ("the record POST fails", {"fail_record_post": True}, 0),
+            ("the record cannot be read back", {"lost_post": 2}, 1))):
+        fx = Fixture("s1481-fail%d" % i, gh=gh)
+        tmp = run_tmp(fx)
+        _, rc, out, err = collect(start_run(fx, {"TMPDIR": tmp}), tmp, 120, label)
+        check(rc == 1, "%s: exit %s, expected 1; stderr: %s" % (label, rc, tail(err)))
+        check(len(fx.records()) == stored, "%s: setup: %d record comments, expected %d"
+              % (label, len(fx.records()), stored))
+        maybe_record(err, label, verify_hint=False)
+        if "lost_post" in gh and fx.records():
+            url = fx.records()[0][0]["html_url"]
+            check(url in err, "%s: stderr does not give the posted record's URL %s: %s" % (label, url, tail(err)))
+        ended_clean(fx, tmp, label)
+
+
+def s1482():
+    """#1200 AC6: once the POST returned the record's URL, a signal or the deadline ends in exit 0."""
+    label = "SIGTERM during the record's read-back"
+    fx = Fixture("s1482-term", gh={"stall": stall_of("s1482-term", "record_get", max=40)})
+    tmp = run_tmp(fx)
+    p = start_run(fx, {"TMPDIR": tmp})
+    signal_at(fx, p, os.path.join(fx.out, "stall.marker"), signal.SIGTERM, label)
+    _, rc, out, err = collect(p, tmp, 60, label)
+    posted_report(fx, rc, out, err, label)
+    check("record" in norm(err) and "interrupt" in norm(err) and "posted" in norm(err),
+          "%s: stderr does not say that the record was posted before the interruption: %s" % (label, tail(err)))
+    ended_clean(fx, tmp, label)
+    label = "the deadline during the record's read-back"
+    for deadline in (10, 45):
+        name = "s1482-deadline-%d" % deadline
+        fx = Fixture(name, gh={"stall": stall_of(name, "record_get", max=deadline + 15)})
+        tmp = run_tmp(fx)
+        t0 = time.time()
+        p = start_run(fx, {"TMPDIR": tmp, "LOCAL_MACOS_EVIDENCE_TEST_DEADLINE_SECONDS": str(deadline)})
+        _, rc, out, err = collect(p, tmp, deadline + 25, label)
+        elapsed = time.time() - t0
+        reached = os.path.exists(os.path.join(fx.out, "stall.marker"))
+        if reached or rc != 124:
+            break
+    check(reached, "%s: setup: the read-back was never reached (exit %s); stderr: %s" % (label, rc, tail(err)))
+    posted_report(fx, rc, out, err, label)
+    check(elapsed < deadline + 13, "%s: the run waited for the read-back, %.0f s with a %d s deadline"
+          % (label, elapsed, deadline))
+    check("record" in norm(err) and "deadline" in norm(err) and "posted" in norm(err),
+          "%s: stderr does not say that the record was posted before the deadline: %s" % (label, tail(err)))
+    ended_clean(fx, tmp, label)
+    # a signal that arrives while the run cleans up after it has published
+    label = "SIGTERM during the cleanup of a published run"
+    fx = Fixture("s1482-cleanup")
+    tmp = run_tmp(fx)
+    marker = os.path.join(fx.out, "cleanup.marker")
+    write(os.path.join(fx.fakebin, "rm"),
+          "#!/bin/sh\nfor a in \"$@\"; do\n  case \"$a\" in\n"
+          "    */local-macos-evidence.??????) : > %s; /bin/sleep 3 ;;\n  esac\ndone\nexec /bin/rm \"$@\"\n"
+          % q(marker), 0o755)
+    p = start_run(fx, {"TMPDIR": tmp})
+    signal_at(fx, p, marker, signal.SIGTERM, label)
+    _, rc, out, err = collect(p, tmp, 60, label)
+    posted_report(fx, rc, out, err, label)
+    check(not os.listdir(tmp), "%s: the work directory stayed: %s" % (label, os.listdir(tmp)))
+    ended_clean(fx, tmp, label)
+
+
+def s1483():
+    """#1200 AC7: a mode-000 directory does not keep the work directory; a link's target is untouched."""
+    for suite, sig, want in (("locked_exit1", None, 1), ("locked_sleep", signal.SIGTERM, 130)):
+        label = "a failing run" if sig is None else "an interrupted run"
+        fx = Fixture("s1483-" + suite, suite=suite)
+        target = os.path.join(fx.dir, "target")
+        write(os.path.join(target, "file"), "outside\n", 0o400)
+        os.chmod(target, 0o500)
+        tmp = run_tmp(fx)
+        try:
+            p = start_run(fx, {"TMPDIR": tmp})
+            if sig is not None and check(wait_for(os.path.join(fx.out, "sleeper.pid"), 60),
+                                         "%s: the suite never started" % label):
+                os.kill(p.pid, sig)
+            _, rc, out, err = collect(p, tmp, 60, label)
+            check(rc == want, "%s: exit %s, expected %d; stderr: %s" % (label, rc, want, tail(err)))
+            check(os.path.exists(os.path.join(fx.out, "locked.made")),
+                  "%s: setup: the suite made no mode-000 directory" % label)
+            left = os.listdir(tmp)
+            check(not left, "%s: the run left %s under TMPDIR" % (label, left))
+            modes = (os.stat(target).st_mode & 0o7777, os.stat(os.path.join(target, "file")).st_mode & 0o7777)
+            check(modes == (0o500, 0o400), "%s: the link's target changed mode to %s, expected 500 and 400"
+                  % (label, [oct(m) for m in modes]))
+            with open(os.path.join(target, "file")) as f:
+                check(f.read() == "outside\n", "%s: the link's target changed content" % label)
+            ended_clean(fx, tmp, label)
+        finally:
+            # let the sandbox be removed
+            for root, dirs, _ in os.walk(tmp):
+                for d in dirs:
+                    if not os.path.islink(os.path.join(root, d)):
+                        os.chmod(os.path.join(root, d), 0o700)
+            os.chmod(target, 0o700)
+
+
+def s1484():
+    """#1200 AC8: `--help` states the deadline coverage and what `verify` reads."""
+    p = subprocess.run([MODULE, "--help"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    text = p.stdout.decode("utf-8", "replace")
+    check(p.returncode == 0, "--help exited %s" % p.returncode)
+    m = re.search(r"(?ms)^run <pr-number>$(.*?)^verify <pr-number>$(.*)", text)
+    if not check(m, "--help has no `run <pr-number>` section before `verify <pr-number>`"):
+        return
+    run_sec, verify_sec = norm(m.group(1)), norm(m.group(2)).split("reason codes:")[0]
+    check("covers clone through the suite" not in run_sec,
+          "--help still says that the timeout covers clone through the suite")
+    limit = [s for s in re.split(r"\. ", run_sec) if re.search(r"120[- ]minute", s)]
+    check(any("publi" in s for s in limit),
+          "--help does not say that the 120-minute timeout covers publication: %s" % limit)
+    check("a timed-out or interrupted run leaves no record and must be redone" not in run_sec,
+          "--help still says that every timed-out or interrupted run leaves no record")
+    check("a record may be on" in run_sec, "--help does not say that a record may be on the PR after an "
+          "interrupted or timed-out run")
+    for what, pattern in (("that it reads all attempts", r"all attempts|every attempt"),
+                          ("jobs.started-failed for an earlier failure", r"jobs\.started-failed"),
+                          ("the carried-over copy", r"carried|copy"),
+                          ("that the original's annotation counts", r"original")):
+        check(re.search(pattern, verify_sec), "--help under `verify` does not state %s" % what)
 
 
 def main():

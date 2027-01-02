@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Scenario driver for S920-S934 (#858; A88, A83 addendum, A84) and S941-S945 (#884; A88 and A84
-addenda).
+"""Scenario driver for S920-S934 (#858; A88, A83 addendum, A84), S941-S945 (#884; A88 and A84
+addenda) and S1473-S1478 (#1200; A193).
 
 Usage: python3 -I lme-858.py <repo root> <scenario number>
 Needs $SANDBOX (test/lib.sh sandbox_create). Prints `FAIL:` lines to stderr
@@ -455,7 +455,9 @@ def job(shard, kind, run_id, jid, attempt=1):
         raise ValueError(kind)
     j = {"id": jid, "run_id": run_id, "run_attempt": attempt, "name": "macos (%d)" % shard,
          "workflow_name": "CI macOS", "status": status, "conclusion": concl,
-         "created_at": iso(created), "started_at": iso(created + 5) if steps else None,
+         # GitHub gives a completed job without steps a start time: its creation time (run 52256194036).
+         "created_at": iso(created),
+         "started_at": iso(created + 5) if steps else (iso(created) if status == "completed" else None),
          "completed_at": iso(NOW - 60) if status == "completed" else None, "steps": steps,
          "html_url": "https://github.com/%s/actions/runs/%d/job/%d" % (REPO, run_id, jid)}
     return j, ann
@@ -2367,6 +2369,385 @@ def s945():
         for m in FORBIDDEN_IN_FILES.finditer(body):
             check(False, "AC4 %s:%d carries wording that D884-7 keeps to ARCHITECTURE.md"
                   % (rel, body.count("\n", 0, m.start()) + 1))
+
+
+# --- #1200: earlier attempts and older runs (A193 D1-D4) -------------------------
+
+AGO = {1: 90, 2: 60, 3: 35}  # minutes before NOW at which an attempt is created
+
+
+def att(shard, jid, kind, attempt=1, ago=None, run_id=300):
+    """(job, annotation or None) of one execution of `macos (shard)` with GitHub's fields."""
+    created = NOW - (AGO[attempt] if ago is None else ago) * 60
+    setup = {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1}
+
+    def suite(status, conclusion):
+        return [setup, {"name": "Full test suite (bash 3.2)", "status": status, "conclusion": conclusion,
+                        "number": 2}]
+
+    steps, status, concl, ann = [], "completed", "cancelled", None
+    started, completed = created, created + 20 * 60
+    if kind == "success":
+        concl, steps, started = "success", suite("completed", "success"), created + 60
+    elif kind == "failed":
+        concl, steps, started = "failure", suite("completed", "failure"), created + 60
+    elif kind == "cancelled-steps":
+        ann, steps, started = PHRASE, suite("completed", "cancelled"), created + 60
+    elif kind == "capacity":
+        ann = PHRASE
+    elif kind == "nophrase":
+        ann = "The operation was canceled."
+    elif kind == "zero-failure":
+        concl = "failure"
+    elif kind.startswith("queued:"):
+        status, concl = "queued", None
+        created = NOW - int(kind.split(":")[1]) * 60
+        started = completed = None
+    elif kind in ("running", "running-nosteps"):
+        status, concl, completed = "in_progress", None, None
+        if kind == "running":
+            steps, started = suite("in_progress", None), created + 60
+    else:
+        raise ValueError(kind)
+    j = {"id": jid, "run_id": run_id, "run_attempt": attempt, "name": "macos (%d)" % shard,
+         "workflow_name": "CI macOS", "status": status, "conclusion": concl, "created_at": iso(created),
+         "started_at": None if started is None else iso(started),
+         "completed_at": None if completed is None else iso(completed), "steps": steps,
+         "html_url": "https://github.com/%s/actions/runs/%d/job/%d" % (REPO, run_id, jid)}
+    return j, ann
+
+
+def carry(entry, jid, attempt, ago=None):
+    """The copy of `entry` that "rerun one job" puts into attempt `attempt`: the original's result and
+    completed_at with a later created_at; a copy without steps also starts at its creation. No annotation."""
+    j = copy.deepcopy(entry[0])
+    created = NOW - (AGO[attempt] if ago is None else ago) * 60
+    j.update(id=jid, run_attempt=attempt, created_at=iso(created),
+             html_url="https://github.com/%s/actions/runs/%d/job/%d" % (REPO, j["run_id"], jid))
+    if not j["steps"]:
+        j["started_at"] = iso(created)
+    return j, None
+
+
+def stamp(entry, created, started, completed):
+    """`entry` with these timestamp strings."""
+    j = dict(entry[0], created_at=created, started_at=started, completed_at=completed)
+    return j, entry[1]
+
+
+def history(w, runs, meta=None):
+    """Replace the world's macOS runs: runs is {run id: [jobs of attempt 1, of attempt 2, ...]}, each job an
+    (job, annotation) pair; meta overrides run fields (head_sha, event). The PR checks follow the newest
+    attempt of the newest pull_request run of the head."""
+    meta = meta or {}
+    head = w.pull()["head"]["sha"]
+    w.set_jobs(["success"] * 3)
+    linux = w.s["checks"][str(w.pr)][0]
+    w.s["runs"], w.s["jobs"], w.s["jobs_all"], w.s["annotations"] = [], {}, {}, {}
+    current = []
+    for rid, attempts in sorted(runs.items()):
+        run = {"id": rid, "head_sha": head, "event": "pull_request", "path": ".github/workflows/macos.yml",
+               "name": "CI macOS", "status": "completed", "conclusion": "cancelled",
+               "run_attempt": len(attempts), "created_at": iso(NOW - 100 * 60)}
+        run.update(meta.get(rid, {}))
+        w.s["runs"].append(run)
+        if run["head_sha"] == head and run["event"] == "pull_request":
+            current = attempts[-1]
+        w.s["jobs"][str(rid)] = [copy.deepcopy(j) for j, _ in attempts[-1]]
+        w.s["jobs_all"][str(rid)] = [copy.deepcopy(j) for a in attempts[:-1] for j, _ in a]
+        for a in attempts:
+            for j, ann in a:
+                if ann is not None:
+                    w.s["annotations"][str(j["id"])] = [{"path": ".github", "annotation_level": "failure",
+                                                         "message": ann, "start_line": 1, "end_line": 1}]
+    checks = [linux]
+    for j, _ in current:
+        state, bucket = bucket_of(j)
+        checks.append({"name": j["name"], "state": state, "bucket": bucket, "link": j["html_url"]})
+    w.s["checks"][str(w.pr)] = checks
+
+
+def history_world(name, runs, meta=None):
+    w = valid_world(name, ["success"] * 3)
+    history(w, runs, meta)
+    return w
+
+
+def history_reads(r):
+    """The run IDs whose filter=all jobs were read."""
+    return [c.get("run") for c in r.calls if c.get("kind") == "jobs" and c.get("filter") == "all"]
+
+
+def first_attempt(kind0, kind1="success", kind2="success", run_id=300, base=300):
+    return [att(0, base + 1, kind0, run_id=run_id), att(1, base + 2, kind1, run_id=run_id),
+            att(2, base + 3, kind2, run_id=run_id)]
+
+
+def ac1_attempts():
+    """AC1: attempt 1 has a capacity-cancelled shard 0 and a failed shard 1; only shard 1 is rerun."""
+    a1 = first_attempt("capacity", "failed")
+    return [a1, [carry(a1[0], 311, 2), att(1, 312, "success", 2), carry(a1[2], 313, 2)]]
+
+
+def blocked_code(label, w, verdict, code):
+    """One arm that must not be green: the verdict, the code, and no switch or comment read when blocked."""
+    r = verify(w)
+    expect(r, label, verdict, code)
+    if verdict == "blocked" and r.f.get("verdict") == "blocked":
+        check(not {"comments", "switch"} & set(r.kinds()), "%s: a blocked shard state still read the switch or "
+              "the comments" % label)
+    return r
+
+
+def s1473():
+    """#1200 AC1: a carried-over capacity cancel stays coverable, also as a copy of a copy."""
+    # the shape of run 52256194036 (2026-12-28), with GitHub's own timestamps
+    t = "2026-12-28T%sZ"
+    a1 = [stamp(att(0, 161598747416, "capacity"), t % "08:23:59", t % "08:23:59", t % "08:43:28"),
+          stamp(att(1, 161598747870, "failed"), t % "08:23:59", t % "08:48:32", t % "09:55:41"),
+          stamp(att(2, 161598747735, "success"), t % "08:23:59", t % "08:33:30", t % "09:19:13")]
+    a2 = [stamp(carry(a1[0], 161647210095, 2), t % "09:56:56", t % "09:56:56", t % "08:43:28"),
+          stamp(att(1, 161647208686, "success", 2), t % "09:56:56", t % "09:56:59", t % "11:00:24"),
+          stamp(carry(a1[2], 161647211697, 2), t % "09:56:57", t % "08:33:30", t % "09:19:13")]
+    arms = [("run 52256194036: a carried-over capacity cancel", [a1, a2])]
+    arms.append(("a carried-over capacity cancel", ac1_attempts()))
+    # a copy of a copy: attempt 3 reruns only shard 2, so shard 0's attempt-2 job is copied again
+    two = ac1_attempts()
+    three = two + [[carry(two[1][0], 321, 3), carry(two[1][1], 322, 3), att(2, 323, "success", 3)]]
+    arms.append(("a copy of a copy in attempt 3", three))
+    for i, (label, attempts) in enumerate(arms):
+        w = history_world("s1473-%d" % i, {300: attempts})
+        r = verify(w)
+        if expect(r, label, "local-valid", "local.valid"):
+            check("300" in history_reads(r), "%s: the run's earlier attempts were never read (filter=all)" % label)
+
+
+def s1474():
+    """#1200 AC2: a reason counts only for the same execution: its own rerun and an unannotated original."""
+    a1 = first_attempt("capacity")
+    tail_jobs = [carry(a1[1], 312, 2), carry(a1[2], 313, 2)]
+    own_rerun = att(0, 311, "nophrase", 2)
+    instant = att(0, 311, "nophrase", 2)
+    instant = stamp(instant, instant[0]["created_at"], instant[0]["created_at"], instant[0]["created_at"])
+    # completed_at earlier than only one of created_at and started_at: not a copy (D2)
+    copied = carry(a1[0], 311, 2)
+    before, after = iso(NOW - 80 * 60), iso(NOW - AGO[2] * 60)
+    only_created = stamp(copied, after, before, copied[0]["completed_at"])
+    only_started = stamp(copied, before, after, copied[0]["completed_at"])
+    # attempt 1 completed in that very second: "not earlier" must then decide, not a missing original
+    same_second = [stamp(a1[0], a1[0][0]["created_at"], a1[0][0]["started_at"], instant[0]["completed_at"]),
+                   a1[1], a1[2]]
+    arms = [
+        ("its own rerun, cancelled without the phrase; attempt 1 had it", [a1, [own_rerun] + tail_jobs]),
+        ("its own rerun without any annotation", [a1, [(own_rerun[0], None)] + tail_jobs]),
+        ("its own rerun cancelled at once (completed = created = started)",
+         [same_second, [(instant[0], None)] + tail_jobs]),
+        ("completed before created but not before started", [a1, [only_created] + tail_jobs]),
+        ("completed before started but not before created", [a1, [only_started] + tail_jobs]),
+    ]
+    plain = first_attempt("nophrase")
+    arms.append(("a copy whose original has no capacity annotation",
+                 [plain, [carry(plain[0], 311, 2), carry(plain[1], 312, 2), carry(plain[2], 313, 2)]]))
+    # attempt 1 had the reason, shard 0 was rerun (no reason), attempt 3 copies that rerun
+    second = [own_rerun] + tail_jobs
+    third = [carry(second[0], 321, 3), carry(second[1], 322, 3), carry(second[2], 323, 3)]
+    arms.append(("a copy of a rerun without the reason, attempt 1 had it", [a1, second, third]))
+    for i, (label, attempts) in enumerate(arms):
+        blocked_code(label, history_world("s1474-%d" % i, {300: attempts}), "blocked", "jobs.uncoverable")
+
+
+def s1475():
+    """#1200 AC2: an original that ran, is missing or is not unique gives no cover."""
+    def rest(a1, ids=(312, 313), attempt=2):
+        return [carry(a1[1], ids[0], attempt), carry(a1[2], ids[1], attempt)]
+
+    ran = first_attempt("cancelled-steps")
+    copy_without_steps = carry(ran[0], 311, 2)
+    copy_without_steps = (dict(copy_without_steps[0], steps=[],
+                               started_at=copy_without_steps[0]["created_at"]), None)
+    blocked_code("the original had executed steps", history_world("s1475-ran", {300: [ran, [copy_without_steps]
+                 + rest(ran)]}), "blocked", "jobs.started-failed")
+
+    a1 = first_attempt("capacity")
+    good = carry(a1[0], 311, 2)
+    done = a1[0][0]["completed_at"]
+    off_by_one = stamp(a1[0], a1[0][0]["created_at"], a1[0][0]["started_at"], iso(NOW - (AGO[1] - 20) * 60 + 1))
+    same_attempt = (dict(a1[0][0], id=309, run_attempt=2), PHRASE)
+    other_shard = (dict(a1[0][0], name="macos (1)", id=309), PHRASE)
+    failed_zero = (dict(a1[0][0], conclusion="failure"), PHRASE)
+    not_a_number = (dict(a1[0][0], run_attempt="1"), PHRASE)
+    copy_only = (carry(a1[0], 309, 2)[0], PHRASE)
+    twin = (dict(a1[0][0], id=309, run_attempt=2, created_at=iso(NOW - 75 * 60),
+                 started_at=iso(NOW - 75 * 60)), PHRASE)
+    assert twin[0]["completed_at"] == done
+    arms = [
+        ("no job with the copy's completed_at (one second off)", [[off_by_one, a1[1], a1[2]]], 2),
+        ("the only candidate is not in an earlier attempt", [[same_attempt, a1[1], a1[2]]], 2),
+        ("the only candidate is another shard's job", [[other_shard, att(0, 301, "success"), a1[2]]], 2),
+        ("the only candidate ended in failure, not cancelled", [[failed_zero, a1[1], a1[2]]], 2),
+        ("the only candidate has no integer run_attempt", [[not_a_number, a1[1], a1[2]]], 2),
+        ("the only candidate is itself a copy", [[a1[1], a1[2]], [copy_only, a1[1], a1[2]]], 3),
+        ("two originals with the same name and completed_at", [a1, [twin, a1[1], a1[2]]], 3),
+    ]
+    for i, (label, earlier, attempt) in enumerate(arms):
+        latest = [carry(a1[0], 331, attempt), carry(a1[1], 332, attempt), carry(a1[2], 333, attempt)]
+        w = history_world("s1475-%d" % i, {300: earlier + [latest]})
+        codes = ("jobs.uncoverable", "lookup.jobs") if "integer" in label else "jobs.uncoverable"
+        blocked_code(label, w, "blocked", codes)
+    # the original is in an older run of the head, not in the history of the run that holds the copy
+    older = first_attempt("capacity", run_id=299, base=290)
+    older_original = (dict(older[0][0], completed_at=done), PHRASE)
+    newest = [[a1[1], a1[2]], [good, carry(a1[1], 312, 2), carry(a1[2], 313, 2)]]
+    w = history_world("s1475-older", {299: [[older_original, older[1], older[2]]], 300: newest})
+    blocked_code("the original is only in an older run", w, "blocked", "jobs.uncoverable")
+
+
+def s1476():
+    """#1200 AC2: a failed or incomplete read of the history or of the run list gives no cover."""
+    a1 = first_attempt("capacity")
+    a2 = [att(0, 311, "capacity", 2), carry(a1[1], 312, 2), carry(a1[2], 313, 2)]
+    older = first_attempt("success", run_id=299, base=290)
+
+    def world(name, attempts=None):
+        return history_world("s1476-" + name, {299: [older], 300: attempts or [a1, a2]})
+
+    w = world("control")
+    r = verify(w)
+    if expect(r, "the same world without a fault", "local-valid", "local.valid"):
+        check({"299", "300"} <= set(history_reads(r)),
+              "control: the history of both runs was not read (filter=all reads: %s)" % history_reads(r))
+
+    def arm(name, label, code, fail_keys=None, shift=None, attempts=None, edit=None):
+        w = world(name, attempts)
+        w.s["fail"] = fail_keys or {}
+        w.s["total_shift"] = shift or {}
+        if edit:
+            edit(w)
+        blocked_code(label, w, "blocked", code)
+
+    arm("502", "the history read fails", "lookup.jobs",
+        {"jobs-all": {"stderr": "HTTP 502: Bad Gateway (https://api.github.com/)", "exit": 1}})
+    arm("garbage", "the history read returns no JSON", "lookup.jobs",
+        {"jobs-all": {"stdout": "<html>Unicorn!</html>\n", "exit": 0}})
+    arm("nolist", "the history read returns no job list", "lookup.jobs",
+        {"jobs-all": {"stdout": '{"total_count": 0}\n', "exit": 0}})
+    arm("older", "the history read of an older run fails", "lookup.jobs",
+        {"jobs-all:299": {"stderr": "HTTP 502: Bad Gateway", "exit": 1}})
+    arm("more", "total_count above the jobs returned", "lookup.jobs", shift={"jobs-all": 1})
+    arm("less", "total_count below the jobs returned", "lookup.jobs", shift={"jobs-all": -1})
+
+    def without(field):
+        def edit(w):
+            del w.s["jobs_all"]["300"][1][field]
+        return edit
+
+    for field in ("id", "name", "status"):
+        arm("no-" + field, "a history job without %s" % field, "lookup.jobs", edit=without(field))
+
+    def bad_steps(w):
+        w.s["jobs_all"]["300"][1]["steps"] = "none"
+
+    arm("steps", "a history job whose steps are no list", "lookup.jobs", edit=bad_steps)
+    stale = [j for j, _ in a1]
+    arm("lacks", "the history lacks the latest jobs' IDs", "lookup.jobs",
+        {"jobs-all": {"stdout": json.dumps({"total_count": len(stale), "jobs": stale}) + "\n", "exit": 0}})
+
+    def many(w):
+        w.s["jobs_all"]["300"] += [dict(a1[2][0], id=1000 + i) for i in range(101)]
+
+    arm("over100", "more than 100 jobs in the run", "lookup.jobs", edit=many)
+    arm("runs", "the run list's total_count is not the number of runs", "lookup.runs", shift={"runs": 1})
+    arm("queued", "a queued shard and a failing history read", "lookup.jobs",
+        {"jobs-all": {"stderr": "HTTP 502: Bad Gateway", "exit": 1}},
+        attempts=[a1, [att(0, 311, "queued:25", 2), a2[1], a2[2]]])
+    carried = ac1_attempts()
+    arm("copy", "a carried-over copy and a failing history read", "lookup.jobs",
+        {"jobs-all": {"stderr": "HTTP 502: Bad Gateway", "exit": 1}}, attempts=carried)
+
+
+def s1477():
+    """#1200 AC3: a shard that started and did not succeed in an earlier attempt is never covered later."""
+    def rerun(a1, latest0, attempt=2):
+        return [latest0, carry(a1[1], 300 + attempt * 10 + 2, attempt), carry(a1[2], 300 + attempt * 10 + 3,
+                                                                                attempt)]
+
+    failed = first_attempt("failed")
+    stopped = first_attempt("cancelled-steps")
+    green2 = [att(0, 311, "success", 2), carry(failed[1], 312, 2), carry(failed[2], 313, 2)]
+    arms = [
+        ("failed, then the rerun cancelled for capacity",
+         [failed, rerun(failed, att(0, 311, "capacity", 2))]),
+        ("failed, then the rerun queued for 20 minutes",
+         [failed, rerun(failed, att(0, 311, "queued:20", 2))]),
+        ("failed, passed once, then cancelled for capacity",
+         [failed, green2, rerun(failed, att(0, 321, "capacity", 3), 3)]),
+        ("cancelled with executed steps, then cancelled for capacity",
+         [stopped, rerun(stopped, att(0, 311, "capacity", 2))]),
+    ]
+    for i, (label, attempts) in enumerate(arms):
+        r = blocked_code(label, history_world("s1477-%d" % i, {300: attempts}), "blocked", "jobs.started-failed")
+        reason = norm(r.f.get("reason", ""))
+        check("macos (0)" in reason and re.search(r"hosted rerun", reason),
+              "%s: the reason does not name macos (0) and a hosted rerun of that shard as the way out: %s"
+              % (label, r.f.get("reason", "")[:300]))
+    # a history finding beats a pending shard
+    a2 = [att(0, 311, "capacity", 2), att(1, 312, "queued:19", 2), carry(failed[2], 313, 2)]
+    blocked_code("an earlier failure beside a shard queued 19 minutes",
+                 history_world("s1477-pend", {300: [failed, a2]}), "blocked", "jobs.started-failed")
+    # preservation: a shard whose latest job succeeded is not examined
+    cap1 = first_attempt("failed", "capacity")
+    latest = [att(0, 311, "success", 2), att(1, 312, "capacity", 2), carry(cap1[2], 313, 2)]
+    blocked_w = history_world("s1477-green-shard", {300: [cap1, latest]})
+    r = verify(blocked_w)
+    expect(r, "an earlier failure of a shard whose latest job passed, another shard covered", "local-valid",
+           "local.valid")
+    w = history_world("s1477-all-green", {300: [failed, green2]})
+    r = verify(w)
+    expect(r, "an earlier failure, every latest shard green", "hosted-green", "hosted.green")
+    check(not history_reads(r), "all latest shards green: the history was read (%s)" % history_reads(r))
+
+
+def s1478():
+    """#1200 AC3: a shard that did not succeed, or still runs, in an older run of the head is not covered."""
+    newest = [first_attempt("capacity")]
+
+    def old(kind0, run_id=299, base=290, kind1="success"):
+        return first_attempt(kind0, kind1, run_id=run_id, base=base)
+
+    def rerun(a1, kind0, run_id=299, jid=296):
+        return [att(0, jid, kind0, 2, run_id=run_id), carry(a1[1], jid + 1, 2), carry(a1[2], jid + 2, 2)]
+
+    failed = old("failed")
+    arms = [
+        ("an older run failed shard 0", {299: [failed]}, "blocked", "jobs.started-failed"),
+        ("an older run failed, then passed on its own rerun", {299: [failed, rerun(failed, "success")]},
+         "blocked", "jobs.started-failed"),
+        ("an older run is still running shard 0", {299: [old("running")]}, "capacity-pending", "jobs.running"),
+        ("an older run's shard 0 is in progress without steps", {299: [old("running-nosteps")]},
+         "capacity-pending", "jobs.running"),
+        ("the failure is in the oldest of two older runs",
+         {298: [old("failed", 298, 280)], 299: [old("success")]}, "blocked", "jobs.started-failed"),
+    ]
+    for i, (label, older, verdict, code) in enumerate(arms):
+        runs = dict(older)
+        runs[300] = newest
+        blocked_code(label, history_world("s1478-%d" % i, runs), verdict, code)
+    queued = [[att(0, 301, "queued:25"), att(1, 302, "success"), att(2, 303, "success")]]
+    blocked_code("an older run failed, the newest shard queued 25 minutes",
+                 history_world("s1478-queued", {299: [failed], 300: queued}), "blocked", "jobs.started-failed")
+    # preservation: other shards, other heads and other events do not block; all green reads no older run
+    green_cases = [
+        ("an older run failed a shard that is green now", {299: [old("success", kind1="failed")], 300: newest},
+         None),
+        ("a failed run of another head", {299: [failed], 300: newest}, {299: {"head_sha": evidence().H2}}),
+        ("a failed run of a push event", {299: [failed], 300: newest}, {299: {"event": "push"}}),
+    ]
+    for i, (label, runs, meta) in enumerate(green_cases):
+        expect(verify(history_world("s1478-ok%d" % i, runs, meta)), label, "local-valid", "local.valid")
+    w = history_world("s1478-all-green", {299: [failed], 300: [first_attempt("success")]})
+    r = verify(w)
+    expect(r, "every shard of the newest run green", "hosted-green", "hosted.green")
+    check(not history_reads(r), "all latest shards green: older runs were read (%s)" % history_reads(r))
 
 
 def main():

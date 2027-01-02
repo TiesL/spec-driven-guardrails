@@ -99,9 +99,12 @@ run <pr-number>
   lookup and before anything is cloned; nothing runs and nothing is posted.
 
 Duration: a full run takes 76 to 80 minutes. A 120-minute wall timeout
-covers clone through the suite; a timed-out or interrupted run leaves no
-record and must be redone. One run at a time per macOS user (8 GB Mac): a
-second run exits 75 while the lock exists.
+covers the clone, the fetches, the identity check, the suite, and the checks
+and publication after the suite. A run that times out or is interrupted
+before the record is sent posts no record and must be redone. Once the record
+has been sent, such a run either exits 0 (record posted) or says that a
+record may be on the PR; check with verify before a new run. One run at a
+time per macOS user (8 GB Mac): a second run exits 75 while the lock exists.
 
 TEST_JOBS: the suite uses test/run.sh's default of at most four workers.
 A caller TEST_JOBS of 1 to 4 lowers that and is recorded in the record; any
@@ -131,6 +134,12 @@ verify <pr-number>
   switch; the base branch's protection and rulesets; GitHub's merge commit
   and its trees; the login; all PR comment pages; then the records; and,
   only where the result would ask for a local run, the PR's commit list.
+
+  The newest run's latest attempt decides which job is each shard's. For a
+  shard it would cover, verify also reads all attempts of every macOS run for
+  that head: a shard that started and did not succeed there is
+  jobs.started-failed, and one still running there is jobs.running. A copy
+  that "rerun one job" carried over is judged by its original's annotation.
 
   A macOS job is coverable only when GitHub cancelled it with zero executed
   steps and a "$RUNNER_PHRASE" annotation, or it has sat
@@ -494,21 +503,15 @@ def lookup_checks():
 def lookup_jobs(repo, H):
     runs = gh_json(["api", "repos/%s/actions/workflows/macos.yml/runs?head_sha=%s&event=pull_request&per_page=100"
                     % (repo, H)], "lookup.runs", "the macOS workflow run lookup")
-    runs = get(runs, "workflow_runs")
+    total, runs = get(runs, "total_count"), get(runs, "workflow_runs")
     need(isinstance(runs, list) and all(isinstance(r, dict) and is_int(r.get("id")) for r in runs),
          "lookup.runs", "the macOS workflow run lookup returned no run list")
+    complete = is_int(total) and total == len(runs)
     runs = [r for r in runs if r.get("head_sha") == H and r.get("event") == "pull_request"]
     if not runs:
-        return None, None
+        return None, None, None
     run = max(runs, key=lambda r: r["id"])
-    jobs = gh_json(["api", "repos/%s/actions/runs/%d/jobs?filter=latest&per_page=100" % (repo, run["id"])],
-                   "lookup.jobs", "the macOS job lookup")
-    jobs = get(jobs, "jobs")
-    need(isinstance(jobs, list), "lookup.jobs", "the macOS job lookup returned no job list")
-    for j in jobs:
-        need(isinstance(j, dict) and is_int(j.get("id")) and is_str(j.get("name")) and is_str(j.get("status"))
-             and (j.get("steps") is None or isinstance(j.get("steps"), list)),
-             "lookup.jobs", "the macOS job lookup returned a job without id, name or status")
+    jobs = read_jobs(repo, run["id"], "latest")[1]
     byname = {}
     for j in jobs:
         byname.setdefault(j["name"], []).append(j)
@@ -516,7 +519,55 @@ def lookup_jobs(repo, H):
         if len(byname.get(name, [])) != 1:
             blocked("jobs.ambiguous", "macOS run %d holds %d jobs named %s, not exactly one"
                     % (run["id"], len(byname.get(name, [])), name))
-    return run, [byname[name][0] for name in SHARDS]
+    return run, [byname[name][0] for name in SHARDS], (complete, runs)
+
+
+def read_jobs(repo, run_id, which):
+    """(the response, its job list) of one jobs read of a run; `which` is the filter."""
+    data = gh_json(["api", "repos/%s/actions/runs/%d/jobs?filter=%s&per_page=100" % (repo, run_id, which)],
+                   "lookup.jobs", "the macOS job lookup")
+    jobs = get(data, "jobs")
+    need(isinstance(jobs, list), "lookup.jobs", "the macOS job lookup returned no job list")
+    for j in jobs:
+        need(isinstance(j, dict) and is_int(j.get("id")) and is_str(j.get("name")) and is_str(j.get("status"))
+             and (j.get("steps") is None or isinstance(j.get("steps"), list)),
+             "lookup.jobs", "the macOS job lookup returned a job without id, name or status")
+    return data, jobs
+
+
+def lookup_history(repo, listing, run, latest):
+    """{run id: the jobs of every attempt} for every macOS run of the head (A193 D1); fails closed."""
+    complete, runs = listing
+    need(complete, "lookup.runs", "the macOS workflow run lookup returned an incomplete run list")
+    history = {}
+    for r in runs:
+        data, jobs = read_jobs(repo, r["id"], "all")
+        total = get(data, "total_count")
+        need(is_int(total) and total == len(jobs), "lookup.jobs",
+             "the job history of macOS run %d is incomplete" % r["id"])
+        history[r["id"]] = jobs
+    need(set(j["id"] for j in latest) <= set(j["id"] for j in history[run["id"]]), "lookup.jobs",
+         "the job history of macOS run %d lacks a latest job" % run["id"])
+    return history
+
+
+def is_copy(job):
+    """A job that "rerun one job" carried over: it ended before it existed (A193 D2)."""
+    done, created, started = (epoch(job.get(k)) for k in ("completed_at", "created_at", "started_at"))
+    return None not in (done, created, started) and done < created and done < started
+
+
+def annotated_job(job, same_run):
+    """The job whose annotation says why this cancelled job did not run: itself, or for a carried-over copy
+    its one original in the same run; None when there is no such original (A193 D2)."""
+    if not is_copy(job):
+        return job
+    originals = [o for o in same_run
+                 if o["name"] == job["name"] and o.get("completed_at") == job.get("completed_at")
+                 and is_int(o.get("run_attempt")) and is_int(job.get("run_attempt"))
+                 and o["run_attempt"] < job["run_attempt"] and o["status"] == "completed"
+                 and o.get("conclusion") == "cancelled" and not is_copy(o)]
+    return originals[0] if len(originals) == 1 else None
 
 
 def executed(job):
@@ -568,12 +619,14 @@ REASONS = {
 
 def evaluate_ci(repo, pr):
     checks = lookup_checks()
-    run, jobs = lookup_jobs(repo, pr["H"])
+    run, jobs, listing = lookup_jobs(repo, pr["H"])
     ids = set(j["id"] for j in jobs) if jobs else set()
     found = {}
+    reasons = dict(REASONS)
 
     def note(code, name):
-        found.setdefault(code, []).append(name)
+        if name not in found.setdefault(code, []):
+            found[code].append(name)
 
     for c in checks:
         m = LINK.search(c.get("link") or "")
@@ -592,14 +645,31 @@ def evaluate_ci(repo, pr):
             cancelled.append(j)
         elif states[j["name"]].startswith(("jobs.", "checks.")):
             note(states[j["name"]], j["name"])
+    # A193 D3: a shard that would be covered is judged on every earlier attempt and run of the head too.
+    would_cover = [j["name"] for j in jobs if states[j["name"]] in ("cancelled", "coverable-queued")]
+    history = {}
+    if would_cover and not any(code in found for code in BLOCKING):
+        history = lookup_history(repo, listing, run, jobs)
+        for h in (h for found_jobs in history.values() for h in found_jobs):
+            if h["name"] not in would_cover or not (executed(h) or h["status"] == "in_progress"):
+                continue
+            if h["status"] != "completed":
+                note("jobs.running", h["name"])
+            elif h.get("conclusion") != "success":
+                note("jobs.started-failed", h["name"])
+                reasons["jobs.started-failed"] = (
+                    "a macOS job started and did not succeed in an earlier attempt or run for this head; it can "
+                    "never be covered; only a hosted rerun of that shard that succeeds lifts this")
     if not any(code in found for code in BLOCKING):
         for j in cancelled:
-            states[j["name"]] = "coverable" if runner_capacity(repo, j) else "jobs.uncoverable"
+            source = annotated_job(j, history[run["id"]])
+            covers = source is not None and runner_capacity(repo, source)
+            states[j["name"]] = "coverable" if covers else "jobs.uncoverable"
             if states[j["name"]] == "jobs.uncoverable":
                 note("jobs.uncoverable", j["name"])
     for code in BLOCKING + PENDING:
         if code in found:
-            reason = "%s: %s" % (REASONS[code], ", ".join(found[code]))
+            reason = "%s: %s" % (reasons[code], ", ".join(found[code]))
             if code in BLOCKING:
                 blocked(code, reason)
             pending(code, reason)
@@ -1181,12 +1251,14 @@ keep_suite_output() {
 }
 
 cleanup() {
-  kill_child # first, so that suite.out is final
+  trap '' INT HUP TERM # a late signal must not cut the cleanup off
+  kill_child           # first, so that suite.out is final
   if [ "$PUBLISHED" -ne 1 ] && [ -n "$WORK" ] && [ -f "$WORK/suite.out" ]; then
     keep_suite_output
   fi
   if [ -n "$WORK" ] && [ -d "$WORK" ]; then
-    chmod -R u+w "$WORK" 2>/dev/null
+    # Also enter directories the suite left unreadable; find and -type d do not follow links.
+    find "$WORK" -type d -exec chmod u+rwx {} \; 2>/dev/null
     rm -rf "$WORK"
   fi
   if [ "$LOCK_OWNED" -eq 1 ]; then
@@ -1195,12 +1267,49 @@ cleanup() {
   fi
 }
 
-on_signal() {
-  trap - INT HUP TERM
-  echo "local-macos-evidence: interrupted; the run is invalid and must be redone." >&2
+# A signal or the expired deadline (A193 D6). The child group ends first, so the
+# publisher's markers cannot change while they are read. Markers count only once
+# `run` has cleared them after the suite (AFTER_SUITE).
+# stop_run <exit code> <what happened> <interruption|deadline>
+stop_run() {
+  trap '' INT HUP TERM
   kill_child
-  exit 130
+  if [ "$AFTER_SUITE" -eq 1 ] && [ -f "$WORK/record.posted" ]; then
+    PUBLISHED=1
+    cat "$WORK/record.posted"
+    echo "local-macos-evidence: $2; the record is on PR $PR, posted before the $3." >&2
+    exit 0
+  fi
+  if [ "$AFTER_SUITE" -eq 1 ] && [ -f "$WORK/record.sending" ]; then
+    echo "local-macos-evidence: $2 after the record was sent; a record may be on PR $PR. Check with local-macos-evidence.sh verify $PR before a new run." >&2
+    exit "$1"
+  fi
+  echo "local-macos-evidence: $2; the run is invalid and must be redone." >&2
+  exit "$1"
 }
+
+on_signal() {
+  stop_run 130 "interrupted" "interruption"
+}
+
+check_deadline() {
+  [ "$(date +%s)" -lt "$DEADLINE" ] ||
+    stop_run 124 "the ${DEADLINE_SECONDS}-second wall deadline expired" "deadline"
+}
+
+# Waits for $CHILD under the wall deadline; sets RC. Waiting with `wait` keeps
+# the INT/TERM trap prompt while the child runs.
+wait_bounded() {
+  while kill -0 "$CHILD" 2>/dev/null; do
+    check_deadline
+    sleep 0.2 &
+    wait $!
+  done
+  wait "$CHILD"
+  RC=$?
+  CHILD=""
+}
+AFTER_SUITE=0
 
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   echo "local-macos-evidence: another local suite run holds the lock $LOCK_DIR." >&2
@@ -1238,27 +1347,14 @@ os.dup2(fd, 0)
 os.execvp(sys.argv[1], sys.argv[1:])'
 
 # run_bounded <output file> <directory> <command...>: runs the command under
-# the wall deadline, output to the file; sets RC. Waiting with `wait` keeps
-# the INT/TERM trap prompt while the command runs.
+# the wall deadline, output to the file; sets RC.
 run_bounded() {
   out="$1"
   dir="$2"
   shift 2
   ( cd "$dir" && exec python3 -I -c "$SPAWN" "$@" ) >"$out" 2>&1 &
   CHILD=$!
-  while kill -0 "$CHILD" 2>/dev/null; do
-    if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-      trap - INT HUP TERM
-      echo "local-macos-evidence: the ${DEADLINE_SECONDS}-second wall deadline expired; the run is invalid and must be redone." >&2
-      kill_child
-      exit 124
-    fi
-    sleep 0.2 &
-    wait $!
-  done
-  wait "$CHILD"
-  RC=$?
-  CHILD=""
+  wait_bounded
 }
 
 # Git on the clone without system or global config, so a caller excludes
@@ -1510,11 +1606,16 @@ def cmd_publish():
                record["base_sha"], record["case_count"], env["LME_MACOS_VERSION"],
                env["LME_MACOS_BUILD"], env["LME_ARCH"], line, total,
                log_sha, log_url, env["LME_LIMIT"]))
+    # The markers tell `run` whether a record may be, or is, on the PR (A193 D6).
+    with open(os.path.join(work, "record.sending"), "w"):
+        pass
     record_url = post(body, "posting the record comment")
+    posted = os.path.join(work, "record.posted")
+    with open(posted + ".tmp", "w", encoding="utf-8") as f:
+        f.write("record_comment_url=%s\nlog_url=%s\n" % (record_url, log_url))
+    os.replace(posted + ".tmp", posted)
     if line + "\n" not in fetch(record_url, "reading back the record comment"):
         die("the record comment read back from %s does not hold the posted record" % record_url)
-    print("record_comment_url=" + record_url)
-    print("log_url=" + log_url)
 
 
 if sys.argv[1] == "pr":
@@ -1656,22 +1757,55 @@ PASS_COUNT="$(summary_count '^Tests: [0-9][0-9]* passed\.$')" ||
 [ "$RUN_COUNT" = "$CASES" ] && [ "$PASS_COUNT" = "$CASES" ] ||
   die 1 "the suite ran $RUN_COUNT cases ($PASS_COUNT passed), but M has $CASES test/cases/*.sh files"
 
-tree_is_m || die 1 "the run changed the tested tree, or it cannot be checked (postflight status is not clean)"
-clone_state_is_m || die 1 "the run changed the clone's tested revision or index, or they cannot be read"
-ENDED_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# Everything after the counts runs as one child under the wall deadline and the
+# signal traps (A193 D5): tree checks, live lookups, publication (section 6).
+after_suite() {
+  tree_is_m || die 1 "the run changed the tested tree, or it cannot be checked (postflight status is not clean)"
+  clone_state_is_m || die 1 "the run changed the clone's tested revision or index, or they cannot be read"
+  ENDED_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-lookup_pr
-[ "$PR_HEAD" = "$H" ] && [ "$PR_BASE" = "$B" ] ||
-  die 1 "the PR moved during the run (head $PR_HEAD, base $PR_BASE)"
-[ "$(remote_merge_sha)" = "$M" ] || die 1 "GitHub's merge ref moved during the run"
+  lookup_pr
+  [ "$PR_HEAD" = "$H" ] && [ "$PR_BASE" = "$B" ] ||
+    die 1 "the PR moved during the run (head $PR_HEAD, base $PR_BASE)"
+  [ "$(remote_merge_sha)" = "$M" ] || die 1 "GitHub's merge ref moved during the run"
 
-# --- 6. publication -----------------------------------------------------------
-echo "local-macos-evidence: publishing the log and the record on PR $PR" >&2
-LME_REPO="$REPO" LME_PR="$PR" LME_LOGIN="$LOGIN" LME_WORK="$WORK" LME_LOG="$LOG" \
-  LME_IDENTITY="$WORK/identity.out" LME_SCHEMA="$SCHEMA" LME_HEAD="$H" LME_BASE="$B" \
-  LME_MERGE="$M" LME_TREE="$TREE" LME_IDENTITY_COMMAND="$IDENTITY_COMMAND" \
-  LME_SUITE_COMMAND="$SUITE_COMMAND" LME_SUITE_PATH="$SUITE_PATH" LME_TEST_JOBS="$JOBS" \
-  LME_MACOS_VERSION="$MACOS_VERSION" LME_MACOS_BUILD="$MACOS_BUILD" LME_ARCH="$ARCH" \
-  LME_STARTED="$STARTED_UTC" LME_ENDED="$ENDED_UTC" LME_CASES="$CASES" LME_BLOB="$BLOB" \
-  LME_LIMIT="$LIMIT_TEXT" lme_py publish || die 1 "publication failed"
+  # --- 6. publication ---------------------------------------------------------
+  echo "local-macos-evidence: publishing the log and the record on PR $PR" >&2
+  LME_REPO="$REPO" LME_PR="$PR" LME_LOGIN="$LOGIN" LME_WORK="$WORK" LME_LOG="$LOG" \
+    LME_IDENTITY="$WORK/identity.out" LME_SCHEMA="$SCHEMA" LME_HEAD="$H" LME_BASE="$B" \
+    LME_MERGE="$M" LME_TREE="$TREE" LME_IDENTITY_COMMAND="$IDENTITY_COMMAND" \
+    LME_SUITE_COMMAND="$SUITE_COMMAND" LME_SUITE_PATH="$SUITE_PATH" LME_TEST_JOBS="$JOBS" \
+    LME_MACOS_VERSION="$MACOS_VERSION" LME_MACOS_BUILD="$MACOS_BUILD" LME_ARCH="$ARCH" \
+    LME_STARTED="$STARTED_UTC" LME_ENDED="$ENDED_UTC" LME_CASES="$CASES" LME_BLOB="$BLOB" \
+    LME_LIMIT="$LIMIT_TEXT" lme_py publish && return 0
+  # Once the record was sent, the parent says what may be on the PR.
+  [ ! -f "$WORK/record.sending" ] || exit 1
+  die 1 "publication failed"
+}
+
+# The tested code could have written markers of its own into the work directory.
+rm -rf "$WORK/record.sending" "$WORK/record.posted" || die 1 "cannot clear the publication markers"
+AFTER_SUITE=1
+check_deadline
+# Its own process group, so that stopping it also ends a blocked git or gh.
+set -m
+(
+  set +m
+  trap - EXIT INT HUP TERM
+  after_suite
+) </dev/null &
+CHILD=$!
+set +m
+wait_bounded
+
+if [ "$RC" -ne 0 ]; then
+  if [ -f "$WORK/record.sending" ]; then
+    url="$(sed -n 's/^record_comment_url=//p' "$WORK/record.posted" 2>/dev/null)"
+    echo "local-macos-evidence: publication failed after the record was sent; a record may be on PR $PR${url:+ ($url)}. Check with local-macos-evidence.sh verify $PR before a new run." >&2
+    exit 1
+  fi
+  exit "$RC" # the child said why
+fi
+trap '' INT HUP TERM # the record is posted: a late signal changes nothing
+cat "$WORK/record.posted" || die 1 "publication failed"
 PUBLISHED=1

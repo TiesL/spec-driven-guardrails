@@ -33,7 +33,10 @@ fixed expressions today's guard and waiter use.
 
 State keys: repo, default_branch, login, bare, calls, prs{N: pulls object},
 checks{N: [check]}, comments{N: [comment]}, runs[run], jobs{RUN: [job]},
-jobs_all{RUN: [job]} (older attempts, only with filter=all),
+jobs_all{RUN: [job]} (older attempts, only with filter=all; pages follow
+`per_page`, at most 100), total_shift{"jobs"|"jobs-all"|"runs": n} (added to
+that total_count), fault kinds jobs-all and jobs-all:RUN (the filter=all read
+alone; #1200),
 annotations{JOB: [annotation]}, switch{REF: text}, branches{REF: object},
 rules{REF: [rule]}, behind_by, marker (default true), now (unused here),
 fail{KIND: {stdout, stderr, exit, sleep}}, phases[{counter, from, set}],
@@ -348,14 +351,21 @@ def do_api(state, args, log):
             runs = [r for r in runs if r.get("head_sha") == query["head_sha"][0]]
         if "event" in query:
             runs = [r for r in runs if r.get("event") == query["event"][0]]
-        return emit({"total_count": len(runs), "workflow_runs": runs}, expr)
+        return emit({"total_count": len(runs) + state.get("total_shift", {}).get("runs", 0),
+                     "workflow_runs": runs}, expr)
     m = re.match(r"^actions/runs/([0-9]+)/jobs$", rest)
     if m:
-        kind("jobs"); fault(state, "jobs")
-        jobs = list(state.get("jobs", {}).get(m.group(1), []))
-        if query.get("filter", ["latest"])[0] == "all":
-            jobs = list(state.get("jobs_all", {}).get(m.group(1), [])) + jobs
-        return emit({"total_count": len(jobs), "jobs": jobs}, expr)
+        run_id, flt = m.group(1), query.get("filter", ["latest"])[0]
+        kind("jobs"); log["filter"], log["run"] = flt, run_id
+        fault(state, "jobs")
+        jobs = list(state.get("jobs", {}).get(run_id, []))
+        if flt == "all":
+            fault(state, "jobs-all"); fault(state, "jobs-all:" + run_id)
+            jobs = list(state.get("jobs_all", {}).get(run_id, [])) + jobs
+        per = min(int(query.get("per_page", ["30"])[0]), 100)
+        page = int(query.get("page", ["1"])[0])
+        shift = state.get("total_shift", {}).get("jobs-all" if flt == "all" else "jobs", 0)
+        return emit({"total_count": len(jobs) + shift, "jobs": jobs[(page - 1) * per:page * per]}, expr)
     m = re.match(r"^check-runs/([0-9]+)/annotations$", rest)
     if m:
         kind("annotations"); fault(state, "annotations")
